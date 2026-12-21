@@ -24,8 +24,9 @@ class FeedVideoEngagementBar extends StatelessWidget {
     final style = TextButton.styleFrom(
       foregroundColor: Colors.white,
       backgroundColor: Colors.transparent,
-      minimumSize: const Size.square(SocoTokens.touch),
-      padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space2),
+      minimumSize: const Size.square(44),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
     Widget action(
       String key,
@@ -37,18 +38,29 @@ class FeedVideoEngagementBar extends StatelessWidget {
     }) {
       return Tooltip(
         message: tr(context, label),
-        child: TextButton.icon(
+        child: TextButton(
           key: ValueKey('video-action-$key'),
           style: style,
           onPressed: onPressed,
-          icon: AppIcon(
-            icon,
-            selected: selected,
-            color: selected ? SocoTokens.reactionLike : Colors.white,
-          ),
-          label: Text(
-            count > 0 ? '$count' : '',
-            style: const TextStyle(fontSize: SocoTokens.caption),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: 44,
+                child: Center(
+                  child: AppIcon(
+                    icon,
+                    selected: selected,
+                    color: selected ? SocoTokens.reactionLike : Colors.white,
+                  ),
+                ),
+              ),
+              if (count > 0)
+                Text(
+                  '$count',
+                  style: const TextStyle(fontSize: SocoTokens.caption),
+                ),
+            ],
           ),
         ),
       );
@@ -89,9 +101,9 @@ class FeedVideoEngagementBar extends StatelessWidget {
           key: const ValueKey('video-action-share'),
           tooltip: tr(context, 'media.share'),
           onPressed: () => onAction('share'),
-          icon: const AppIcon(LucideIcons.send, color: Colors.white),
+          icon: const AppIcon(LucideIcons.share2, color: Colors.white),
           style: IconButton.styleFrom(
-            minimumSize: const Size.square(SocoTokens.touch),
+            minimumSize: const Size.square(44),
             foregroundColor: Colors.white,
             backgroundColor: Colors.transparent,
           ),

@@ -2,11 +2,17 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'contacts.addStory': 'Thêm tin',
+    'feed.tagLocation': 'Gắn thẻ vị trí',
+    'chat.menu': 'Menu hội thoại',
+    'topic.emptyPosts': 'Chưa có bài viết.',
+    'topic.loadRetry': 'Không tải được chủ đề. Thử lại',
     'calls.ambientAudio': 'Âm thanh bản dịch',
     'calls.ambientAudioUnavailable':
         'Máy chủ chưa hỗ trợ phát âm thanh. Bạn vẫn có thể đọc bản dịch.',
     'calls.ambientPlaybackWait': 'Đang phát bản dịch · chờ nghe tiếp',
-    'calls.ambientModalConsent': 'Chỉ bắt đầu khi mọi người đồng ý. Âm thanh micro được truyền trực tiếp tới dịch vụ AI.',
+    'calls.ambientModalConsent':
+        'Chỉ bắt đầu khi mọi người đồng ý. Âm thanh micro được truyền trực tiếp tới dịch vụ AI.',
     'calls.ambientModalError':
         'Không kết nối được phiên dịch trực tiếp. Hãy thử lại.',
     'common.cancel': 'Hủy',
@@ -25,7 +31,8 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelMembers': 'Thành viên chuyến đi',
     'profile.travelOpenPost': 'Mở bài viết',
     'profile.travelInvite': 'Mời',
-    'profile.travelInviteHint': 'Người được mời sau khi chấp nhận có thể xem lịch trình, ảnh và chỉnh sửa ngày, ghi chú, địa điểm. Chỉ mời người bạn tin tưởng.',
+    'profile.travelInviteHint':
+        'Người được mời sau khi chấp nhận có thể xem lịch trình, ảnh và chỉnh sửa ngày, ghi chú, địa điểm. Chỉ mời người bạn tin tưởng.',
     'profile.travelPublishRecap': 'Đăng recap',
     'profile.travelCreateCollection': 'Tạo bộ sưu tập',
     'profile.addTrip': 'Thêm chuyến đi',
@@ -48,10 +55,12 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelShareNote': 'Công khai ghi chú này',
     'profile.travelShareCollection': 'Công khai bộ sưu tập',
     'profile.tripShared': 'Chia sẻ chuyến đi',
-    'profile.travelRecapHint': 'Chỉ nội dung bạn nhập ở đây được đăng; lịch trình và ghi chú riêng tư không tự động chia sẻ.',
+    'profile.travelRecapHint':
+        'Chỉ nội dung bạn nhập ở đây được đăng; lịch trình và ghi chú riêng tư không tự động chia sẻ.',
     'profile.passportPrivate': 'Chỉ mình tôi',
     'profile.travelSharedCollection': 'Đã chia sẻ',
-    'profile.travelRecapLocation': 'Bài công khai yêu cầu cấp quyền vị trí thiết bị theo chính sách Feed. Chọn địa điểm muốn gắn vào bài.',
+    'profile.travelRecapLocation':
+        'Bài công khai yêu cầu cấp quyền vị trí thiết bị theo chính sách Feed. Chọn địa điểm muốn gắn vào bài.',
     'profile.travelSelectPlace': 'Chọn địa điểm',
     'profile.travelSelectPost': 'Chọn bài viết',
     'profile.travelStagePhotos': 'Ảnh của chặng',
@@ -159,14 +168,16 @@ const screenMessages = <String, Map<String, String>>{
     'contacts.daysAgo': '{n} ngày trước',
     'contacts.scanQr': 'Quét mã QR',
     'contacts.onlineFilterOn': 'Đang online ✕',
-    'explore.intro': 'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên Sovo.',
+    'explore.intro':
+        'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên Sovo.',
     'explore.title': 'Khám phá',
     'explore.searchHint': 'Tìm kiếm người quen, bạn chung...',
     'explore.noSuggestions':
         'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.',
     'chat.details': 'Thông tin hội thoại',
     'folders.title': 'Thư mục hội thoại',
-    'folders.hint': 'Chỉ bạn nhìn thấy các thư mục này. Kéo thả để đổi thứ tự hiển thị trên thanh lọc.',
+    'folders.hint':
+        'Chỉ bạn nhìn thấy các thư mục này. Kéo thả để đổi thứ tự hiển thị trên thanh lọc.',
     'folders.newHint': 'Tạo thư mục mới',
     'map.title': 'Bản đồ Sovo · Q.1',
     'map.sharingOn': 'Đang bật',
@@ -305,10 +316,17 @@ const screenMessages = <String, Map<String, String>>{
     'profile.traveldetails': 'Chi tiết',
   },
   'en': {
+    'contacts.addStory': 'Add story',
+    'feed.tagLocation': 'Tag location',
+    'chat.menu': 'Conversation menu',
+    'topic.emptyPosts': 'No posts yet.',
+    'topic.loadRetry': 'Could not load topic. Retry',
     'calls.ambientAudio': 'Translation audio',
-    'calls.ambientAudioUnavailable': 'Audio playback is not supported by the server yet. Text translation remains available.',
+    'calls.ambientAudioUnavailable':
+        'Audio playback is not supported by the server yet. Text translation remains available.',
     'calls.ambientPlaybackWait': 'Playing translation · wait to speak',
-    'calls.ambientModalConsent': "Start only with everyone's consent. Microphone audio is streamed to the AI provider.",
+    'calls.ambientModalConsent':
+        "Start only with everyone's consent. Microphone audio is streamed to the AI provider.",
     'calls.ambientModalError':
         'Could not connect to live interpretation. Please try again.',
     'common.cancel': 'Cancel',
@@ -327,7 +345,8 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelMembers': 'Trip members',
     'profile.travelOpenPost': 'Open post',
     'profile.travelInvite': 'Invite',
-    'profile.travelInviteHint': 'Accepted invitees can view the itinerary and photos and edit dates, notes and places. Invite only people you trust.',
+    'profile.travelInviteHint':
+        'Accepted invitees can view the itinerary and photos and edit dates, notes and places. Invite only people you trust.',
     'profile.travelPublishRecap': 'Publish recap',
     'profile.travelCreateCollection': 'New collection',
     'profile.addTrip': 'Add trip',
@@ -350,10 +369,12 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelShareNote': 'Share this note publicly',
     'profile.travelShareCollection': 'Share collection publicly',
     'profile.tripShared': 'Share trip',
-    'profile.travelRecapHint': 'Only the content entered here is published; private notes and itinerary are not automatically shared.',
+    'profile.travelRecapHint':
+        'Only the content entered here is published; private notes and itinerary are not automatically shared.',
     'profile.passportPrivate': 'Only me',
     'profile.travelSharedCollection': 'Shared collection',
-    'profile.travelRecapLocation': 'Public posts require device location permission under Feed policy. Choose a place to tag.',
+    'profile.travelRecapLocation':
+        'Public posts require device location permission under Feed policy. Choose a place to tag.',
     'profile.travelSelectPlace': 'Select a place',
     'profile.travelSelectPost': 'Select a post',
     'profile.travelStagePhotos': 'Stage photos',
@@ -460,14 +481,16 @@ const screenMessages = <String, Map<String, String>>{
     'contacts.daysAgo': '{n} d ago',
     'contacts.scanQr': 'Scan QR code',
     'contacts.onlineFilterOn': 'Online now ✕',
-    'explore.intro': 'Find new people, connect with communities and explore public posts on Sovo.',
+    'explore.intro':
+        'Find new people, connect with communities and explore public posts on Sovo.',
     'explore.title': 'Explore',
     'explore.searchHint': 'Search people you know, mutual friends...',
     'explore.noSuggestions':
         'No connection suggestions yet. Try scanning in Nearby.',
     'chat.details': 'Conversation info',
     'folders.title': 'Conversation folders',
-    'folders.hint': 'Only you can see these folders. Drag to change their order in the filter bar.',
+    'folders.hint':
+        'Only you can see these folders. Drag to change their order in the filter bar.',
     'folders.newHint': 'Create new folder',
     'map.title': 'Sovo Map · District 1',
     'map.sharingOn': 'On',
@@ -504,7 +527,8 @@ const screenMessages = <String, Map<String, String>>{
     'market.demoLocation':
         'District 1, Ho Chi Minh City · 1.2 km · Posted 2 hours ago',
     'market.viewPage': 'View page',
-    'market.autoTranslate': 'Messages are translated automatically when you talk and negotiate with the seller.',
+    'market.autoTranslate':
+        'Messages are translated automatically when you talk and negotiate with the seller.',
     'market.addToCart': 'Add to cart',
     'market.buyNow': 'Buy now',
     'market.shop': 'Shop',
@@ -606,6 +630,11 @@ const screenMessages = <String, Map<String, String>>{
     'profile.traveldetails': 'Details',
   },
   'zh': {
+    'contacts.addStory': '添加动态',
+    'feed.tagLocation': '标记位置',
+    'chat.menu': '会话菜单',
+    'topic.emptyPosts': '暂无帖子。',
+    'topic.loadRetry': '话题加载失败。重试',
     'calls.ambientAudio': '译文语音',
     'calls.ambientAudioUnavailable': '服务器暂不支持语音播放，仍可阅读译文。',
     'calls.ambientPlaybackWait': '正在播放译文 · 请稍候再说',
@@ -822,6 +851,11 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'contacts.addStory': 'ストーリーを追加',
+    'feed.tagLocation': '位置情報を追加',
+    'chat.menu': '会話メニュー',
+    'topic.emptyPosts': '投稿はまだありません。',
+    'topic.loadRetry': 'トピックを読み込めません。再試行',
     'calls.ambientAudio': '翻訳音声',
     'calls.ambientAudioUnavailable': 'サーバーは音声再生にまだ対応していません。翻訳文は引き続き読めます。',
     'calls.ambientPlaybackWait': '翻訳音声を再生中・お待ちください',
@@ -1040,6 +1074,11 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'contacts.addStory': '스토리 추가',
+    'feed.tagLocation': '위치 태그',
+    'chat.menu': '대화 메뉴',
+    'topic.emptyPosts': '아직 게시물이 없습니다.',
+    'topic.loadRetry': '주제를 불러올 수 없습니다. 다시 시도',
     'calls.ambientAudio': '번역 음성',
     'calls.ambientAudioUnavailable':
         '서버가 아직 음성 재생을 지원하지 않습니다. 번역문은 계속 볼 수 있습니다.',

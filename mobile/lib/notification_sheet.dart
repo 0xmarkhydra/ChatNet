@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -8,7 +9,6 @@ import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
-import './core/widgets/app_icon.dart';
 
 Future<void> showNotificationSheet(
   BuildContext context,

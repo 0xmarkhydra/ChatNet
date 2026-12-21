@@ -57,15 +57,18 @@ void main() {
       await search(tester, 'demo');
       expect(api.queries, contains('demo'));
       await tap(tester, 'nav-contacts');
+      // Let the demo directory finish each of its deferred reads.
+      for (var step = 0; step < 12; step++) {
+        if (key('friend-row-2').evaluate().isNotEmpty) break;
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(key('friend-row-2'), findsOneWidget);
       expect(key('shell-global-search'), findsNothing);
-      await tap(tester, 'header-search-open');
+      await tap(tester, 'contacts-search-open');
       expect(
         tester.widget<TextField>(key('shell-global-search')).controller!.text,
         isEmpty,
       );
-      // Let the demo contacts and invitations requests finish before teardown.
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
     },
   );
 }

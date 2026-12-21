@@ -201,35 +201,30 @@ class _FeedRecoverySheetState extends State<FeedRecoverySheet>
     if (!_current || _busy != null || _loading) return;
     final policy = _policy(row);
     if (discard ? !policy.canDiscard : !policy.canRetry) return;
-    if (discard) {
-      // Ask first, so the row doesn't show a "sending" progress bar while
-      // the user is only being asked to confirm.
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(tr(context, 'feed.recovery.discard')),
-          content: Text(tr(context, 'feed.recovery.discardConfirm')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(tr(context, 'common.close')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(tr(context, 'feed.recovery.discard')),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || !_current || confirmed != true) return;
-      if (_busy != null || _loading || !_policy(row).canDiscard) return;
-    }
     setState(() {
       _busy = row.key;
       _notice = null;
     });
     try {
       if (discard) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(tr(context, 'feed.recovery.discard')),
+            content: Text(tr(context, 'feed.recovery.discardConfirm')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(tr(context, 'common.close')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(tr(context, 'feed.recovery.discard')),
+              ),
+            ],
+          ),
+        );
+        if (!_current || confirmed != true) return;
         await widget.access.discard(row.key);
         if (_current) setState(() => _notice = 'discarded');
       } else {

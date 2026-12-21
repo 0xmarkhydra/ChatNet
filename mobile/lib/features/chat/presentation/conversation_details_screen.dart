@@ -1,10 +1,10 @@
+import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 
 import '../../../api.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
-import '../../../core/widgets/app_icon.dart';
-import '../../../localization.dart';
 
 /// One tappable row in the details screen. A null [onTap] means the backend
 /// feature is not wired yet: it shows a "coming soon" toast and is listed in
@@ -46,12 +46,20 @@ class ConversationDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final canvas = dark ? theme.scaffoldBackgroundColor : socoCanvas;
     final name = '${conversation['name'] ?? 'Hội thoại'}';
     final group = conversation['type'] == 'group';
     return Scaffold(
       key: const ValueKey('conversation-details-screen'),
-      backgroundColor: socoCanvas,
-      appBar: AppBar(title: Text(tr(context, 'chat.details'))),
+      backgroundColor: canvas,
+      appBar: AppBar(
+        backgroundColor: canvas,
+        foregroundColor: dark ? scheme.onSurface : null,
+        title: Text(tr(context, 'chat.details')),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
@@ -75,7 +83,9 @@ class ConversationDetailsScreen extends StatelessWidget {
             Center(
               child: Text(
                 '${conversation['memberCount'] ?? 0} thành viên',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(
+                  color: dark ? scheme.onSurfaceVariant : socoMuted,
+                ),
               ),
             ),
           const SizedBox(height: 14),
@@ -106,81 +116,92 @@ class ConversationDetailsScreen extends StatelessWidget {
     IconData icon,
     String label,
     VoidCallback? onTap,
-  ) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: OutlinedButton.icon(
-        onPressed: onTap ?? () => _soon(context),
-        icon: AppIcon(icon, size: 18),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: socoBlue,
-          side: const BorderSide(color: socoLine),
-          backgroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-        ),
-      ),
-    ),
-  );
-
-  Widget _group(
-    BuildContext context,
-    String title,
-    List<DetailsEntry> rows,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
-        child: Text(
-          title.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: socoMuted,
-            letterSpacing: .4,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: OutlinedButton.icon(
+          onPressed: onTap ?? () => _soon(context),
+          icon: AppIcon(icon, size: 18),
+          label: Text(label),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: dark ? scheme.secondary : socoBlue,
+            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            backgroundColor: dark ? scheme.surface : Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
       ),
-      Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: socoLine),
-          borderRadius: BorderRadius.circular(16),
+    );
+  }
+
+  Widget _group(BuildContext context, String title, List<DetailsEntry> rows) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final secondary = dark ? scheme.onSurfaceVariant : socoMuted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
+          child: Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: secondary,
+              letterSpacing: .4,
+            ),
+          ),
         ),
-        child: Column(
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              ListTile(
-                key: ValueKey('details-${rows[i].title}'),
-                leading: rows[i].icon == null
-                    ? null
-                    : AppIcon(rows[i].icon!, color: socoBlue),
-                title: Text(
-                  rows[i].title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      rows[i].value,
-                      style: const TextStyle(color: socoMuted, fontSize: 13),
+        Material(
+          color: dark ? scheme.surface : Colors.white,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1),
+                ListTile(
+                  key: ValueKey('details-${rows[i].title}'),
+                  leading: rows[i].icon == null
+                      ? null
+                      : AppIcon(
+                          rows[i].icon!,
+                          size: 24,
+                          color: dark ? scheme.secondary : socoBlue,
+                        ),
+                  title: Text(
+                    rows[i].title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
                     ),
-                    const AppIcon(LucideIcons.chevronRight, color: socoMuted),
-                  ],
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        rows[i].value,
+                        style: TextStyle(color: secondary, fontSize: 13),
+                      ),
+                      AppIcon(LucideIcons.chevronRight, color: secondary),
+                    ],
+                  ),
+                  onTap: rows[i].onTap ?? () => _soon(context),
                 ),
-                onTap: rows[i].onTap ?? () => _soon(context),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

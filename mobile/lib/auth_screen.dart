@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,11 +8,9 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'auth_copy.dart';
-import 'core/theme/soco_tokens.dart';
-import 'core/theme/sovo_colors.dart';
+import 'theme.dart' show socoBlue;
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
-import './core/widgets/app_icon.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({
@@ -58,11 +57,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool localeTouched = false;
   static const inputHeight = 60.0;
   static const passwordToggleSize = 44.0;
-  // Role colours follow the light/dark theme (see core/theme/sovo_colors.dart).
-  SovoColors get _c => context.sovo;
-  Color get blue => _c.accent;
-  Color get muted => _c.text2;
-  Color get line => _c.line;
+  static const blue = Color(0xff126df7);
+  static const muted = Color(0xff475569);
+  static const line = Color(0xffe2e8f0);
   String tr(String key) => authCopy[locale]![key]!;
 
   @override
@@ -313,7 +310,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Widget label(String value) => Text(
     value.toUpperCase(),
-    style: TextStyle(
+    style: const TextStyle(
       color: muted,
       fontSize: 11,
       fontWeight: FontWeight.w700,
@@ -341,12 +338,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           builder: (context, child) => DecoratedBox(
             key: ValueKey(frameKey),
             decoration: BoxDecoration(
-              color: _c.surface,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(
                 height == inputHeight ? 18 : 16,
               ),
               border: Border.all(
-                color: focus.hasFocus ? _c.accent : line,
+                color: focus.hasFocus ? const Color(0xff3b82f6) : line,
                 width: focus.hasFocus ? 1.5 : 1,
               ),
             ),
@@ -392,10 +389,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     focusedBorder: InputBorder.none,
     errorBorder: InputBorder.none,
     focusedErrorBorder: InputBorder.none,
-    hintStyle: TextStyle(
+    hintStyle: const TextStyle(
       fontSize: 16,
       fontWeight: FontWeight.w600,
-      color: _c.text3,
+      color: Color(0xff94a3b8),
     ),
   );
 
@@ -413,11 +410,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         minimumSize: Size(0, switchMode ? 48 : 52),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        disabledForegroundColor: _c.text,
-        disabledBackgroundColor: _c.surface,
-        foregroundColor: switchMode ? blue : _c.text,
-        backgroundColor: switchMode ? _c.primarySoft : _c.surface,
-        side: BorderSide(color: switchMode ? _c.primarySoft : line),
+        disabledForegroundColor: const Color(0xff1e293b),
+        disabledBackgroundColor: Colors.white,
+        foregroundColor: switchMode ? blue : const Color(0xff1e293b),
+        backgroundColor: switchMode ? const Color(0xffeff6ff) : Colors.white,
+        side: BorderSide(color: switchMode ? const Color(0xffbfdbfe) : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
           fontSize:
@@ -426,7 +423,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   MediaQuery.sizeOf(context).width >= 768
               ? 13
               : 12,
-          fontWeight: switchMode ? FontWeight.w700 : FontWeight.w700,
+          fontWeight: switchMode ? FontWeight.w800 : FontWeight.w700,
         ),
       ),
       child: Row(
@@ -441,30 +438,44 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Widget submit(String title, VoidCallback? action) => Opacity(
     opacity: action == null ? .6 : 1,
-    // One solid primary button per screen (gradient is kept for messages).
-    child: FilledButton(
-      onPressed: action,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 52),
-        backgroundColor: _c.primary,
-        disabledBackgroundColor: _c.primary,
-        disabledForegroundColor: Colors.white,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [blue, Color(0xff8b5cf6), Color(0xffef4dbb)],
         ),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40126df7),
+            offset: Offset(0, 8),
+            blurRadius: 20,
+            spreadRadius: -4,
+          ),
+        ],
       ),
-      child: Text(title),
+      child: FilledButton(
+        onPressed: action,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          backgroundColor: Colors.transparent,
+          disabledBackgroundColor: Colors.transparent,
+          disabledForegroundColor: Colors.white,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: Colors.white,
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+        child: Text(title),
+      ),
     ),
   );
 
   Widget message(String text, {bool alert = false}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
-      color: alert ? _c.badge.withValues(alpha: .12) : _c.surface2,
-      border: Border.all(color: alert ? _c.badge.withValues(alpha: .3) : line),
+      color: alert ? const Color(0xfffef2f2) : const Color(0xfff1f5f9),
+      border: Border.all(color: alert ? const Color(0xfffee2e2) : line),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Semantics(
@@ -472,7 +483,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       child: Text(
         text,
         style: TextStyle(
-          color: alert ? _c.badge : muted,
+          color: alert ? const Color(0xffbe123c) : muted,
           fontSize: 12,
           height: 1.45,
         ),
@@ -486,7 +497,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
-  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+  String t2(String vi, String en) => switch (locale) {
+    'vi' => vi,
+    'en' => en,
+    _ => authMethodCopy[en]?[locale] ?? en,
+  };
 
   void _unavailable() => ScaffoldMessenger.of(
     context,
@@ -500,23 +515,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     String subtitle,
     VoidCallback onTap, {
     bool primary = false,
-    // Rows inside the shared "other methods" card draw no frame of their own.
-    bool grouped = false,
   }) => Material(
-    color: primary ? _c.primary : Colors.transparent,
-    borderRadius: BorderRadius.circular(grouped ? 0 : SocoTokens.radiusLg),
+    color: primary ? blue : Colors.white,
+    borderRadius: BorderRadius.circular(18),
     child: InkWell(
       key: key,
-      borderRadius: BorderRadius.circular(grouped ? 0 : SocoTokens.radiusLg),
+      borderRadius: BorderRadius.circular(18),
       onTap: busy ? null : onTap,
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: grouped
-            ? null
-            : BoxDecoration(
-                borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-                border: Border.all(color: primary ? _c.primary : line),
-              ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: primary ? blue : line),
+        ),
         child: Row(
           children: [
             Container(
@@ -540,8 +551,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     title,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: primary ? Colors.white : _c.text,
+                      fontWeight: FontWeight.w800,
+                      color: primary ? Colors.white : const Color(0xff0f172a),
                     ),
                   ),
                   Text(
@@ -564,36 +575,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     ),
   );
 
-  /// Password, OTP and phone share one bordered card so Google stays the
-  /// single obvious primary choice.
-  Widget _otherMethodsCard(List<Widget> rows) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: _c.surface,
-      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-      border: Border.all(color: line),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) Divider(height: 1, thickness: 1, color: line),
-          rows[i],
-        ],
-      ],
-    ),
-  );
-
   Widget _chooser() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 10,
     children: [
       Text(
         t2('Chào mừng đến Sovo', 'Welcome to Sovo'),
-        style: TextStyle(
+        style: const TextStyle(
           fontSize: 24,
-          fontWeight: FontWeight.w700,
-          color: _c.text,
+          fontWeight: FontWeight.w800,
+          color: Color(0xff0f172a),
         ),
       ),
       Text(
@@ -601,7 +592,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'Chọn cách đăng nhập nhanh nhất cho bạn.',
           'Pick the fastest way to sign in.',
         ),
-        style: TextStyle(fontSize: 14, color: muted),
+        style: const TextStyle(fontSize: 14, color: muted),
       ),
       const SizedBox(height: 4),
       _methodRow(
@@ -613,43 +604,38 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         _unavailable,
         primary: true,
       ),
-      _otherMethodsCard([
-        _methodRow(
-          const ValueKey('auth-method-password'),
-          LucideIcons.lock,
-          const Color(0xff8b5cf6),
-          t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
-          t2('Dùng email hoặc tên người dùng', 'Use email or username'),
-          () => setState(() {
-            chooser = false;
-            passwordLogin = true;
-            error = '';
-          }),
-          grouped: true,
-        ),
-        _methodRow(
-          const ValueKey('auth-method-otp'),
-          LucideIcons.mailOpen,
-          blue,
-          t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
-          t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
-          () => setState(() {
-            chooser = false;
-            passwordLogin = false;
-            error = '';
-          }),
-          grouped: true,
-        ),
-        _methodRow(
-          const ValueKey('auth-method-phone'),
-          LucideIcons.smartphone,
-          const Color(0xff059669),
-          t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
-          t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
-          _unavailable,
-          grouped: true,
-        ),
-      ]),
+      _methodRow(
+        const ValueKey('auth-method-password'),
+        LucideIcons.lock,
+        const Color(0xff8b5cf6),
+        t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
+        t2('Dùng email hoặc tên người dùng', 'Use email or username'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = true;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-otp'),
+        LucideIcons.mailOpen,
+        blue,
+        t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
+        t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = false;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-phone'),
+        LucideIcons.smartphone,
+        const Color(0xff059669),
+        t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
+        t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
+        _unavailable,
+      ),
       Center(
         child: TextButton(
           key: const ValueKey('auth-mode'),
@@ -663,11 +649,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: Text.rich(
             TextSpan(
               text: t2('Chưa có tài khoản? ', 'No account yet? '),
-              style: TextStyle(color: muted, fontSize: 14),
+              style: const TextStyle(color: muted, fontSize: 14),
               children: [
                 TextSpan(
                   text: t2('Tạo tài khoản', 'Create account'),
-                  style: TextStyle(color: blue, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ],
             ),
@@ -680,7 +669,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'By continuing you agree to the Terms and Privacy Policy.',
         ),
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 11, color: muted),
+        style: const TextStyle(fontSize: 11, color: muted),
       ),
     ],
   );
@@ -704,10 +693,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       autofillHints: hints,
       textAlignVertical: TextAlignVertical.center,
       onChanged: (_) => setState(() {}),
-      style: TextStyle(
+      style: const TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        color: _c.text,
+        color: Color(0xff0f172a),
       ),
       decoration: decoration(hint),
     );
@@ -724,10 +713,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         children: [
           Text(
             t2('Tạo tài khoản mới', 'Create a new account'),
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: _c.text,
+              fontWeight: FontWeight.w800,
+              color: Color(0xff0f172a),
             ),
           ),
           field(
@@ -834,12 +823,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Row(
             spacing: 10,
             children: [
-              Expanded(child: Divider(color: line)),
+              const Expanded(child: Divider(color: line)),
               Text(
                 t2('hoặc đăng ký nhanh', 'or sign up quickly'),
-                style: TextStyle(fontSize: 12, color: muted),
+                style: const TextStyle(fontSize: 12, color: muted),
               ),
-              Expanded(child: Divider(color: line)),
+              const Expanded(child: Divider(color: line)),
             ],
           ),
           Tooltip(
@@ -863,13 +852,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: Text.rich(
                 TextSpan(
                   text: t2('Đã có tài khoản? ', 'Already have an account? '),
-                  style: TextStyle(color: muted, fontSize: 14),
+                  style: const TextStyle(color: muted, fontSize: 14),
                   children: [
                     TextSpan(
                       text: t2('Đăng nhập', 'Sign in'),
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: blue,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -903,7 +892,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: muted,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(44, 44),
                 ),
               ),
             ),
@@ -913,11 +902,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               children: [
                 Text(
                   tr(registering ? 'createSocco' : 'welcome'),
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 Text(
                   tr(registering ? 'connectEmail' : 'discoverCommunity'),
-                  style: TextStyle(fontSize: 12, color: muted),
+                  style: const TextStyle(fontSize: 12, color: muted),
                 ),
               ],
             ),
@@ -931,10 +923,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               focusNode: emailFocus,
               textAlignVertical: TextAlignVertical.center,
               enabled: !busy,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: _c.text,
+                color: Color(0xff0f172a),
               ),
               inputFormatters: [LengthLimitingTextInputFormatter(254)],
               keyboardType: TextInputType.emailAddress,
@@ -958,10 +950,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 focusNode: passwordFocus,
                 textAlignVertical: TextAlignVertical.center,
                 enabled: !busy,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: _c.text,
+                  color: Color(0xff0f172a),
                 ),
                 obscureText: !showPassword,
                 autofillHints: const [AutofillHints.password],
@@ -975,9 +967,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ? null
                     : () => setState(() => showPassword = !showPassword),
                 style: IconButton.styleFrom(
-                  backgroundColor: showPassword ? _c.primarySoft : _c.surface2,
+                  backgroundColor: showPassword
+                      ? const Color(0xffeff6ff)
+                      : const Color(0xfff8fafc),
                   foregroundColor: showPassword ? blue : muted,
-                  disabledForegroundColor: _c.text3,
+                  disabledForegroundColor: const Color(0xff94a3b8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1017,7 +1011,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   style: TextButton.styleFrom(
                     foregroundColor: muted,
                     padding: EdgeInsets.zero,
-                    textStyle: TextStyle(
+                    textStyle: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1027,7 +1021,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   onPressed: busy ? null : toggleMethod,
                   child: Text(
                     tr('forgotPassword'),
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Color(0xff7c3aed),
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -1058,17 +1052,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Row(
             spacing: 10,
             children: [
-              Expanded(child: Divider(color: line)),
+              const Expanded(child: Divider(color: line)),
               Text(
                 tr('or').toUpperCase(),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: 1,
                   color: muted,
                 ),
               ),
-              Expanded(child: Divider(color: line)),
+              const Expanded(child: Divider(color: line)),
             ],
           ),
           Column(
@@ -1123,19 +1117,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        AppIcon(LucideIcons.mail, color: blue, size: 26),
         Text(
           tr('verifyEmail'),
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
-        Text('${tr('otpSent')} $maskedEmail', textAlign: TextAlign.center),
+        Text(
+          '${tr('otpSent')} $maskedEmail',
+          style: const TextStyle(color: muted),
+        ),
         field(
           title: tr('codeLabel'),
-          height: 52,
+          height: 58,
           focus: otpFocus,
           frameKey: 'auth-otp-frame',
           input: TextField(
+            key: const ValueKey('auth-otp-input'),
             controller: otpController,
             focusNode: otpFocus,
             autofocus: true,
@@ -1147,7 +1143,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               LengthLimitingTextInputFormatter(6),
             ],
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 20,
               letterSpacing: 8,
               fontWeight: FontWeight.bold,
@@ -1161,15 +1157,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           secondsLeft > 0
               ? tr('otpTime').replaceAll('{time}', time)
               : tr('otpExpired'),
-          textAlign: TextAlign.center,
+          style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
         ),
         if (error.isNotEmpty) message(error, alert: true),
-        submit(
-          tr('verifyContinue'),
-          busy || otpController.text.length != 6 || secondsLeft <= 0
-              ? null
-              : _verify,
-        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           children: [
@@ -1193,10 +1183,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ],
         ),
+        FilledButton(
+          key: const ValueKey('auth-otp-verify'),
+          onPressed: busy || otpController.text.length != 6 || secondsLeft <= 0
+              ? null
+              : _verify,
+          style: FilledButton.styleFrom(
+            backgroundColor: socoBlue,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
+          ),
+          child: Text(tr('verifyContinue')),
+        ),
         Text(
           tr('otpSafety'),
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 11, color: muted),
+          style: const TextStyle(fontSize: 11, color: muted),
         ),
       ],
     );
@@ -1243,7 +1245,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           children: [
             Text(
               tr('language'),
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: muted,
@@ -1255,7 +1257,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: _c.surface,
+                color: Colors.white,
                 border: Border.all(color: line),
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1265,11 +1267,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   isDense: true,
                   value: locale,
                   isExpanded: true,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: muted,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
+                  // Keep non-selected language labels out of the closed
+                  // button's layout; the menu still renders every native name.
+                  selectedItemBuilder: (_) => [
+                    for (final entry in authLanguages.entries)
+                      entry.key == locale
+                          ? Text(entry.value)
+                          : const SizedBox.shrink(),
+                  ],
                   items: authLanguages.entries
                       .map(
                         (e) => DropdownMenuItem(
@@ -1294,7 +1304,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         TextButton(
           onPressed: widget.onDemo,
-          child: Text(tr('demo'), style: TextStyle(fontSize: 11)),
+          child: Text(tr('demo'), style: const TextStyle(fontSize: 11)),
         ),
       ],
     ),
@@ -1307,7 +1317,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final keyboard = media.viewInsets.bottom > 0;
     final open = expanded || keyboard;
     return Scaffold(
-      backgroundColor: _c.bg,
+      backgroundColor: const Color(0xFF0F172A),
       body: LayoutBuilder(
         builder: (context, box) {
           final h = box.maxHeight;
@@ -1327,23 +1337,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   left: 0,
                   right: 0,
                   height: cardTop + 40,
-                  // No photo behind the sign-in (it inverted badly in dark
-                  // mode): a multilingual chat illustration on the bg role.
-                  child: Opacity(
-                    opacity:
-                        ((cardTop - compactTop) /
-                                (restTop - compactTop).clamp(1, 9999))
-                            .clamp(0.0, 1.0),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: media.padding.top + 72,
-                        right: 24,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/auth-hero.jpg',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Color(0xFF1E1B4B)),
                       ),
-                      child: const Align(
-                        alignment: Alignment.topRight,
-                        child: _AuthChatIllustration(),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x330F172A), Color(0xCC0F172A)],
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
                 Positioned(
@@ -1357,13 +1370,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         child: _AuthBrandIcon(),
                       ),
                       const SizedBox(width: 12),
-                      Text(
+                      const Text(
                         'Sovo',
                         style: TextStyle(
                           fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.3,
-                          color: _c.text,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.5,
+                          color: Colors.white,
                         ),
                       ),
                     ],
@@ -1381,20 +1394,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             .clamp(0.0, 1.0),
                     child: Align(
                       alignment: Alignment.bottomLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: tablet ? 1 : .62,
-                        child: Text(
-                          tr('brandSubtitle'),
-                          maxLines: 3,
-                          overflow: TextOverflow.clip,
-                          // Display 28/34 · 700.
-                          style: TextStyle(
-                            fontSize: 28,
-                            height: 34 / 28,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -.3,
-                            color: _c.text,
-                          ),
+                      child: Text(
+                        tr('brandSubtitle'),
+                        maxLines: 3,
+                        overflow: TextOverflow.clip,
+                        style: const TextStyle(
+                          fontSize: 26,
+                          height: 1.2,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.4,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -1409,11 +1418,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: tablet ? 560 : 520),
                       child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: _c.surface,
-                          border: Border(top: BorderSide(color: _c.line)),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(SocoTokens.radius2xl),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(28),
                           ),
                         ),
                         child: NotificationListener<ScrollNotification>(
@@ -1487,52 +1495,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// Three chat bubbles in different languages: the app's subject, drawn with
-/// role colours so it reads the same in light and dark mode.
-class _AuthChatIllustration extends StatelessWidget {
-  const _AuthChatIllustration();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.sovo;
-    Widget bubble(String text, {bool mine = false, double indent = 0}) =>
-        Padding(
-          padding: EdgeInsets.only(right: indent, bottom: SocoTokens.space2),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: mine ? c.bubbleOut : null,
-              color: mine ? null : c.bubbleIn,
-              border: mine || c.isDark ? null : Border.all(color: c.line),
-              borderRadius: BorderRadius.circular(SocoTokens.radiusBubble),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Text(
-                text,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: mine ? Colors.white : c.text,
-                ),
-              ),
-            ),
-          ),
-        );
-    return ExcludeSemantics(
-      child: Column(
-        key: const ValueKey('auth-chat-illustration'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          bubble('Xin chào! 👋', indent: 18),
-          bubble('Hello there!', mine: true),
-          bubble('你好 · こんにちは', indent: 10),
-        ],
       ),
     );
   }

@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/mobile_subtab_bar.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
@@ -21,7 +23,116 @@ Future<void> open(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> settleNav(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
+}
+
+class _ExploreSuggestionsDemoApi extends DemoApi {
+  @override
+  Future<dynamic> request(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    if (method == 'GET' && path == '/api/users/suggestions') {
+      return [
+        for (var i = 0; i < 16; i++)
+          {
+            'id': 500 + i,
+            'username': 'fixtureperson$i',
+            'displayName': 'Fixture Person $i',
+          },
+      ];
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets(
+    'DM-03 compact Explore suggestions have OLED contrast and still filter',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _ExploreSuggestionsDemoApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(
+            body: ExploreScreen(api: api, query: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.fling(
+        key('explore-compact-all'),
+        const Offset(-220, 0),
+        1000,
+      );
+      await settleNav(tester);
+      final scroll = key('explore-horizontal-tabs');
+      final strip = tester.widget<Container>(
+        find.ancestor(of: scroll, matching: find.byType(Container)).first,
+      );
+      expect(
+        (strip.decoration! as BoxDecoration).color,
+        SocoDarkColors.surface,
+      );
+      final selected = key('explore-tab-people');
+      final pill = tester.widget<AnimatedContainer>(selected);
+      expect(
+        (pill.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      final title = tester.widget<Text>(
+        find.descendant(of: selected, matching: find.byType(Text)),
+      );
+      expect(title.style!.color, SocoDarkColors.accentText);
+      final contrast =
+          (SocoDarkColors.accentText.computeLuminance() + .05) /
+          (SocoDarkColors.surfaceSoft.computeLuminance() + .05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+      await tap(tester, 'explore-tab-posts');
+      final chosen = tester.widget<AnimatedContainer>(key('explore-tab-posts'));
+      expect(
+        (chosen.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      await tap(tester, 'explore-tab-all');
+
+      final input = key('explore-compact-search');
+      expect(
+        tester.widget<TextField>(input).decoration!.fillColor,
+        SocoDarkColors.surface,
+      );
+      final people = key('explore-compact-people-card');
+      final card =
+          tester.widget<Container>(people).decoration! as BoxDecoration;
+      expect(card.color, SocoDarkColors.surface);
+      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(
+        tester.widget<Text>(find.text('fixtureperson0')).style!.color,
+        SocoDarkColors.ink,
+      );
+      expect(
+        tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
+        SocoDarkColors.muted,
+      );
+      await tester.enterText(input, 'query-not-matching-anyone');
+      await tester.pumpAndSettle();
+      expect(people, findsNothing);
+      await tester.enterText(input, '');
+      await tester.pumpAndSettle();
+      expect(people, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('filter pills and badges stay centered with equal heights', (
     tester,
   ) async {
@@ -44,6 +155,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildSocoDarkTheme(),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -64,14 +176,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('test-strip'));
+    final background = tester.widget<Container>(
+      find
+          .ancestor(
+            of: key('test-strip-scroll'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect((background.decoration! as BoxDecoration).color, Colors.transparent);
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
     expect(tester.getSize(strip).height, 46);
-    // Filter chips are 34px tall in the Sovo refresh.
-    expect(tester.getSize(all).height, 34);
-    expect(tester.getSize(unread).height, 34);
-    expect(tester.getSize(group).height, 34);
+    expect(tester.getSize(all).height, 30);
+    expect(tester.getSize(unread).height, 30);
+    expect(tester.getSize(group).height, 30);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -114,15 +234,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
     expect(tester.getSize(filters).height, 46);
-    // Sovo chips are wider, so "Nhóm" starts past the 390px edge of the
-    // horizontally scrolling strip: scroll it into view, then tap.
-    await tap(tester, 'chat-folder-groups');
+    await tester.tap(key('chat-folder-groups'));
+    await tester.pumpAndSettle();
     expect(tester.getSize(filters).height, 46);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'contacts tabs stay visible and body swipe changes only the subpage',
+    'compact Contacts tabs stay usable while the list scrolls and swipes',
     (tester) async {
       final api = DemoApi();
       for (var i = 0; i < 14; i++) {
@@ -136,65 +255,115 @@ void main() {
         api.friends.add({...person, 'status': 'accepted'});
       }
       await open(tester, api);
-      await tester.tap(key('nav-contacts'));
-      for (var i = 0; i < 15; i++) {
+      await tap(tester, 'nav-contacts');
+      await settleNav(tester);
+      final seededFriend = key('friend-row-200');
+      for (var step = 0; step < 12 && seededFriend.evaluate().isEmpty; step++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
-      // Phone contacts: the "Bạn bè / Lời mời" segments sit in a fixed
-      // header above the friends list (no separate tab strip any more).
-      final segments = key('contacts-tab-0');
+      expect(seededFriend, findsOneWidget);
+
+      final friends = key('contacts-tab-0');
+      final invites = key('contacts-tab-2');
       final scroll = key('contacts-friends-scroll');
-      final top = tester.getTopLeft(segments).dy;
-      final height = tester.getSize(segments).height;
+      final more = find.byTooltip('Thêm');
+      final friendsRect = tester.getRect(friends);
+      final invitesRect = tester.getRect(invites);
+      expect(friendsRect.height, 44);
+      expect(invitesRect.height, friendsRect.height);
+      expect(friends.hitTestable(), findsOneWidget);
+      expect(invites.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(friends).dy, tester.getCenter(invites).dy);
+      expect(key('mobile-header-slot'), findsNothing);
+      expect(key('nav-contacts').hitTestable(), findsOneWidget);
+      final scroller = find
+          .descendant(of: scroll, matching: find.byType(Scrollable))
+          .first;
+
       await tester.drag(scroll, const Offset(0, -430));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(segments).dy, top);
-      expect(tester.getSize(segments).height, height);
-      // A body swipe moves to the adjacent subpage only.
-      await tester.fling(scroll, const Offset(-240, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(key('contacts-groups-screen'), findsOneWidget);
-      expect(key('nav-contacts'), findsOneWidget);
-      await tester.fling(
-        key('contacts-groups-screen'),
-        const Offset(240, 0),
-        1000,
+      await settleNav(tester);
+      expect(
+        tester.state<ScrollableState>(scroller).position.pixels,
+        greaterThan(0),
       );
-      await tester.pumpAndSettle();
-      expect(scroll, findsOneWidget);
-      expect(tester.getTopLeft(segments).dy, top);
+      expect(tester.getRect(friends), friendsRect);
+      expect(tester.getRect(invites), invitesRect);
+      expect(key('nav-contacts').hitTestable(), findsNothing);
+
+      final moreY = tester.getTopLeft(more).dy;
+      final groups = key('contacts-groups-screen');
+      await tester.fling(scroll, const Offset(-240, 0), 1000);
+      await settleNav(tester);
+      expect(groups.hitTestable(), findsOneWidget);
+      expect(scroll, findsNothing);
+      expect(tester.getTopLeft(more).dy, moreY);
+
+      await tester.fling(groups, const Offset(240, 0), 1000);
+      await settleNav(tester);
+      expect(scroll.hitTestable(), findsOneWidget);
+      expect(tester.getRect(friends), friendsRect);
+      expect(tester.getRect(invites), invitesRect);
+
+      await tester.tap(invites);
+      await settleNav(tester);
+      expect(key('friend-invitation-screen').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('explore swipe keeps tabs fixed across categories', (
-    tester,
-  ) async {
-    await open(tester, DemoApi());
-    // Explore opens from the chat header; on mobile "All" is a compact list
-    // with its own search field rather than the shell's header search.
-    await tap(tester, 'header-explore');
-    final strip = key('explore-fixed-tabs');
-    final originalHeight = tester.getSize(strip).height;
-    expect(originalHeight, 46);
-    await tester.drag(key('explore-compact-all'), const Offset(0, -450));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(strip).height, originalHeight);
-    await tester.drag(key('explore-compact-all'), const Offset(0, 280));
-    await tester.pumpAndSettle();
-    await tester.enterText(key('explore-compact-search'), 'not a person');
-    await tester.pumpAndSettle();
-    await tester.fling(key('explore-compact-all'), const Offset(-220, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(key('explore-scroll-people'), findsOneWidget);
-    expect(tester.getSize(strip).height, originalHeight);
-    await tester.fling(
-      key('explore-scroll-people'),
-      const Offset(-220, 0),
-      1000,
-    );
-    await tester.pumpAndSettle();
-    expect(key('explore-scroll-posts'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Explore keeps category tabs fixed and isolates overview search',
+    (tester) async {
+      await open(tester, _ExploreSuggestionsDemoApi());
+      await tap(tester, 'nav-discover');
+      await settleNav(tester);
+      final overview = key('explore-compact-all');
+      final search = key('explore-compact-search');
+      final strip = key('explore-fixed-tabs');
+      // IA-001: Khám phá is a bottom tab, so it shows the market entry and
+      // no back button.
+      final back = key('explore-back');
+      final market = key('explore-market');
+      final people = key('explore-scroll-people');
+      final posts = key('explore-scroll-posts');
+
+      expect(overview.hitTestable(), findsOneWidget);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsOneWidget);
+      expect(strip, findsNothing);
+      expect(find.text('Fixture Person 0'), findsOneWidget);
+      await tester.enterText(search, 'query-not-matching-anyone');
+      await settleNav(tester);
+      expect(find.text('Fixture Person 0'), findsNothing);
+      expect(find.textContaining('Chưa có gợi ý kết nối.'), findsOneWidget);
+
+      await tester.fling(overview, const Offset(-220, 0), 1000);
+      await settleNav(tester);
+      expect(people.hitTestable(), findsOneWidget);
+      expect(search, findsNothing);
+      expect(find.text('Fixture Person 0'), findsOneWidget);
+      expect(tester.getSize(strip).height, 46);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsNothing);
+      final peopleScroller = find
+          .descendant(of: people, matching: find.byType(Scrollable))
+          .first;
+      await tester.drag(people, const Offset(0, -430));
+      await settleNav(tester);
+      expect(
+        tester.state<ScrollableState>(peopleScroller).position.pixels,
+        greaterThan(0),
+      );
+      expect(tester.getSize(strip).height, 46);
+      expect(strip.hitTestable(), findsOneWidget);
+
+      await tester.fling(people, const Offset(-220, 0), 1000);
+      await settleNav(tester);
+      expect(posts.hitTestable(), findsOneWidget);
+      expect(people, findsNothing);
+      expect(search, findsNothing);
+      expect(tester.getSize(strip).height, 46);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

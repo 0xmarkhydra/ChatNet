@@ -351,7 +351,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       if (failed)
         TextButton(
           onPressed: () => _load(append: failedAppend),
-          child: Text(tr(context, 'ui.retry')),
+          child: Text(tr(context, 'topic.loadRetry')),
         ),
     ],
   );

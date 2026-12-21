@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -5,7 +6,6 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'feed_post_links.dart';
 import 'theme.dart';
-import './core/widgets/app_icon.dart';
 
 /// Native counterpart to the PWA share/repost dialog. Only server-confirmed
 /// writes update the feed; failed writes preserve the quote draft.

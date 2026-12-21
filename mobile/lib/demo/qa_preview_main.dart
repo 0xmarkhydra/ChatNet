@@ -16,17 +16,22 @@ void main() {
   }
   runApp(
     SocoApp(
-      api: _createQaApi(signedIn: Uri.base.queryParameters['auth'] != '1'),
+      api: createQaPreviewApi(
+        signedIn: Uri.base.queryParameters['auth'] != '1',
+      ),
     ),
   );
 }
 
-_QaProfileApi _createQaApi({bool signedIn = true}) {
+@visibleForTesting
+DemoApi createQaPreviewApi({bool signedIn = true, Uri? assetsBase}) {
   final api = _QaProfileApi();
   api.session = {
     'user': {...api.user, 'email': 'qa@soco.local'},
   };
-  final image = Uri.base.resolve('assets/assets/profile-cover.png').toString();
+  final image = (assetsBase ?? Uri.base)
+      .resolve('assets/assets/profile-cover.jpg')
+      .toString();
   for (final post in api.posts) {
     final attachments = post['attachments'];
     if (attachments is List) {
@@ -47,11 +52,6 @@ _QaProfileApi _createQaApi({bool signedIn = true}) {
       }
     }
   }
-  String qaImage(String name) =>
-      Uri.base.resolve('assets/qa_assets/$name.png').toString();
-  api.session = {
-    'user': {...api.user, 'avatarUrl': qaImage('avatar')},
-  };
   api.profile['bio'] =
       'Thiết kế sản phẩm, cà phê và những cuộc trò chuyện tử tế.';
   api.profile['city'] = 'Hà Nội';
@@ -78,11 +78,7 @@ _QaProfileApi _createQaApi({bool signedIn = true}) {
                   : now.subtract(const Duration(days: 1)))
               .toIso8601String(),
       if (entry.$2.isNotEmpty) 'title': entry.$2,
-      'attachment': {
-        'kind': 'image',
-        'name': entry.$1,
-        'url': qaImage(entry.$1),
-      },
+      'attachment': {'kind': 'image', 'name': entry.$1, 'url': image},
     });
   }
   api.posts.insert(0, {
@@ -95,7 +91,7 @@ _QaProfileApi _createQaApi({bool signedIn = true}) {
     'liked': false,
     'comments': <Json>[],
     'attachments': [
-      {'kind': 'image', 'name': 'coffee.png', 'url': qaImage('coffee')},
+      {'kind': 'image', 'name': 'profile-cover.jpg', 'url': image},
     ],
     'createdAt': now.toIso8601String(),
   });

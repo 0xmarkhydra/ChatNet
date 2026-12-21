@@ -112,6 +112,8 @@ class AmbientLive {
       _fail(
         e.status == 404
             ? 'backend_missing'
+            : e.status == 429
+            ? 'rate_limited'
             : e.status == 503
             ? 'provider_unavailable'
             : null,

@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/soco_tokens.dart';
-import '../theme/sovo_colors.dart';
-
 /// A compact, independently scrollable filter strip shared by the mobile
 /// inbox, contacts directory and Explore. It is placed outside the body scroll.
 class MobileSubtabBar extends StatefulWidget {
@@ -15,6 +12,7 @@ class MobileSubtabBar extends StatefulWidget {
     this.badges = const {},
     this.longPressActions = const {},
     this.scrollKey,
+    this.useDarkPalette = false,
   }) : assert(labels.length == tabKeys.length);
 
   final List<String> labels;
@@ -24,6 +22,7 @@ class MobileSubtabBar extends StatefulWidget {
   final Map<int, Widget> badges;
   final Map<int, VoidCallback> longPressActions;
   final Key? scrollKey;
+  final bool useDarkPalette;
 
   /// Match the inbox swipe threshold; a slow drag or a boundary swipe is a no-op.
   static void selectAdjacent({
@@ -47,7 +46,9 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
   @override
   void initState() {
     super.initState();
-    _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    if (widget.selectedIndex > 0) {
+      _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    }
   }
 
   @override
@@ -87,78 +88,83 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     _anchors.removeWhere((key, _) => !widget.tabKeys.contains(key));
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    final c = context.sovo;
-    // Filter chips: 34 tall; selected = primarySoft, others = line outline.
-    return SizedBox(
-      height: 46,
-      width: double.infinity,
-      child: SingleChildScrollView(
-        key: widget.scrollKey,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(
-          horizontal: SocoTokens.space4,
-          vertical: 6,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+      child: Container(
+        decoration: BoxDecoration(
+          color: widget.useDarkPalette ? colors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(22),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < widget.labels.length; i++) ...[
-              if (i > 0) const SizedBox(width: SocoTokens.space2),
-              Semantics(
-                key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
-                selected: i == widget.selectedIndex,
-                button: true,
-                child: InkWell(
-                  key: widget.tabKeys[i],
-                  borderRadius: BorderRadius.circular(17),
-                  onTap: () => widget.onSelected(i),
-                  onLongPress: widget.longPressActions[i],
-                  child: AnimatedContainer(
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SocoTokens.space3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: i == widget.selectedIndex
-                          ? c.primarySoft
-                          : Colors.transparent,
-                      border: Border.all(
-                        color: i == widget.selectedIndex
-                            ? c.primarySoft
-                            : c.line,
+        height: 44,
+        width: double.infinity,
+        child: SingleChildScrollView(
+          key: widget.scrollKey,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < widget.labels.length; i++)
+                Semantics(
+                  key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
+                  selected: i == widget.selectedIndex,
+                  button: true,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: () => widget.onSelected(i),
+                    onLongPress: widget.longPressActions[i],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 7,
                       ),
-                      borderRadius: BorderRadius.circular(17),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.labels[i],
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: i == widget.selectedIndex
-                                ? c.onPrimarySoft
-                                : c.text2,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      child: AnimatedContainer(
+                        key: widget.tabKeys[i],
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: i == widget.selectedIndex
+                              ? (widget.useDarkPalette
+                                    ? colors.surfaceContainerHigh
+                                    : colors.primary)
+                              : colors.surface,
+                          borderRadius: BorderRadius.circular(15),
                         ),
-                        if (widget.badges[i] != null) ...[
-                          const SizedBox(width: 6),
-                          SizedBox(height: 18, child: widget.badges[i]!),
-                        ],
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              widget.labels[i],
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: i == widget.selectedIndex
+                                    ? (widget.useDarkPalette
+                                          ? colors.secondary
+                                          : colors.onPrimary)
+                                    : colors.onSurface,
+                                fontWeight: i == widget.selectedIndex
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                            if (widget.badges[i] != null) ...[
+                              const SizedBox(width: 5),
+                              SizedBox(height: 18, child: widget.badges[i]!),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

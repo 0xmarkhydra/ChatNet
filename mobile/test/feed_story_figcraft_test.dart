@@ -1,0 +1,455 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:soco/api.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/data/chat_local_state.dart';
+import 'package:soco/feed_story_viewer.dart';
+import 'package:soco/localization.dart';
+
+class _StoryReactionApi extends DemoApi {
+  final reactions = <({String method, String path, String? emoji})>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (path == '/api/stories/701/like') {
+      if (method != 'GET') {
+        reactions.add((
+          method: method,
+          path: path,
+          emoji: body?['emoji'] as String?,
+        ));
+      }
+      return <String, dynamic>{};
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _StoryReplyFailureApi extends DemoApi {
+  int recipientReads = 0;
+  int messageWrites = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/conversations/direct') {
+      recipientReads++;
+      throw const ApiError('fixture unavailable', 503);
+    }
+    if (method == 'POST' && path.endsWith('/messages')) {
+      messageWrites++;
+      throw StateError('No message should be sent by this fixture');
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _StoryReplyExpiryApi extends DemoApi {
+  final recipient = Completer<void>();
+  int recipientReads = 0;
+  int messageWrites = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/conversations/direct') {
+      recipientReads++;
+      await recipient.future;
+      return {'id': 2, 'type': 'direct', 'otherUsername': 'fixture-sender'};
+    }
+    if (method == 'GET' && path == '/api/conversations/2/e2ee/status') {
+      return {'mode': 'legacy', 'autoEnabled': false};
+    }
+    if (method == 'POST' && path.endsWith('/messages')) {
+      messageWrites++;
+      throw StateError('No message should be sent by this fixture');
+    }
+    return super.request(method, path, body);
+  }
+}
+
+Future<void> _showStory(
+  WidgetTester tester,
+  Size size,
+  double scale, {
+  DemoApi? fixture,
+  bool pause = true,
+  DateTime Function() replyNow = DateTime.now,
+  String locale = 'vi',
+  List<Json> stories = const [
+    {
+      'id': 701,
+      'author': 'somebody-else',
+      'authorDisplayName': 'Story author',
+      'text': 'Synthetic story',
+    },
+  ],
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+  final api = fixture ?? DemoApi();
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: true,
+        ),
+        child: UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: child!,
+        ),
+      ),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => FeedStoryViewer(
+                api: api,
+                stories: stories,
+                replyNow: replyNow,
+                initialIndex: 0,
+                onSeen: (_) {},
+                onDelete: (_) {},
+                onProfile: (_) {},
+              ),
+            ),
+            child: const Text('Open story'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open story'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  if (pause) {
+    await tester.tap(find.byKey(const ValueKey('story-pause')));
+  }
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('FD-08 preserves content, dismiss, and reply availability', (
+    tester,
+  ) async {
+    await _showStory(tester, const Size(390, 844), 1);
+    expect(find.text('Synthetic story'), findsOneWidget);
+    expect(find.byKey(const ValueKey('story-reply-pill')), findsOneWidget);
+    expect(find.byKey(const ValueKey('story-active-progress')), findsOneWidget);
+    final send = find.byKey(const ValueKey('story-reply-send'));
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    expect(tester.getSize(send).height, greaterThanOrEqualTo(44));
+
+    await tester.enterText(find.byType(TextField), 'Local draft only');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+    expect(find.text('Local draft only'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('feed-story-viewer-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(FeedStoryViewer), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact FD-08 leaves six reaction targets and the reply field', (
+    tester,
+  ) async {
+    await _showStory(tester, const Size(320, 568), 1.5);
+    final reactions = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('story-reaction-'),
+    );
+    expect(reactions, findsNWidgets(6));
+    expect(tester.getSize(reactions.first).width, greaterThanOrEqualTo(44));
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final (locale, labels) in [
+    ('vi', ['Thích', 'Yêu thích', 'Haha', 'Bất ngờ', 'Buồn', 'Phẫn nộ']),
+    ('en', ['Like', 'Love', 'Haha', 'Wow', 'Sad', 'Angry']),
+  ]) {
+    testWidgets(
+      'Story reaction labels and selected state stay accurate in $locale',
+      (tester) async {
+        final api = _StoryReactionApi();
+        await _showStory(
+          tester,
+          const Size(320, 568),
+          1.5,
+          fixture: api,
+          locale: locale,
+        );
+        const emojis = ['👍', '❤️', '😂', '😮', '😢', '😡'];
+        Finder reaction(String emoji) =>
+            find.byKey(ValueKey('story-reaction-$emoji'));
+        for (var index = 0; index < emojis.length; index++) {
+          final button = reaction(emojis[index]);
+          final data = tester.getSemantics(button).getSemanticsData();
+          expect(data.label, labels[index]);
+          expect(data.hasAction(SemanticsAction.tap), isTrue);
+          expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+        }
+
+        final love = reaction('❤️');
+        bool? selected() => tester
+            .widget<Semantics>(
+              find.descendant(of: love, matching: find.byType(Semantics)).first,
+            )
+            .properties
+            .selected;
+        void activate() {
+          final node = tester.getSemantics(love);
+          node.owner!.performAction(node.id, SemanticsAction.tap);
+        }
+
+        expect(selected(), isFalse);
+        activate();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(selected(), isTrue);
+        expect(api.reactions.single, (
+          method: 'PUT',
+          path: '/api/stories/701/like',
+          emoji: '❤️',
+        ));
+        expect(
+          tester
+              .widget<AnimatedScale>(
+                find
+                    .descendant(of: love, matching: find.byType(AnimatedScale))
+                    .first,
+              )
+              .duration,
+          Duration.zero,
+        );
+        activate();
+        await tester.pump();
+        expect(selected(), isFalse);
+        expect(api.reactions.last, (
+          method: 'DELETE',
+          path: '/api/stories/701/like',
+          emoji: null,
+        ));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
+
+  testWidgets(
+    'Story navigation only exposes actions for actual neighboring stories',
+    (tester) async {
+      final data = [
+        for (var i = 0; i < 3; i++)
+          <String, dynamic>{
+            'id': 800 + i,
+            'author': i == 2 ? 'different-author' : 'same-author',
+            'authorDisplayName': i == 2 ? 'Another author' : 'Story author',
+            'text': 'Story page ${i + 1}',
+          },
+      ];
+      await _showStory(tester, const Size(320, 568), 1.5, stories: data);
+      final next = find.bySemanticsLabel('Tin tiếp theo');
+      final previous = find.bySemanticsLabel('Tin trước');
+      final finish = find.bySemanticsLabel('Kết thúc xem tin');
+      final close = find.byKey(const ValueKey('feed-story-viewer-close'));
+
+      Future<void> activate(Finder target) async {
+        expect(target, findsOneWidget);
+        final node = tester.getSemantics(target);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      expect(find.text('Story page 1'), findsOneWidget);
+      expect(previous, findsNothing);
+      expect(finish, findsNothing);
+      await activate(next);
+      expect(find.text('Story page 2'), findsOneWidget);
+      await activate(previous);
+      expect(find.text('Story page 1'), findsOneWidget);
+
+      // Physical tapping keeps the same right-hand zone and does not depend on semantics.
+      final rect = tester.getRect(
+        find.byKey(const ValueKey('story-gesture-surface')),
+      );
+      await tester.tapAt(Offset(rect.left + rect.width * .8, rect.center.dy));
+      await tester.pump();
+      expect(find.text('Story page 2'), findsOneWidget);
+
+      await activate(next);
+      expect(find.text('Story page 3'), findsOneWidget);
+      expect(next, findsNothing);
+      expect(previous, findsOneWidget);
+      expect(close, findsOneWidget);
+      await activate(finish);
+      expect(find.byType(FeedStoryViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final expired in [false, true]) {
+    testWidgets(
+      'Story reply feedback matches retry availability (expired: $expired)',
+      (tester) async {
+        final api = _StoryReplyFailureApi();
+        final now = DateTime.now();
+        await _showStory(
+          tester,
+          const Size(320, 568),
+          1.5,
+          fixture: api,
+          pause: !expired,
+          stories: [
+            {
+              'id': 901,
+              'author': 'fixture-sender',
+              'authorDisplayName': 'Story author',
+              'text': 'Synthetic reply story',
+              'createdAt': now
+                  .subtract(const Duration(minutes: 2))
+                  .toIso8601String(),
+              'expiresAt': now
+                  .add(Duration(minutes: expired ? -1 : 15))
+                  .toIso8601String(),
+            },
+          ],
+        );
+        if (expired) {
+          expect(find.byKey(const ValueKey('story-expired')), findsOneWidget);
+          expect(find.byType(TextField), findsNothing);
+          expect(find.text('Synthetic reply story'), findsNothing);
+          expect(api.recipientReads, 0);
+          expect(api.messageWrites, 0);
+          expect(find.text('Tin này không còn nhận phản hồi.'), findsOneWidget);
+          await tester.pumpWidget(const SizedBox.shrink());
+          return;
+        }
+        final field = find.byType(TextField);
+        const draft = 'Nội dung phản hồi thử nghiệm';
+        await tester.enterText(field, draft);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final storyFeedback = find.byKey(
+          const ValueKey('story-reply-feedback'),
+        );
+        expect(storyFeedback, findsOneWidget);
+        final node = tester.getSemantics(storyFeedback);
+        final data = node.getSemanticsData();
+        expect(
+          data.label,
+          expired
+              ? 'Tin này không còn nhận phản hồi.'
+              : 'Chưa gửi được. Thử lại',
+        );
+        expect(data.hasAction(SemanticsAction.tap), !expired);
+        expect(
+          tester.widget<Semantics>(storyFeedback).properties.liveRegion,
+          isTrue,
+        );
+        expect(tester.widget<TextField>(field).controller!.text, draft);
+        expect(api.recipientReads, expired ? 0 : 1);
+        expect(api.messageWrites, 0);
+
+        if (!expired) {
+          final state = ChatLocalState.shared(api);
+          final previous = state.storyReplyDrafts[901]?.clientId;
+          expect(previous, isNotNull);
+          expect(
+            tester.getSize(storyFeedback).height,
+            greaterThanOrEqualTo(44),
+          );
+          node.owner!.performAction(node.id, SemanticsAction.tap);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(api.recipientReads, 2);
+          expect(api.messageWrites, 0);
+          expect(state.storyReplyDrafts[901]?.clientId, previous);
+          expect(tester.widget<TextField>(field).controller!.text, draft);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
+
+  for (final lookupSucceeds in [true, false]) {
+    testWidgets(
+      'Story expires during reply lookup (success: $lookupSucceeds)',
+      (tester) async {
+        final api = _StoryReplyExpiryApi();
+        var now = DateTime(2026, 12, 19, 12);
+        final expiresAt = now.add(const Duration(seconds: 1));
+        await _showStory(
+          tester,
+          const Size(320, 568),
+          1.5,
+          fixture: api,
+          replyNow: () => now,
+          stories: [
+            {
+              'id': 902,
+              'author': 'fixture-sender',
+              'authorDisplayName': 'Story author',
+              'text': 'Synthetic expiring story',
+              'createdAt': now
+                  .subtract(const Duration(minutes: 2))
+                  .toIso8601String(),
+              'expiresAt': expiresAt.toIso8601String(),
+            },
+          ],
+        );
+        final field = find.byType(TextField);
+        const draft = 'Giữ phản hồi chưa gửi';
+        await tester.enterText(field, draft);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+        await tester.pump();
+        expect(api.recipientReads, 1);
+        final feedback = find.byKey(const ValueKey('story-reply-feedback'));
+        expect(
+          tester.getSemantics(feedback).getSemanticsData().label,
+          'Đang gửi...',
+        );
+
+        now = expiresAt;
+        if (lookupSucceeds) {
+          api.recipient.complete();
+        } else {
+          api.recipient.completeError(
+            const ApiError('fixture lookup failure', 503),
+          );
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final notice = tester.getSemantics(feedback).getSemanticsData();
+        expect(notice.label, 'Tin này không còn nhận phản hồi.');
+        expect(notice.hasAction(SemanticsAction.tap), isFalse);
+        expect(tester.widget<TextField>(field).controller!.text, draft);
+        expect(api.messageWrites, 0);
+        expect(ChatLocalState.shared(api).outbox, isEmpty);
+        expect(api.recipientReads, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
+}
