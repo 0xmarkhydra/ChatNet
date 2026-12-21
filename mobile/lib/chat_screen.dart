@@ -4274,13 +4274,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           await Navigator.of(context).push<void>(
             MaterialPageRoute<void>(
               builder: (routeContext) => Scaffold(
-                appBar: AppBar(
-                  title: Text(tr(routeContext, 'chat.callHistory')),
-                ),
-                body: CallHistoryScreen(
-                  api: widget.api,
-                  conversationId: conversationId,
-                  onOpenConversation: (_) => Navigator.of(routeContext).pop(),
+                body: SafeArea(
+                  child: CallHistoryScreen(
+                    api: widget.api,
+                    conversationId: conversationId,
+                    conversationTitle: room['name']?.toString(),
+                    onBack: () => Navigator.of(routeContext).pop(),
+                    onStartCall: () {
+                      Navigator.of(routeContext).pop();
+                      showCallSurface(
+                        context,
+                        api: widget.api,
+                        conversation: room,
+                        video: false,
+                      );
+                    },
+                    onOpenConversation: (_) => Navigator.of(routeContext).pop(),
+                  ),
                 ),
               ),
             ),
