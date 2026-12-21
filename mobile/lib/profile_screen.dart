@@ -1112,11 +1112,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         ? 'Người dùng đã chặn'
                                         : section == 'saved'
                                         ? 'Bài viết đã lưu'
-                                        : 'Cài đặt',
-                                    style: const TextStyle(
+                                        : tr(context, 'common.settings'),
+                                    style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w800,
-                                      color: socoNavy,
+                                      color: _settingsInk(context),
                                     ),
                                   ),
                                 ),
@@ -1224,20 +1224,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
+                          Text(
                             'Quyền riêng tư tài khoản',
                             style: TextStyle(
-                              color: socoNavy,
+                              color: _settingsInk(context),
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 3),
-                          const Text(
+                          Text(
                             'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
                             'Thiết lập lưu trên máy chủ.',
                             style: TextStyle(
-                              color: Color(0xFF758274),
+                              color: _settingsMuted(context),
                               fontSize: 12,
                             ),
                           ),
@@ -1331,10 +1331,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFE11D48),
-                          backgroundColor: Colors.white,
+                          foregroundColor: _settingsUseOled(context)
+                              ? SocoDarkColors.reactionLike
+                              : const Color(0xFFE11D48),
+                          backgroundColor: _settingsSurface(context),
                           minimumSize: const Size.fromHeight(52),
-                          side: const BorderSide(color: Color(0xFFFECDD3)),
+                          side: BorderSide(
+                            color: _settingsUseOled(context)
+                                ? _settingsLine(context)
+                                : const Color(0xFFFECDD3),
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
@@ -1830,8 +1836,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFF465676),
+            style: TextStyle(
+              color: _settingsMuted(context),
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -1857,7 +1863,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               counterText: counter ? null : '',
               prefixIcon: Icon(icon, size: 20, color: socoMuted),
               helperText: helper,
-              helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+              helperStyle: TextStyle(
+                color: _settingsMuted(context),
+                fontSize: 11,
+              ),
             ),
           ),
         ],
@@ -1869,8 +1878,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
     decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: const Color(0xFFEDF1F7)),
+      color: _settingsSurface(context),
+      border: Border.all(color: _settingsLine(context)),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Material(
@@ -1880,8 +1889,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: socoNavy,
+            style: TextStyle(
+              color: _settingsInk(context),
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),

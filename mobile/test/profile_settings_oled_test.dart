@@ -53,6 +53,14 @@ void main() {
       expect(decoration.color, SocoDarkColors.surface);
       expect((decoration.border! as Border).top.color, SocoDarkColors.line);
     }
+    expect(
+      tester.widget<Text>(find.text('Cài đặt').first).style!.color,
+      SocoDarkColors.ink,
+    );
+    final logout = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('profile-logout')),
+    );
+    expect(logout.style!.backgroundColor!.resolve({}), SocoDarkColors.surface);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
