@@ -221,3 +221,29 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 2. **DS-007 Theo hệ thống:** đã chốt 20/12, Master chọn thêm. Đã làm.
 3. **Gate triển khai:** MASTER.md chưa duyệt và review chặn S06+/S10. Các tính năng mới lớn (Travel, Saved Messages, gọi thật LiveKit, E2EE, phrasebook, companion) cần duyệt phạm vi, API và package trước khi code.
 4. **Package mới** cho gọi thật (LiveKit SDK), font Be Vietnam Pro đóng gói, crash reporting: cần duyệt license.
+
+## Cập nhật 21/12/2026 — thiết kế FigCraft mới (trang 09, 10)
+
+Nguồn: `docs/design/ChatNet-Mobile.figcraft` (commit thiết kế ce71b6e0, đã gộp vào nhánh này ở 6c79fd47).
+
+| Khung | Mã liên quan | Trạng thái | Ghi chú |
+|---|---|---|---|
+| PL-03a | IA-001 | Xong | Bỏ `header-explore`, thay bằng nút Dịch AI; bỏ `market-header-explore`. |
+| PL-03b | IA-001 | Xong | Lối vào Chợ là ô trong lưới 4 tiện ích Khám phá; ô Đã lưu mở bài đã lưu trong Bảng tin. |
+| PL-02 | MSG-012 | Xong | Dòng 52px trong hồ sơ liên hệ + mục trong Tùy chọn; chưa có số đếm cuộc gọi. |
+| PL-01a/b | MSG-008 | Xong | Ô tìm thay tiêu đề trong header 56px, danh sách không dịch chuyển. |
+| UP-01 | MSG-006 | Xong | Thanh tiến độ tua được trong vùng chạm 44px. |
+| UP-02 | MSG-005 | Xong | Pill 28px trong nút 44px. |
+| UP-03 | SOC-008 | Xong | Viền trái 3px, nền xanh nhạt, khung chờ 2 dòng. |
+| UP-04 | AI-011/014 | Xong | Tốc độ đọc lưu theo cặp ngôn ngữ (không phân biệt chiều). |
+| UP-05 | DS-007 | Xong | 3 cột; xếp dọc khi rộng < 360 hoặc chữ ≥ 1.3×. |
+| UP-06 | MSG-007 | Một phần | Vùng chạm 44px, icon Lucide, thẻ 403; chưa chia tab Link mời/Yêu cầu. |
+| UP-07 | MSG-012 | Xong | Header trang Sovo, lọc Tất cả/Nhỡ, trạng thái rỗng có nút gọi. |
+| UP-08 | SOC-005 | Một phần | Thẻ story hết hạn khi mở từ tin trả lời cũ; chưa có nút "Lưu vào Tin nổi bật" cho chủ bài. |
+| DS-16 | — | Xong | Các vị trí trong danh sách kiểm toán đã đạt 44px. |
+| DS-15 | DS-010 | Một phần | `SocoSkeleton` dùng chung; đã dùng ở link mời và dịch bình luận. |
+| DS-14 | — | Một phần | Đổi icon sang Lucide ở Khám phá, Phiên dịch, hồ sơ liên hệ, nút phiên dịch nổi. |
+| DS-11 | — | Chưa làm | Master đang chuyển dark mode sang theme thật (OLED preview). |
+| DS-12 | — | Chờ duyệt | Gói font OFL cần chủ repo duyệt giấy phép và dung lượng. |
+| DS-13 | — | Chưa làm | Đổi bán kính theo từng tính năng, các file đầu tiên đang được sửa song song. |
+| DS-17a/b/c | DS-008/009, IA-003 | Chưa làm | Tính năng mới (bảng màu nhấn, hình nền ảnh, mật độ hiển thị). |
