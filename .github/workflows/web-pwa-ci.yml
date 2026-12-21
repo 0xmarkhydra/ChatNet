@@ -131,3 +131,7 @@ jobs:
           node scripts/ci/go-integration.mjs
           --postgres-url "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
           --redis-addr 127.0.0.1:6379
+      - name: Reachable Go vulnerabilities (govulncheck)
+        # SOCCO-227: the advisory database (vuln.go.dev) is not reachable from
+        # the cloud workspace, so this job is where govulncheck gets its run.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
