@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/settings/presentation/appearance_picker.dart';
 
 import 'profile_settings_parity_test.dart' show tapVisible;
 
@@ -20,11 +21,15 @@ Future<void> _openSettings(WidgetTester tester, DemoApi api) async {
 
 Finder _segments() => find.descendant(
   of: find.byKey(const ValueKey('profile-settings-theme')),
-  matching: find.byType(SegmentedButton<SocoAppearance>),
+  matching: find.byType(AppearancePicker),
 );
 
-Set<SocoAppearance> _selection(WidgetTester tester) =>
-    tester.widget<SegmentedButton<SocoAppearance>>(_segments()).selected;
+Set<SocoAppearance> _selection(WidgetTester tester) => {
+  tester.widget<AppearancePicker>(_segments()).value,
+};
+
+Finder _option(SocoAppearance value) =>
+    find.byKey(ValueKey('profile-appearance-${value.name}'));
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -56,7 +61,16 @@ void main() {
       final api = DemoApi();
       await _openSettings(tester, api);
       expect(_selection(tester), {SocoAppearance.light});
-      expect(tester.getSize(_segments()).height, greaterThanOrEqualTo(60));
+      // UP-05: 320px with large text stacks 52px rows; 390px keeps 3 columns.
+      final light = tester.getRect(_option(SocoAppearance.light));
+      final system = tester.getRect(_option(SocoAppearance.system));
+      if (width == 320) {
+        expect(system.top, greaterThan(light.bottom));
+        expect(light.height, greaterThanOrEqualTo(52));
+      } else {
+        expect(system.top, light.top);
+        expect(light.height, greaterThanOrEqualTo(60));
+      }
       final dark = find.descendant(of: _segments(), matching: find.text('Tối'));
       await tapVisible(tester, dark);
       expect(_selection(tester), {SocoAppearance.dark});
@@ -127,5 +141,11 @@ void main() {
     expect(darkModeNotifier.value, isTrue);
     expect(tester.takeException(), isNull);
     await _unmount(tester);
+  });
+
+  test('UP-05 stacking rule follows width and text scale', () {
+    expect(appearancePickerStacks(320, 1), isTrue);
+    expect(appearancePickerStacks(390, 1), isFalse);
+    expect(appearancePickerStacks(390, 1.3), isTrue);
   });
 }

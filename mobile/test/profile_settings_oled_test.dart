@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/features/settings/presentation/appearance_picker.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -39,7 +40,7 @@ void main() {
     }
     final selector = find.descendant(
       of: find.byKey(const ValueKey('profile-settings-theme')),
-      matching: find.byType(SegmentedButton<SocoAppearance>),
+      matching: find.byType(AppearancePicker),
     );
     await tapVisible(
       tester,

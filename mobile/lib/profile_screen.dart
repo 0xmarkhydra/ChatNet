@@ -21,6 +21,7 @@ import 'profile_qr.dart';
 import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/settings/presentation/appearance_picker.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
 import 'core/widgets/app_icon.dart';
 import 'theme.dart';
@@ -67,65 +68,15 @@ class _AppearanceSetting extends StatelessWidget {
         const SizedBox(height: 8),
         ValueListenableBuilder<SocoAppearance>(
           valueListenable: appearanceNotifier,
-          builder: (context, appearance, _) => SegmentedButton<SocoAppearance>(
-            segments: [
-              ButtonSegment(
-                value: SocoAppearance.light,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.sun,
-                  text: tr(context, 'profile.appearanceLight'),
-                ),
-              ),
-              ButtonSegment(
-                value: SocoAppearance.dark,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.moon,
-                  text: tr(context, 'profile.appearanceDark'),
-                ),
-              ),
-              ButtonSegment(
-                value: SocoAppearance.system,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.smartphone,
-                  text: tr(context, 'profile.appearanceSystem'),
-                ),
-              ),
-            ],
-            selected: {appearance},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) => onChanged(selection.single),
-            style: SegmentedButton.styleFrom(
-              minimumSize: const Size(0, 60),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-              selectedBackgroundColor: socoBlue,
-              selectedForegroundColor: Colors.white,
-              foregroundColor: _settingsInk(context),
-              side: BorderSide(color: _settingsLine(context)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+          builder: (context, appearance, _) => AppearancePicker(
+            value: appearance,
+            onChanged: onChanged,
+            ink: _settingsInk(context),
+            line: _settingsLine(context),
           ),
         ),
       ],
     ),
-  );
-}
-
-class _AppearanceLabel extends StatelessWidget {
-  const _AppearanceLabel({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      AppIcon(icon, size: 18),
-      const SizedBox(height: 4),
-      Text(text, textAlign: TextAlign.center),
-    ],
   );
 }
 
