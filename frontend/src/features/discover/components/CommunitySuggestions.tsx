@@ -1,5 +1,7 @@
+import { Skeleton } from '@/shared/ui/skeleton'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { UsersRound } from 'lucide-react'
+import { Button } from '@/shared/ui/button'
+import { UsersRound, ShieldCheck } from 'lucide-react'
 import type { ExploreCommunitiesState } from '../types'
 import type { PublicCommunity } from '../api/explore'
 
@@ -8,11 +10,12 @@ type Props = {
   items?: PublicCommunity[]
   joinedItems?: Array<{ id: number; name: string; memberCount: number; avatarUrl?: string }>
   onOpenJoined?: (id: number) => void
+  showMore?: boolean
   title?: string
   onViewAll?: () => void
 }
 
-export default function CommunitySuggestions({ communities, items, joinedItems, onOpenJoined, title: customTitle, onViewAll }: Props) {
+export default function CommunitySuggestions({ communities, items, showMore, joinedItems, onOpenJoined, title: customTitle, onViewAll }: Props) {
   const trUi = useUiTranslation()
   const title = customTitle ?? trUi('common.ui.activeCommunities')
 
@@ -32,23 +35,23 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
   return <section className="explore-communities" aria-labelledby="explore-communities-title">
     <div className="explore-section-heading">
       <h2 id="explore-communities-title">{title}</h2>
-      {onViewAll && <button type="button" className="explore-view-all" onClick={onViewAll}>{trUi("common.seeAll")}</button>}
+      {onViewAll && <Button variant="ghost" className="min-h-control-touch px-2 text-primary" onClick={onViewAll}>{trUi("common.seeAll")}</Button>}
     </div>
     {communities.joinMessage && <p className="explore-note" role="status">{communities.joinMessage}</p>}
     {communities.status === 'loading' && visibleItems.length === 0 && <>
       <div className="explore-community-grid" aria-hidden="true">
-        {[0, 1, 2].map(id => <div key={id} className="explore-community-card explore-skeleton" />)}
+        {[0, 1, 2].map(id => <Skeleton key={id} className="explore-community-card explore-skeleton motion-reduce:animate-none!" />)}
       </div>
       <p className="text-sm text-muted-foreground" role="status">{trUi('discover.loadingCommunities')}</p>
     </>}
     {communities.status === 'error' && <div className="explore-state" role="alert">
-      <p>{communities.error}</p><button type="button" onClick={communities.retry}>{trUi("common.retry")}</button>
+      <p>{communities.error}</p><Button variant="outline" className="min-h-control-touch" onClick={communities.retry}>{trUi("common.retry")}</Button>
     </div>}
     {communities.status === 'ready' && visibleItems.length === 0 && <div className="explore-state">
       <span className="explore-empty-icon" aria-hidden="true"><UsersRound size={22} /></span>
       <div className="explore-empty-copy"><strong>{trUi('discover.noSuggestedCommunities')}</strong><p>{trUi('discover.noMatchingCommunities')}</p></div>
     </div>}
-    {visibleItems.length > 0 && <div className="explore-community-grid">
+    {visibleItems.length > 0 && <div className={showMore ? 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3' : 'explore-community-grid'}>
       {visibleItems.map((community, index) => <article key={community.id} className="explore-community-card">
         <div className={'explore-community-strip explore-card-tone-' + index % 4} aria-hidden="true" />
         <div className={'explore-community-icon explore-card-tone-' + index % 4} aria-hidden="true">
@@ -56,13 +59,17 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
         </div>
         <div className="explore-community-copy">
           <h3>{community.name}</h3>
-          {community.description && <p>{community.description}</p>}
+          {typeof community.topic === 'string' && community.topic.trim() && <span className="inline-block max-w-full truncate rounded-full bg-secondary px-2 py-1 text-ui-caption font-medium text-primary">{community.topic}</span>}
+          {community.description && <p className="line-clamp-3 wrap-anywhere">{community.description}</p>}
+          {community.approval && <span className="flex items-center gap-1 text-ui-caption text-muted-foreground"><ShieldCheck size={14}/>{trUi('discover.approval')}</span>}
           {typeof community.memberCount === 'number' && <small>{trUi("common.countMembers", { count: community.memberCount })}</small>}
         </div>
-        <button type="button" disabled={communities.joiningId !== null} onClick={() => void communities.join(community.id)}>
-          {communities.joiningId === community.id ? trUi("common.processing") : trUi('discover.join')}
-        </button>
+        <Button variant="secondary" className="min-h-control-touch" type="button" disabled={communities.joiningId !== null} onClick={() => void communities.join(community.id)}>
+          {communities.joiningId === community.id ? trUi("discover.joining") : trUi('discover.join')}
+        </Button>
       </article>)}
     </div>}
+    {showMore && communities.next>0 && communities.status==='ready' && <Button variant="outline" className="min-h-control-touch" onClick={communities.retry}>{trUi('feed.communityLoadMore')}</Button>}
+    {showMore && communities.status==='loading' && visibleItems.length>0 && <p role="status">{trUi('discover.loadingCommunities')}</p>}
   </section>
 }

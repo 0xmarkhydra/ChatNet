@@ -1,15 +1,7 @@
+import type { useUiTranslation } from '@/shared/i18n/locale'
 type BrowserGeoError = {
   code?: unknown
   message?: unknown
-}
-
-function browserName() {
-  const agent = navigator.userAgent
-  if (/Edg\//.test(agent)) return 'Microsoft Edge'
-  if (/Chrome\//.test(agent) && !/Edg\//.test(agent)) return 'Google Chrome'
-  if (/Safari\//.test(agent) && !/Chrome\//.test(agent)) return 'Safari'
-  if (/Firefox\//.test(agent)) return 'Firefox'
-  return 'trình duyệt'
 }
 
 async function geolocationPermissionState(): Promise<PermissionState | 'unknown'> {
@@ -63,31 +55,9 @@ export async function getCurrentPositionSmart(): Promise<GeolocationPosition> {
   }
 }
 
-export async function geolocationErrorMessage(error: unknown) {
-  if (!window.isSecureContext) {
-    return 'Không thể dùng định vị vì trang chưa chạy trong HTTPS an toàn. Hãy mở https://chat.codelocal.cloud rồi thử lại.'
-  }
-
-  const geoError = error as BrowserGeoError | null
-  const code = typeof geoError?.code === 'number' ? geoError.code : 0
-  const browserMessage =
-    typeof geoError?.message === 'string' && geoError.message.trim()
-      ? geoError.message.trim().slice(0, 180)
-      : ''
-  const permission = await geolocationPermissionState()
-  const browser = browserName()
-  const detail = browserMessage ? ` Chi tiết: ${browserMessage}` : ''
-
-  if (code === 1 || permission === 'denied') {
-    return `${browser} đang báo quyền vị trí bị từ chối (GPS 1), Hãy kiểm tra quyền vị trí của hệ điều hành (Windows: Settings → Privacy → Location; macOS: Privacy & Security → Location Services), sau đó mở quyền của trang ChatNet đang dùng trong ${browser} → Location → Allow. Nếu đã bật, hãy đặt lại quyền trang, tải lại và cấp quyền lại.${detail}`
-  }
-  if (code === 2) {
-    return `Máy chưa xác định được vị trí (GPS 2). ChatNet đã thử cả chế độ chính xác cao và định vị mạng nhưng vẫn thất bại. Hãy bật Wi‑Fi, kiểm tra Location Services cho ${browser}, rồi thử lại.${detail}`
-  }
-  if (code === 3) {
-    return `Lấy vị trí quá thời gian (GPS 3). Hãy bật Wi‑Fi và thử lại; ChatNet sẽ tự dùng vị trí gần nhất nếu trình duyệt có cache hợp lệ.${detail}`
-  }
-
-  if (error instanceof Error && error.message) return error.message
-  return `Không lấy được vị trí. Hãy kiểm tra quyền Location của ${browser} và thử lại.${detail}`
+export async function geolocationErrorMessage(error: unknown, t: ReturnType<typeof useUiTranslation>) {
+  if (!window.isSecureContext) return t('discover.gpsSecure')
+  const code = (error as BrowserGeoError | null)?.code
+  if (code === 1 || await geolocationPermissionState() === 'denied') return t('discover.gpsDenied')
+  return t(code === 3 ? 'discover.gpsTimeout' : 'discover.geoOff')
 }

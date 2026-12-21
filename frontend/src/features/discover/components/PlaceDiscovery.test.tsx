@@ -28,9 +28,9 @@ afterEach(()=>{
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
-async function show(request:ApiRequest,id:string|null=null,locale:'vi'|'en'|'ja'|'zh'|'ko'='en'){
+async function show(request:ApiRequest,id:string|null=null,locale:'vi'|'en'|'ja'|'zh'|'ko'='en',onCheckIn?:()=>void){
   await act(async()=>root.render(<MemoryRouter><UiLocaleContext.Provider value={{locale}}>
-    <PlaceDiscovery placeId={id} search="" request={request}/>
+    <PlaceDiscovery placeId={id} search="" request={request} username={onCheckIn ? 'mai' : undefined} onCheckIn={onCheckIn}/>
   </UiLocaleContext.Provider></MemoryRouter>))
   await act(async()=>vi.advanceTimersByTimeAsync(300))
 }
@@ -109,4 +109,139 @@ it('follows new global search terms without restoring the first term',async()=>{
   await render('da lat')
   expect(host.querySelector('input')?.value).toBe('da lat')
   expect(request.mock.calls.at(-1)?.[0]).toContain('q=da+lat')
+})
+
+it('keeps the detail bookmark and correction form working with the shared controls', async () => {
+  const request=vi.fn(async (path:string, _init?:RequestInit) =>
+    ok(path.includes('/posts?') ? {items:[],hasMore:false} : [place,province]))
+  await show(request, place.id)
+  await click('Save place · Đà Lạt')
+  expect(request).toHaveBeenCalledWith('/api/feed/places/wd-Q25281/save',{method:'PUT'})
+  const bookmark=host.querySelector('[aria-label="Remove from saved · Đà Lạt"]')
+  expect(bookmark?.getAttribute('aria-pressed')).toBe('true')
+  await click('Suggest a correction')
+  const note=host.querySelector('textarea')!
+  const submit=host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  expect(submit.disabled).toBe(true)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note,'Correct location name')
+    note.dispatchEvent(new Event('input',{bubbles:true}))
+  })
+  expect(submit.disabled).toBe(false)
+  await act(async () => submit.click())
+  expect(request).toHaveBeenCalledWith('/api/feed/places/wd-Q25281/feedback',{
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({note:'Correct location name'}),
+  })
+})
+
+it('combines real post categories with saved places and applies them to the map',async()=>{
+  const request=vi.fn(async (_path:string)=>ok([{...place,categories:['nature','food'],saved:true},province]))
+  await show(request)
+  await click('Scenery')
+  await click('Saved')
+  await click('Map')
+  expect(host.querySelector('output')?.textContent).toBe(place.id)
+  expect(host.querySelector('article a')?.getAttribute('href')).toContain('category=scenery')
+  await click('Stays')
+  expect(host.querySelector('article')).toBeNull()
+  await click('Clear filters')
+  expect(host.querySelectorAll('article')).toHaveLength(2)
+})
+it('orders by proximity across province boundaries and checks in only by explicit action',async()=>{
+  const near={...place,id:'near',name:'Near',provinceCode:'01',latitude:11.95}
+  const farther={...place,id:'farther',name:'Farther',latitude:12.1}
+  const far={...place,id:'far',name:'Far',latitude:14}
+  const request=vi.fn(async(path:string)=>ok(path.includes('/posts?') ? {items:[],hasMore:false} : [place,farther,province,far,near]))
+  const checkIn=vi.fn()
+  await show(request,place.id,'en',checkIn)
+  expect(checkIn).not.toHaveBeenCalled()
+  await click('Map')
+  expect(host.querySelector('output')?.textContent).toBe(place.id+',near,farther')
+  await click('Check-in')
+  expect(checkIn).toHaveBeenCalledWith({id:place.id,name:place.name})
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  expect(request).toHaveBeenCalledTimes(2)
+})
+it('loads only the requested gallery, handles failures and deduplicates photos across pages',async()=>{
+  const photo={id:20,author:'mai',postId:9,url:'https://example.org/photo.jpg',kind:'image'}
+  let failed=false
+  const request=vi.fn(async(path:string)=>{
+    if(path.endsWith('/media')) return ok({items:[photo,{...photo,id:19,url:'invalid'}],nextCursor:19})
+    if(path.endsWith('/media?before=19')) {
+      if(!failed){failed=true;return {ok:false} as Response}
+      return ok({items:[photo,{...photo,id:18,kind:'video'}],nextCursor:null})
+    }
+    return ok(path.includes('/posts?') ? {items:[],hasMore:false} : [place])
+  })
+  await show(request,place.id)
+  expect(request).toHaveBeenCalledTimes(2)
+  await click('Community photos and videos')
+  expect(request.mock.calls.at(-1)?.[0]).toBe('/api/feed/places/wd-Q25281/media')
+  const gallery=host.querySelector('section[aria-label="Community photos and videos"]')!
+  expect(gallery.querySelectorAll('img')).toHaveLength(1)
+  await click('More photos and videos')
+  await act(async()=>gallery.querySelector<HTMLButtonElement>('button:last-child:not([aria-label])')!.click())
+  expect(gallery.querySelectorAll('img')).toHaveLength(1)
+  expect(gallery.querySelectorAll('video')).toHaveLength(1)
+  expect(gallery.querySelectorAll('a')).toHaveLength(2)
+})
+it('adds and removes a stop in an existing trip from the place detail',async()=>{
+  const trip={id:'my-trip',title:'Trekking',destination:'VN',startDate:'2027-01-01',endDate:'2027-01-02',current:false,shared:true,lookingForCompanion:false}
+  const request=vi.fn(async(path:string,_init?:RequestInit)=>{
+    if(path.includes('/trips?')) return ok({trips:[trip],nextCursor:null})
+    return ok(path.includes('/posts?') ? {items:[],hasMore:false} : [place])
+  })
+  await show(request,place.id,'en',vi.fn())
+  await click('Add to trip')
+  const target=document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-pressed]')!
+  expect(target.textContent).toContain(trip.title)
+  for (const method of ['PUT','DELETE']){
+    await act(async()=>target.click())
+    expect(request).toHaveBeenLastCalledWith('/api/feed/travel/me/trips/my-trip/places/wd-Q25281',expect.objectContaining({method}))
+    expect(target.getAttribute('aria-pressed')).toBe(String(method==='PUT'))
+  }
+})
+
+it('opens posts in the selected category when the destination matches',async()=>{
+  const request=vi.fn(async(path:string)=>ok(path.includes('/posts?') ? {items:[],hasMore:false} : [{...place,categories:['nature']}]))
+  await act(async()=>root.render(<MemoryRouter initialEntries={['/discover?tab=places&category=scenery&place='+place.id]}>
+    <PlaceDiscovery request={request} placeId={place.id} search=""/>
+  </MemoryRouter>))
+  await act(async()=>vi.advanceTimersByTimeAsync(300))
+  expect(request.mock.calls.at(-1)?.[0]).toBe('/api/feed/places/wd-Q25281/posts?kind=scenery')
+})
+it('ignores a late GPS result after clearing place filters', async()=>{
+  let finish!:(position:GeolocationPosition)=>void
+  vi.mocked(getCurrentPositionSmart).mockReturnValueOnce(new Promise(resolve=>{finish=resolve}))
+  await show(async()=>ok([{...place,saved:true},province]))
+  await click('Saved')
+  await click('Near me')
+  await click('Clear filters')
+  await act(async()=>finish({coords:{latitude:11.94,longitude:108.43}} as GeolocationPosition))
+  expect(host.querySelectorAll('article')).toHaveLength(2)
+  expect(host.querySelector('button[aria-pressed=true]')?.textContent).toBe('All')
+})
+it('renders only one ranked page, retries an append and sends filters to the backend', async()=>{
+  const rows=Array.from({length:165},(_,i)=>({...place,id:'poi-'+i,saved:i===163,categories:['food']}))
+  let fail=true
+  const request=vi.fn(async(path:string)=>{
+    const params=new URL(path,'https://test.invalid').searchParams
+    const start=Number(params.get('offset'))
+    const limit=Number(params.get('limit'))
+    if (start===24 && fail) {fail=false; return Response.json({}, {status:503})}
+    const matches=params.has('saved')?rows.filter(p=>p.saved):rows
+    return Response.json({items:matches.slice(start,start+limit),total:matches.length,
+      regions:[{id:'68',name:'Lâm Đồng'}],nextOffset:start+limit<matches.length?start+limit:null})
+  })
+  await show(request)
+  expect(request).toHaveBeenCalledOnce()
+  expect(host.querySelectorAll('article')).toHaveLength(24)
+  await click('Load more places')
+  expect(host.querySelectorAll('article')).toHaveLength(24)
+  await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Try again'))!.click())
+  expect(host.querySelectorAll('article')).toHaveLength(48)
+  await click('Saved')
+  expect(request.mock.calls.at(-1)?.[0]).toContain('saved=1')
+  expect(host.querySelectorAll('article')).toHaveLength(1)
+  expect(host.querySelector('#place-poi-163')).toBeTruthy()
 })

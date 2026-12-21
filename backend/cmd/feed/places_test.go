@@ -14,6 +14,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/objectstore"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -36,8 +37,10 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 
 	ids := make([]int64, 3)
 	tokens := make([]string, 3)
+	names := make([]string, 3)
 	for i := range ids {
 		username := fmt.Sprintf("place_%d_%d", time.Now().UnixNano(), i)
+		names[i] = username
 		if err := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", username+"@example.invalid", username).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +56,13 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 		"GET /api/feed/moderation/places": s.reviewPlaces, "PUT /api/feed/moderation/places/{id}": s.reviewPlaces,
 		"GET /api/feed/places": s.places, "PUT /api/feed/places/{place}/save": s.placeWrite,
 		"DELETE /api/feed/places/{place}/save": s.placeWrite, "PUT /api/feed/places/{place}/feedback": s.placeWrite,
-		"GET /api/feed/places/{place}/posts": s.placePosts, "GET /api/posts/{id}": s.detailPost, "PATCH /api/posts/{id}": s.editPost,
+		"GET /api/feed/discover/posts": s.discoverPosts, "GET /api/feed/travel/companions": s.travelCompanions,
+		"GET /api/feed/places/{place}/media":                   s.placeMedia,
+		"GET /api/feed/travel/passports/{username}/trips":      s.listTravelTrips,
+		"PUT /api/feed/travel/me/trips/{id}":                   s.putTravelTrip,
+		"PUT /api/feed/travel/me/trips/{id}/places/{place}":    s.changeTripPlace,
+		"DELETE /api/feed/travel/me/trips/{id}/places/{place}": s.changeTripPlace,
+		"GET /api/feed/places/{place}/posts":                   s.placePosts, "GET /api/posts/{id}": s.detailPost, "PATCH /api/posts/{id}": s.editPost,
 	} {
 		mux.Handle(route, authx.Middleware(secret, handler))
 	}
@@ -183,16 +192,247 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 			t.Fatal(q)
 		}
 	}
+	// Exercise the real authenticated endpoint without contacting object storage.
+	t.Setenv("S3_ENDPOINT", "https://storage.example.invalid")
+	t.Setenv("S3_BUCKET", "test")
+	t.Setenv("S3_REGION", "test")
+	t.Setenv("S3_ACCESS_KEY_ID", "test")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "test")
+	s.storage = objectstore.NewFromEnv()
+	run := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ranked = base + "?sort=discover&rotation=7"
+	request(1, "GET", ranked+"&saved=1", "", 400)
+	request(1, "GET", base+"?sort=discover&rotation=-1", "", 400)
+	discover := func(viewer int, url string) []discoveryPlace {
+		t.Helper()
+		var items []discoveryPlace
+		out := request(viewer, "GET", url, "", 200)
+		if err := json.Unmarshal(out, &items); err != nil || len(items) == 0 || strings.Contains(string(out), "s3://") {
+			t.Fatalf("discovery response: %v, %d places", err, len(items))
+		}
+		return items
+	}
+	photo := func(viewer int) string {
+		t.Helper()
+		for _, item := range discover(viewer, ranked) {
+			if item.ID == "wd-Q25281" {
+				return item.CoverURL
+			}
+		}
+		t.Fatal("destination missing")
+		return ""
+	}
+	ref := fmt.Sprintf("s3://test/chatnet/feed/%d/place.jpg", ids[0])
+	run("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'place.jpg','image/jpeg',1024,'image')", p.ID, ref)
+	const trip = "/api/feed/travel/me/trips/374c1a84-5921-4532-a9bd-d51a19a74420"
+	const tripBody = `{"title":"Journey","destination":"VN","startDate":"2027-01-10","endDate":"2027-01-11","shared":true}`
+	ownTrips := "/api/feed/travel/passports/" + names[1] + "/trips"
+	request(1, "PUT", trip+"?place=bad", tripBody, 404)
+	if strings.Contains(string(request(1, "GET", ownTrips, "", 200)), "Journey") {
+		t.Fatal("failed create did not roll back")
+	}
+	request(1, "PUT", trip+"?place=wd-Q25281", tripBody, 200)
+	stop := trip + "/places/wd-Q25281"
+	request(1, "PUT", stop, "", 204)
+	request(2, "PUT", stop, "", 404)
+	request(2, "DELETE", stop, "", 404)
+	if strings.Count(string(request(1, "GET", ownTrips, "", 200)), "wd-Q25281") != 1 {
+		t.Fatal("owner stops missing or duplicated")
+	}
+	run("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'details')", ids[1])
+	if out := string(request(2, "GET", ownTrips, "", 200)); !strings.Contains(out, "Journey") || strings.Contains(out, "wd-Q25281") {
+		t.Fatal("stops are private")
+	}
+	const companions = "/api/feed/travel/companions?q=da+lat"
+	const global = "/api/feed/discover/posts"
+	request(1, "GET", global+"?before=-1", "", 400)
+	request(1, "GET", companions+"&limit=0", "", 400)
+	run("UPDATE travel_trips SET destination='Đà Lạt',current_trip=true,start_date=(now() AT TIME ZONE 'UTC')::date,end_date=(now() AT TIME ZONE 'UTC')::date WHERE user_id=$1", ids[1])
+	sees := func(actor int) bool {
+		data := string(request(actor, "GET", companions, "", 200))
+		if strings.Contains(data, "wd-Q25281") || strings.Contains(data, "Journey") {
+			t.Fatal("companion exposed stops or trip title")
+		}
+		return strings.Contains(data, names[1])
+	}
+	if sees(2) {
+		t.Fatal("not opted in")
+	}
+	run("UPDATE travel_trips SET looking_for_companion=true WHERE user_id=$1", ids[1])
+	if !sees(2) || sees(1) {
+		t.Fatal("companion eligibility")
+	}
+	run("UPDATE travel_passport_settings SET visibility='counts' WHERE user_id=$1", ids[1])
+	if sees(2) {
+		t.Fatal("counts only")
+	}
+	run("UPDATE travel_passport_settings SET visibility='details' WHERE user_id=$1", ids[1])
+	run("UPDATE travel_trips SET shared=false WHERE user_id=$1", ids[1])
+	if sees(2) {
+		t.Fatal("unshared trip")
+	}
+	run("UPDATE travel_trips SET shared=true WHERE user_id=$1", ids[1])
+	if out := string(request(1, "GET", global+"?q=da+lat", "", 200)); !strings.Contains(out, "place.jpg") || strings.Contains(out, "latitude") || strings.Contains(out, "s3://") {
+		t.Fatal("global search or media privacy", out)
+	}
+	request(1, "DELETE", stop, "", 204)
+	if strings.Contains(string(request(1, "GET", ownTrips, "", 200)), "wd-Q25281") {
+		t.Fatal("stop still present")
+	}
+	const gallery = dest + "/media"
+	request(1, "GET", gallery+"?before=-1", "", 400)
+	if out := string(request(1, "GET", gallery, "", 200)); !strings.Contains(out, "place.jpg") || strings.Contains(out, "s3://") || strings.Contains(out, "latitude") {
+		t.Fatal("invalid gallery")
+	}
+	if strings.Contains(string(request(1, "GET", base+"/vn-68/media", "", 200)), "place.jpg") {
+		t.Fatal("inexact tag")
+	}
+	run(`INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind)
+		SELECT $1,$2::text||i||'.jpg','page.jpg','image/jpeg',1024,'image' FROM generate_series(1,12) i`, p.ID, ref)
+	var mediaPage struct {
+		Items []placeMediaItem `json:"items"`
+		Next  *int64           `json:"nextCursor"`
+	}
+	if err := json.Unmarshal(request(1, "GET", gallery, "", 200), &mediaPage); err != nil || len(mediaPage.Items) != 12 || mediaPage.Next == nil || *mediaPage.Next != mediaPage.Items[11].ID {
+		t.Fatal("incorrect first gallery mediaPage", err)
+	}
+	cursor := *mediaPage.Next
+	if err := json.Unmarshal(request(1, "GET", fmt.Sprintf("%s?before=%d", gallery, cursor), "", 200), &mediaPage); err != nil || len(mediaPage.Items) != 1 || mediaPage.Items[0].ID >= cursor || mediaPage.Next != nil {
+		t.Fatal("incorrect gallery continuation", err)
+	}
+	run("DELETE FROM post_attachments WHERE post_id=$1 AND original_name='page.jpg'", p.ID)
+	hit := discover(1, ranked+"&q=da+lat&limit=1")[0]
+	if hit.ID != "wd-Q25281" || hit.CoverURL == "" || len(hit.Categories) != 1 || hit.Categories[0] != "food" {
+		t.Fatal("search lost place, category or image")
+	}
+	var discoveryPage struct {
+		Items      []discoveryPlace
+		NextOffset *int
+		Regions    []placeLabel
+		Total      int
+	}
+	checkPage := func(params string) {
+		t.Helper()
+		if err := json.Unmarshal(request(1, "GET", ranked+"&paged=1"+params, "", 200), &discoveryPage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkPage("&limit=1")
+	if len(discoveryPage.Items) != 1 || discoveryPage.NextOffset == nil || *discoveryPage.NextOffset != 1 || len(discoveryPage.Regions) < 1 || discoveryPage.Total <= 1 {
+		t.Fatal("invalid discovery discoveryPage")
+	}
+	checkPage("&province=68&category=food&limit=1")
+	if len(discoveryPage.Items) != 1 || discoveryPage.Items[0].ID != "wd-Q25281" {
+		t.Fatal("wrong category or province")
+	}
+	checkPage("&focus=wd-Q25281&limit=7")
+	if len(discoveryPage.Items) < 2 || discoveryPage.Items[0].ID != "wd-Q25281" || discoveryPage.Items[1].ID != "vn-68" || discoveryPage.NextOffset != nil {
+		t.Fatal("wrong detail")
+	}
+	checkPage("&saved=1")
+	if discoveryPage.Total != 0 {
+		t.Fatal("other user bookmarks")
+	}
+	first := discover(1, ranked+"&limit=3")
+	if len(first) != 3 || first[0].ID != "wd-Q25281" || !strings.HasPrefix(first[0].CoverURL, "https://storage.example.invalid/") {
+		t.Fatal("recent public check-in did not rank with signed image")
+	}
+	if first[1].ID != discover(1, ranked+"&offset=1&limit=1")[0].ID || first[1].CoverURL != "" {
+		t.Fatal("unstable pages or unrelated cover")
+	}
+	run("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'ẩm thực','mute')", ids[1])
+	if strings.Contains(string(request(1, "GET", gallery, "", 200)), "place.jpg") {
+		t.Fatal("hidden image")
+	}
+	if strings.Contains(string(request(1, "GET", global, "", 200)), names[0]) {
+		t.Fatal("muted globally")
+	}
+	if photo(1) != "" || photo(2) == "" {
+		t.Fatal("topic exclusion is not viewer scoped")
+	}
+	run("DELETE FROM topic_preferences WHERE user_id=$1", ids[1])
+	run("INSERT INTO feed_reports(reporter_id,target_type,target_id,reason) VALUES($1,'post',$2,'wrong place')", ids[1], p.ID)
+	if strings.Contains(string(request(2, "GET", gallery, "", 200)), "place.jpg") {
+		t.Fatal("unavailable image")
+	}
+	if strings.Contains(string(request(2, "GET", global, "", 200)), names[0]) {
+		t.Fatal("reported globally")
+	}
+	if photo(2) != "" {
+		t.Fatal("pending report still provided a cover")
+	}
+	run("DELETE FROM feed_reports WHERE reporter_id=$1", ids[1])
+	var other post
+	if err := json.Unmarshal(request(2, "POST", "/api/posts", body("wd-Q190128", "public"), 201), &other); err != nil {
+		t.Fatal(err)
+	}
+	run("UPDATE posts SET topic_names=ARRAY['Trekking'],topic_keys=ARRAY['trekking'] WHERE id=$1", other.ID)
+	run("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'ẩm thực','follow'),($2,'trekking','follow')", ids[1], ids[0])
+	if discover(1, ranked)[0].ID != "wd-Q25281" || discover(0, ranked)[0].ID != "wd-Q190128" {
+		t.Fatal("viewer preferences ignored")
+	}
+	run("DELETE FROM topic_preferences WHERE user_id=$1", ids[1])
+	run("INSERT INTO saved_places(user_id,place_id) VALUES($1,'wd-Q190128')", ids[1])
+	if discover(1, ranked)[0].ID != "wd-Q190128" {
+		t.Fatal("saved destination not boosted")
+	}
+	run("DELETE FROM saved_places WHERE user_id=$1", ids[1])
+	run("INSERT INTO post_likes(user_id,post_id) VALUES($1,$2)", ids[1], p.ID)
+	if discover(1, ranked)[0].ID != "wd-Q25281" {
+		t.Fatal("interaction not reflected")
+	}
+	// Add another active destination with a lower score than the two leaders.
+	// Simple tie breaking alone would always show the same three cards.
+	var third post
+	if err := json.Unmarshal(request(2, "POST", "/api/posts", body("wd-Q7395483", "public"), 201), &third); err != nil {
+		t.Fatal(err)
+	}
+	var gp struct {
+		Items []discoverPost
+		Next  *int64 `json:"nextCursor"`
+	}
+	if err = json.Unmarshal(request(1, "GET", global+"?limit=1", "", 200), &gp); err != nil || len(gp.Items) != 1 || gp.Next == nil || *gp.Next != third.ID {
+		t.Fatal("global page", err)
+	}
+	if err = json.Unmarshal(request(1, "GET", fmt.Sprintf("%s?limit=1&before=%d", global, *gp.Next), "", 200), &gp); err != nil || len(gp.Items) != 1 || gp.Items[0].ID != other.ID {
+		t.Fatal("global cursor")
+	}
+	run("UPDATE posts SET created_at=now()-interval '10 days' WHERE id=$1", third.ID)
+	seen := map[string]bool{}
+	for i := 0; i < 12; i++ {
+		items := discover(1, fmt.Sprintf("%s?sort=discover&rotation=%d&limit=3", base, i))
+		if items[0].ID != "wd-Q25281" || items[1].ID != "wd-Q190128" {
+			t.Fatal("rotation displaced stronger signals")
+		}
+		seen[items[2].ID] = true
+	}
+	if len(seen) < 2 {
+		t.Fatal("third destination never rotates")
+	}
 	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[1]); err != nil {
 		t.Fatal(err)
 	}
+	if sees(0) || strings.Contains(string(request(1, "GET", global, "", 200)), names[0]) {
+		t.Fatal("block leaked into discovery")
+	}
 	if strings.Contains(string(request(1, "GET", dest+"/posts", "", 200)), "place review") {
 		t.Fatal("block")
+	}
+	if photo(1) != "" || photo(2) == "" {
+		t.Fatal("blocked cover visible or unrelated viewer affected")
 	}
 	if _, err = db.Exec(ctx, "UPDATE posts SET topic_keys='{}',topic_names='{}' WHERE id=$1", p.ID); err != nil {
 		t.Fatal(err)
 	}
 	request(0, "PATCH", path, `{"content":"private","visibility":"private"}`, 200)
+	if photo(2) != "" {
+		t.Fatal("private post leaked into discovery")
+	}
 	var cleared bool
 	if err = db.QueryRow(ctx, "SELECT place_id IS NULL FROM posts WHERE id=$1", p.ID).Scan(&cleared); err != nil || !cleared {
 		t.Fatal("private retained place")

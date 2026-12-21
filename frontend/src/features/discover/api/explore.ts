@@ -1,7 +1,7 @@
 import type { MediaAttachment } from '../../../shared/utils/media'
 
-export type ExplorePerson = { id: number; username: string; displayName: string; online: boolean; reason?: string }
-export type ExplorePost = { id: number; author: string; authorDisplayName?: string; content: string; visibility: 'public'; distanceMeters: number; attachments?: MediaAttachment[] }
+export type ExplorePerson = { id: number; username: string; displayName: string; online: boolean; reason?: string; mutualGroups?: number }
+export type ExplorePost = { place?: import('@/shared/api/places').PlaceLabel; topics?: string[]; createdAt?: string; id: number; author: string; authorDisplayName?: string; content: string; visibility: 'public'; distanceMeters: number; attachments?: MediaAttachment[] }
 import type { ApiRequest } from '../../../shared/types/api'
 
 export type PublicCommunity = {
@@ -10,23 +10,23 @@ export type PublicCommunity = {
   description: string
   topic: string
   visibility: 'public' | 'private'
+  approval?: boolean
   memberCount: number
 }
 
-export function exploreHttpError(response: Response, message: string) {
-  const status = response.status
-  const detail = status === 401 ? 'Phiên đăng nhập không còn hợp lệ.'
-    : status === 403 ? 'Bạn không có quyền truy cập.'
-    : status === 404 || status === 405 ? 'Máy chủ chưa hỗ trợ tính năng này.'
-    : status === 429 ? 'Quá nhiều yêu cầu. Hãy thử lại sau.'
-    : status >= 500 ? 'Dịch vụ đang gặp sự cố.'
-    : status === 400 ? 'Máy chủ từ chối yêu cầu.'
-    : 'Hãy thử lại.'
-  return new Error(message + ' ' + detail + ' (' + status + ')')
+export class DiscoveryError extends Error {
+  constructor(readonly status: number) { super('Discovery request failed') }
 }
 
-export function listExploreCommunities(request: ApiRequest, signal: AbortSignal) {
-  return request('/api/groups/public?limit=30&q=', { signal })
+export function discoveryErrorKey(status: number) {
+  if (status === 401 || status === 403) return 'discover.requestDenied'
+  if (status === 404 || status === 405) return 'discover.serviceMissing'
+  if (status === 429) return 'discover.slowDown'
+  return null
+}
+
+export function listExploreCommunities(request: ApiRequest, signal: AbortSignal, q = '', before = 0, topic = '') {
+  return request('/api/groups/public?limit=30&suggested=1&facets=1&q=' + encodeURIComponent(q) + (topic ? '&topic=' + encodeURIComponent(topic) : '') + (before ? '&before=' + before : ''), { signal,cache:'no-store' })
 }
 
 export function joinExploreCommunity(request: ApiRequest, id: number) {
@@ -41,7 +41,7 @@ export const EXPLORE_POST_PAGE_SIZE = 15
 
 export async function listExplorePeople(request: ApiRequest, signal: AbortSignal): Promise<ExplorePerson[]> {
   const response = await request('/api/users/suggestions', { signal, cache: 'no-store' })
-  if (!response.ok) throw exploreHttpError(response, 'Không tải được gợi ý kết nối.')
+  if (!response.ok) throw new DiscoveryError(response.status)
   const data: unknown = await response.json()
   if (!Array.isArray(data)) throw new Error('Dữ liệu người dùng không hợp lệ.')
   return data.filter(user => user && Number.isSafeInteger(user.id) && typeof user.username === 'string')
@@ -52,13 +52,13 @@ export type ExplorePostCursor = { distanceMeters: number; id: number }
 export type ExplorePostLocation = { latitude: number; longitude: number }
 export type ExplorePostPage = { posts: ExplorePost[]; nextCursor: ExplorePostCursor | null }
 
-export async function listExplorePosts(request: ApiRequest, signal: AbortSignal, location: ExplorePostLocation, radiusKm: number, cursor: ExplorePostCursor | null): Promise<ExplorePostPage> {
+export async function listExplorePosts(request: ApiRequest, signal: AbortSignal, location: ExplorePostLocation, radiusKm: number, cursor: ExplorePostCursor | null, query = ''): Promise<ExplorePostPage> {
   const response = await request('/api/posts/nearby', {
     method: 'POST', signal, cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...location, radiusKm, limit: EXPLORE_POST_PAGE_SIZE, ...(cursor ? { cursor } : {}) }),
+    body: JSON.stringify({ ...location, radiusKm, limit: EXPLORE_POST_PAGE_SIZE, ...(query ? {q:query} : {}), ...(cursor ? { cursor } : {}) }),
   })
-  if (!response.ok) throw exploreHttpError(response, 'Không tải được bài viết công khai.')
+  if (!response.ok) throw new DiscoveryError(response.status)
   const data = await response.json() as ExplorePostPage
   if (!data || !Array.isArray(data.posts) || (data.nextCursor !== null &&
     (!data.nextCursor || !Number.isSafeInteger(data.nextCursor.id) || data.nextCursor.id < 1 ||

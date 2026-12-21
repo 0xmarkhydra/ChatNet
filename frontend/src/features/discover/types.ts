@@ -5,6 +5,9 @@ import type { useExploreCommunities } from './hooks/useExploreCommunities'
 
 export type ExploreCommunitiesState = ReturnType<typeof useExploreCommunities>
 export type DiscoverSectionProps = {
+  username?: string
+  onCheckIn?: (place: {id:string; name:string}) => void
+  lastCheckIn?: number
   request: ApiRequest
   sessionId: string
   interpretation?: { accountId: number; initialTarget: string }

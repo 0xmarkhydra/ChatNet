@@ -28,7 +28,7 @@ export default function AppComposerOverlays({
 }: AppComposerOverlaysProps) {
   return (
     <>
-      {feedComposerOpen && tab === "feed" && (
+      {feedComposerOpen && (tab === "feed" || tab === "discover") && (
         <FeedComposerOverlay {...shared} setFeedComposerOpen={setFeedComposerOpen} />
       )}
       {profileComposerOpen &&

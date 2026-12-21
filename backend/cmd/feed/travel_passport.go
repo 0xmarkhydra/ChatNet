@@ -378,6 +378,26 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	if r.URL.Query().Has("place") {
+		place := r.URL.Query().Get("place")
+		if place == "" || len(place) > 48 {
+			httpx.Error(w, 400, "invalid place")
+			return
+		}
+		if _, err = tx.Exec(ctx, addTripPlaceSQL, claims.UserID, t.ID, place); err != nil {
+			httpx.Error(w, 503, "travel trip unavailable")
+			return
+		}
+		var linked bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM travel_trip_places WHERE user_id=$1 AND trip_id=$2::uuid AND place_id=$3)", claims.UserID, t.ID, place).Scan(&linked); err != nil {
+			httpx.Error(w, 503, "travel trip unavailable")
+			return
+		}
+		if !linked {
+			httpx.Error(w, 404, "place not found")
+			return
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return

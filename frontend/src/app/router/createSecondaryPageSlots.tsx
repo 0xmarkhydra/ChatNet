@@ -29,6 +29,7 @@ const fields = {
   nearby: ["nearbyBusy", "nearbyRadiusKm", "nearbyResultRadiusKm", "nearbyScanning", "nearbyUntil", "nearbyUsers", "setNearbyRadiusKm"],
 } as const;
 type Options = {
+  feedMutations?: { openPlaceCheckIn: Discover["onCheckIn"]; lastCheckIn: number };
   session: Session; request: Contacts["request"]; targetLanguage: string; tab: Tab;
   searchState: { phoneSearchLayout: boolean; globalSearch: string; setGlobalSearch: Discover["setGlobalSearch"]; mobileQuery: string; setMobileQuery: Discover["setGlobalSearch"] };
   contacts: Pick<Contacts, "friends"> & Pick<Notifications, "friendRequests">;
@@ -68,6 +69,7 @@ export function createSecondaryPageSlots(o: Options): Pick<AppPageContext, Secon
     />,
     search: <SearchResultsPage request={request} sessionId={session.sessionId} onOpenProfile={nav.onOpenProfile} onOpenPost={nav.onOpenPost} renderPosts={nav.renderPosts} />,
     discover: <DiscoverSection
+      username={session.user.username} onCheckIn={o.feedMutations?.openPlaceCheckIn} lastCheckIn={o.feedMutations?.lastCheckIn}
       {...pickViewProps(o.nearby, fields.nearby)}
       {...pickViewProps(o.nearbyActions, ["findNearby", "stopNearby"])}
       request={request} sessionId={session.sessionId} actOnFriend={o.contactActions.actOnFriend}

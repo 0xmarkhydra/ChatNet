@@ -110,6 +110,9 @@ var travelPassportSQL string
 //go:embed migrations/031_places.sql
 var placesSQL string
 
+//go:embed migrations/032_trip_places.sql
+var tripPlacesSQL string
+
 //go:embed migrations/030_topic_aliases.sql
 var topicAliasesSQL string
 
@@ -237,6 +240,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, placesSQL); err != nil {
 		return fmt.Errorf("apply places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, tripPlacesSQL); err != nil {
+		return fmt.Errorf("apply trip places migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
