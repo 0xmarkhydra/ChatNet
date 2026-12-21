@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sổ tay'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem trang'));
+    await tester.tap(find.text('View shop'));
     await tester.pumpAndSettle();
     final shop = find.byKey(const ValueKey('market-shop-canvas'));
     expect(
