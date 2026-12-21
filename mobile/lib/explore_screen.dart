@@ -447,8 +447,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  bool get _exploreOled => Theme.of(context).brightness == Brightness.dark;
+
+  Color _exploreTone(Color light, Color oled) => _exploreOled ? oled : light;
+
   Widget _section({required String heading, required Widget child}) => Material(
-    color: Colors.white,
+    color: _exploreTone(Colors.white, SocoDarkColors.surface),
     borderRadius: BorderRadius.circular(18),
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -457,10 +461,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           Text(
             heading,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF19233C),
+              color: _exploreTone(const Color(0xFF19233C), SocoDarkColors.ink),
             ),
           ),
           const SizedBox(height: 14),
@@ -477,9 +481,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 44),
-            foregroundColor: primary ? Colors.white : purple,
-            backgroundColor: primary ? purple : Colors.white,
-            side: BorderSide(color: primary ? purple : const Color(0xFFE3E3F0)),
+            foregroundColor: primary
+                ? Colors.white
+                : _exploreTone(purple, SocoDarkColors.accentText),
+            backgroundColor: primary
+                ? _exploreTone(purple, SocoDarkColors.primary)
+                : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft),
+            side: BorderSide(
+              color: primary
+                  ? _exploreTone(purple, SocoDarkColors.primary)
+                  : _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -647,7 +659,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           Text(
             tr(context, 'explore.communityDirectoryUnavailable'),
-            style: const TextStyle(color: muted),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
           ),
           const SizedBox(height: 10),
           _link(tr(context, 'common.retry'), _loadCommunities),
@@ -676,7 +688,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Semantics(
               liveRegion: true,
-              child: Text(notice, style: const TextStyle(color: purple)),
+              child: Text(
+                notice,
+                style: TextStyle(
+                  color: _exploreTone(purple, SocoDarkColors.accentText),
+                ),
+              ),
             ),
           ),
         // A failed refresh keeps the last loaded directory and offers Retry.
@@ -686,7 +703,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: Text(
               tr(context, 'explore.communityDirectoryUnavailable'),
               key: const ValueKey('explore-community-stale-error'),
-              style: const TextStyle(color: muted),
+              style: TextStyle(
+                color: _exploreTone(muted, SocoDarkColors.muted),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -696,12 +715,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (communities.isEmpty)
           Text(
             tr(context, 'explore.communityDirectoryEmpty'),
-            style: const TextStyle(color: muted),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
           )
         else if (groups.isEmpty)
           Text(
             tr(context, 'explore.noMatchingChatGroups'),
-            style: const TextStyle(color: muted),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(
@@ -739,9 +758,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Container(
+              key: ValueKey("explore-community-card-${group['id']}"),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFE3E3F0)),
+                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                border: Border.all(
+                  color: _exploreTone(
+                    const Color(0xFFE3E3F0),
+                    SocoDarkColors.line,
+                  ),
+                ),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -781,7 +807,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     const SizedBox(height: 8),
                     Text(
                       group['description'].toString(),
-                      style: const TextStyle(color: muted),
+                      style: TextStyle(
+                        color: _exploreTone(muted, SocoDarkColors.muted),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 8),
@@ -790,7 +818,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       '{count}',
                       (group['memberCount'] ?? 0).toString(),
                     ),
-                    style: const TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(
+                      color: _exploreTone(muted, SocoDarkColors.muted),
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   _link(
@@ -1430,7 +1461,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     return ColoredBox(
-      color: compact ? const Color(0xFFF5F8FF) : canvas,
+      color: _exploreTone(
+        compact ? const Color(0xFFF5F8FF) : canvas,
+        SocoDarkColors.canvas,
+      ),
       child: Column(
         children: [
           if (compact) _compactHeader(),
