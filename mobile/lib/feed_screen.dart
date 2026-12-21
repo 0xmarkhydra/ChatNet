@@ -74,7 +74,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> communityPosts = [];
   bool communityPostsBusy = false;
   bool communityPostsMore = false;
-  String communityPostsError = '';
+  bool communityPostsFailed = false;
+  bool _retryCommunityPostsAppend = false;
   int communityRevision = 0;
   String communityError = '';
   bool morePosts = false;
@@ -145,18 +146,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   String _filter = 'feed.forYouTab';
   int _feedRevision = 0;
-  bool get _connections =>
-      _filter == 'feed.postCompose.friends' || _filter == 'feed.followingTab';
+  Set<String> _friendAuthors = const {};
+  bool get _friendsOnly => _filter == 'feed.postCompose.friends';
+  bool get _connections => _friendsOnly || _filter == 'feed.followingTab';
 
   List<Json> _filterTimeline(List<Json> items) {
-    if (_filter == 'feed.postCompose.friends') {
-      final owner = widget.api.user;
+    if (_friendsOnly) {
       return items
-          .where(
-            (item) =>
-                item['author'] != owner['username'] &&
-                item['author'] != owner['displayName'],
-          )
+          .where((item) => _friendAuthors.contains(item['author']))
           .toList();
     }
     if (_filter == 'travel.filter') {
@@ -197,8 +194,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   onTap: () {
                     if (_filter == key) return;
                     final previous = _connections;
+                    final wasFriends = _friendsOnly;
                     setState(() => _filter = key);
-                    if (previous != _connections) {
+                    if (previous != _connections ||
+                        wasFriends != _friendsOnly) {
                       setState(() {
                         posts = [];
                         morePosts = false;
@@ -245,13 +244,34 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Future<void> _load() async {
     final revision = ++_feedRevision;
+    final friendsOnly = _friendsOnly;
     _autoPageBlocked = false;
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
       final snapshot = await ref.read(feedProvider.future);
       if (!mounted || revision != _feedRevision) return;
-      final timeline = _connections
+      final friendAuthors = <String>{};
+      if (friendsOnly) {
+        // Following can include followed topics as well as accepted friends.
+        final friends = objects(
+          await widget.api.request('GET', '/api/friends'),
+        );
+        if (!mounted || revision != _feedRevision) return;
+        for (final friend in friends) {
+          final username = friend['username'];
+          if (username is String && username.isNotEmpty) {
+            friendAuthors.add(username);
+          }
+          if (widget.api.isDemo) {
+            final name = friend['displayName'];
+            if (name is String && name.isNotEmpty) friendAuthors.add(name);
+          }
+        }
+      }
+      final timeline = friendsOnly && friendAuthors.isEmpty
+          ? <Json>[]
+          : _connections
           ? objects(
               await widget.api.request(
                 'GET',
@@ -261,6 +281,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           : snapshot.posts.map((post) => post.toJson()).toList();
       if (!mounted || revision != _feedRevision) return;
       setState(() {
+        _friendAuthors = friendAuthors;
         posts = timeline;
         morePosts = posts.length == 15;
         stories = snapshot.stories
@@ -338,12 +359,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
     final revision = ++communityRevision;
     final id = room['id'];
+    final switching = activeCommunity?['id'] != id;
     final before = append ? '&before=${communityPosts.last['id']}' : '';
     setState(() {
       activeCommunity = room;
       communityPostsBusy = true;
-      communityPostsError = '';
-      if (!append) {
+      communityPostsFailed = false;
+      _retryCommunityPostsAppend = false;
+      if (switching) {
         communityPosts = [];
         communityPostsMore = false;
       }
@@ -357,15 +380,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       );
       if (!mounted || revision != communityRevision) return;
       setState(() {
-        final known = communityPosts.map((p) => p['id']).toSet();
-        communityPosts = append
-            ? [...communityPosts, ...result.where((p) => known.add(p['id']))]
-            : result;
-        communityPostsMore = result.length == 15;
+        final known = append
+            ? communityPosts.map((p) => p['id']).toSet()
+            : <Object?>{};
+        final fresh = result.where((p) => known.add(p['id'])).toList();
+        communityPosts = append ? [...communityPosts, ...fresh] : fresh;
+        communityPostsMore = result.length == 15 && fresh.isNotEmpty;
       });
-    } catch (err) {
+    } catch (_) {
       if (mounted && revision == communityRevision) {
-        setState(() => communityPostsError = err.toString());
+        setState(() {
+          communityPostsFailed = true;
+          _retryCommunityPostsAppend = append;
+        });
       }
     } finally {
       if (mounted && revision == communityRevision) {
@@ -1181,35 +1208,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final postId = (post['id'] as num).toInt();
     final commentId = (comment['id'] as num).toInt();
     if (action == 'report') {
-      final reason = await showDialog<String>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('Báo cáo bình luận'),
-          children: [
-            for (final reason in [
-              'Nội dung spam',
-              'Quấy rối hoặc xúc phạm',
-              'Lừa đảo hoặc giả mạo',
-              'Nội dung không phù hợp',
-            ])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, reason),
-                child: Text(reason),
-              ),
-          ],
-        ),
+      await _reportFeedTarget(
+        targetType: 'comment',
+        targetId: commentId,
+        title: 'Báo cáo bình luận',
       );
-      if (reason == null) return null;
-      try {
-        await widget.api.request('POST', '/api/feed/reports', {
-          'targetType': 'comment',
-          'targetId': commentId,
-          'reason': reason,
-        });
-        if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-      } catch (cause) {
-        _showReportError(cause);
-      }
       return null;
     }
     if (action == 'delete') {
@@ -1475,35 +1478,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
         return;
       case 'report':
-        final reason = await showDialog<String>(
-          context: context,
-          builder: (ctx) => SimpleDialog(
-            title: const Text('Báo cáo bài viết'),
-            children: [
-              for (final reason in [
-                'Nội dung spam',
-                'Quấy rối hoặc xúc phạm',
-                'Lừa đảo hoặc giả mạo',
-                'Nội dung không phù hợp',
-              ])
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx, reason),
-                  child: Text(reason),
-                ),
-            ],
-          ),
+        await _reportFeedTarget(
+          targetType: 'post',
+          targetId: id,
+          title: 'Báo cáo bài viết',
         );
-        if (reason == null) return;
-        try {
-          await widget.api.request('POST', '/api/feed/reports', {
-            'targetType': 'post',
-            'targetId': id,
-            'reason': reason,
-          });
-          if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-        } catch (cause) {
-          _showReportError(cause);
-        }
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
@@ -1697,6 +1676,52 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         );
         return;
+    }
+  }
+
+  final _reportingTargets = <(Api, int, String, int)>{};
+
+  Future<void> _reportFeedTarget({
+    required String targetType,
+    required int targetId,
+    required String title,
+  }) async {
+    if (!mounted) return;
+    final api = widget.api;
+    final epoch = api.generation;
+    final key = (api, epoch, targetType, targetId);
+    if (!_reportingTargets.add(key)) return;
+    bool sameSession() => identical(widget.api, api) && api.generation == epoch;
+    try {
+      final reason = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(title),
+          children: [
+            for (final reason in [
+              'Nội dung spam',
+              'Quấy rối hoặc xúc phạm',
+              'Lừa đảo hoặc giả mạo',
+              'Nội dung không phù hợp',
+            ])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, reason),
+                child: Text(reason),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || !sameSession() || reason == null) return;
+      await api.request('POST', '/api/feed/reports', {
+        'targetType': targetType,
+        'targetId': targetId,
+        'reason': reason,
+      });
+      if (mounted && sameSession()) _show(tr(context, 'feed.reportSubmitted'));
+    } catch (cause) {
+      if (mounted && sameSession()) _showReportError(cause);
+    } finally {
+      _reportingTargets.remove(key);
     }
   }
 
@@ -2676,14 +2701,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                           if (communityPostsBusy)
                             const LinearProgressIndicator(),
-                          if (communityPostsError.isNotEmpty)
+                          if (communityPostsFailed)
                             TextButton(
-                              onPressed: () =>
-                                  _openCommunityFeed(activeCommunity!),
-                              child: Text(communityPostsError),
+                              key: const ValueKey('community-posts-retry'),
+                              onPressed: () => _openCommunityFeed(
+                                activeCommunity!,
+                                append: _retryCommunityPostsAppend,
+                              ),
+                              child: Text(
+                                tr(context, 'feed.communityPostsRetry'),
+                              ),
                             ),
                           if (!communityPostsBusy &&
-                              communityPostsError.isEmpty &&
+                              !communityPostsFailed &&
                               communityPosts.isEmpty)
                             const Padding(
                               padding: EdgeInsets.all(16),
@@ -2700,7 +2730,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       childCount: communityPosts.length,
                     ),
                   ),
-                  if (communityPostsMore)
+                  if (communityPostsMore && !communityPostsFailed)
                     SliverToBoxAdapter(
                       child: TextButton(
                         onPressed: communityPostsBusy

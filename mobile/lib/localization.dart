@@ -921,6 +921,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.increaseQuantity': 'Tăng số lượng',
     'feed.refreshFailed':
         'Không làm mới được bảng tin. Đang hiện bài đã tải trước đó.',
+    'feed.communityPostsRetry': 'Không tải được bài viết. Thử lại.',
   },
   'en': {
     'contacts.scanQr': 'Scan QR code',
@@ -1307,6 +1308,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.increaseQuantity': 'Increase quantity',
     'feed.refreshFailed':
         'Could not refresh the feed. Showing the posts loaded earlier.',
+    'feed.communityPostsRetry': 'Could not load posts. Try again.',
   },
   'zh': {
     'contacts.scanQr': '扫描二维码',
@@ -1660,6 +1662,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.decreaseQuantity': '减少数量',
     'market.increaseQuantity': '增加数量',
     'feed.refreshFailed': '无法刷新动态，正在显示之前加载的帖子。',
+    'feed.communityPostsRetry': '无法加载帖子，请重试。',
   },
   'ja': {
     'contacts.scanQr': 'QRコードを読み取る',
@@ -2017,6 +2020,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.decreaseQuantity': '数量を減らす',
     'market.increaseQuantity': '数量を増やす',
     'feed.refreshFailed': 'フィードを更新できませんでした。以前に読み込んだ投稿を表示しています。',
+    'feed.communityPostsRetry': '投稿を読み込めませんでした。もう一度お試しください。',
   },
   'ko': {
     'contacts.scanQr': 'QR 코드 스캔',
@@ -2375,6 +2379,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.decreaseQuantity': '수량 줄이기',
     'market.increaseQuantity': '수량 늘리기',
     'feed.refreshFailed': '피드를 새로고침하지 못했습니다. 이전에 불러온 게시물을 표시합니다.',
+    'feed.communityPostsRetry': '게시물을 불러오지 못했습니다. 다시 시도해 주세요.',
   },
 };
 

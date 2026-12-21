@@ -33,15 +33,12 @@ void main() {
       final header = find.byKey(const ValueKey('web-appbar'));
       expect(
         tester.widget<Container>(header).color,
-        dark ? SocoDarkColors.canvas : const Color(0xFFF5F8FF),
+        dark ? SocoDarkColors.canvas : socoCanvas,
       );
       final title = tester.widget<Text>(
         find.descendant(of: header, matching: find.text('Tin nhắn')),
       );
-      expect(
-        title.style?.color,
-        dark ? SocoDarkColors.ink : const Color(0xFF0F172A),
-      );
+      expect(title.style?.color, dark ? SocoDarkColors.ink : socoNavy);
       final search = find.byKey(const ValueKey('header-search-open'));
       final box = tester.widget<Container>(
         find.descendant(of: search, matching: find.byType(Container)).first,

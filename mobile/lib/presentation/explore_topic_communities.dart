@@ -70,6 +70,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
     started = true;
     final current = ++revision;
     final topic = selected;
+    final requestedOffset = append ? offset : 0;
     final before = append && posts.isNotEmpty
         ? '&before=${posts.last['id']}'
         : '';
@@ -86,27 +87,35 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
     });
     try {
       final url = topic == null
-          ? '/api/feed/topics?limit=10&paged=1&offset=${append ? offset : 0}&q=${Uri.encodeQueryComponent(widget.query.trim())}'
+          ? '/api/feed/topics?limit=10&paged=1&offset=$requestedOffset&q=${Uri.encodeQueryComponent(widget.query.trim())}'
           : '/api/posts?scope=public&comments=preview&limit=15&topic=${Uri.encodeQueryComponent(topic['key'].toString())}$before';
       final response = await widget.api.request('GET', url);
       final page = topic == null ? object(response) : null;
       final result = objects(page == null ? response : page['items']);
       if (!mounted || current != revision) return;
+      final nextOffset = page?['nextOffset'];
+      final hasMoreTopics = page?['hasMore'] == true;
+      if (hasMoreTopics &&
+          (nextOffset is! int ||
+              nextOffset <= requestedOffset ||
+              result.isEmpty)) {
+        throw const FormatException('Invalid topics page offset');
+      }
       setState(() {
         if (topic == null) {
           final ids = topics.map((p) => p['key']).toSet();
           topics = append
               ? [...topics, ...result.where((p) => ids.add(p['key']))]
               : result;
-          offset =
-              (page?['nextOffset'] as num?)?.toInt() ?? offset + result.length;
-          topicsMore = page?['hasMore'] == true;
+          offset = nextOffset is int
+              ? nextOffset
+              : requestedOffset + result.length;
+          topicsMore = hasMoreTopics;
         } else {
           final ids = posts.map((p) => p['id']).toSet();
-          posts = append
-              ? [...posts, ...result.where((p) => ids.add(p['id']))]
-              : result;
-          more = result.length == 15;
+          final fresh = result.where((p) => ids.add(p['id'])).toList();
+          posts = append ? [...posts, ...fresh] : fresh;
+          more = result.length == 15 && fresh.isNotEmpty;
         }
       });
     } catch (_) {

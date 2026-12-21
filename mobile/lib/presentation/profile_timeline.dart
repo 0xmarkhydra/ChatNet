@@ -70,6 +70,8 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   bool hasMore = false;
   String error = '';
   static const pageSize = 15;
+  int _postsRevision = 0;
+  int? _postsEpoch;
 
   @override
   void initState() {
@@ -80,36 +82,51 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   @override
   void didUpdateWidget(covariant ProfileTimeline oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshRequest != widget.refreshRequest ||
-        oldWidget.username != widget.username) {
-      _load();
+    final scopeChanged =
+        !identical(oldWidget.api, widget.api) ||
+        oldWidget.username != widget.username ||
+        oldWidget.savedOnly != widget.savedOnly ||
+        _postsEpoch != widget.api.generation;
+    if (scopeChanged || oldWidget.refreshRequest != widget.refreshRequest) {
+      _load(reset: scopeChanged);
     }
   }
 
-  Future<void> _load({bool append = false}) async {
-    if (loadingMore) return;
+  Future<void> _load({bool append = false, bool reset = false}) async {
+    if (append && (loading || loadingMore || !hasMore)) return;
+    final revision = ++_postsRevision;
+    final api = widget.api;
+    final epoch = api.generation;
+    final savedOnly = widget.savedOnly;
+    _postsEpoch = epoch;
+    bool current() =>
+        mounted &&
+        revision == _postsRevision &&
+        identical(widget.api, api) &&
+        api.generation == epoch;
     setState(() {
-      if (append) {
-        loadingMore = true;
-      } else {
-        loading = true;
+      if (reset) {
+        posts = [];
+        hasMore = false;
       }
+      loading = !append;
+      loadingMore = append;
       error = '';
     });
     try {
       final before = append && posts.isNotEmpty
           ? '&before=${posts.map((post) => (post['id'] as num).toInt()).reduce((a, b) => a < b ? a : b)}'
           : '';
-      final response = await widget.api.request(
+      final response = await api.request(
         'GET',
-        '/api/posts?scope=${widget.savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
+        '/api/posts?scope=${savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
       );
       final result = objects(response);
-      if (!mounted) return;
+      if (!current()) return;
       final seen = append ? posts.map((p) => p['id']).toSet() : <Object?>{};
       final fresh = result.where((post) {
         final id = post['id'];
-        if (widget.savedOnly &&
+        if (savedOnly &&
             (id is! num || !id.isFinite || id <= 0 || id % 1 != 0)) {
           return false;
         }
@@ -120,9 +137,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         hasMore = result.length == pageSize && fresh.isNotEmpty;
       });
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không tải được bài viết: $cause');
+      if (current()) setState(() => error = 'Không tải được bài viết: $cause');
     } finally {
-      if (mounted) {
+      if (current()) {
         setState(() {
           loading = false;
           loadingMore = false;

@@ -9,6 +9,8 @@ class _TopicPagingFixture extends DemoApi {
   final before = <String?>[];
   bool failTopics = true;
   bool failPosts = true;
+  bool repeatTopicOffset = false;
+  bool repeatPostPage = false;
 
   Json topic(String key, String name) => {
     'key': key,
@@ -36,6 +38,13 @@ class _TopicPagingFixture extends DemoApi {
           'hasMore': true,
         };
       }
+      if (repeatTopicOffset) {
+        return {
+          'items': [topic('travel', 'Nhật ký')],
+          'nextOffset': offset,
+          'hasMore': true,
+        };
+      }
       if (failTopics) {
         failTopics = false;
         throw const ApiError('Fixture page failed', 503);
@@ -49,7 +58,9 @@ class _TopicPagingFixture extends DemoApi {
     if (method == 'GET' && uri.path == '/api/posts') {
       final anchor = uri.queryParameters['before'];
       before.add(anchor);
-      if (anchor == null) return [for (var id = 100; id <= 114; id++) post(id)];
+      if (anchor == null || repeatPostPage) {
+        return [for (var id = 100; id <= 114; id++) post(id)];
+      }
       if (failPosts) {
         failPosts = false;
         throw const ApiError('Fixture post page failed', 503);
@@ -124,5 +135,34 @@ void main() {
     expect(find.text('Bài nội dung 114'), findsOneWidget);
     await tap(tester, find.text('Bài nội dung 115'));
     expect(opened, 115);
+  });
+  testWidgets('SOC-009 rejects a non-advancing topic offset and can retry', (
+    tester,
+  ) async {
+    final api = _TopicPagingFixture()
+      ..failTopics = false
+      ..repeatTopicOffset = true;
+    await mount(tester, api);
+    await tap(tester, find.text('Tải thêm'));
+    expect(api.offsets, [0, 1]);
+    expect(find.text('Nhật ký'), findsOneWidget);
+    expect(find.text('Tải thêm'), findsNothing);
+
+    api.repeatTopicOffset = false;
+    await tap(tester, find.text('Không tải được chủ đề. Thử lại'));
+    expect(api.offsets, [0, 1, 1]);
+    expect(find.text('Ảnh đẹp'), findsOneWidget);
+  });
+
+  testWidgets('SOC-009 stops when an older post page is fully duplicated', (
+    tester,
+  ) async {
+    final api = _TopicPagingFixture()..repeatPostPage = true;
+    await mount(tester, api);
+    await tap(tester, find.text('Nhật ký'));
+    await tap(tester, find.text('Tải thêm'));
+    expect(api.before, [null, '114']);
+    expect(find.text('Bài nội dung 114'), findsOneWidget);
+    expect(find.text('Tải thêm'), findsNothing);
   });
 }

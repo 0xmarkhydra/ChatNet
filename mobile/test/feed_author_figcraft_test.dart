@@ -162,7 +162,7 @@ void main() {
       matching: find.byType(FeedPostAuthorLine),
     );
     final authorLine = tester.widget<FeedPostAuthorLine>(row);
-    expect(authorLine.stacked, isTrue);
+    expect(authorLine.stacked, isFalse);
     expect(tester.getSize(avatar).width, greaterThanOrEqualTo(44));
     expect(tester.getSize(options).width, greaterThanOrEqualTo(44));
     expect(

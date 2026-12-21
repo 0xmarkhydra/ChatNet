@@ -46,7 +46,7 @@ void main() {
       final header = find.byKey(const ValueKey('contacts-compact-header'));
       expect(
         tester.widget<ColoredBox>(header).color,
-        dark ? SocoDarkColors.canvas : const Color(0xFFF5F8FF),
+        dark ? SocoDarkColors.canvas : socoCanvas,
       );
       final search = find.byKey(const ValueKey('contacts-search-open'));
       final card = tester.widget<Container>(
