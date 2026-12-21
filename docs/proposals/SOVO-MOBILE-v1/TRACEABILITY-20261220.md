@@ -247,3 +247,24 @@ Nguồn: `docs/design/ChatNet-Mobile.figcraft` (commit thiết kế ce71b6e0, đ
 | DS-12 | — | Chờ duyệt | Gói font OFL cần chủ repo duyệt giấy phép và dung lượng. |
 | DS-13 | — | Chưa làm | Đổi bán kính theo từng tính năng, các file đầu tiên đang được sửa song song. |
 | DS-17a/b/c | DS-008/009, IA-003 | Chưa làm | Tính năng mới (bảng màu nhấn, hình nền ảnh, mật độ hiển thị). |
+
+## Cập nhật 21/12/2026 (tối) — trang 06, bảng tin kiểu Threads
+
+Master chọn làm bảng tin Threads trước huy hiệu du lịch.
+
+| Khung | Trạng thái | Ghi chú |
+|---|---|---|
+| TH-01/07 | Một phần | Bảng tin đã có bố cục kiểu Threads từ trước (avatar trái, không khung, thanh tác vụ). Thêm số "1/2" trên từng ảnh trượt. Chưa đổi thanh tab Dành cho bạn/Đang theo dõi/Bạn bè/Du lịch vì Master vừa làm bộ lọc bạn bè. Không thêm dòng "N phản hồi · N lượt thích" vì số đã hiện cạnh từng nút. |
+| TH-02 | Xong (bản đầu) | Chuỗi tự nối 1/2 → 2/2: phần nối tiếp hiện dưới bài gốc với đường nối và nhãn vị trí. Bình chọn (poll) và thẻ lịch trình chưa làm. |
+| TH-03 | Đã có | Trích dẫn bài viết và dịch AI đã có sẵn. |
+| TH-04/08 | Chưa làm | Chi tiết chuỗi: phần nối tiếp đã có trong API chi tiết bài, màn chi tiết chưa hiện. |
+| TH-05 | Xong (bản đầu) | Màn "Chuỗi mới" mở từ nút cạnh ô soạn bài. Chỉ chữ, tối đa 10 phần; chưa có ảnh, hẹn giờ, gợi ý AI, bản nháp. |
+| TH-06 | Xong | Sheet đăng lại: 6 cảm xúc, đăng lại nhanh, trích dẫn, gửi nhanh qua Chat Sovo, lưu, sao chép link, chia sẻ khác. Ô "Dịch AI" thay bằng "Chia sẻ khác" để giữ chức năng chia sẻ ra ngoài. |
+
+### Quyết định kỹ thuật: lưu chuỗi tự nối
+
+- Bảng mới `post_thread_parts` (migration `040_post_thread_parts.sql`): mỗi dòng là một phần chữ nối tiếp của một bài, vị trí 2–10, xóa theo bài gốc.
+- Lý do: bài gốc vẫn là bài thường nên quyền xem, lượt thích, bình luận và đăng lại không đổi; phần nối tiếp chỉ được đọc cùng bài gốc nên không mở thêm đường truy cập. Không thêm cột vào `posts` để tránh sửa truy vấn bảng tin đang được sửa song song trên `main`.
+- API: `POST /api/posts/{id}/thread-parts` với `{position, content}`; chỉ tác giả, không áp dụng cho bài đăng lại; gửi lại đúng phần đã lưu trả 200, sai thứ tự trả 409. Bài trả về có `threadParts`.
+- Đánh số 040 để không trùng 029–039 đã có trên `main`. Khi đưa nhánh vào `main` cần gộp danh sách embed trong `internal/database/migrate.go`.
+- Kiểm tra: `go test -p 1 ./...` với PostgreSQL 16 tạm thời, tất cả đạt (gồm test tích hợp mới).
