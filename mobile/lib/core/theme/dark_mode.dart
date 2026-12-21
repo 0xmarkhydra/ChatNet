@@ -48,6 +48,15 @@ class DarkModeScope extends StatelessWidget {
 /// Wrap photos and avatars so they are not recoloured in dark mode.
 class DarkImageGuard extends StatelessWidget {
   const DarkImageGuard({super.key, required this.child});
+
+  /// Apply the correction to decoded frames, never to an error placeholder.
+  static Widget frame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool synchronous,
+  ) => frame == null ? child : DarkImageGuard(child: child);
+
   final Widget child;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(

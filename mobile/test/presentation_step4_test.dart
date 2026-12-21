@@ -258,6 +258,10 @@ void main() {
           final text = find.text(label);
           final button = find.byKey(ValueKey('nav-${tab.name}'));
           expect(text, findsOneWidget);
+          final target = tester.getSize(button);
+          expect(target.width, greaterThanOrEqualTo(50));
+          expect(target.height, greaterThanOrEqualTo(44));
+          expect(tester.widget<Text>(text).style?.fontSize, 12);
           await tester.tap(text);
           await tester.pump();
           expect(selected, tab);
