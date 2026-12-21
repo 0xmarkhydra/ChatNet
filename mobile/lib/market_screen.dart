@@ -1580,6 +1580,21 @@ const _marketDetailActions = <String, (String, String, String)>{
   'ja': ('ショップを見る', '出品者に連絡', '今すぐ購入'),
   'ko': ('상점 보기', '판매자에게 메시지', '지금 구매'),
 };
+String _marketSellerLabel(BuildContext context, Json product) {
+  final name = product['sellerName']?.toString().trim() ?? '';
+  if (name.isNotEmpty) return name;
+  const labels = <String, String>{
+    'vi': 'Gian hàng',
+    'en': 'Shop',
+    'zh': '店铺',
+    'ja': 'ショップ',
+    'ko': '상점',
+  };
+  final label = labels[UiTranslations.localeOf(context)] ?? labels['en']!;
+  final id = product['sellerId'];
+  return id is int && id > 0 ? '$label #$id' : label;
+}
+
 bool _marketUsesNaturalCardHeight(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(15) > 15;
 
@@ -1661,6 +1676,7 @@ class _ProductCard extends StatelessWidget {
     final muted = dark ? colors.onSurfaceVariant : socoMuted;
     final imageIndex = ((product['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
     final natural = _marketUsesNaturalCardHeight(context);
+    final sellerLabel = _marketSellerLabel(context, product);
     final details = Padding(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: Column(
@@ -1691,16 +1707,11 @@ class _ProductCard extends StatelessWidget {
           if (natural) const SizedBox(height: 8) else const Spacer(),
           Row(
             children: [
-              UserAvatar(
-                name: product['sellerName']?.toString() ?? 'Shop',
-                size: 18,
-                fetchProfileImage: false,
-              ),
+              UserAvatar(name: sellerLabel, size: 18, fetchProfileImage: false),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  product['sellerName']?.toString() ??
-                      'Shop #${product['sellerId']}',
+                  sellerLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: muted),
@@ -1904,9 +1915,7 @@ class MarketProductDetailScreen extends StatelessWidget {
     final accent = dark ? colors.secondary : socoBlue;
     final demo = api.isDemo;
     final stock = product['stock'];
-    final sellerName =
-        product['sellerName']?.toString() ??
-        'Gian hàng #${product['sellerId']}';
+    final sellerName = _marketSellerLabel(context, product);
     final sellerUsername = product['sellerUsername']?.toString() ?? '';
     final price = formatMarketPrice(
       (product['priceAmount'] as num?)?.toInt() ?? 0,

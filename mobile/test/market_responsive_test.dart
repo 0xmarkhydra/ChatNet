@@ -44,6 +44,7 @@ void main() {
       first: {
         'title': 'Espresso Mini coffee machine with a very long title',
         'priceAmount': 1234567890123,
+        'sellerName': null,
       },
     );
     addTearDown(api.dispose);
@@ -62,6 +63,8 @@ void main() {
     expect(tester.takeException(), isNull);
     final cart = find.byKey(const ValueKey('market-card-cart-1'));
     const fullPrice = '1.234.567.890.123đ';
+    expect(find.textContaining('#null'), findsNothing);
+    expect(find.text('Gian hàng'), findsOneWidget);
     final price = find.text(fullPrice);
     expect(tester.widget<Text>(price).maxLines, isNull);
     expect(tester.getSize(cart).width, greaterThanOrEqualTo(44));
