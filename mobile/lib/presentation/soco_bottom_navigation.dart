@@ -272,6 +272,11 @@ class SocoBottomNavigationBar extends StatelessWidget {
         ? (highContrast ? const Color(0xFF0F172A) : SocoDarkColors.navSurface)
         : (highContrast ? Colors.white : const Color(0xccffffff));
     final inactive = dark ? SocoDarkColors.navMuted : const Color(0xff3f4e6e);
+    final selection = dark && highContrast
+        ? const [SocoDarkColors.primary, SocoDarkColors.primary]
+        : dark
+        ? const [Color(0xFF1D4ED8), SocoDarkColors.primary, Color(0xFF4338CA)]
+        : const [Color(0xFF2563EB), Color(0xFF4267FD), Color(0xFF6366F1)];
 
     return SizedBox(
       key: const ValueKey('bottom-navigation'),
@@ -322,23 +327,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               alignment: Alignment(position, 0),
                               child: child,
                             ),
-                            child: const FractionallySizedBox(
+                            child: FractionallySizedBox(
                               widthFactor: 1 / 5,
                               child: DecoratedBox(
-                                key: ValueKey('nav-selection-indicator'),
+                                key: const ValueKey('nav-selection-indicator'),
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.all(
+                                  borderRadius: const BorderRadius.all(
                                     Radius.circular(27),
                                   ),
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Color(0xff2563eb),
-                                      Color(0xff4267fd),
-                                      Color(0xff6366f1),
-                                    ],
-                                  ),
+                                  gradient: LinearGradient(colors: selection),
                                 ),
-                                child: SizedBox(height: 54),
+                                child: const SizedBox(height: 54),
                               ),
                             ),
                           ),
