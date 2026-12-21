@@ -8,6 +8,7 @@ import '../../../widgets.dart';
 
 import 'market_screen.dart';
 import 'widgets/market_product_card.dart';
+import 'widgets/market_product_grid.dart';
 
 /// 10c Market — Gian hàng người bán
 class MarketShopScreen extends StatelessWidget {
@@ -192,30 +193,21 @@ class MarketShopScreen extends StatelessWidget {
               description: 'Gian hàng này hiện chưa đăng bán mặt hàng nào.',
             )
           else
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              // Keep space for price, title and seller below the fixed media
-              // header on compact storefronts.
-              childAspectRatio: MediaQuery.sizeOf(context).width <= 360
-                  ? .58
-                  : .68,
-              children: [
-                for (final p in products)
-                  MarketProductCard(
-                    product: p,
-                    showSamplePhoto: api.isDemo,
-                    formattedPrice: formatMarketPrice(
-                      (p['priceAmount'] as num?)?.toInt() ?? 0,
-                      p['priceUnit']?.toString() ?? 'VND',
-                    ),
-                    onTap: () {},
-                    onQuickCart: () {},
+            MarketProductGrid(
+              itemCount: products.length,
+              itemBuilder: (context, index) {
+                final p = products[index];
+                return MarketProductCard(
+                  product: p,
+                  showSamplePhoto: api.isDemo,
+                  formattedPrice: formatMarketPrice(
+                    (p['priceAmount'] as num?)?.toInt() ?? 0,
+                    p['priceUnit']?.toString() ?? 'VND',
                   ),
-              ],
+                  onTap: () {},
+                  onQuickCart: () {},
+                );
+              },
             ),
         ],
       ),

@@ -9,6 +9,8 @@ import '../../../widgets.dart';
 import 'market_order_tracking_screen.dart';
 import 'market_product_detail_screen.dart';
 import 'widgets/market_product_card.dart';
+import 'widgets/market_product_grid.dart';
+import 'widgets/market_product_image.dart';
 import 'widgets/market_qty_stepper.dart';
 
 export 'market_order_tracking_screen.dart';
@@ -460,7 +462,7 @@ class _MarketScreenState extends State<MarketScreen> {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
       children: [
         SizedBox(
-          height: 48,
+          height: MediaQuery.textScalerOf(context).scale(14) + 34,
           child: TextField(
             key: const ValueKey('market-local-search'),
             onChanged: (value) => setState(() => localQuery = value),
@@ -549,16 +551,8 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
           )
         else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
+          MarketProductGrid(
             itemCount: items.length,
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 240,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              mainAxisExtent: 248,
-            ),
             itemBuilder: (context, idx) {
               final item = items[idx];
               final price = formatMarketPrice(
@@ -603,12 +597,16 @@ class _MarketScreenState extends State<MarketScreen> {
         child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
       ),
     );
-    if (!widget.api.isDemo) return placeholder;
     final index = ((item['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
-    return Image.asset(
-      'assets/market-$index.png',
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => placeholder,
+    return MarketProductImage(
+      product: item,
+      fallback: widget.api.isDemo
+          ? Image.asset(
+              'assets/market-$index.png',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => placeholder,
+            )
+          : placeholder,
     );
   }
 

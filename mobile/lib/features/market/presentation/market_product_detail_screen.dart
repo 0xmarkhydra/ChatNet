@@ -7,6 +7,7 @@ import '../../../theme.dart';
 import '../../../widgets.dart';
 
 import 'market_screen.dart';
+import 'widgets/market_product_image.dart';
 
 /// 10b Market — Chi tiết sản phẩm
 class MarketProductDetailScreen extends StatelessWidget {
@@ -77,14 +78,17 @@ class MarketProductDetailScreen extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (demo)
-                  Image.asset(
-                    'assets/market-detail-hero.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => noPhoto,
-                  )
-                else
-                  noPhoto,
+                MarketProductImage(
+                  product: product,
+                  fit: BoxFit.contain,
+                  fallback: demo
+                      ? Image.asset(
+                          'assets/market-detail-hero.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => noPhoto,
+                        )
+                      : noPhoto,
+                ),
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
@@ -216,30 +220,33 @@ class MarketProductDetailScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => MarketShopScreen(
-                              api: api,
-                              sellerName: sellerName,
-                              sellerUsername: sellerUsername,
-                              sellerId:
-                                  (product['sellerId'] as num?)?.toInt() ?? 0,
-                              products: allProducts
-                                  .where(
-                                    (p) => p['sellerId'] == product['sellerId'],
-                                  )
-                                  .toList(),
-                              onChatSeller: onChatSeller,
+                      Flexible(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MarketShopScreen(
+                                api: api,
+                                sellerName: sellerName,
+                                sellerUsername: sellerUsername,
+                                sellerId:
+                                    (product['sellerId'] as num?)?.toInt() ?? 0,
+                                products: allProducts
+                                    .where(
+                                      (p) =>
+                                          p['sellerId'] == product['sellerId'],
+                                    )
+                                    .toList(),
+                                onChatSeller: onChatSeller,
+                              ),
                             ),
                           ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: Text(
-                          tr(context, 'market.viewPage'),
-                          style: TextStyle(fontSize: 12),
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: Text(
+                            tr(context, 'market.viewPage'),
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ),
                     ],
@@ -290,7 +297,10 @@ class MarketProductDetailScreen extends StatelessWidget {
             color: Colors.white,
             border: Border(top: BorderSide(color: socoLine)),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               IconButton(
                 key: const ValueKey('detail-add-cart'),
@@ -298,17 +308,13 @@ class MarketProductDetailScreen extends StatelessWidget {
                 onPressed: onAddToCart,
                 icon: const AppIcon(LucideIcons.shoppingCart),
               ),
-              const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: onChatSeller,
                 child: Text(tr(context, 'market.messageShop')),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  onPressed: onBuyNow,
-                  child: Text(tr(context, 'market.buyNow')),
-                ),
+              FilledButton(
+                onPressed: onBuyNow,
+                child: Text(tr(context, 'market.buyNow')),
               ),
             ],
           ),
