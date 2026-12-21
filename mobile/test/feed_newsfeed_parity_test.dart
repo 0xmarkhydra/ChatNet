@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/models/feed_models.dart';
@@ -29,6 +32,75 @@ Future<void> scrollToPostActions(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'DM-04 quoted card keeps its original preview on the OLED surface',
+    (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+      addTearDown(() {
+        FlutterSecureStorage.setMockInitialValues({});
+        appearanceNotifier.value = SocoAppearance.light;
+        darkModeNotifier.value = false;
+      });
+      final api = DemoApi();
+      addTearDown(api.dispose);
+      final original = api.posts.first
+        ..['attachments'] = <Map<String, dynamic>>[]
+        ..['content'] = 'Original text fixture';
+      final originalId = original['id'];
+      final quote = api.request('POST', '/api/posts/$originalId/repost', {
+        'kind': 'quote',
+        'content': 'Quoted fixture',
+      });
+      await tester.pump(const Duration(milliseconds: 160));
+      await quote;
+      final quoteId = api.posts.first['id'];
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-feed')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('feed-timeline-canvas')),
+        findsOneWidget,
+      );
+      final preview = find.byKey(ValueKey('feed-original-post-$quoteId'));
+      final scroll = find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(preview, 150, scrollable: scroll);
+      await tester.pump();
+      final container = tester.widget<Container>(
+        find.byKey(ValueKey('feed-original-surface-$quoteId')),
+      );
+      final decoration = container.decoration! as BoxDecoration;
+      expect(decoration.color, SocoDarkColors.surfaceSoft);
+      expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+      expect(
+        find.descendant(
+          of: preview,
+          matching: find.text(original['content'] as String),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(preview);
+      await tester.tap(preview.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('post-detail-$originalId')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
   test('feed transport retains PWA repost metadata and comment likes', () {
     final item = FeedPost.fromJson({
       'id': 12,

@@ -2667,6 +2667,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _post(Json post) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
@@ -2898,11 +2901,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       onTap: () => _openOriginalPost(original),
                       borderRadius: BorderRadius.circular(13),
                       child: Container(
+                        key: ValueKey("feed-original-surface-${post['id']}"),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          border: Border.all(color: socoLine),
+                          border: Border.all(
+                            color: dark ? colors.outlineVariant : socoLine,
+                          ),
                           borderRadius: BorderRadius.circular(13),
-                          color: const Color(0xFFF8FAFE),
+                          color: dark
+                              ? colors.surfaceContainer
+                              : const Color(0xFFF8FAFE),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
