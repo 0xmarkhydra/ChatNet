@@ -1162,10 +1162,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: socoText,
+              color: _exploreTone(socoText, SocoDarkColors.ink),
             ),
           ),
         ),
@@ -1173,10 +1173,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onTap: onTap,
           child: Text(
             action,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: socoBlue,
+              color: _exploreTone(socoBlue, SocoDarkColors.accentText),
             ),
           ),
         ),
@@ -1185,9 +1185,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
   );
 
   BoxDecoration get _card => BoxDecoration(
-    color: Colors.white,
+    color: _exploreTone(Colors.white, SocoDarkColors.surface),
     borderRadius: BorderRadius.circular(20),
-    border: Border.all(color: const Color(0xFFEDF1F7)),
+    border: Border.all(
+      color: _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line),
+    ),
   );
 
   String _personSubtitle(String name, Json user) {
@@ -1214,6 +1216,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final relation = _relationship(user);
     final busy = friendBusyId == user['id'];
     final filled = relation == 'none' || relation == 'incoming';
+    final actionFill = filled
+        ? _exploreTone(socoBlue, SocoDarkColors.primary)
+        : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft);
+    final actionInk = filled
+        ? Colors.white
+        : _exploreTone(socoBlue, SocoDarkColors.accentText);
     final name = user['displayName']?.toString() ?? '';
     final username = user['username']?.toString() ?? '';
     return Padding(
@@ -1236,17 +1244,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   username,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: socoText,
+                    color: _exploreTone(socoText, SocoDarkColors.ink),
                   ),
                 ),
                 Text(
                   _personSubtitle(name, user),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                  ),
                 ),
               ],
             ),
@@ -1256,10 +1267,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 38),
               child: Material(
-                color: filled ? socoBlue : Colors.white,
+                color: actionFill,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: filled ? socoBlue : const Color(0xFFD5DDF0),
+                    color: filled
+                        ? actionFill
+                        : _exploreTone(
+                            const Color(0xFFD5DDF0),
+                            SocoDarkColors.line,
+                          ),
                   ),
                 ),
                 child: InkWell(
@@ -1279,7 +1295,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               dimension: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: filled ? Colors.white : socoBlue,
+                                color: actionInk,
                               ),
                             )
                           : Text(
@@ -1288,7 +1304,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: filled ? Colors.white : socoBlue,
+                                color: actionInk,
                               ),
                             ),
                     ),
@@ -1318,23 +1334,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 children: [
                   Text(
                     '${index + 1} · Thịnh hành',
-                    style: const TextStyle(fontSize: 11.5, color: socoMuted),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     name.startsWith('#') ? name : '#$name',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: socoText,
+                      color: _exploreTone(socoText, SocoDarkColors.ink),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${_count(posts)} bài viết',
-                    style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                    ),
                   ),
                 ],
               ),
@@ -1344,13 +1366,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
               height: 56,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
-                ),
+                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                gradient: _exploreOled
+                    ? null
+                    : const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
+                      ),
               ),
-              child: const Icon(Icons.tag_rounded, color: socoBlue),
+              child: AppIcon(
+                Icons.tag_rounded,
+                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+              ),
             ),
           ],
         ),
@@ -1360,6 +1388,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _compactAll() {
     final needle = _compactSearch.text.trim().toLowerCase();
+    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
+    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
     final people = peopleItems
         .where(
           (user) =>
@@ -1388,19 +1418,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
           style: const TextStyle(fontSize: 15),
           decoration: InputDecoration(
             hintText: 'Tìm kiếm người quen, bạn chung...',
-            hintStyle: const TextStyle(color: socoMuted, fontSize: 14.5),
-            prefixIcon: const Icon(Icons.search, color: socoMuted),
-            suffixIcon: const Icon(Icons.tune_rounded, color: socoMuted),
+            hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
+            prefixIcon: AppIcon(Icons.search, color: mutedInk),
+            suffixIcon: AppIcon(Icons.tune_rounded, color: mutedInk),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: Color(0xFFEDF1F7)),
+              borderSide: BorderSide(color: line),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: socoBlue),
+              borderSide: BorderSide(
+                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+              ),
             ),
           ),
         ),
@@ -1425,18 +1457,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: _card,
-            child: const Text(
+            child: Text(
               'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.',
-              style: TextStyle(color: socoMuted),
+              style: TextStyle(color: mutedInk),
             ),
           )
         else
           Container(
+            key: const ValueKey('explore-compact-people-card'),
             decoration: _card,
             child: Column(
               children: [
                 for (var i = 0; i < people.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  if (i > 0) Divider(height: 1, color: line),
                   _personRow(people[i]),
                 ],
               ],
@@ -1453,7 +1486,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: Column(
               children: [
                 for (var i = 0; i < topics.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  if (i > 0) Divider(height: 1, color: line),
                   _topicRow(i, topics[i]),
                 ],
               ],

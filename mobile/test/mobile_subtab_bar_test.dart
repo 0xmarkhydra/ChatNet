@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/mobile_subtab_bar.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
@@ -48,6 +50,53 @@ class _ExploreSuggestionsDemoApi extends DemoApi {
 }
 
 void main() {
+  testWidgets(
+    'DM-03 compact Explore suggestions have OLED contrast and still filter',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _ExploreSuggestionsDemoApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(
+            body: ExploreScreen(api: api, query: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final input = key('explore-compact-search');
+      expect(
+        tester.widget<TextField>(input).decoration!.fillColor,
+        SocoDarkColors.surface,
+      );
+      final people = key('explore-compact-people-card');
+      final card =
+          tester.widget<Container>(people).decoration! as BoxDecoration;
+      expect(card.color, SocoDarkColors.surface);
+      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(
+        tester.widget<Text>(find.text('fixtureperson0')).style!.color,
+        SocoDarkColors.ink,
+      );
+      expect(
+        tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
+        SocoDarkColors.muted,
+      );
+      await tester.enterText(input, 'query-not-matching-anyone');
+      await tester.pumpAndSettle();
+      expect(people, findsNothing);
+      await tester.enterText(input, '');
+      await tester.pumpAndSettle();
+      expect(people, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('filter pills and badges stay centered with equal heights', (
     tester,
   ) async {
