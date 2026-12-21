@@ -25,6 +25,8 @@ import 'widgets.dart';
 import './core/widgets/app_icon.dart';
 part 'features/contacts/presentation/widgets/contact_person_row.dart';
 
+enum _InviteStatus { loading, ready, failed }
+
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({
     super.key,
@@ -71,9 +73,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   String groupError = '';
   bool groupLoading = false;
   FriendListFilter friendFilter = FriendListFilter.all;
+  _InviteStatus _inviteStatus = _InviteStatus.ready;
   List<Json> _requests = [];
-  Iterable<Json> get requests =>
-      _requests.where((r) => !_pending.contains(r['id']));
+  Iterable<Json> get requests => _inviteStatus == _InviteStatus.ready
+      ? _requests.where((r) => !_pending.contains(r['id']))
+      : const <Json>[];
   List<Json> suggestions = [];
   bool loading = true;
   int contactTab = 0;
@@ -235,8 +239,32 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             .contains(query);
   }
 
+  Future<void> _loadInvitations() async {
+    if (_inviteStatus == _InviteStatus.loading || _pending.isNotEmpty) return;
+    final api = widget.api;
+    final generation = api.generation;
+    bool current() =>
+        mounted && identical(api, widget.api) && generation == api.generation;
+    setState(() => _inviteStatus = _InviteStatus.loading);
+    try {
+      final data = await api
+          .request('GET', '/api/friends/requests')
+          .timeout(const Duration(seconds: 20));
+      if (!current()) return;
+      if (data is! List) throw const FormatException();
+      final invitations = objects(data);
+      setState(() {
+        _requests = invitations;
+        _inviteStatus = _InviteStatus.ready;
+      });
+    } catch (_) {
+      if (current()) setState(() => _inviteStatus = _InviteStatus.failed);
+    }
+  }
+
   Future<void> _load() async {
     if (_refreshing || _pending.isNotEmpty) return;
+    unawaited(_loadInvitations());
     setState(() {
       _refreshing = true;
       loading = true;
@@ -245,9 +273,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     try {
       ref.invalidate(contactsProvider);
       final snapshot = await ref.read(contactsProvider.future);
-      final invitations = objects(
-        await widget.api.request('GET', '/api/friends/requests'),
-      );
       List<Json> personalContacts = [];
       try {
         personalContacts = objects(
@@ -274,7 +299,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             },
           };
         }).toList();
-        _requests = invitations;
         suggestions = snapshot.suggestions
             .map((person) => person.toJson())
             .toList();
@@ -349,7 +373,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Future<void> _act(Json person, {bool decline = false}) async {
     final id = (person['id'] as num).toInt();
-    if (loading || _pending.contains(id)) return;
+    if (loading ||
+        _inviteStatus != _InviteStatus.ready ||
+        _pending.contains(id)) {
+      return;
+    }
     final relationship = _relationship(id);
     if (relationship == 'accepted') return;
     final accepting = relationship == 'incoming' && !decline;
@@ -1017,6 +1045,32 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
+  Widget _invitationFeedback() {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: _inviteStatus == _InviteStatus.loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                key: ValueKey('invitations-loading'),
+              ),
+            )
+          : Column(
+              children: [
+                Text(
+                  tr(context, 'contacts.invitationsFailed'),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  key: const ValueKey('invitations-retry'),
+                  onPressed: _loadInvitations,
+                  child: Text(tr(context, 'ui.retry')),
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _buildInvites() {
     final incoming = requests
         .where(
@@ -1028,10 +1082,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           (item) => item['direction'] == 'outgoing' && _matchesPerson(item),
         )
         .toList();
-    if (loading) return const Center(child: CircularProgressIndicator());
     final people = invitationTab == 'incoming' ? incoming : outgoing;
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _loadInvitations,
       child: CustomScrollView(
         key: const ValueKey('friend-invitation-screen'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1115,6 +1168,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 32),
               sliver: SliverToBoxAdapter(child: _connectionQrPanel()),
             )
+          else if (_inviteStatus != _InviteStatus.ready)
+            SliverToBoxAdapter(child: _invitationFeedback())
           else
             _inviteList(
               hint: invitationTab == 'incoming'
@@ -1132,7 +1187,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 return _PersonRow(
                   person: person,
                   fetchProfileImage: !widget.api.isDemo,
-                  busy: _pending.contains(person['id']),
+                  busy: loading || _pending.contains(person['id']),
                   label: invitationTab == 'incoming'
                       ? 'Chấp nhận'
                       : 'Hủy lời mời',
@@ -1374,6 +1429,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         ),
       );
     }
+    final incoming = requests.where((r) => r['direction'] == 'incoming');
     final list = searching
         ? (asyncSearch.value ?? const [])
               .map((person) => person.toJson())
@@ -1419,9 +1475,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         'outgoing' => 'Đã gửi',
                         _ => 'Kết bạn',
                       },
-                      onTap: () => relation == 'accepted'
-                          ? _message(person)
-                          : _act(person),
+                      onTap: relation == 'accepted'
+                          ? () => _message(person)
+                          : _inviteStatus == _InviteStatus.ready
+                          ? () => _act(person)
+                          : null,
                     );
                   }).toList(),
           ),
@@ -1437,8 +1495,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   onTap: () => _selectContactTab(0),
                 ),
                 _contactStat(
-                  count:
-                      '${requests.where((r) => r['direction'] == 'incoming').length}',
+                  count: _inviteStatus == _InviteStatus.ready
+                      ? '${incoming.length}'
+                      : '—',
                   label: 'Lời mời đến',
                   icon: Icons.person_add_alt_1_outlined,
                   onTap: () => _selectContactTab(2),
@@ -1453,26 +1512,28 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             ),
           ),
           _section('Lời mời kết bạn', [
-            if (requests.where((r) => r['direction'] == 'incoming').isEmpty)
+            if (_inviteStatus != _InviteStatus.ready)
+              _invitationFeedback()
+            else if (incoming.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(18),
                 child: Text(
                   'Bạn chưa có lời mời mới.',
                   style: TextStyle(color: socoMuted),
                 ),
-              ),
-            for (final person
-                in requests.where((r) => r['direction'] == 'incoming').take(3))
-              _PersonRow(
-                person: person,
-                onProfile: () => _openPersonProfile(person),
-                fetchProfileImage: !widget.api.isDemo,
-                label: 'Chấp nhận',
-                busy: _pending.contains(person['id']),
-                onTap: () => _act(person),
-                secondaryLabel: 'Từ chối',
-                onSecondary: () => _act(person, decline: true),
-              ),
+              )
+            else
+              for (final person in incoming.take(3))
+                _PersonRow(
+                  person: person,
+                  onProfile: () => _openPersonProfile(person),
+                  fetchProfileImage: !widget.api.isDemo,
+                  label: 'Chấp nhận',
+                  busy: _pending.contains(person['id']),
+                  onTap: () => _act(person),
+                  secondaryLabel: 'Từ chối',
+                  onSecondary: () => _act(person, decline: true),
+                ),
             ListTile(
               key: const ValueKey('discover-open-invitations'),
               title: const Text('Xem tất cả lời mời'),

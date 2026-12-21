@@ -175,6 +175,7 @@ const screenMessagesJa = <String, String>{
   'ui.add': '追加',
   'chat.historyFailed': 'メッセージを読み込めません',
   'chat.historyHint': '会話履歴を再度読み込んでください。',
+  'contacts.invitationsFailed': '友達リクエストを読み込めません。',
   'ui.retry': '再試行',
   'ui.delete': '削除',
   'ui.share': '共有',

@@ -173,6 +173,7 @@ const screenMessagesZh = <String, String>{
   'ui.add': '添加',
   'chat.historyFailed': '消息加载失败',
   'chat.historyHint': '请重新加载聊天记录。',
+  'contacts.invitationsFailed': '无法加载好友请求。',
   'ui.retry': '重试',
   'ui.delete': '删除',
   'ui.share': '分享',

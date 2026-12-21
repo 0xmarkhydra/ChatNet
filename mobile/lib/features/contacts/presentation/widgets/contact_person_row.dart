@@ -17,7 +17,7 @@ class _PersonRow extends StatelessWidget {
   final bool fetchProfileImage;
   final bool busy;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
   final VoidCallback? onProfile;

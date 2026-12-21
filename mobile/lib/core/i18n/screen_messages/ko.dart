@@ -175,6 +175,7 @@ const screenMessagesKo = <String, String>{
   'ui.add': '추가',
   'chat.historyFailed': '메시지를 불러오지 못했어요',
   'chat.historyHint': '대화 내역을 다시 불러와 주세요.',
+  'contacts.invitationsFailed': '친구 요청을 불러오지 못했어요.',
   'ui.retry': '다시 시도',
   'ui.delete': '삭제',
   'ui.share': '공유',

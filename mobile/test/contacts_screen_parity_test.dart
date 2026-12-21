@@ -63,7 +63,77 @@ class InvitationDemo extends DemoApi {
   }
 }
 
+class _DelayedInvites extends DemoApi {
+  final first = Completer<dynamic>();
+  bool delay = false;
+  int reads = 0;
+  int friendReads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method == 'GET' && path == '/api/friends') friendReads++;
+    if (delay && method == 'GET' && path == '/api/friends/requests') {
+      reads++;
+      if (reads == 1) return first.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final empty in [false, true]) {
+    testWidgets('friends empty=$empty render before invite retry', (
+      tester,
+    ) async {
+      final api = _DelayedInvites();
+      if (empty) api.friends.removeWhere((f) => f['status'] == 'accepted');
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      // Do not intercept the shell notification store's startup request.
+      api.delay = true;
+      Finder key(String name) => find.byKey(ValueKey(name));
+      await tester.tap(key('nav-contacts'));
+      await tester.pumpAndSettle();
+      final result = empty
+          ? find.textContaining('Bạn chưa có bạn bè.')
+          : key('friend-row-2');
+      expect(result, findsOneWidget);
+      expect(api.reads, 1);
+      final friendReads = api.friendReads;
+      await tester.tap(key('contacts-tab-2'));
+      await tester.pump();
+      expect(key('invitations-loading'), findsOneWidget);
+      if (empty) {
+        await tester.pump(const Duration(seconds: 21));
+      } else {
+        api.first.completeError(const ApiError('offline', 503));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có lời mời kết bạn đến.'), findsNothing);
+      expect(key('invitations-retry'), findsOneWidget);
+      await tester.tap(key('contacts-tab-0'));
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+      await tester.tap(key('contacts-tab-2'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('invitations-retry'));
+      await tester.pumpAndSettle();
+      expect(api.reads, 2);
+      expect(api.friendReads, friendReads);
+      expect(find.text('Chấp nhận'), findsOneWidget);
+      if (empty) {
+        api.first.complete(<Json>[]);
+        await tester.pumpAndSettle();
+        expect(find.text('Chấp nhận'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+  }
+
   for (final accept in [true, false]) {
     for (final success in [true, false]) {
       testWidgets('pending invitation accept=$accept success=$success', (

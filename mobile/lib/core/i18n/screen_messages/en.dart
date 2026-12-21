@@ -184,6 +184,7 @@ const screenMessagesEn = <String, String>{
   'ui.add': 'Add',
   'chat.historyFailed': 'Couldn’t load messages',
   'chat.historyHint': 'Try loading this conversation again.',
+  'contacts.invitationsFailed': 'Couldn’t load friend requests.',
   'ui.retry': 'Try again',
   'ui.delete': 'Delete',
   'ui.share': 'Share',

@@ -186,6 +186,7 @@ const screenMessagesVi = <String, String>{
   'ui.add': 'Thêm',
   'chat.historyFailed': 'Không tải được tin nhắn',
   'chat.historyHint': 'Hãy thử tải lại lịch sử trò chuyện.',
+  'contacts.invitationsFailed': 'Không tải được lời mời kết bạn.',
   'ui.retry': 'Thử lại',
   'ui.delete': 'Xóa',
   'ui.share': 'Chia sẻ',
