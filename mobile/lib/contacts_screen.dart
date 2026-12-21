@@ -2047,6 +2047,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _buildGroups() {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     final query = widget.query.trim().toLowerCase();
     bool matches(Json room) =>
         query.isEmpty ||
@@ -2055,6 +2058,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final matchingContacts = otherContacts.where(matches).toList();
 
     Widget row(Json room, {required bool group}) => ListTile(
+      key: ValueKey("contacts-group-directory-row-${room['id']}"),
       dense: true,
       minTileHeight: 52,
       minVerticalPadding: 2,
@@ -2075,7 +2079,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             : room['online'] == true
             ? 'Đang hoạt động'
             : 'Trò chuyện riêng',
-        style: const TextStyle(color: socoMuted),
+        style: TextStyle(color: dark ? colors.onSurfaceVariant : socoMuted),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2094,8 +2098,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ),
                 padding: EdgeInsets.zero,
                 style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFEDF3FF),
-                  foregroundColor: socoBlue,
+                  backgroundColor: dark
+                      ? colors.surfaceContainer
+                      : const Color(0xFFEDF3FF),
+                  foregroundColor: dark ? colors.secondary : socoBlue,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(9),
                   ),
@@ -2134,7 +2140,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               child: Center(child: CircularProgressIndicator()),
             ),
           if (groupError.isNotEmpty) ...[
-            Text(groupError, style: const TextStyle(color: Color(0xFFBE123C))),
+            Text(
+              groupError,
+              style: TextStyle(
+                color: dark ? colors.error : const Color(0xFFBE123C),
+              ),
+            ),
             TextButton.icon(
               onPressed: _loadGroups,
               icon: const Icon(Icons.refresh_rounded),
@@ -2143,13 +2154,16 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           ],
           const SizedBox(height: 12),
           if (matchingGroups.isNotEmpty)
-            _section('Nhóm của bạn · ${matchingGroups.length}', [
-              for (final room in matchingGroups) row(room, group: true),
-            ]),
+            _section(
+              'Nhóm của bạn · ${matchingGroups.length}',
+              [for (final room in matchingGroups) row(room, group: true)],
+              oled: dark,
+              surfaceKey: const ValueKey('contacts-group-directory-panel'),
+            ),
           if (matchingContacts.isNotEmpty)
             _section('Liên hệ khác · ${matchingContacts.length}', [
               for (final room in matchingContacts) row(room, group: false),
-            ]),
+            ], oled: dark),
           if (!groupLoading &&
               groupError.isEmpty &&
               matchingGroups.isEmpty &&

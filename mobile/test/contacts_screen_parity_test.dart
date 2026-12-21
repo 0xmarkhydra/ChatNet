@@ -242,6 +242,40 @@ void main() {
     );
   });
 
+  testWidgets('DM-02 group directory keeps readable palette without dialing', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+    addTearDown(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      appearanceNotifier.value = SocoAppearance.light;
+      darkModeNotifier.value = false;
+    });
+    final api = DemoApi()..stories.clear();
+    addTearDown(api.dispose);
+    await openContacts(tester, api, oledPreview: true);
+    await selectContactSection(tester, 1);
+    final groups = find.byKey(const ValueKey('contacts-group-directory-panel'));
+    final surface =
+        tester.widget<Container>(groups).decoration! as BoxDecoration;
+    expect(surface.color, SocoDarkColors.surface);
+    expect((surface.border! as Border).top.color, SocoDarkColors.line);
+    final row = tester.widget<ListTile>(
+      find.byKey(const ValueKey('contacts-group-directory-row-1')),
+    );
+    expect((row.subtitle! as Text).style!.color, SocoDarkColors.muted);
+    final audio = find.byKey(const ValueKey('contact-group-call-1-audio'));
+    final button = tester.widget<IconButton>(audio);
+    expect(
+      button.style!.foregroundColor!.resolve(<WidgetState>{}),
+      SocoDarkColors.accentText,
+    );
+    expect(button.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('group directory exposes voice and video shortcuts', (
     tester,
   ) async {
