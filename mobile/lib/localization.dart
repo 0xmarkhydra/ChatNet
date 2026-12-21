@@ -808,7 +808,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.noRequests': 'Không có yêu cầu đang chờ.',
     'group.invites.approve': 'Duyệt',
     'group.invites.reject': 'Từ chối',
-    'group.invites.noPermission': 'Bạn không có quyền với mục này.',
+    'group.invites.noPermission':
+        'Chỉ trưởng nhóm hoặc phó nhóm được quản lý link mời và yêu cầu vào nhóm.',
     'group.invites.loadFailed': 'Không tải được. Kéo xuống để thử lại.',
     'group.invites.actionFailed': 'Không thực hiện được. Thử lại sau.',
     'calls.ambientLimit':
@@ -1161,7 +1162,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.approve': 'Approve',
     'group.invites.reject': 'Decline',
     'group.invites.noPermission':
-        'You do not have permission for this section.',
+        'Only the group owner or deputies can manage invite links and join requests.',
     'group.invites.loadFailed': 'Could not load. Pull down to try again.',
     'group.invites.actionFailed': 'That did not work. Try again later.',
     'calls.ambientLimit':
@@ -1484,7 +1485,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.noRequests': '没有待处理的申请。',
     'group.invites.approve': '批准',
     'group.invites.reject': '拒绝',
-    'group.invites.noPermission': '你没有此部分的权限。',
+    'group.invites.noPermission': '只有群主或副群主可以管理邀请链接和入群申请。',
     'group.invites.loadFailed': '无法加载。下拉重试。',
     'group.invites.actionFailed': '操作失败，请稍后重试。',
     'calls.ambientLimit': '当前口译次数已达上限，请几分钟后再试。',
@@ -1808,7 +1809,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.noRequests': '保留中のリクエストはありません。',
     'group.invites.approve': '承認',
     'group.invites.reject': '拒否',
-    'group.invites.noPermission': 'このセクションの権限がありません。',
+    'group.invites.noPermission': '招待リンクと参加リクエストを管理できるのはグループのオーナーまたは副オーナーのみです。',
     'group.invites.loadFailed': '読み込めませんでした。下に引いて再試行してください。',
     'group.invites.actionFailed': '実行できませんでした。後でもう一度お試しください。',
     'calls.ambientLimit': '現在、通訳の利用上限に達しました。数分後にもう一度お試しください。',
@@ -2133,7 +2134,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.noRequests': '대기 중인 요청이 없습니다.',
     'group.invites.approve': '승인',
     'group.invites.reject': '거절',
-    'group.invites.noPermission': '이 항목에 대한 권한이 없습니다.',
+    'group.invites.noPermission': '그룹장 또는 부그룹장만 초대 링크와 가입 요청을 관리할 수 있습니다.',
     'group.invites.loadFailed': '불러오지 못했습니다. 아래로 당겨 다시 시도하세요.',
     'group.invites.actionFailed': '실행하지 못했습니다. 나중에 다시 시도하세요.',
     'calls.ambientLimit': '지금은 통역 사용 한도에 도달했습니다. 몇 분 후 다시 시도하세요.',

@@ -420,7 +420,7 @@ class _GroupSettingsSheetState extends State<_GroupSettingsSheet> {
                     IconButton(
                       tooltip: 'Thêm thành viên',
                       onPressed: busy ? null : _invite,
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      icon: const AppIcon(LucideIcons.userPlus),
                     ),
                     IconButton(
                       key: const ValueKey('group-invites-open'),

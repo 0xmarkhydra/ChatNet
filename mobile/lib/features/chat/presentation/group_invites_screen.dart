@@ -178,11 +178,50 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
         ? emptyKey
         : null;
     if (key == null) return const SizedBox.shrink();
+    if (key == 'group.invites.noPermission') {
+      // UP-06: a 403 shows a warm notice card instead of a bare line.
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Container(
+        key: ValueKey('group-invites-denied-${section.name}'),
+        margin: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0x339A3412) : const Color(0xFFFFF6ED),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppIcon(
+              LucideIcons.shieldAlert,
+              size: 18,
+              color: dark ? const Color(0xFFFDBA74) : const Color(0xFF9A3412),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                t(key),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: dark
+                      ? const Color(0xFFFED7AA)
+                      : const Color(0xFF9A3412),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(t(key), style: Theme.of(context).textTheme.bodyMedium),
     );
   }
+
+  static final _touch = ButtonStyle(
+    minimumSize: WidgetStateProperty.all(const Size(44, 44)),
+  );
 
   Widget _heading(String key) => Padding(
     padding: const EdgeInsets.only(top: 16, bottom: 4),
@@ -203,6 +242,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
           ],
           selected: {expiryHours},
           showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(minimumSize: const Size(0, 44)),
           onSelectionChanged: busy
               ? null
               : (value) => setState(() => expiryHours = value.single),
@@ -210,6 +250,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
         const SizedBox(height: 8),
         FilledButton.icon(
           key: const ValueKey('group-invite-create'),
+          style: _touch,
           onPressed: busy ? null : _create,
           icon: const AppIcon(LucideIcons.link, size: 18),
           label: Text(t('group.invites.create')),
@@ -227,6 +268,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
             spacing: 8,
             children: [
               TextButton.icon(
+                style: _touch,
                 key: const ValueKey('group-invite-copy'),
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: url));
@@ -236,6 +278,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
                 label: Text(t('group.invites.copy')),
               ),
               TextButton.icon(
+                style: _touch,
                 onPressed: () => _share(url),
                 icon: const AppIcon(LucideIcons.share2, size: 16),
                 label: Text(t('group.invites.share')),
@@ -262,11 +305,42 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
       key: ValueKey('group-invite-link-${link['id']}'),
       contentPadding: EdgeInsets.zero,
       leading: const AppIcon(LucideIcons.link),
-      title: Text('$status · $uses'),
+      title: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Container(
+            key: ValueKey('group-invite-status-${link['id']}'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: active ? const Color(0xFFDCFCE7) : const Color(0xFFF1F4F9),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: active
+                    ? const Color(0xFF14803D)
+                    : const Color(0xFF52627E),
+              ),
+            ),
+          ),
+          Text(uses, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
       subtitle: Text(displayDateTime(link['expiresAt'])),
       trailing: active
           ? TextButton(
               key: ValueKey('group-invite-revoke-${link['id']}'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                foregroundColor: const Color(0xFFE11C48),
+              ),
               onPressed: busy ? null : () => _revoke(link),
               child: Text(t('group.invites.revoke')),
             )
@@ -291,11 +365,13 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
       children: [
         TextButton(
           key: ValueKey('group-join-reject-${request['id']}'),
+          style: _touch,
           onPressed: busy ? null : () => _review(request, false),
           child: Text(t('group.invites.reject')),
         ),
         FilledButton(
           key: ValueKey('group-join-approve-${request['id']}'),
+          style: _touch,
           onPressed: busy ? null : () => _review(request, true),
           child: Text(t('group.invites.approve')),
         ),

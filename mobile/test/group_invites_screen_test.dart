@@ -178,7 +178,21 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _GovernanceApi(denyRequests: true));
-    expect(find.text('Bạn không có quyền với mục này.'), findsOneWidget);
+    expect(
+      find.text(
+        'Chỉ trưởng nhóm hoặc phó nhóm được quản lý link mời và yêu cầu vào nhóm.',
+      ),
+      findsOneWidget,
+    );
+    // UP-06: the 403 is a notice card, and the approve controls stay hidden.
+    expect(
+      find.byKey(const ValueKey('group-invites-denied-requests')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('group-invite-create'))).height,
+      greaterThanOrEqualTo(44),
+    );
     expect(find.byKey(const ValueKey('group-invite-create')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
