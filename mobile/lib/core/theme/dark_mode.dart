@@ -132,6 +132,13 @@ class _DarkRenderMode extends InheritedWidget {
 /// Wrap photos and avatars so they are not recoloured in dark mode.
 class DarkImageGuard extends StatelessWidget {
   const DarkImageGuard({super.key, required this.child});
+
+  static Widget frame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool synchronous,
+  ) => frame == null && !synchronous ? child : DarkImageGuard(child: child);
   final Widget child;
   @override
   Widget build(BuildContext context) {
