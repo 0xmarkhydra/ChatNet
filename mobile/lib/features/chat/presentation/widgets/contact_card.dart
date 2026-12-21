@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../localization.dart';
-import '../../../../theme.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../models/contact_card_link.dart';
 import '../../../../widgets.dart';
 
 /// Card shown in place of a message that holds a contact card link.
@@ -12,12 +13,14 @@ class ContactCard extends StatefulWidget {
     super.key,
     required this.api,
     required this.username,
-    required this.onOpen,
+    this.onOpen,
+    this.friend = false,
   });
 
   final Api api;
   final String username;
-  final void Function(String displayName) onOpen;
+  final void Function(String displayName)? onOpen;
+  final bool friend;
 
   @override
   State<ContactCard> createState() => _ContactCardState();
@@ -62,64 +65,113 @@ class _ContactCardState extends State<ContactCard> {
   @override
   Widget build(BuildContext context) {
     final name = displayName.isEmpty ? widget.username : displayName;
+    final colors = Theme.of(context).colorScheme;
+    final foreground = widget.friend ? colors.onSurface : Colors.white;
+    final radius = BorderRadius.circular(SocoTokens.radiusLg);
     return Material(
-      color: Colors.white,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-        side: const BorderSide(color: socoLine),
+        borderRadius: radius,
+        side: BorderSide(color: colors.outlineVariant),
       ),
-      child: InkWell(
-        key: ValueKey('contact-card-${widget.username}'),
-        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-        onTap: () => widget.onOpen(name),
-        child: Container(
-          width: 240,
-          padding: const EdgeInsets.all(SocoTokens.space3),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr(context, 'chat.contactCard'),
-                style: const TextStyle(
-                  color: socoMuted,
-                  fontSize: SocoTokens.caption,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        width: 288,
+        decoration: BoxDecoration(
+          gradient: widget.friend
+              ? null
+              : const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xff293781), Color(0xff5145e5)],
                 ),
-              ),
-              const SizedBox(height: SocoTokens.space2),
-              Row(
-                children: [
-                  UserAvatar(
-                    name: name,
-                    username: widget.username,
-                    size: 44,
-                    fetchProfileImage: !widget.api.isDemo,
+        ),
+        child: InkWell(
+          key: ValueKey('contact-card-${widget.username}'),
+          onTap: widget.onOpen == null ? null : () => widget.onOpen!(name),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: widget.friend
+                        ? colors.tertiary.withValues(alpha: .14)
+                        : Colors.white12,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
                   ),
-                  const SizedBox(width: SocoTokens.space3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: socoText,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '@${widget.username}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: socoMuted),
-                        ),
-                      ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      tr(context, 'chat.contactCard').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: SocoTokens.caption,
+                        color: widget.friend ? colors.tertiary : foreground,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    UserAvatar(
+                      name: name,
+                      username: widget.username,
+                      size: 44,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: foreground,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '@${widget.username}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: widget.friend
+                                  ? colors.onSurfaceVariant
+                                  : Colors.white,
+                              fontSize: SocoTokens.caption,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(
+                          SocoTokens.radiusSm,
+                        ),
+                      ),
+                      child: QrImageView(
+                        data: contactCardUrl(widget.username),
+                        size: 56,
+                        padding: const EdgeInsets.all(5),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

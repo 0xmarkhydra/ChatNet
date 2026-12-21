@@ -100,6 +100,7 @@ class FriendConnection extends FriendSearchResult {
     this.blockedByMe,
     this.blockedByOther,
     this.updatedAt,
+    this.offlineSince,
   });
 
   final FriendStatus status;
@@ -111,6 +112,9 @@ class FriendConnection extends FriendSearchResult {
 
   /// Legacy Flutter demo entries may omit updatedAt.
   final String? updatedAt;
+
+  /// Unix seconds, omitted for online, private or unknown presence.
+  final int? offlineSince;
 
   factory FriendConnection.fromJson(JsonMap json) {
     final friend = FriendSearchResult.fromJson(json);
@@ -140,6 +144,7 @@ class FriendConnection extends FriendSearchResult {
       ),
       blockedByMe: optionalField<bool>(json, 'blockedByMe'),
       blockedByOther: optionalField<bool>(json, 'blockedByOther'),
+      offlineSince: optionalField<int>(json, 'offlineSince'),
       updatedAt: optionalField<String>(json, 'updatedAt'),
     );
   }
@@ -162,6 +167,7 @@ class FriendConnection extends FriendSearchResult {
     Object? blockedByMe = absent,
     Object? blockedByOther = absent,
     Object? updatedAt = absent,
+    Object? offlineSince = absent,
   }) => FriendConnection(
     id: id ?? this.id,
     username: username ?? this.username,
@@ -194,6 +200,9 @@ class FriendConnection extends FriendSearchResult {
     blockedByOther: identical(blockedByOther, absent)
         ? this.blockedByOther
         : blockedByOther as bool?,
+    offlineSince: identical(offlineSince, absent)
+        ? this.offlineSince
+        : offlineSince as int?,
     updatedAt: identical(updatedAt, absent)
         ? this.updatedAt
         : updatedAt as String?,
@@ -208,6 +217,7 @@ class FriendConnection extends FriendSearchResult {
     if (direction != null) 'direction': direction!.name,
     if (blockedByMe != null) 'blockedByMe': blockedByMe,
     if (blockedByOther != null) 'blockedByOther': blockedByOther,
+    if (offlineSince != null) 'offlineSince': offlineSince,
     if (updatedAt != null) 'updatedAt': updatedAt,
   };
 }

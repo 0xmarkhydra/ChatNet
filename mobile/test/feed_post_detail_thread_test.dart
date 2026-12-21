@@ -3,12 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/state/app_providers.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/feed_post_detail.dart';
+import 'package:soco/widgets.dart' show UserAvatar;
 
 void main() {
-  Future<void> openDetail(WidgetTester tester, {bool quick = false}) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> openDetail(
+    WidgetTester tester, {
+    bool quick = false,
+    bool dark = false,
+    List<Map<String, Object?>> comments = const [],
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = DemoApi();
@@ -16,27 +24,68 @@ void main() {
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
         child: MaterialApp(
-        home: FeedPostDetail(
-          api: api,
-          initialPost: {
-            'id': 1,
-            'author': 'alex',
-            'content': 'Hello',
-            'likes': 0,
-            'commentCount': 42,
-            'comments': [],
-            if (quick) 'repostKind': 'quick',
-          },
-          onUpdate: (_) {},
-          onShare: (_) async {},
-          onPostAction: (_, _) async {},
-          onCommentAction: (_, _, _) async => null,
-        ),
+          theme: dark ? buildSocoDarkTheme() : null,
+          home: FeedPostDetail(
+            api: api,
+            initialPost: {
+              'id': 1,
+              'author': 'alex',
+              'content': 'Hello',
+              'likes': 0,
+              'commentCount': 42,
+              'comments': comments,
+              if (quick) 'repostKind': 'quick',
+            },
+            onUpdate: (_) {},
+            onShare: (_) async {},
+            onPostAction: (_, _) async {},
+            onCommentAction: (_, _, _) async => null,
+          ),
         ),
       ),
     );
+    // DemoApi resolves preferences on a 160 ms timer; settling frames alone
+    // does not drain a timer that has not scheduled a frame yet.
+    await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'DM-13 comment metadata uses readable colors on the OLED surface',
+    (tester) async {
+      await openDetail(
+        tester,
+        dark: true,
+        comments: const [
+          {
+            'id': 71,
+            'author': 'root-user',
+            'content': 'Thread root',
+            'likes': 3,
+          },
+        ],
+      );
+      final row = find.byKey(const ValueKey('post-comment-71'));
+      final count = tester.widget<Text>(
+        find.descendant(of: row, matching: find.text('3')),
+      );
+      final overflow = tester.widget<PopupMenuButton<String>>(
+        find.byKey(const ValueKey('post-comment-menu-71')),
+      );
+      expect(count.style?.color, SocoDarkColors.muted);
+      expect(
+        overflow.style?.foregroundColor?.resolve({}),
+        SocoDarkColors.muted,
+      );
+      final foreground = count.style!.color!.computeLuminance();
+      final background = SocoDarkColors.surface.computeLuminance();
+      expect(
+        (foreground + .05) / (background + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('thread shows total comment count and heart reaction', (
     tester,
@@ -69,5 +118,45 @@ void main() {
       find.byKey(const ValueKey('post-detail-comment-input')),
       findsNothing,
     );
+  });
+  testWidgets('FigCraft thread keeps the reply indented and composer usable', (
+    tester,
+  ) async {
+    await openDetail(
+      tester,
+      size: const Size(320, 568),
+      comments: const [
+        {'id': 71, 'author': 'root-user', 'content': 'Root fixture'},
+        {
+          'id': 72,
+          'parentId': 71,
+          'author': 'reply-user',
+          'content': 'Reply fixture',
+        },
+      ],
+    );
+    Finder avatar(int id) => find.descendant(
+      of: find.byKey(ValueKey('post-comment-$id')),
+      matching: find.byType(UserAvatar),
+    );
+    final root = avatar(71);
+    final reply = avatar(72);
+    expect(tester.widget<UserAvatar>(root).size, 32);
+    expect(tester.widget<UserAvatar>(reply).size, 26);
+    expect(
+      tester.getTopLeft(reply).dx,
+      greaterThan(tester.getTopLeft(root).dx),
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('post-detail-composer-pill')))
+          .height,
+      greaterThanOrEqualTo(52),
+    );
+    expect(
+      find.byKey(const ValueKey('post-detail-comment-input')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

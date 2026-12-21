@@ -1,0 +1,34 @@
+/* Journey-only shimmer: preserve shared skeleton behavior elsewhere. */
+.journey-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--soco-blue) 8%, var(--soco-canvas));
+}
+.journey-skeleton::before,
+.journey-skeleton-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 20%, color-mix(in srgb, var(--soco-canvas) 65%, transparent) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: journey-shimmer 1.8s ease-in-out infinite;
+}
+.journey-skeleton-hero {
+  overflow: hidden;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--soco-blue) 18%, var(--soco-canvas)), color-mix(in srgb, var(--soco-blue) 8%, var(--soco-canvas)) 55%, color-mix(in srgb, var(--soco-blue) 16%, var(--soco-canvas)));
+}
+.journey-skeleton-hero::before {
+  z-index: -1;
+  opacity: 0.55;
+}
+.journey-skeleton-hero .journey-skeleton {
+  background-color: color-mix(in srgb, var(--soco-canvas) 85%, transparent);
+}
+@keyframes journey-shimmer {
+  100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey-skeleton::before,
+  .journey-skeleton-hero::before { animation: none; display: none; }
+}

@@ -1,18 +1,23 @@
+import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+export 'core/theme/sovo_colors.dart';
+
+const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
 const socoBlue = Color(0xFF2563EB);
-const socoViolet = Color(0xFF8B5CF6);
+const socoViolet = Color(0xFF7C3AED);
 const socoOrange = Color(0xFFFF9F0E);
 const socoTeal = Color(0xFF14B8A6);
-const socoRed = Color(0xFFEE416A);
-const socoNavy = Color(0xFF0F172A);
-const socoText = Color(0xFF17233D);
-const socoMuted = Color(0xFF697894);
-const socoLine = Color(0xFFE8ECF7);
-const socoCanvas = Color(0xFFF5F7FD);
-const socoSurfaceMuted = Color(0xFFF8FAFE);
-const socoSoftBlue = Color(0xFFEFF4FF);
+const socoRed = Color(0xFFE11D48);
+const socoNavy = Color(0xFF111B33);
+const socoText = Color(0xFF111B33);
+const socoMuted = Color(0xFF52627E);
+const socoLine = Color(0xFFE2E8F5);
+const socoCanvas = Color(0xFFF4F6FC);
+const socoSurfaceMuted = Color(0xFFF7F9FE);
+const socoSoftBlue = Color(0xFFEEF3FF);
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
@@ -40,6 +45,7 @@ ThemeData buildSocoTheme() {
     surface: Colors.white,
   );
   return ThemeData(
+    extensions: const [SovoColors.light],
     useMaterial3: true,
     colorScheme: scheme.copyWith(
       primary: socoBlue,

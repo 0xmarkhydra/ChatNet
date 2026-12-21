@@ -42,34 +42,38 @@ type comment struct {
 }
 
 type post struct {
-	Topics            []string            `json:"topics,omitempty"`
-	Topic             string              `json:"topic,omitempty"`
-	TopicKey          string              `json:"topicKey,omitempty"`
-	CommunityID       *int64              `json:"communityId,omitempty"`
-	CommunityName     string              `json:"communityName,omitempty"`
-	CommentCount      *int                `json:"commentCount,omitempty"`
-	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
-	PhotoSource       string              `json:"photoSource,omitempty"`
-	CameraCapturedAt  *time.Time          `json:"cameraCapturedAt,omitempty"`
-	Visibility        string              `json:"visibility"`
-	Background        string              `json:"background"`
-	Saved             bool                `json:"saved"`
-	UpdatedAt         time.Time           `json:"updatedAt"`
-	ID                int64               `json:"id"`
-	Author            string              `json:"author"`
-	AuthorDisplayName string              `json:"authorDisplayName,omitempty"`
-	Content           string              `json:"content"`
-	Likes             int                 `json:"likes"`
-	Liked             bool                `json:"liked"`
-	MyReaction        string              `json:"myReaction,omitempty"`
-	Reactions         []postReaction      `json:"reactions,omitempty"`
-	Comments          []comment           `json:"comments"`
-	Attachments       []mediax.Attachment `json:"attachments,omitempty"`
-	CreatedAt         time.Time           `json:"createdAt"`
-	RepostKind        string              `json:"repostKind,omitempty"`
-	OriginalPost      *repostPreview      `json:"originalPost,omitempty"`
-	RepostCount       int                 `json:"repostCount"`
-	MyRepostID        int64               `json:"myRepostId,omitempty"`
+	viewerFriend        bool                // Internal ranking signal; never exposed in JSON.
+	Place               *placeLabel         `json:"place,omitempty"`
+	RecommendationOrder int64               `json:"recommendationOrder,omitempty"`
+	RecommendationScore *int                `json:"recommendationScore,omitempty"`
+	Topics              []string            `json:"topics,omitempty"`
+	Topic               string              `json:"topic,omitempty"`
+	TopicKey            string              `json:"topicKey,omitempty"`
+	CommunityID         *int64              `json:"communityId,omitempty"`
+	CommunityName       string              `json:"communityName,omitempty"`
+	CommentCount        *int                `json:"commentCount,omitempty"`
+	PublishLocation     *postLocation       `json:"publishLocation,omitempty"`
+	PhotoSource         string              `json:"photoSource,omitempty"`
+	CameraCapturedAt    *time.Time          `json:"cameraCapturedAt,omitempty"`
+	Visibility          string              `json:"visibility"`
+	Background          string              `json:"background"`
+	Saved               bool                `json:"saved"`
+	UpdatedAt           time.Time           `json:"updatedAt"`
+	ID                  int64               `json:"id"`
+	Author              string              `json:"author"`
+	AuthorDisplayName   string              `json:"authorDisplayName,omitempty"`
+	Content             string              `json:"content"`
+	Likes               int                 `json:"likes"`
+	Liked               bool                `json:"liked"`
+	MyReaction          string              `json:"myReaction,omitempty"`
+	Reactions           []postReaction      `json:"reactions,omitempty"`
+	Comments            []comment           `json:"comments"`
+	Attachments         []mediax.Attachment `json:"attachments,omitempty"`
+	CreatedAt           time.Time           `json:"createdAt"`
+	RepostKind          string              `json:"repostKind,omitempty"`
+	OriginalPost        *repostPreview      `json:"originalPost,omitempty"`
+	RepostCount         int                 `json:"repostCount"`
+	MyRepostID          int64               `json:"myRepostId,omitempty"`
 }
 
 type story struct {
@@ -128,8 +132,14 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
+	mux.Handle("GET /api/feed/discover/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.discoverPosts)))
 	mux.Handle("POST /api/posts/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.nearbyPosts)))
+	mux.Handle("PUT /api/feed/topics/merge", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mergeTopic)))
 	mux.Handle("GET /api/feed/topics", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listTopics)))
+	mux.Handle("GET /api/feed/topics/onboarding", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.topicOnboarding)))
+	mux.Handle("PUT /api/feed/topics/onboarding", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.topicOnboarding)))
+	mux.Handle("PUT /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
+	mux.Handle("DELETE /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -172,6 +182,7 @@ func main() {
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
+	s.mountPlaces(mux)
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
@@ -226,6 +237,11 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	oldest := r.URL.Query().Get("order") == "oldest"
+	if oldest && communityID == 0 {
+		httpx.Error(w, 400, "oldest order requires a community")
+		return
+	}
 	var before int64
 	if value := r.URL.Query().Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -235,22 +251,71 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
+	ranked := r.URL.Query().Get("ranked") == "1"
+	var rankCursor rankedFeedCursor
+	queryLimit := limit
+	if ranked {
+		if scope != "all" || author != "" || query != "" || communityID != 0 || topicKey != "" || before != 0 {
+			httpx.Error(w, 400, "ranked feed requires the default scope and its own cursor")
+			return
+		}
+		var err error
+		rankCursor, err = parseRankedFeedCursor(r.URL.Query().Get("cursor"), time.Now())
+		if err != nil {
+			httpx.Error(w, 400, err.Error())
+			return
+		}
+		before = rankCursor.id
+		queryLimit++
+	} else if r.URL.Query().Get("cursor") != "" {
+		httpx.Error(w, 400, "ranked cursor requires ranked=1")
+		return
+	}
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,`+postPlaceSQL+`,
+            CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
+              CASE WHEN EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow') THEN 30 ELSE 0 END
+              + CASE WHEN EXISTS (
+                  SELECT 1 FROM post_topics candidate JOIN post_topics prior ON prior.topic_key=candidate.topic_key
+                  JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
+                  JOIN posts history ON history.id=sp.post_id
+                  WHERE candidate.post_id=p.id AND prior.post_id<>p.id AND history.visibility='public'
+                  AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                   WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
+                ) THEN 6 ELSE 0 END
+              + LEAST(20,GREATEST(0,p.likes_count)*2)
+              + GREATEST(0,15-LEAST(15,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-p.created_at))/86400)::int)))
+              + CASE WHEN p.user_id=$2 OR EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2)) THEN 15 ELSE 0 END
+              + CASE WHEN p.visibility='public' AND p.community_id IS NULL AND cardinality(p.topic_keys)>0 AND p.likes_count<3 THEN 10 ELSE 0 END
+            )::int ELSE NULL END,
+            CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN
+              p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
+            ELSE FALSE END, feed_rank.priority
 		FROM posts p JOIN users u ON u.id=p.user_id
-		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[$8::text] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
+		CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
+		  AND p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
+		  THEN 1 ELSE 0 END AS priority) feed_rank
+		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
+		  OR ($9::boolean AND p.created_at <= $10::timestamptz AND ($1::bigint=0 OR (feed_rank.priority,p.id)<($11::int,$1::bigint)))) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
 		         AND ((f.user_low=$2 AND f.user_high=p.user_id) OR (f.user_high=$2 AND f.user_low=p.user_id))
-		       ))))
+		       ) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
+		          SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
+		          WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow'
+		       )))))
+		  AND (p.user_id=$2 OR $4 NOT IN ('all','following') OR $5<>'' OR $6<>'' OR $7::bigint<>0 OR $8<>'' OR NOT EXISTS (
+		      SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
+		      WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='mute'
+		  ))
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query, communityID, topicKey)
+		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -260,21 +325,30 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	type feedRow struct {
 		post
 		originalID int64
+		priority   int
 	}
 	var entries []feedRow
 	for rows.Next() {
 		var p post
 		var originalID int64
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt) != nil {
-			continue
+		var priority int
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
+			httpx.Error(w, 500, "cannot decode feed")
+			return
 		}
-		entries = append(entries, feedRow{post: p, originalID: originalID})
+		entries = append(entries, feedRow{post: p, originalID: originalID, priority: priority})
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
 	}
 	rows.Close()
+	nextCursor := ""
+	if ranked && len(entries) > limit {
+		last := entries[limit-1]
+		nextCursor = (rankedFeedCursor{at: rankCursor.at, priority: last.priority, id: last.ID}).encode()
+		entries = entries[:limit]
+	}
 	posts := make([]post, 0, len(entries))
 	for _, entry := range entries {
 		p, originalID := entry.post, entry.originalID
@@ -300,6 +374,11 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		posts = append(posts, p)
 	}
+	if ranked {
+		httpx.JSON(w, http.StatusOK, rankedFeedPage{Posts: rankFeedPage(posts, rankCursor.at), NextCursor: nextCursor})
+		return
+	}
+	assignRecommendationOrder(posts)
 	httpx.JSON(w, http.StatusOK, posts)
 }
 
@@ -381,6 +460,8 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
+		PlaceID          string                   `json:"placeId,omitempty"`
+		TravelTripID     string                   `json:"travelTripId,omitempty"`
 		Topics           []string                 `json:"topics"`
 		Topic            string                   `json:"topic"`
 		CommunityID      *int64                   `json:"communityId"`
@@ -523,6 +604,10 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post author")
 		return
 	}
+	p.Place, ok = postPlace(w, r, tx, body.PlaceID, body.Visibility == "public" && body.CommunityID == nil)
+	if !ok {
+		return
+	}
 	p.Topic, p.TopicKey, p.Topics = topicName, topicKey, topicNames
 	p.Visibility = body.Visibility
 	p.Background = body.Background
@@ -530,16 +615,21 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	p.Attachments = attachments
 	p.PhotoSource, p.CameraCapturedAt = photoSource, capturedAt
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys,photo_source,camera_captured_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-		RETURNING id,content,likes_count,created_at,updated_at`,
-		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys, photoSource, capturedAt,
-	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt)
+		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys,photo_source,camera_captured_at,place_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULLIF($13,''))
+		RETURNING id,content,likes_count,created_at,updated_at,topic_name,topic_key,topic_names`,
+		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys, photoSource, capturedAt, body.PlaceID,
+	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt, &p.Topic, &p.TopicKey, &p.Topics)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create post")
 		return
 	}
 
+	if body.TravelTripID != "" {
+		if !s.linkTravelRecap(w, r, tx, claims.UserID, body.TravelTripID, p.ID, body.CommunityID) {
+			return
+		}
+	}
 	for position, attachment := range attachments {
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO post_attachments(
@@ -572,6 +662,9 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushPostMentions(p.ID, p.AuthorDisplayName, newMentions)
+	if body.CommunityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, claims.UserID)
+	}
 
 	httpx.JSON(w, http.StatusCreated, p)
 }

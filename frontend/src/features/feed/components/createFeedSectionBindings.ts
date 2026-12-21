@@ -7,11 +7,11 @@ const FeedSectionFields = {
   ui: [
     "pendingPost", "activePostId", "activeStoryId", "feedCommunitiesOpen", "feedFilter", "feedViewRef",
     "setActivePostId", "setActiveStoryId", "setFeedCheckInOpen", "setFeedComposerOpen", "setFeedFilter",
-    "storyBusy", "communityPosts", "setCommunityPosts", "postComposerRef",
+    "storyBusy", "setCommunityPosts", "postComposerRef",
   ],
   data: [
     "posts", "setPosts", "setSavedPosts", "stories", "setStories", "refreshPosts", "loadMorePosts",
-    "loadSavedPosts", "followingFeed", "feedSearchActive", "postSearch", "feedInitialLoading",
+    "loadSavedPosts", "followingFeed", "nearbyFeed", "feedSearchActive", "postSearch", "feedInitialLoading",
     "feedLoadingMore", "feedPagingError", "feedInfiniteScrollRef",
   ],
   mutations: [

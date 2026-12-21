@@ -28,12 +28,11 @@ export default function AppComposerOverlays({
 }: AppComposerOverlaysProps) {
   return (
     <>
-      {feedComposerOpen && tab === "feed" && (
+      {feedComposerOpen && (tab === "feed" || (tab === "discover" && (!shared.editingPost || shared.editingPost.communityId != null))) && (
         <FeedComposerOverlay {...shared} setFeedComposerOpen={setFeedComposerOpen} />
       )}
       {profileComposerOpen &&
-        tab === "profile" &&
-        profileTimelineVisible && (
+        (tab === "travel" || (tab === "profile" && profileTimelineVisible)) && (
           <ProfileComposerOverlay {...shared} setProfileComposerOpen={setProfileComposerOpen} />
         )}
     </>

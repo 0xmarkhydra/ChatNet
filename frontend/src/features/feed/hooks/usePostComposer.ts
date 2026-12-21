@@ -1,3 +1,4 @@
+import { useScopedState } from '@/shared/hooks/useScopedState'
 import { useMemo, useRef, useState } from "react";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine";
@@ -19,9 +20,13 @@ export type TaggedFriend = { id: number; username: string; displayName: string }
 
 export type PostDraftSnapshot = {
   text: string;
+  place?: Post["place"];
   topic: string[] | null;
   tags: TaggedFriend[];
   feelingId: string;
+  rating: string;
+  tip: string;
+  trip: string;
   visibility: "public" | "friends" | "private";
   background: string;
   showBackgrounds: boolean;
@@ -80,9 +85,13 @@ export function usePostComposer({
   const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
   const [postText, setPostText] = useState("");
   const [postSubmitError, setPostSubmitError] = useState("");
+  const [postPlace, setPostPlace] = useScopedState<Post["place"]>(session?.sessionId ?? "", undefined);
   const [postTopic, setPostTopic] = useState<string[] | null>(null);
   const [postTaggedFriends, setPostTaggedFriends] = useState<TaggedFriend[]>([]);
   const [postFeelingId, setPostFeelingId] = useState("");
+  const [postRating, setPostRating] = useState("");
+  const [postTip, setPostTip] = useState("");
+  const [postTrip, setPostTrip] = useState("");
   const [postVisibility, setPostVisibility] = useState<
     "public" | "friends" | "private"
   >("public");
@@ -92,14 +101,34 @@ export function usePostComposer({
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [postEditBusy, setPostEditBusy] = useState(false);
   const draftBeforeEdit = useRef<PostDraftSnapshot | null>(null);
+  const [lastCheckIn, setLastCheckIn] = useScopedState(session?.sessionId ?? "", 0);
+  function openPlaceCheckIn(place: NonNullable<Post["place"]>) {
+    if (pendingPost || postEditBusy || mediaUploading || editingPost || postText.trim() ||
+        postAttachments.length || postTaggedFriends.length || postFeelingId || postBackground || postTopic?.length ||
+        (feedCheckInOpen && feedCheckInLocation && (postPlace?.id !== place.id || postVisibility !== "public"))) {
+      setNotice(trUi("discover.draftBusy"), "error");
+      return;
+    }
+    setPostSubmitError("");
+    setPostTopic(null);
+    setPostPlace(place);
+    setFeedCheckInLocation(place.name);
+    setFeedCheckInOpen(true);
+    setPostVisibility("public");
+    setFeedComposerOpen(true);
+  }
   function openEditPost(post: Post) {
       if (post.author !== name || pendingPost || postEditBusy || mediaUploading) return;
       const extras = parsePostExtras(post.content);
       draftBeforeEdit.current = {
         text: postText,
         topic: postTopic,
+        place: postPlace,
         tags: [...postTaggedFriends],
         feelingId: postFeelingId,
+        rating: postRating,
+        tip: postTip,
+        trip: postTrip,
         visibility: postVisibility,
         background: postBackground,
         showBackgrounds: showPostBackgrounds,
@@ -108,6 +137,7 @@ export function usePostComposer({
         location: feedCheckInLocation,
       };
       setEditingPost(post);
+      setPostPlace(post.place);
       setPostTopic(post.topics?.length ? post.topics : post.topic ? [post.topic] : null);
       setPostSubmitError("");
       setPostText(extras.caption);
@@ -117,8 +147,11 @@ export function usePostComposer({
           displayName: friend?.displayName || username };
       }));
       setPostFeelingId(extras.feelingId);
-      setFeedCheckInLocation(extras.location);
-      setFeedCheckInOpen(Boolean(extras.location));
+      setPostRating(extras.rating);
+      setPostTip(extras.tip);
+      setPostTrip(extras.trip);
+      setFeedCheckInLocation(post.place?.name ?? extras.location);
+      setFeedCheckInOpen(Boolean(post.place || extras.location));
       setPostVisibility(post.visibility || "public");
       setPostBackground(post.background || "");
       setShowPostBackgrounds(false);
@@ -131,8 +164,12 @@ export function usePostComposer({
       if (previous) {
         setPostText(previous.text);
         setPostTopic(previous.topic);
+        setPostPlace(previous.place);
         setPostTaggedFriends(previous.tags);
         setPostFeelingId(previous.feelingId);
+        setPostRating(previous.rating);
+        setPostTip(previous.tip);
+        setPostTrip(previous.trip);
         setPostVisibility(previous.visibility);
         setPostBackground(previous.background);
         setShowPostBackgrounds(previous.showBackgrounds);
@@ -151,12 +188,18 @@ export function usePostComposer({
       const draft = validatePostDraft({
         caption: postText, checkInOpen: feedCheckInOpen, checkInLocation: feedCheckInLocation,
         taggedUsernames: postTaggedFriends.map(friend => friend.username), feelingId: postFeelingId,
+        rating: postRating, tip: postTip, trip: postTrip,
+        requirePlace: !editingPost?.communityId && (postTopic !== null || postVisibility === "public"),
         attachmentCount: postAttachments.length, topics: postTopic,
       });
       if (!draft.hasContent) return;
       setPostSubmitError("");
       if (draft.missingLocation) {
         setPostSubmitError("Vui lòng nhập địa điểm check-in.");
+        return;
+      }
+      if (draft.missingPlace) {
+        setPostSubmitError(trUi("feed.experiencePlaceRequired"));
         return;
       }
       if (draft.overLimit) {
@@ -168,6 +211,7 @@ export function usePostComposer({
       const attachments = postAttachments;
       const topics = postTopic ?? undefined;
       const visibility = editingPost?.communityId ? "private" : topics?.length ? "public" : postVisibility;
+      const place = visibility === "public" && feedCheckInOpen && postPlace?.name === feedCheckInLocation.trim() ? postPlace : undefined;
       const background = postBackground;
       const sessionId = session.sessionId;
       if (editingPost) {
@@ -182,7 +226,7 @@ export function usePostComposer({
             isCurrent,
             preview: () => {},
             request: async () => {
-              const response = await patchPost(apiFetch, editingPost.id, { content, visibility, background, publishLocation });
+              const response = await patchPost(apiFetch, editingPost.id, { content, visibility, background, publishLocation, placeId: place?.id ?? "" });
               const value = await response.json().catch(() => null) as (Post & { error?: string }) | null;
               if (!response.ok || !value || value.id !== editingPost.id)
                 throw new Error(value?.error || "Không cập nhật được bài viết.");
@@ -215,20 +259,20 @@ export function usePostComposer({
           feedScope: { accountId: session.user.id, sessionId },
           isCurrent,
           preview: () => setPendingPost({
-            id: -1, topics, topic: topics?.[0],
+            id: -1, place, topics, topic: topics?.[0],
             author: name, authorDisplayName: session?.user.displayName,
             content, visibility, background, attachments,
             likes: 0, liked: false, comments: [],
             createdAt: new Date().toISOString(),
           }),
           request: async (idempotencyKey, withReplay) => {
-            const newsfeedPhoto = tab === 'feed' && attachments.some(item => item.kind === 'image');
+            const newsfeedPhoto = (tab === 'feed' || tab === 'discover') && attachments.some(item => item.kind === 'image');
             const cameraCapturedAt = newsfeedPhoto && attachments.length === 1 ? attachments[0].feedCameraCapturedAt : undefined;
             const photoSource = newsfeedPhoto ? (cameraCapturedAt ? 'camera' : 'library') : undefined;
             const publishLocation = visibility === 'public' || newsfeedPhoto ? await capturePublicPostLocation() : undefined;
             if (!isCurrent())
               throw new Error("Phiên đăng nhập đã thay đổi.");
-            const response = await submitPost(withReplay(apiFetch), { content, attachments, visibility, background, publishLocation, topics, photoSource, cameraCapturedAt }, idempotencyKey);
+            const response = await submitPost(withReplay(apiFetch), { content, attachments, visibility, background, publishLocation, placeId: place?.id, topics, photoSource, cameraCapturedAt }, idempotencyKey);
             const value = await response.json().catch(() => null) as (Post & { error?: string }) | null;
             if (!response.ok || !value || !Number.isSafeInteger(value.id) || value.id <= 0)
               throw new Error(value?.error || "Không đăng được bài viết");
@@ -247,10 +291,15 @@ export function usePostComposer({
           post,
           ...current.filter((item) => item.id !== post.id),
         ]);
+        if (place) setLastCheckIn(post.id);
         setPostText("");
         setPostTopic(null);
+        setPostPlace(undefined);
         setPostTaggedFriends([]);
         setPostFeelingId("");
+        setPostRating("");
+        setPostTip("");
+        setPostTrip("");
         setPostAttachments([]);
         setPostBackground("");
         setShowPostBackgrounds(false);
@@ -282,10 +331,15 @@ export function usePostComposer({
     draftBeforeEdit,
     editingPost,
     openEditPost,
+    openPlaceCheckIn,
+    lastCheckIn,
     postAttachments,
     postBackground,
     postEditBusy,
     postFeelingId,
+    postRating,
+    postTip,
+    postTrip,
     postTaggedFriends,
     postText,
     postSubmitError,
@@ -293,12 +347,17 @@ export function usePostComposer({
     postVisibility,
     postTopic,
     setPostTopic,
+    postPlace,
+    setPostPlace,
     restoreDraftAfterEdit,
     setEditingPost,
     setPostAttachments,
     setPostBackground,
     setPostEditBusy,
     setPostFeelingId,
+    setPostRating,
+    setPostTip,
+    setPostTrip,
     setPostTaggedFriends,
     setPostText,
     setPostVisibility,

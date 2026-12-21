@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -216,7 +217,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         subtitle: subtitle == null
             ? null
             : Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right_rounded, color: socoMuted),
+        trailing: const AppIcon(LucideIcons.chevronRight, color: socoMuted),
         onTap: busy ? null : onTap,
       ),
     );

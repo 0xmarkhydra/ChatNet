@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FeedPostActions from './FeedPostActions'
+import { SessionContext } from '@/shared/context/SessionContext'
+import { createUiTranslator } from '@/shared/i18n/locale'
 
 const post = { id: 42, author: 'alice', content: 'Bài viết', visibility: 'friends' } as const
 
@@ -72,6 +74,30 @@ describe('feed post sharing', () => {
     await click('Tùy chọn bài viết')
     await click('Chia sẻ bài viết', true)
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/alice/post/42?ref=share`)
+  })
+
+  it('opens the collection picker from the post menu and keeps the ordinary bookmark independent', async () => {
+    const t = createUiTranslator('vi')
+    const session = { token: 'mock', sessionId: 'feed-collection', user: { id: 1, email: '', username: 'owner', displayName: 'Owner' } }
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/feed/travel/passports/owner/collections') return Response.json({ collections: [{ id: 'board', title: 'Travel board', shared: false }], nextCursor: null })
+      if (path.endsWith('/board/items')) return Response.json({ items: [], nextCursor: null })
+      if (init?.method === 'PUT') return new Response(null, { status: 204 })
+      throw Error(path)
+    })
+    const onUpdated = vi.fn()
+    act(() => root.render(<SessionContext.Provider value={{ session, sessionRef: { current: session } }}>
+      <FeedPostActions post={post} mine={false} request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback}/>
+    </SessionContext.Provider>))
+    await click(t('feed.postOptions'))
+    await click(t('profile.boardSaveTo'), true)
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Travel board')
+    const board = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Travel board'))!
+    await act(async () => board.click())
+    expect(request.mock.calls.filter(([,init]) => init?.method === 'PUT')).toHaveLength(1)
+    expect(request.mock.calls.some(([path]) => path.endsWith('/save'))).toBe(false)
+    expect(onUpdated).not.toHaveBeenCalled()
+    expect(onFeedback).toHaveBeenCalledWith(t('profile.boardSavedOk'), 'success')
   })
 
   it('previews save immediately and commits the server-confirmed state', async () => {

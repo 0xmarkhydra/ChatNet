@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { SessionContext } from "../../shared/context/SessionContext";
 import { StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
-import { profilePath, profileUsernameFromPath } from "../../shared/utils/profilePath";
+import { profilePath, profileSubpathFromPath, profileUsernameFromPath } from "../../shared/utils/profilePath";
 import { Outlet, useOutletContext, useParams, useLocation, Navigate } from "react-router-dom";
 import NotFoundPage from "./NotFoundPage";
 import PageRoute from "./PageRoute";
@@ -40,7 +40,7 @@ export function VisitorProfilePage() {
   const session = useContext(SessionContext)?.session;
   const username = profileUsernameFromPath(location.pathname);
   if (!username) return <NotFoundPage />;
-  const canonical = profilePath(username);
+  const canonical = profilePath(username, profileSubpathFromPath(location.pathname));
   if (session && actual.pathname === location.pathname && canonical !== location.pathname) {
     return <Navigate to={{ pathname: canonical, search: location.search, hash: location.hash }} state={location.state} replace />;
   }

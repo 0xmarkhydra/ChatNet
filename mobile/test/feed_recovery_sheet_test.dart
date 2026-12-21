@@ -114,9 +114,18 @@ void main() {
       ),
     );
     await tester.tap(find.byKey(const ValueKey('feed-recovery-discard-$key')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    // The sheet shows a busy indicator while the confirmation is open.
+    await tester.pump(const Duration(milliseconds: 300));
     expect(discards, 0);
-    await tester.tap(find.text('Hủy thao tác').last);
+    final dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget);
+    final confirm = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(TextButton, 'Hủy thao tác'),
+    );
+    expect(confirm.hitTestable(), findsOneWidget);
+    await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(discards, 1);
     expect(find.text('Đã xóa thao tác chưa gửi.'), findsOneWidget);

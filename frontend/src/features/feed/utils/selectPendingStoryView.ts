@@ -1,5 +1,4 @@
-import type { PendingStoryView } from "../types";
-import type { PendingStory } from "../hooks/useStoryActions";
+import type { PendingStory, PendingStoryView } from "../types";
 
 /** Derive the publishing preview without reporting 100% before server confirmation. */
 export function selectPendingStoryView(pendingStory: PendingStory | null, mediaUploading: "chat" | "feed" | "story" | "profile" | null, mediaUploadProgress: { loaded: number; total: number } | null): PendingStoryView | null {

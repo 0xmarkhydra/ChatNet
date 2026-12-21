@@ -29,4 +29,10 @@ describe('post draft validation shared by UI and submit', () => {
     expect(validatePostDraft({ ...draft, topics: ['🌍'.repeat(80)] }).invalidTopics).toBe(false)
     expect(validatePostDraft(draft).invalidTopics).toBe(false)
   })
+  it('requires a place for experience data only when requested', () => {
+    expect(validatePostDraft({ ...draft, rating: '4.5', requirePlace: true }).missingPlace).toBe(true)
+    expect(validatePostDraft({ ...draft, rating: '4.5' }).missingPlace).toBe(false)
+    expect(validatePostDraft({ ...draft, caption: 'hi', requirePlace: true }).missingPlace).toBe(false)
+    expect(validatePostDraft({ ...draft, tip: 'go early', checkInOpen: true, checkInLocation: 'Cafe Giang', requirePlace: true }).missingPlace).toBe(false)
+  })
 })

@@ -7,6 +7,24 @@ import 'package:soco/profile_qr.dart';
 import 'package:soco/call_surface.dart';
 import 'package:soco/api.dart';
 
+Future<void> openCompactNearby(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('nav-chat')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('nav-discover')));
+  await tester.pumpAndSettle();
+  final overview = find.byKey(const ValueKey('explore-compact-all'));
+  expect(overview.hitTestable(), findsOneWidget);
+  await tester.fling(overview, const Offset(-220, 0), 1000);
+  await tester.pumpAndSettle();
+  final strip = find.byKey(const ValueKey('explore-horizontal-tabs'));
+  await tester.drag(strip, const Offset(-500, 0));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.byKey(const ValueKey('explore-tab-recent')).hitTestable(),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('real mobile calls do not show a simulated connection', (
     tester,
@@ -50,6 +68,8 @@ void main() {
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-market')), findsNothing);
+    expect(find.byKey(const ValueKey('header-explore')), findsNothing);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -65,27 +85,50 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    for (final entry in [
+      ('chat', 'header-search-open', 44.0),
+      ('contacts', 'contacts-search-open', 44.0),
+      ('feed', 'header-search-open', 42.0),
+      ('profile', 'header-search-open', 48.0),
+    ]) {
+      await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
-        reason: 'search target on $tab',
-      );
-      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      expect(search, findsNothing);
+      final open = find.byKey(ValueKey(entry.$2));
+      expect(open.hitTestable(), findsOneWidget);
+      expect(tester.getSize(open).height, entry.$3);
+      await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('shell-global-search')))
-            .height,
-        44,
-      );
-      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
+      expect(tester.getSize(search).height, 44);
+      if (entry.$1 == 'contacts') {
+        // The directory prompt stays visible but isn't another input field.
+        expect(find.byType(TextField), findsOneWidget);
+      } else {
+        expect(open, findsNothing);
+      }
       await tester.tap(find.byKey(const ValueKey('header-search-close')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(search, findsNothing);
+    }
+    // IA-001: the market opens from inside Khám phá.
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('explore-market')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
+    expect(search, findsNothing);
+    expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('explore-compact-search')),
+      findsOneWidget,
+    );
+    expect(search, findsNothing);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
     }
   });
 
@@ -140,6 +183,10 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('connect-action')), findsOneWidget);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('web parity controls stay visible across primary tabs', (
@@ -155,11 +202,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
-    expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12; step++) {
+      if (friend.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friend.hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<int>).hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     // Contacts uses the shared header search rather than a duplicate input.
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     expect(search, findsOneWidget);
@@ -175,9 +235,9 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    // The composer renders these actions as icon buttons with tooltips.
-    final tag = find.byTooltip('Gắn thẻ');
-    final location = find.byTooltip('Vị trí');
+    // The compact composer exposes labeled action chips.
+    final tag = find.text('Gắn thẻ');
+    final location = find.text('Vị trí');
     expect(tag.hitTestable(), findsOneWidget);
     expect(location.hitTestable(), findsOneWidget);
     await tester.tap(tag);
@@ -193,28 +253,26 @@ void main() {
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
-    // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
-    await tester.pumpAndSettle();
+    await openCompactNearby(tester);
     expect(
       find.byKey(const ValueKey('explore-nearby-scanner')),
       findsOneWidget,
     );
     expect(find.text('5 km'), findsOneWidget);
     expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
-    // Nearby filtering also uses the common header rather than a local field.
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    // Explore overview has its own search instead of a duplicate shell field.
+    final tabs = find.byKey(const ValueKey('explore-horizontal-tabs'));
+    await tester.drag(tabs, const Offset(500, 0));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.tap(
+      find.byKey(const ValueKey('explore-tab-all')).hitTestable(),
+    );
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('explore-compact-search')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,7 +309,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12; step++) {
+      if (friend.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friend.hitTestable(), findsOneWidget);
+    await tester.tap(friend);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-profile-content')),
@@ -265,13 +329,13 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem bản gốc'));
+    await tester.tap(find.widgetWithText(ListTile, 'Xem bản gốc'));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem bản dịch'));
+    await tester.tap(find.widgetWithText(ListTile, 'Xem bản dịch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
     expect(find.text('Hai bạn đã là bạn bè'), findsNothing);
@@ -286,7 +350,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
@@ -356,7 +420,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
@@ -384,10 +448,16 @@ void main() {
     expect(find.text('Quản lý thư mục'), findsOneWidget);
     await tester.tapAt(const Offset(380, 650));
     await tester.pumpAndSettle();
+    final direct = find.byKey(const ValueKey('rail-room-2'));
+    expect(direct.hitTestable(), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
-    expect(find.text('Sovo Design Team'), findsOneWidget);
-    expect(find.text('Linh Nguyễn'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('rail-room-1')).hitTestable(),
+      findsOneWidget,
+    );
+    // The independent avatar strip may still show a person's display name.
+    expect(direct, findsNothing);
   });
 
   testWidgets('nearby places has offline demo results', (tester) async {
@@ -397,16 +467,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
-    // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
-    await tester.pumpAndSettle();
+    await openCompactNearby(tester);
     await tester.tap(find.text('Địa điểm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dùng vị trí hiện tại'));
@@ -424,7 +485,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -432,7 +493,15 @@ void main() {
     expect(find.text('Sovo SECURE CALL'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
-    expect(find.text('Kết thúc'), findsOneWidget);
+    final hangUp = find.widgetWithIcon(IconButton, Icons.call_end_rounded);
+    expect(hangUp.hitTestable(), findsOneWidget);
+    await tester.tap(hangUp);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-control-dock')), findsNothing);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('tablet notification button opens preferences and activity', (
@@ -469,6 +538,11 @@ void main() {
       find.byKey(const ValueKey('notification-mention:60')),
       findsOneWidget,
     );
+    // The sheet refreshes the demo activity after opening.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('profile QR dialog renders without camera startup', (
@@ -540,17 +614,26 @@ void main() {
   });
 
   test('profile QR validates same-origin connect links', () {
-    expect(
-      profileFromQr('https://chat.codelocal.cloud/?connect=linh.nguyen', 'me'),
-      'linh.nguyen',
-    );
-    expect(
-      () => profileFromQr('https://example.com/?connect=linh', 'me'),
-      throwsFormatException,
-    );
-    expect(
-      () => profileFromQr('https://chat.codelocal.cloud/?connect=me', 'me'),
-      throwsFormatException,
-    );
+    final origin = Uri.parse(Api.siteUrl);
+    final link = origin.replace(queryParameters: {'connect': 'linh.nguyen'});
+    expect(profileFromQr(link.toString(), 'me'), 'linh.nguyen');
+
+    final wrongScheme = link.scheme == 'https' ? 'http' : 'https';
+    final wrongPort = link.port == 65535 ? 65534 : 65535;
+    final rejected = [
+      link.replace(scheme: wrongScheme, port: link.port),
+      link.replace(host: 'other-origin.invalid'),
+      link.replace(port: wrongPort),
+      link.replace(userInfo: 'fixture'),
+      link.replace(query: 'connect=linh.nguyen&connect=another.user'),
+      link.replace(queryParameters: {'connect': 'ME'}),
+    ];
+    for (final wrongLink in rejected) {
+      expect(
+        () => profileFromQr(wrongLink.toString(), 'me'),
+        throwsFormatException,
+        reason: wrongLink.toString(),
+      );
+    }
   });
 }

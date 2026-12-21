@@ -89,6 +89,9 @@ void main() {
         find.descendant(of: like, matching: find.text('2')),
         findsOneWidget,
       );
+      // The reconciliation GET uses the DemoApi clock, even after rollback.
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
       expect(api.toggles, 1);
       expect(api.reads, 1);
     },

@@ -69,13 +69,16 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path="users" element={<FeatureRouteLayout />}>
           <Route index element={<NotFoundPage />} />
           <Route path=":username" element={<VisitorProfilePage />} />
+          <Route path=":username/*" element={<VisitorProfilePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path={ROUTE.search.slice(1)} element={<PageRoute page="search" />} />
+        <Route path={TAB_PATH.travel.slice(1)} element={<PageRoute page="travel" />} />
         <Route path={TAB_PATH.discover.slice(1)} element={<PageRoute page="discover" />} />
         <Route path={TAB_PATH.market.slice(1)} element={<PageRoute page="market" />} />
         <Route path={TAB_PATH.notifications.slice(1)} element={<PageRoute page="notifications" />} />
         <Route path=":username" element={<VisitorProfilePage />} />
+        <Route path=":username/*" element={<VisitorProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -1,3 +1,5 @@
+import 'package:soco/localization.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
@@ -135,9 +137,9 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
           TextField(
             controller: controller,
             maxLength: 80,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.tag),
-              hintText: 'Nhập chủ đề, ví dụ Flutter',
+            decoration: InputDecoration(
+              prefixIcon: AppIcon(LucideIcons.hash),
+              hintText: tr(context, 'feed.topicPlaceholder'),
               counterText: '',
             ),
             onChanged: (_) => search(),
@@ -154,15 +156,15 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
                   for (final item in available)
                     ListTile(
                       dense: true,
-                      leading: const Icon(Icons.tag),
+                      leading: const AppIcon(LucideIcons.hash),
                       title: Text(item['name']?.toString() ?? ''),
-                      trailing: const Icon(Icons.add),
+                      trailing: const AppIcon(LucideIcons.plus),
                       onTap: () => add(item['name']?.toString() ?? ''),
                     ),
                   if (canCreate)
                     ListTile(
                       dense: true,
-                      leading: const Icon(Icons.add),
+                      leading: const AppIcon(LucideIcons.plus),
                       title: Text('Tạo chủ đề “$term”'),
                       onTap: () => add(term),
                     ),

@@ -187,7 +187,7 @@ void main() {
   testWidgets('contacts query uses Riverpod search and opens discovery', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1120, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
@@ -195,23 +195,44 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'hoang');
+    final discovery = find.byKey(const ValueKey('contacts-tab-4'));
+    await tester.ensureVisible(discovery);
+    await tester.tap(discovery);
+    await tester.pumpAndSettle();
+    final search = find
+        .descendant(
+          of: find.byKey(const ValueKey('web-appbar')),
+          matching: find.byType(TextField),
+        )
+        .hitTestable();
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'hoang');
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    expect(find.text('@hoangnam'), findsWidgets);
+    expect(find.text('Hoàng Nam'), findsOneWidget);
+    expect(find.textContaining('@hoangnam ·'), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',
     (tester) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       SocoTab selected = SocoTab.chat;
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: false),
+            child: child!,
+          ),
           home: Scaffold(
             bottomNavigationBar: StatefulBuilder(
               builder: (context, rebuild) => SocoBottomNavigationBar(
@@ -232,18 +253,24 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
-      final mid = tester.getCenter(indicator).dx;
+      final samples = <double>[];
+      for (var i = 0; i < 18; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        samples.add(tester.getCenter(indicator).dx);
+      }
       await tester.pumpAndSettle();
       final finish = tester.getCenter(indicator).dx;
       expect(selected, SocoTab.feed);
-      expect(mid, greaterThan(start));
-      // The gentle glide must never overshoot the destination.
-      expect(mid, lessThan(finish));
+      expect(finish, greaterThan(start));
+      // Require a painted intermediate frame and no overshoot, even when the
+      // host's animation timing differs from the previous 620 ms dock.
+      expect(samples.any((x) => x > start + .5 && x < finish - .5), isTrue);
+      expect(samples.every((x) => x >= start - .5 && x <= finish + .5), isTrue);
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
       final pill = tester.getRect(indicator);
       expect(pill.center.dx, closeTo(feed.center.dx, .5));
-      expect(pill.width, closeTo(48, .5));
+      expect(pill.width, closeTo(feed.width, .5));
+      expect(pill.height, closeTo(54, .5));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

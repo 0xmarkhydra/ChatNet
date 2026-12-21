@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/app.dart';
+import 'package:soco/demo.dart';
 import 'package:soco/features/profile/profile.dart';
 
 void main() {
@@ -37,16 +39,74 @@ void main() {
         final avatar = tester.getRect(
           find.byKey(const ValueKey('profile-avatar-wrap')),
         );
-        expect(cover.size, Size(width, 250));
-        expect(avatar.size, const Size(180, 180));
-        expect(avatar.center.dx, closeTo(cover.center.dx, 0.1));
-        expect(avatar.top, lessThan(cover.bottom));
-        expect(avatar.bottom, greaterThan(cover.bottom));
+        expect(cover.size, Size(width, 272));
+        expect(avatar.size, const Size(104, 104));
+        expect(avatar.left - cover.left, 16);
+        expect(avatar.top - cover.top, 160);
+        // The clipped cover edge is at 222, above the unpainted image bounds.
+        expect(avatar.top, lessThan(cover.top + 222));
+        expect(avatar.bottom, greaterThan(cover.top + 222));
+        expect(
+          find.byKey(const ValueKey('profile-owner-identity-card')),
+          findsNothing,
+        );
         expect(find.text('Một ngày mới'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('test-cover-action')));
         expect(edits, 1);
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('PF-01 owner identity and Edit stay usable at $width px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = DemoApi();
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-profile')));
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('profile-owner-identity-card'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text('@${api.user['username']}'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(api.user['displayName'].toString()),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('profile-passport-open')),
+        findsOneWidget,
+      );
+      final edit = find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('profile-edit-open')),
+      );
+      await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(edit.hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('profile-display-name')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('profile-owner-identity-card')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+    });
   }
 }

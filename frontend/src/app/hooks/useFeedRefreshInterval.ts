@@ -52,11 +52,15 @@ export function useFeedRefreshInterval({
         if (document.visibilityState === "visible") refresh();
       });
     };
-    refresh();
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") refresh(true);
     };
-    const timer = window.setInterval(refreshWhenVisible, 12_000);
+    refreshWhenVisible();
+    // Periodic ticks are best-effort; only real visibility/reconnect events
+    // deserve a follow-up refresh after a pending request.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 12_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     window.addEventListener("online", refreshWhenVisible);
     return () => {

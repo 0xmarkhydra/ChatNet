@@ -179,11 +179,6 @@
     animation: soco-reaction-pop var(--soco-motion-standard) var(--soco-motion-ease) both;
   }
 }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .app-sidebar .app-sidebar-link:is(:hover, :focus-visible) > svg {
-    animation: soco-nav-icon-pop var(--soco-motion-standard) var(--soco-motion-ease);
-  }
-}
 @keyframes soco-overlay-out {
   to { opacity: 0; }
 }

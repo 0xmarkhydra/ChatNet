@@ -2,11 +2,12 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useState } from 'react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { ShieldCheck, RefreshCw } from 'lucide-react'
+import PlaceReview from './PlaceReview'
 import '../styles/feed-moderation.css'
 
 type Report = {
   id: number
-  targetType: 'post' | 'comment' | 'story'
+  targetType: 'post' | 'comment' | 'story' | 'community'
   targetId: number
   reporter: string
   reason: string
@@ -83,7 +84,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
 
   async function review(report: Report, decision: 'remove' | 'dismiss') {
     if (busy !== null) return
-    if (decision === 'remove' && !window.confirm('Gỡ nội dung được báo cáo? Thao tác này không thể hoàn tác.')) return
+    if (decision === 'remove' && !window.confirm(report.targetType === 'community' ? trUi('feed.boardDelist') : 'Gỡ nội dung được báo cáo? Thao tác này không thể hoàn tác.')) return
     setBusy(report.id)
     setError('')
     try {
@@ -116,6 +117,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
           {open ? trUi("common.collapse") : 'Xem báo cáo'}
         </button>
       </div>
+      <PlaceReview request={request} onForbidden={() => setAllowed(false)} />
       {open && (
         <div className="soco-moderation-list">
           <button type="button" onClick={() => void load()} disabled={loading || busy !== null}>
@@ -124,7 +126,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
           {!reports.length && !loading && <p>Không có báo cáo đang chờ xử lý.</p>}
           {reports.map((report) => (
             <article key={report.id} className="soco-moderation-report">
-              <div><strong>{report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : 'Story'} #{report.targetId}</strong>
+              <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : 'Story'} #{report.targetId}</strong>
                 <small> Báo cáo bởi @{report.reporter} · {new Date(report.createdAt).toLocaleString('vi-VN')}</small>
               </div>
               <p><strong>Lý do:</strong> {report.reason}</p>
@@ -134,7 +136,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
                   Bỏ qua
                 </button>
                 <button type="button" className="danger" disabled={busy !== null} onClick={() => void review(report, 'remove')}>
-                  Gỡ nội dung
+                  {report.targetType === 'community' ? trUi('feed.boardDelist') : trUi('feed.boardRemove')}
                 </button>
               </div>
             </article>

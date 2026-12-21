@@ -45,6 +45,9 @@ async function withProfile(test: (render: (locale: string, overrides?: Partial<C
   const root = createRoot(host)
   const render = async (locale: string, overrides?: Partial<ComponentProps<typeof VisitorProfile>>) => {
     await act(async () => root.render(<MemoryRouter><UiLocaleContext.Provider value={{ locale }}><VisitorProfile {...props} {...overrides} /></UiLocaleContext.Provider></MemoryRouter>))
+    if (host.querySelector('#visitor-profile-tab-travel[aria-selected="true"]')) {
+      await act(async () => host.querySelector<HTMLButtonElement>('#visitor-profile-tab-posts')?.click())
+    }
   }
   try { await test(render, host) }
   finally {
@@ -321,9 +324,9 @@ describe('International visitor profile', () => {
     const session: Session = { sessionId: 'history-session', token: 'session', user: { id: 123, username: 'me', displayName: 'Me', email: '' } }
     const sessionRef = { current: session }
     const router = createMemoryRouter([
-      { path: '/profile/aki', element: <VisitorProfile {...props} /> },
+      { path: '/:username/*', element: <VisitorProfile {...props} /> },
       { path: '/other', element: <div>Other page</div> },
-    ], { initialEntries: ['/profile/aki'] })
+    ], { initialEntries: ['/aki'] })
     const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const previous = env.IS_REACT_ACT_ENVIRONMENT
     env.IS_REACT_ACT_ENVIRONMENT = true

@@ -17,14 +17,14 @@ function setup(tab: 'chat' | 'feed' | 'profile' | 'contacts' | 'discover', query
   const quickChanges: boolean[] = []
   const navigate = vi.fn()
   renderToStaticMarkup(<AppQuickSearch
-    tab={tab} anchorRef={{ current: null }} friendQuery="anna" globalSearch={query}
-    conversationSearching={Boolean(query)} quickSearchOpen={true}
-    setQuickSearchOpen={value => quickChanges.push(value)}
-    setFriendQuery={value => changed.push('friend:' + value)}
-    setGlobalSearch={value => changed.push('global:' + value)}
+    tab={tab} conversationSearching={Boolean(query)}
+    search={{ quickSearchAnchorRef: { current: null }, globalSearch: query, quickSearchOpen: true,
+      setQuickSearchOpen: value => quickChanges.push(Boolean(value)),
+      setGlobalSearch: value => changed.push('global:' + value) }}
+    contacts={{ friendQuery: 'anna', setFriendQuery: value => changed.push('friend:' + value) }}
     setTab={value => tabChanges.push(value)}
     navigate={navigate}
-    results={{ contacts: [], messages: [], files: [] }} loading={false} error={''} retry={vi.fn()}
+    quickResults={{ results: { contacts: [], messages: [], files: [] }, loading: false, error: '', retry: vi.fn() }}
     onContact={vi.fn()} onHit={vi.fn()}
   />)
   const props = mocks.header.mock.lastCall?.[0] as {

@@ -51,11 +51,25 @@ final sessionSnapshotProvider = Provider<SessionSnapshot>((ref) {
 
 /// Reconcile-only SSE transport: server has no replay cursor. One subscription
 /// per provider container, shared across all consumers and canceled on logout.
-final realtimeEventProvider = StreamProvider.autoDispose<Json>((ref) async* {
+final sessionEventsProvider = Provider.autoDispose<Stream<Json>>((ref) {
   final api = ref.watch(apiProvider);
+  return api
+      .events()
+      .map((_) => api.lastRealtimeEvent)
+      .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
+});
+
+final presenceEventsProvider = StreamProvider.autoDispose<Json>(
+  (ref) => ref
+      .watch(sessionEventsProvider)
+      .where((event) => event['type'] == 'presence.changed'),
+);
+
+final realtimeEventProvider = StreamProvider.autoDispose<Json>((ref) async* {
   var revision = 0;
-  await for (final _ in api.events()) {
-    yield {...api.lastRealtimeEvent, '_revision': ++revision};
+  await for (final event in ref.watch(sessionEventsProvider)) {
+    if (event['type'] == 'presence.changed') continue;
+    yield {...event, '_revision': ++revision};
   }
 });
 

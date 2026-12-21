@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Session } from "../../../shared/types/session";
 import type { useFeedUiState } from "../hooks/useFeedUiState";
 import type { useFeedDataRuntime } from "../hooks/useFeedDataRuntime";
@@ -12,6 +13,7 @@ type Card = Parameters<typeof createFeedPostListPresenter>[0]["card"];
 type Options = {
   ui: Pick<ReturnType<typeof useFeedUiState>, "commentSortOrder" | "pendingComments" | "commentEditors" | "setCommentEditors" | "likePreviews" | "feedFilter">;
   data: Pick<ReturnType<typeof useFeedDataRuntime>, "refreshPosts" | "feedSearchActive"> & {
+    nearbyFeed?: Pick<ReturnType<typeof useFeedDataRuntime>["nearbyFeed"], "refresh">;
     followingFeed: Pick<ReturnType<typeof useFeedDataRuntime>["followingFeed"], "refresh">;
     postSearch: Pick<ReturnType<typeof useFeedDataRuntime>["postSearch"], "retry">;
   };
@@ -25,7 +27,7 @@ type Options = {
   setNotice: Card["setNotice"];
   targetLanguage: string;
   translationPreferencesLoaded: boolean;
-  uploadCommentMedia: DiscussionProps["options"]["uploadCommentMedia"];
+  uploadMediaFiles: (files: File[], scope: "feed") => Promise<MediaAttachment[]>;
   friends: FriendConnection[];
   openVisitor: (username: string, returnTo?: string) => void;
   onShareToChat: Card["onShareToChat"];
@@ -42,7 +44,7 @@ export function createFeedSurfacePresentation(o: Options) {
     commentEditors: ui.commentEditors, setCommentEditors: ui.setCommentEditors,
     api: o.api, token: session.token, targetLanguage: o.targetLanguage, translationPreferencesLoaded: o.translationPreferencesLoaded,
     currentUser: o.name, addComment: mutations.addComment, openCommentDetail: mutations.openFeedCommentDetail,
-    uploadCommentMedia: o.uploadCommentMedia, manageFeedComment: mutations.manageFeedComment,
+    uploadCommentMedia: file => o.uploadMediaFiles([file], "feed"), manageFeedComment: mutations.manageFeedComment,
     reportFeedComment: mutations.reportFeedComment, setCommentLike: mutations.setCommentLike,
   };
   const card: Omit<Card, "onRepostChanged"> = {
@@ -64,6 +66,7 @@ export function createFeedSurfacePresentation(o: Options) {
   function refreshAfterRepost() {
     void data.refreshPosts();
     if (ui.feedFilter === 'following') data.followingFeed.refresh();
+    if (ui.feedFilter === 'nearby') data.nearbyFeed?.refresh();
     if (data.feedSearchActive) data.postSearch.retry();
     if (profileTimelineVisible) void loadProfilePosts(false, true);
   }
@@ -75,5 +78,5 @@ export function createFeedSurfacePresentation(o: Options) {
     renderDiscussion: post => renderPostDiscussion(post, openVisitor, false, acceptedCommentFriends, rootId => openFeedCommentThread(post.id, rootId)),
     onReactionUsers,
   });
-  return { openPostDetailProfile, renderPostDiscussion, refreshAfterRepost, renderPosts, friendTaggedNames };
+  return { uploadMediaFiles: o.uploadMediaFiles, openPostDetailProfile, renderPostDiscussion, refreshAfterRepost, renderPosts, friendTaggedNames };
 }

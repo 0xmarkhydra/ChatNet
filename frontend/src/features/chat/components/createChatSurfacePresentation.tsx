@@ -4,6 +4,7 @@ import { pickViewProps } from "../../../shared/utils/pickViewProps";
 import ChatSection from "./ChatSection";
 import ChatTranslationSection from "./ChatTranslationSection";
 import { createChatSectionBindings } from "./createChatSectionBindings";
+import { selectConversationRail } from "../lib/conversationRailSelectors";
 
 type View = ComponentProps<typeof ChatSection>;
 type Translation = ComponentProps<typeof ChatTranslationSection>;
@@ -25,17 +26,17 @@ const fields = {
   creation: ["createDirect"],
   invite: ["copyInviteLink", "openConnectSurface", "shareMyProfile"],
   profile: ["isProfileDesktop"],
-  rail: ["chatListConversations", "sortedChatListConversations", "visibleConversations"],
 } as const satisfies Record<string, readonly (keyof View)[]>;
 type Owners = { [Group in keyof typeof fields]: Pick<View, (typeof fields)[Group][number]> };
 
 type Options = Owners & {
   bindings: Parameters<typeof createChatSectionBindings>[0];
+  rail: Pick<Parameters<typeof selectConversationRail>[0], "category" | "revokedIds" | "membershipIds" | "search" | "contactMetadata">;
   tab: Tab;
   desktopSection: "groups" | "calls" | null;
   translationSettingsConversationId: number | null;
   translationPage: Pick<Translation, "autoTranslate" | "targetLanguage" | "saveConversationTranslationSettings" | "session" | "setNotice">;
-  view: Pick<View, "onOpenStoryReply" | "onContactSaved" | "activeConversation" | "chatFriendRelationship" | "allChatConversations" | "friendRelationship" | "groupActivities" | "groupChannelUnreadAvailable" | "messageInputRef" | "chatScrollRefs" | "onReactionUsers" | "onForwardMessage" | "openVisitor" | "quickSearchControl" | "searchInConversationList" | "mobileHeaderSearch" | "setActiveConversationId" | "setQrOpen" | "switchTab" | "setTranslationSettingsConversationId">;
+  view: Pick<View, "onOpenStoryReply" | "onContactSaved" | "activeConversation" | "allChatConversations" | "friendRelationship" | "groupActivities" | "groupChannelUnreadAvailable" | "messageInputRef" | "chatScrollRefs" | "onReactionUsers" | "onForwardMessage" | "openVisitor" | "quickSearchControl" | "searchInConversationList" | "mobileHeaderSearch" | "setActiveConversationId" | "setQrOpen" | "switchTab" | "setTranslationSettingsConversationId">;
 };
 
 /** Route-owned Chat surfaces; keep view-only contracts explicit and runtime owners mounted. */
@@ -63,8 +64,9 @@ export function createChatSurfacePresentation(options: Options) {
         {...pickViewProps(options.creation, fields.creation)}
         {...pickViewProps(options.invite, fields.invite)}
         {...pickViewProps(options.profile, fields.profile)}
-        {...pickViewProps(options.rail, fields.rail)}
+        {...selectConversationRail({ ...options.rail, displayConversations: view.allChatConversations, query: options.mobileSearch.chatListQuery, filter: options.search.chatListFilter })}
         {...view}
+        chatFriendRelationship={options.bindings.presentation.chatFriend ? view.friendRelationship(options.bindings.presentation.chatFriend.id) : "none"}
       />
     ) : null,
     translation: tab === "chat" && translationSettingsConversationId !== null && conversation?.id === translationSettingsConversationId ? (

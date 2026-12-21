@@ -17,13 +17,15 @@ export function useActiveChatPresentation({ activeConversation, activeConversati
 }) {
   const conversationBlocked = Boolean(activeConversation?.type === 'direct' &&
     (activeConversation.blockedByMe || activeConversation.blockedByOther));
-  const pinnedItems = [
+  const conversationType = activeConversation?.type;
+  const pinnedItems = useMemo(() => [
     ...pinnedMessages.filter(item => (item.message.channelId || 0) === selectedChannelId).map((item) => ({ type: 'message' as const, pinnedAt: item.pinnedAt, message: item.message })),
-    ...(activeConversation?.type === 'group' && selectedChannelId === 0
+    ...(conversationType === 'group' && selectedChannelId === 0
       ? activities.filter((item) => Boolean(item.pinnedAt))
         .map((activity) => ({ type: 'activity' as const, pinnedAt: activity.pinnedAt!, activity }))
       : []),
-  ].sort((a, b) => Date.parse(b.pinnedAt) - Date.parse(a.pinnedAt));
+  ].sort((a, b) => Date.parse(b.pinnedAt) - Date.parse(a.pinnedAt)),
+  [pinnedMessages, activities, conversationType, selectedChannelId]);
   const sortedGroupActivityEvents = useMemo(() => events.slice().reverse(), [events]);
   const viewedGroupActivity = activities.find(activity => activity.id === groupActivityViewedId) || null;
   const chatFriend =
@@ -37,16 +39,16 @@ export function useActiveChatPresentation({ activeConversation, activeConversati
           online: activeConversation.online,
         }
       : null;
-  const visibleMessages = useMemo(
-    () => messages.filter(message => message.conversationId === activeConversationId && (message.channelId || 0) === selectedChannelId).map((message) =>
-      reactionPreviews[message.id]
-        ? {
-            ...message,
-            reactions: message.deleted ? [] : reactionPreviews[message.id],
-          }
-        : message,
-    ),
-    [messages, activeConversationId, selectedChannelId, reactionPreviews],
+  const roomMessages = useMemo(
+    () => messages.filter(message => message.conversationId === activeConversationId && (message.channelId || 0) === selectedChannelId),
+    [messages, activeConversationId, selectedChannelId],
   );
+  const visibleMessages = useMemo(() => {
+    if (!roomMessages.some(message => reactionPreviews[message.id])) return roomMessages;
+    return roomMessages.map(message => {
+      const preview = reactionPreviews[message.id];
+      return preview ? { ...message, reactions: message.deleted ? [] : preview } : message;
+    });
+  }, [roomMessages, reactionPreviews]);
   return { conversationBlocked, pinnedItems, sortedGroupActivityEvents, viewedGroupActivity, chatFriend, visibleMessages };
 }

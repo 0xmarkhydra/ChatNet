@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
@@ -10,6 +11,13 @@ import 'package:dio/dio.dart';
 import 'data/feed_create_queue.dart';
 
 typedef Json = Map<String, dynamic>;
+
+final _topicRevisions = Expando<ValueNotifier<int>>();
+
+extension FeedPreferenceChanges on Api {
+  ValueNotifier<int> get topicRevision =>
+      _topicRevisions[this] ??= ValueNotifier<int>(0);
+}
 
 String profileAssetUrl(String username, String kind, {dynamic version}) {
   final uri = Uri.parse(
@@ -271,6 +279,26 @@ class Api {
       if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
       // A 401 rejects the request before mutation. Never retry network failures.
       return _send(method, path, body);
+    }
+  }
+
+  /// Recap drafts own a stable UUID and immutable payload, stored in the
+  /// account-scoped editor before the first submission.
+  Future<dynamic> publishTravelRecap(Json body, String key) async {
+    if (session == null ||
+        body['travelTripId'] is! String ||
+        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(key)) {
+      throw const ApiError('Invalid recap draft');
+    }
+    final epoch = generation;
+    try {
+      return await _send('POST', '/api/posts', body, idempotencyKey: key);
+    } on ApiError catch (error) {
+      if (error.status != 401 || session == null || epoch != generation)
+        rethrow;
+      await refreshToken();
+      if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
+      return _send('POST', '/api/posts', body, idempotencyKey: key);
     }
   }
 
@@ -672,19 +700,49 @@ class Api {
     if (url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) {
       throw const ApiError('Địa chỉ tải tệp không an toàn.');
     }
-    final response = await dio.putUri<void>(
-      url,
-      data: bytes,
-      options: Options(
-        contentType: contentType,
-        responseType: ResponseType.plain,
-        validateStatus: (_) => true,
-        sendTimeout: const Duration(seconds: 120),
-        receiveTimeout: const Duration(seconds: 120),
-        // Presigned upload requests must not inherit the session token.
-        headers: {'Content-Type': contentType},
-      ),
-    );
+    Response<void> response;
+    try {
+      response = await dio.putUri<void>(
+        url,
+        data: bytes,
+        options: Options(
+          contentType: contentType,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          sendTimeout: const Duration(seconds: 120),
+          receiveTimeout: const Duration(seconds: 120),
+          // Presigned upload requests must not inherit the session token.
+          headers: {'Content-Type': contentType},
+        ),
+      );
+    } on DioException catch (error) {
+      // Browsers block the direct S3 PUT when bucket CORS lacks this origin;
+      // the backend relay streams the same bytes to S3 with a scoped token.
+      final relayToken = data['relayToken']?.toString() ?? '';
+      if (error.type != DioExceptionType.connectionError ||
+          relayToken.isEmpty) {
+        rethrow;
+      }
+      response = await dio.putUri<void>(
+        Uri.parse(baseUrl).replace(
+          path: '/api/media/relay',
+          queryParameters: {'ref': data['storageRef'].toString()},
+        ),
+        data: bytes,
+        options: Options(
+          contentType: contentType,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          sendTimeout: const Duration(seconds: 120),
+          receiveTimeout: const Duration(seconds: 120),
+          headers: {
+            'Content-Type': contentType,
+            'Authorization': 'Bearer ${session!['token']}',
+            'X-ChatNet-Relay-Token': relayToken,
+          },
+        ),
+      );
+    }
     if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300) {
       throw const ApiError('Tải tệp thất bại. Chưa gửi nội dung.');
     }
@@ -699,10 +757,13 @@ class Api {
   }
 
   Json lastRealtimeEvent = const {'type': 'reconnect'};
+  final _reconnectJitter = Random();
   Stream<void> events() async* {
     final eventGeneration = generation;
+    var failures = 0;
     while (session != null && generation == eventGeneration) {
       final streamClient = http.Client();
+      var connected = false;
       try {
         final req = http.Request('GET', uri('/api/events'));
         req.headers['Authorization'] = 'Bearer ${session!['token']}';
@@ -714,6 +775,8 @@ class Api {
         if (response.statusCode == 401) {
           await refreshToken();
         } else if (response.statusCode == 200) {
+          connected = true;
+          failures = 0;
           lastRealtimeEvent = const {'type': 'reconnect'};
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
@@ -739,7 +802,10 @@ class Api {
       } finally {
         streamClient.close();
       }
-      await Future<void>.delayed(const Duration(seconds: 5));
+      if (!connected) failures++;
+      await Future<void>.delayed(
+        realtimeReconnectDelay(failures, _reconnectJitter.nextDouble()),
+      );
     }
   }
 
@@ -749,4 +815,15 @@ class Api {
     client.close();
     dio.close(force: true);
   }
+}
+
+/// ARC-008: capped exponential backoff with jitter for the realtime stream.
+/// [failures] counts consecutive attempts that never reached a 200 stream;
+/// [jitter] is in [0, 1) and spreads reconnects by ±20 %.
+Duration realtimeReconnectDelay(int failures, double jitter) {
+  const base = 2000, cap = 30000;
+  final step = failures.clamp(0, 10);
+  final ms = min(cap, base * (1 << step));
+  final spread = 0.8 + 0.4 * jitter.clamp(0.0, 1.0);
+  return Duration(milliseconds: (ms * spread).round());
 }

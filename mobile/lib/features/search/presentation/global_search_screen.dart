@@ -1,10 +1,12 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
-import '../../../market_screen.dart' show formatMarketPrice;
+import 'package:soco/features/market/market.dart'
+    show formatMarketPrice, MarketProductDetailScreen;
 import '../../../models/feed_models.dart';
 import '../../../presentation/mobile_header_search.dart';
 import '../../../theme.dart';
@@ -355,7 +357,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     onPressed: onTap,
     style: FilledButton.styleFrom(
       backgroundColor: socoBlue,
-      minimumSize: const Size(0, 32),
+      minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
     ),
@@ -418,7 +420,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _postRow(FeedPost p) => _row(
     key: ValueKey('search-post-${p.id}'),
-    leading: const Icon(Icons.article_outlined, color: socoBlue),
+    leading: const AppIcon(LucideIcons.newspaper, color: socoBlue),
     title: p.content.replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
@@ -428,13 +430,24 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   );
 
   Widget _productRow(Json p) {
+    final id = p['id'];
     final amount = p['priceAmount'];
     final price = amount is num
         ? formatMarketPrice(amount.toInt(), '${p['priceUnit'] ?? 'VND'}')
         : '';
     return _row(
-      key: ValueKey('search-product-${p['id']}'),
-      leading: const Icon(Icons.storefront_outlined, color: socoViolet),
+      key: ValueKey('search-product-$id'),
+      onTap: id is int && id > 0
+          ? () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => MarketProductDetailScreen.readOnly(
+                  api: widget.api,
+                  product: p,
+                ),
+              ),
+            )
+          : null,
+      leading: const AppIcon(LucideIcons.store, color: socoViolet),
       title: '${p['title']}',
       subtitle: [
         price,

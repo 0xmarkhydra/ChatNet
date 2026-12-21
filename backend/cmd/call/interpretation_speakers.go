@@ -40,12 +40,13 @@ func speakerAwareLanguage(code string) bool {
 // Session-local adaptive energy gate. It is not a speaker recognition model:
 // actual speaker labels come from Gemini Transcribe's diarization annotations.
 type speakerVAD struct {
-	noise         float64
+	shortReplies  bool
+	noise, peak   float64
 	pre, pcm      []byte
 	voiced, quiet int
 }
 
-func (v *speakerVAD) reset() { v.pre = nil; v.pcm = nil; v.voiced = 0; v.quiet = 0 }
+func (v *speakerVAD) reset() { v.pre = nil; v.pcm = nil; v.voiced = 0; v.quiet = 0; v.peak = 0 }
 func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 	if len(frame) == 0 || len(frame)%2 != 0 {
 		return nil
@@ -61,7 +62,13 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 	if v.noise == 0 {
 		v.noise = .002
 	}
-	speech := rms > math.Max(.008, math.Min(.035, v.noise*3))
+	threshold := math.Max(.008, math.Min(.035, v.noise*3))
+	if v.shortReplies {
+		// Allow a pause above the absolute noise floor after a louder phrase.
+		v.peak = math.Max(v.peak, rms)
+		threshold = math.Max(threshold, math.Min(.025, v.peak/6))
+	}
+	speech := rms > threshold
 	if !speech && len(v.pcm) == 0 {
 		v.noise = .95*v.noise + .05*rms
 	}
@@ -84,8 +91,15 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 		v.quiet += len(frame)
 	}
 	minVoice := speakerPCMSecond / 2
+	if v.shortReplies {
+		minVoice = speakerPCMSecond / 5
+	}
 	maxPCM := speakerMaxTurn
 	quietLimit := speakerPCMSecond * 2 / 5
+	if v.shortReplies {
+		// Preserve brief in-sentence pauses before sending a standalone clip.
+		quietLimit = speakerPCMSecond * 48 / 100
+	}
 	if calibration {
 		minVoice = speakerPCMSecond * 3 / 2
 		maxPCM = speakerMaxSample
@@ -101,7 +115,7 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 			return out
 		}
 	}
-	if !calibration && v.quiet >= speakerPCMSecond*2/5 && v.voiced < minVoice {
+	if !calibration && v.quiet >= quietLimit && v.voiced < minVoice {
 		v.reset()
 	}
 	return nil
@@ -312,6 +326,9 @@ func speakerTranscribeRaw(ctx context.Context, pcm []byte, diarize bool) ([]byte
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, errGeminiQuota
+		}
 		log.Printf("ambient speaker transcription provider status=%d", resp.StatusCode)
 		return nil, fmt.Errorf("speaker transcription status %d", resp.StatusCode)
 	}

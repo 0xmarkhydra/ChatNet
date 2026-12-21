@@ -67,3 +67,28 @@ bool _matches(FriendPreview friend, String needle, FriendListFilter filter) {
     FriendListFilter.favorites => friend.favorite,
   };
 }
+
+String friendPresenceLabel(
+  JsonMap person,
+  DateTime now,
+  String Function(String) translate,
+) {
+  if (person['blockedByMe'] == true || person['blockedByOther'] == true) {
+    return translate('contacts.offline');
+  }
+  if (person['online'] == true) return translate('contacts.online');
+  final since = person['offlineSince'];
+  if (since is! int || since <= 0) return translate('contacts.offline');
+  final seconds = now.millisecondsSinceEpoch ~/ 1000 - since;
+  if (seconds < 0 || seconds > Duration.secondsPerDay * 7) {
+    return translate('contacts.offline');
+  }
+  final elapsed = Duration(seconds: seconds);
+  if (elapsed.inMinutes == 0) return translate('contacts.justNow');
+  final (key, count) = elapsed.inHours == 0
+      ? ('contacts.minutesAgo', elapsed.inMinutes)
+      : elapsed.inDays == 0
+      ? ('contacts.hoursAgo', elapsed.inHours)
+      : ('contacts.daysAgo', elapsed.inDays);
+  return translate(key).replaceAll('{n}', count.toString());
+}

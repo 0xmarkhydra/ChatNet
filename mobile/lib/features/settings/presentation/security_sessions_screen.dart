@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
@@ -25,7 +26,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
   Json preferences = const {};
   bool loading = true;
   bool busy = false;
-  String error = '';
+  bool loadFailed = false;
 
   @override
   void initState() {
@@ -40,7 +41,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
   Future<void> _load() async {
     setState(() {
       loading = true;
-      error = '';
+      loadFailed = false;
     });
     try {
       final results = await Future.wait<dynamic>([
@@ -55,11 +56,11 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
         preferences = object(results[2]);
         loading = false;
       });
-    } catch (value) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = value.toString();
+        loadFailed = true;
       });
     }
   }
@@ -69,11 +70,11 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     setState(() => busy = true);
     try {
       await action();
-    } catch (value) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(value.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'security.actionUnconfirmed'))),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -127,15 +128,23 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
+          : loadFailed
+          ? _loadFailure()
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
-                if (error.isNotEmpty)
-                  TextButton(onPressed: _load, child: Text(error)),
                 _label(
                   '${tr(context, 'security.sessions')} (${sessions.length})',
                 ),
-                _card([for (final s in sessions) _sessionTile(s)]),
+                _card([
+                  if (sessions.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(tr(context, 'security.noDevices')),
+                    )
+                  else
+                    for (final s in sessions) _sessionTile(s),
+                ]),
                 if (others > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -172,7 +181,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                       key: const ValueKey('security-blocked'),
                       title: Text(tr(context, 'security.blocked')),
                       subtitle: Text(tr(context, 'security.blockedHint')),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const AppIcon(LucideIcons.chevronRight),
                       onTap: widget.onOpenBlocked,
                     ),
                 ]),
@@ -195,17 +204,37 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     );
   }
 
+  Widget _loadFailure() => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    children: [
+      Semantics(
+        liveRegion: true,
+        child: Text(tr(context, 'security.loadFailed')),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton(
+        onPressed: _load,
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+        child: Text(tr(context, 'security.retry')),
+      ),
+    ],
+  );
+
   Widget _sessionTile(Json s) {
     final current = s['current'] == true;
+    final agent = s['userAgent'];
+    final deviceLabel = agent is String ? agent.trim() : '';
     final seen = DateTime.tryParse('${s['lastSeenAt']}')?.toLocal();
     return ListTile(
       key: ValueKey('security-session-${s['id']}'),
-      leading: Icon(
-        current ? Icons.smartphone : Icons.devices_other,
+      leading: AppIcon(
+        current ? LucideIcons.smartphone : LucideIcons.monitorSmartphone,
         color: socoBlue,
       ),
       title: Text(
-        '${s['userAgent']}'.isEmpty ? '—' : '${s['userAgent']}',
+        deviceLabel.isEmpty
+            ? tr(context, 'security.unknownDevice')
+            : deviceLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -217,22 +246,26 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                   ? ''
                   : '${seen.day}/${seen.month} ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
       ),
-      trailing: current
-          ? Text(
-              tr(context, 'security.inUse'),
-              style: const TextStyle(
-                color: socoTeal,
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 112),
+        child: current
+            ? Text(
+                tr(context, 'security.inUse'),
+                style: const TextStyle(
+                  color: socoTeal,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              )
+            : TextButton(
+                onPressed: busy ? null : () => _revoke(s),
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                child: Text(
+                  tr(context, 'security.logout'),
+                  style: const TextStyle(color: socoRed),
+                ),
               ),
-            )
-          : TextButton(
-              onPressed: busy ? null : () => _revoke(s),
-              child: Text(
-                tr(context, 'security.logout'),
-                style: const TextStyle(color: socoRed),
-              ),
-            ),
+      ),
     );
   }
 

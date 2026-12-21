@@ -271,6 +271,13 @@ try {
       return json(createdFeedPost)
     }
     if (path === '/api/feed/topics') return json([])
+    if (path === '/api/feed/places/vn-01/save') return json({ok:true})
+    if (path === '/api/feed/places/vn-01/posts') return json({items:[
+      {id:971,author:'an',authorDisplayName:'An',content:'Place fixture',placeName:'Hà Nội',topics:['Du lịch'],createdAt:'2026-10-02T00:00:00Z'},
+    ],hasMore:false})
+    if (path === '/api/feed/places') return json([
+      {id:'vn-01',name:'Hà Nội',province:'Hà Nội',provinceCode:'01',kind:'province',source:'HDX-VNM',latitude:20.97,longitude:105.65,saved:false},
+    ])
     if (path === '/api/posts') {
       const params = new URL(req.url()).searchParams
       if (req.method() === 'POST') {
@@ -357,6 +364,14 @@ try {
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
   })
+  if (process.argv.includes('--community-only')) {
+    const { checkCommunity } = await import('./check-community-board.mjs')
+    await checkCommunity({ page, origin, fixturePost, errors })
+    await browser.close()
+    browser = null
+    server.kill()
+    process.exit(0)
+  }
   if (process.argv.includes('--story-reply-only')) {
     await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Xem Story của Minh Anh' }).first().click()
@@ -617,6 +632,27 @@ try {
     await topic.fill('Flutter')
     await topic.press('Enter')
     assert(await dialog.getByText('# Flutter', { exact: true }).isVisible(), 'Topic selection is visible')
+    await topic.fill('New topic')
+    const suggestion = dialog.locator('.post-topic-create')
+    await suggestion.waitFor({ state: 'visible' })
+    await submit.evaluate(button => {
+      button.form.addEventListener('submit', event => {
+        event.preventDefault()
+        event.stopPropagation()
+        button.dataset.submits = String(Number(button.dataset.submits || 0) + 1)
+      }, { capture: true, once: true })
+    })
+    await submit.scrollIntoViewIfNeeded()
+    const box = await submit.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    const pressed = await submit.boundingBox()
+    await page.mouse.up()
+    assert(Math.abs(box.y - pressed.y) < 1 && await submit.getAttribute('data-submits') === '1',
+      'Open suggestions must not shift Post or swallow the first click')
+    await suggestion.waitFor({ state: 'hidden' })
+    await topic.fill('')
+    console.log('PASS: no layout shift or lost click with topic suggestions open')
     await chooseDestination('personal')
     assert(await dialog.getByText('# Flutter', { exact: true }).count() === 0, 'Personal destination hides topics')
     await chooseDestination('topic')
@@ -633,7 +669,9 @@ try {
     assert(await dialog.isVisible(), 'Escape closes only the audience menu')
     await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
     const location = dialog.getByRole('textbox', { name: 'Địa điểm check-in' })
-    await location.fill('Hà Nội')
+    await location.fill('Ha Noi')
+    await dialog.getByRole('button', { name: 'Hà Nội', exact: true }).click()
+    await dialog.getByText('Bài viết sẽ xuất hiện trên trang địa điểm này.').waitFor()
     await dialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
     assert(await dialog.locator('.social-feed-checkin-field').count() === 0, 'Switching tool panels hides check-in')
     await dialog.getByRole('searchbox', { name: 'Tìm bạn bè để gắn thẻ' }).fill('Minh')
@@ -701,6 +739,7 @@ try {
     composerCreateDelay = 0
     await submit.click()
     await dialog.waitFor({ state: 'hidden' })
+    assert(lastFeedCreated?.placeId === 'vn-01', 'Explicit place ID survives GPS denial, rejection and retry')
     assert(composerCreateAttempts === 2 && lastFeedCreated?.content?.includes('📍 Hà Nội')
       && lastFeedCreated.content.includes('@minhanh') && lastFeedCreated.content.includes('vui vẻ')
       && lastFeedCreated.content.endsWith('Bản nháp kiểm thử Composer')
@@ -713,6 +752,19 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('Smart Composer PASS: destination, audience keyboard, metadata, limit, canceled media, pending, long wait, rejection, single retry and reset')
+    await page.goto(origin + '/discover?tab=places', {waitUntil:'domcontentloaded'})
+    const places = page.locator('.explore-main-column')
+    await places.getByRole('searchbox').fill('Ha Noi')
+    await places.getByRole('button',{name:'Lưu địa điểm · Hà Nội'}).click()
+    await places.getByRole('button',{name:'Bỏ lưu · Hà Nội'}).waitFor()
+    await places.locator('a[href*="place=vn-01"]').click()
+    await places.getByText('Place fixture',{exact:true}).waitFor()
+    assert(await places.locator('a[href*="tab=topics"]').count() === 1, 'Place topic link')
+    await page.setViewportSize({width:360,height:740})
+    await places.getByText('Place fixture',{exact:true}).waitFor()
+    assert(await places.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'Place page fits 360px')
+    assert(errors.length === 0, 'Uncaught place errors: ' + errors.join(', '))
+    console.log('Place discovery PASS: search, save, details, topic and 360px layout')
     await browser.close()
     server.kill()
     process.exit(0)

@@ -1,7 +1,7 @@
 FROM debian:bookworm-slim AS build
 
 # Match the Flutter SDK used to verify the native and Web builds.
-ARG FLUTTER_VERSION=3.44.4
+ARG FLUTTER_VERSION=3.50.0
 ENV PATH="/opt/flutter/bin:${PATH}"
 ENV CI=true
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -6,7 +6,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
+import '../core/widgets/app_icon.dart';
 import '../features/chat/models/contact_card_link.dart';
+import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
+import '../localization.dart';
 import '../theme.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
@@ -211,22 +214,21 @@ class ComposerPanelTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-    child: Row(
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
       children: [
         for (final tab in const [
           ('emoji', 'Emoji'),
           ('sticker', 'Sticker'),
           ('gif', 'GIF'),
         ])
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(tab.$2),
-              selected: tab.$1 == current,
-              onSelected: tab.$1 == current
-                  ? null
-                  : (_) => Navigator.pop(context, '@tab:${tab.$1}'),
-            ),
+          ChoiceChip(
+            label: Text(tab.$2),
+            selected: tab.$1 == current,
+            onSelected: tab.$1 == current
+                ? null
+                : (_) => Navigator.pop(context, '@tab:${tab.$1}'),
           ),
       ],
     ),
@@ -423,21 +425,17 @@ class _GiphyPickerState extends State<_GiphyPicker> {
           children: [
             const ComposerPanelTabs(current: 'gif'),
             if (giphyApiKey.isEmpty)
-              const Expanded(
+              Expanded(
                 child: Center(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 32),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.gif_box_outlined,
-                          size: 56,
-                          color: socoMuted,
-                        ),
+                        AppIcon(LucideIcons.film, size: 56, color: socoMuted),
                         SizedBox(height: 12),
                         Text(
-                          'Chưa cấu hình API key GIPHY.',
+                          tr(context, 'chat.giphyMissing'),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -564,7 +562,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   int seconds = 0;
   bool recording = false, busy = false, playing = false;
   Uint8List? wav;
-  String error = '';
+  VoiceRecorderFailure? failure;
   @override
   void initState() {
     super.initState();
@@ -582,15 +580,21 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   Future<void> _start() async {
     setState(() {
       busy = true;
-      error = '';
+      failure = null;
     });
     try {
       if (!await recorder.hasPermission()) {
-        throw StateError('Cần cấp quyền microphone.');
+        if (mounted) {
+          setState(() => failure = VoiceRecorderFailure.permission);
+        }
+        return;
       }
       if (!mounted) return;
       if (!await recorder.isEncoderSupported(AudioEncoder.pcm16bits)) {
-        throw StateError('Thiết bị không hỗ trợ ghi âm PCM.');
+        if (mounted) {
+          setState(() => failure = VoiceRecorderFailure.unsupported);
+        }
+        return;
       }
       final stream = await recorder.startStream(
         const RecordConfig(
@@ -614,7 +618,9 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
           }
         },
         onError: (Object e) {
-          if (mounted) setState(() => error = 'Ghi âm bị gián đoạn.');
+          if (mounted) {
+            setState(() => failure = VoiceRecorderFailure.interrupted);
+          }
           unawaited(_stop());
         },
       );
@@ -626,8 +632,10 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
         if (mounted) setState(() => seconds++);
         if (seconds >= 120) unawaited(_stop());
       });
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => failure = VoiceRecorderFailure.recording);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -643,8 +651,10 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       subscription = null;
       final pcm = bytes.takeBytes();
       if (mounted) setState(() => wav = pcmVoiceWav(pcm));
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => failure = VoiceRecorderFailure.recording);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -668,7 +678,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       if (mounted) setState(() => playing = true);
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'Không phát được bản ghi trên thiết bị.');
+        setState(() => failure = VoiceRecorderFailure.playback);
       }
     }
   }
@@ -687,89 +697,103 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !recording && !busy,
-    child: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Tin nhắn thoại',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Icon(
-              recording ? Icons.mic : Icons.graphic_eq,
-              size: 48,
-              color: recording ? Colors.red : socoBlue,
-            ),
-            Text(
-              '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-            ),
-            const Text('Tối đa 2 phút · Chỉ tải lên khi xác nhận'),
-            if (error.isNotEmpty)
-              Text(error, style: const TextStyle(color: Colors.red)),
-            if (recording)
-              FilledButton.icon(
-                onPressed: busy ? null : _stop,
-                icon: const Icon(Icons.stop),
-                label: const Text('Dừng ghi âm'),
-              )
-            else if (wav == null)
-              FilledButton.icon(
-                onPressed: busy ? null : _start,
-                icon: const Icon(Icons.mic),
-                label: const Text('Bắt đầu ghi âm'),
-              )
-            else ...[
-              OutlinedButton(
-                onPressed: _preview,
-                child: Text(playing ? 'Dừng nghe' : 'Nghe thử'),
-              ),
-              FilledButton(
-                onPressed: busy ? null : () => Navigator.pop(context, wav),
-                child: const Text('Đính kèm bản ghi'),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        await player.stop();
-                        if (mounted) {
-                          setState(() {
-                            wav = null;
-                            playing = false;
-                            seconds = 0;
-                          });
-                        }
-                      },
-                child: const Text('Ghi lại'),
-              ),
-            ],
-            TextButton(
-              onPressed: recording || busy
-                  ? null
-                  : () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-          ],
-        ),
+    child: SocoVoiceRecorderControls(
+      recording: recording,
+      busy: busy,
+      playing: playing,
+      hasRecording: wav != null,
+      seconds: seconds,
+      failure: failure,
+      statusIcon: Icon(
+        recording ? Icons.mic : Icons.graphic_eq,
+        size: 48,
+        color: recording ? Colors.red : socoBlue,
       ),
+      startIcon: const Icon(Icons.mic),
+      stopIcon: const Icon(Icons.stop),
+      onStart: _start,
+      onStop: _stop,
+      onPreview: _preview,
+      onAttach: () => Navigator.pop(context, wav),
+      onRetake: () async {
+        await player.stop();
+        if (mounted) {
+          setState(() {
+            wav = null;
+            playing = false;
+            seconds = 0;
+          });
+        }
+      },
+      onCancel: () => Navigator.pop(context),
     ),
   );
 }
 
 class ChatAudioAttachment extends StatefulWidget {
-  const ChatAudioAttachment({super.key, required this.url, required this.name});
-  final String url, name;
+  const ChatAudioAttachment({super.key, required this.url, this.name});
+  final String url;
+  final String? name;
   @override
   State<ChatAudioAttachment> createState() => _ChatAudioAttachmentState();
 }
 
+/// MSG-006: playback speeds offered for voice messages, in tap order.
+const voicePlaybackRates = <double>[1, 1.5, 2];
+
+double nextVoicePlaybackRate(double current) {
+  final index = voicePlaybackRates.indexOf(current);
+  return voicePlaybackRates[(index + 1) % voicePlaybackRates.length];
+}
+
+String voicePlaybackRateLabel(double rate) =>
+    '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
+
 class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   AudioPlayer? player;
   StreamSubscription<void>? completion;
+  StreamSubscription<Duration>? positionSub, durationSub;
+  Duration position = Duration.zero, duration = Duration.zero;
+  double? dragProgress;
+  double rate = 1;
+
+  Future<void> _seek(double value) async {
+    try {
+      await player?.seek(duration * value);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'chat.voicePlaybackUnavailable'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => dragProgress = null);
+    }
+  }
+
+  String _clock(Duration time) =>
+      '${time.inMinutes}:${time.inSeconds.remainder(60).toString().padLeft(2, '0')}';
   bool playing = false, busy = false;
+
+  void _listen(AudioPlayer p) {
+    positionSub ??= p.onPositionChanged.listen((value) {
+      if (mounted) setState(() => position = value);
+    });
+    durationSub ??= p.onDurationChanged.listen((value) {
+      if (mounted) setState(() => duration = value);
+    });
+  }
+
+  Future<void> _cycleRate() async {
+    final next = nextVoicePlaybackRate(rate);
+    setState(() => rate = next);
+    try {
+      await player?.setPlaybackRate(next);
+    } catch (_) {
+      /* Some platforms ignore playback rate; the label stays as chosen. */
+    }
+  }
+
   Future<void> _toggle() async {
     if (busy) return;
     final uri = Uri.tryParse(widget.url);
@@ -778,8 +802,14 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     try {
       final p = player ??= AudioPlayer();
       completion ??= p.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => playing = false);
+        if (mounted) {
+          setState(() {
+            playing = false;
+            position = Duration.zero;
+          });
+        }
       });
+      _listen(p);
       if (playing) {
         await p.pause();
         if (mounted) setState(() => playing = false);
@@ -789,12 +819,13 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
         } else {
           await p.play(UrlSource(widget.url));
         }
+        if (rate != 1) await p.setPlaybackRate(rate);
         if (mounted) setState(() => playing = true);
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Không phát được tin nhắn thoại.')),
+          SnackBar(content: Text(tr(context, 'chat.voicePlaybackUnavailable'))),
         );
       }
     } finally {
@@ -805,14 +836,164 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   @override
   void dispose() {
     unawaited(completion?.cancel() ?? Future<void>.value());
+    unawaited(positionSub?.cancel() ?? Future<void>.value());
+    unawaited(durationSub?.cancel() ?? Future<void>.value());
     unawaited(player?.dispose() ?? Future<void>.value());
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ActionChip(
-    avatar: Icon(playing ? Icons.pause : Icons.play_arrow),
-    label: Text(playing ? 'Tạm dừng' : 'Tin nhắn thoại'),
-    onPressed: busy ? null : _toggle,
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final title = tr(
+      context,
+      playing ? 'chat.voicePlaybackPause' : 'chat.voicePlaybackPlay',
+    );
+    final name = widget.name?.trim();
+    final button = _playbackButton(context, colors, title, name);
+    if (!playing &&
+        player?.state != PlayerState.paused &&
+        position == Duration.zero) {
+      return button;
+    }
+    final progress = duration.inMilliseconds <= 0
+        ? null
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    final rateLabel = voicePlaybackRateLabel(rate);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button,
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: tr(context, 'chat.voicePlaybackProgress'),
+                child: SizedBox(
+                  height: 48,
+                  child: progress == null
+                      ? const Center(
+                          child: LinearProgressIndicator(minHeight: 4),
+                        )
+                      : SliderTheme(
+                          data: SliderTheme.of(
+                            context,
+                          ).copyWith(trackHeight: 4),
+                          child: Slider(
+                            key: const ValueKey('chat-audio-progress'),
+                            value: dragProgress ?? progress,
+                            onChanged: (v) => setState(() => dragProgress = v),
+                            onChangeEnd: _seek,
+                            semanticFormatterCallback: (v) =>
+                                _clock(duration * v),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Semantics(
+              button: true,
+              label: tr(
+                context,
+                'chat.voicePlaybackSpeed',
+              ).replaceAll('{rate}', rateLabel),
+              excludeSemantics: true,
+              child: TextButton(
+                key: const ValueKey('chat-audio-speed'),
+                onPressed: _cycleRate,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(rateLabel),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _playbackButton(
+    BuildContext context,
+    ColorScheme colors,
+    String title,
+    String? name,
+  ) {
+    return OutlinedButton(
+      key: const ValueKey('chat-audio-playback'),
+      onPressed: busy ? null : _toggle,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        backgroundColor: colors.surfaceContainerLow,
+        foregroundColor: colors.onSurface,
+        side: BorderSide(color: colors.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(playing ? LucideIcons.pause : LucideIcons.play, size: 18),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      for (final height in const [
+                        6,
+                        12,
+                        8,
+                        16,
+                        20,
+                        10,
+                        6,
+                        14,
+                        18,
+                        8,
+                        12,
+                        6,
+                        16,
+                        10,
+                        4,
+                      ])
+                        Container(
+                          width: 3,
+                          height: height.toDouble(),
+                          margin: const EdgeInsets.only(right: 2),
+                          color: colors.primary,
+                        ),
+                      if (duration > Duration.zero)
+                        Text(
+                          '${_clock(dragProgress == null ? position : duration * dragProgress!)} / ${_clock(duration)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                if (name != null && name.isNotEmpty)
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

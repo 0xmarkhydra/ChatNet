@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'auth_copy.dart';
+import 'theme.dart' show socoBlue;
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
@@ -495,7 +497,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
-  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+  String t2(String vi, String en) => switch (locale) {
+    'vi' => vi,
+    'en' => en,
+    _ => authMethodCopy[en]?[locale] ?? en,
+  };
 
   void _unavailable() => ScaffoldMessenger.of(
     context,
@@ -531,7 +537,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 color: primary ? Colors.white : color.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(
+              child: AppIcon(
                 icon,
                 color: primary ? const Color(0xffea4335) : color,
               ),
@@ -559,8 +565,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
+            AppIcon(
+              LucideIcons.chevronRight,
               color: primary ? Colors.white : muted,
             ),
           ],
@@ -600,7 +606,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-password'),
-        Icons.lock_outline,
+        LucideIcons.lock,
         const Color(0xff8b5cf6),
         t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
         t2('Dùng email hoặc tên người dùng', 'Use email or username'),
@@ -612,7 +618,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-otp'),
-        Icons.mark_email_read_outlined,
+        LucideIcons.mailOpen,
         blue,
         t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
         t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
@@ -624,7 +630,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-phone'),
-        Icons.smartphone_outlined,
+        LucideIcons.smartphone,
         const Color(0xff059669),
         t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
         t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
@@ -881,12 +887,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: TextButton.icon(
                 key: const ValueKey('auth-back-methods'),
                 onPressed: busy ? null : () => setState(() => chooser = true),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
                 label: Text(t2('Chọn cách khác', 'Other methods')),
                 style: TextButton.styleFrom(
                   foregroundColor: muted,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(44, 44),
                 ),
               ),
             ),
@@ -973,10 +979,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   minimumSize: const Size.square(passwordToggleSize),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                icon: Icon(
-                  showPassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                icon: AppIcon(
+                  showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
                   size: 21,
                 ),
               ),
@@ -1071,7 +1075,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   busy ? null : toggleMethod,
                   key: const ValueKey('auth-toggle-method'),
                   icon: password
-                      ? const Icon(Icons.mail_outline, size: 16)
+                      ? const AppIcon(LucideIcons.mail, size: 16)
                       : null,
                 ),
               Tooltip(
@@ -1113,19 +1117,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        const Icon(Icons.mail_outline, color: blue, size: 26),
         Text(
           tr('verifyEmail'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
-        Text('${tr('otpSent')} $maskedEmail', textAlign: TextAlign.center),
+        Text(
+          '${tr('otpSent')} $maskedEmail',
+          style: const TextStyle(color: muted),
+        ),
         field(
           title: tr('codeLabel'),
-          height: 52,
+          height: 58,
           focus: otpFocus,
           frameKey: 'auth-otp-frame',
           input: TextField(
+            key: const ValueKey('auth-otp-input'),
             controller: otpController,
             focusNode: otpFocus,
             autofocus: true,
@@ -1151,15 +1157,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           secondsLeft > 0
               ? tr('otpTime').replaceAll('{time}', time)
               : tr('otpExpired'),
-          textAlign: TextAlign.center,
+          style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
         ),
         if (error.isNotEmpty) message(error, alert: true),
-        submit(
-          tr('verifyContinue'),
-          busy || otpController.text.length != 6 || secondsLeft <= 0
-              ? null
-              : _verify,
-        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           children: [
@@ -1182,6 +1182,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: Text(tr('changeEmail')),
             ),
           ],
+        ),
+        FilledButton(
+          key: const ValueKey('auth-otp-verify'),
+          onPressed: busy || otpController.text.length != 6 || secondsLeft <= 0
+              ? null
+              : _verify,
+          style: FilledButton.styleFrom(
+            backgroundColor: socoBlue,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
+          ),
+          child: Text(tr('verifyContinue')),
         ),
         Text(
           tr('otpSafety'),
@@ -1260,6 +1272,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
+                  // Keep non-selected language labels out of the closed
+                  // button's layout; the menu still renders every native name.
+                  selectedItemBuilder: (_) => [
+                    for (final entry in authLanguages.entries)
+                      entry.key == locale
+                          ? Text(entry.value)
+                          : const SizedBox.shrink(),
+                  ],
                   items: authLanguages.entries
                       .map(
                         (e) => DropdownMenuItem(
@@ -1321,7 +1341,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fit: StackFit.expand,
                     children: [
                       Image.asset(
-                        'assets/auth-hero.png',
+                        'assets/auth-hero.jpg',
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                         errorBuilder: (_, _, _) =>

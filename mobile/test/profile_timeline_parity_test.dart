@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/contacts_screen.dart';
 import 'package:soco/demo.dart';
 
 Future<void> openProfile(WidgetTester tester, DemoApi api) async {
@@ -20,13 +21,17 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
     expect(
-      tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
-      250,
+      find.byKey(const ValueKey('profile-passport-open')).hitTestable(),
+      findsOneWidget,
     );
     expect(
-      tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
-      const Size(180, 180),
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-owner-identity-card')),
+        matching: find.byKey(const ValueKey('profile-avatar-wrap')),
+      ),
+      findsOneWidget,
     );
     for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
@@ -86,5 +91,10 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    // Invitations now load independently, so the route can settle before the
+    // demo transport's latency timer completes.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactsScreen).hitTestable(), findsOneWidget);
   });
 }

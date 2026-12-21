@@ -68,3 +68,39 @@ it('does not retry a failed network request on rerender or scroll', async () => 
   await act(async () => scroller.dispatchEvent(new Event('scroll')))
   expect(call).toHaveBeenCalledTimes(1)
 })
+
+it('replaces an alias in the URL with its canonical key', async () => {
+  mount()
+  const select = vi.fn()
+  const request = async (path: string) => response(path.includes('exact=1') ? [topic(4)] : [])
+  await act(async () => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}>
+    <TopicCommunities request={request} initialTopic="old-name" onSelectTopic={select} />
+  </UiLocaleContext.Provider>))
+  expect(select).toHaveBeenCalledWith('topic-4', true)
+})
+
+it('retries a failed next page at the same offset and deduplicates within a page', async () => {
+  mount()
+  let attempts = 0
+  const request = vi.fn(async (path: string) => {
+    if (path.includes('offset=0')) return response({ items: [topic(1)], hasMore: true, nextOffset: 1 })
+    if (++attempts === 1) return { ok: false } as Response
+    return response({ items: [topic(1), topic(2), topic(2)], hasMore: false, nextOffset: 4 })
+  })
+  await render(request)
+  const action = () => host.querySelector<HTMLButtonElement>('section > button')!
+  await act(async () => action().click())
+  expect(host.querySelectorAll('.explore-community-card')).toHaveLength(1)
+  await act(async () => action().click())
+  expect(request.mock.calls[2][0]).toContain('offset=1')
+  expect(host.querySelectorAll('.explore-community-card')).toHaveLength(2)
+})
+it('filters the topic catalogue by a real category and shows activity for the last week',async()=>{
+  mount()
+  const request=vi.fn(async(_path:string)=>response({items:[{...topic(1),recentCount:3}],hasMore:false}))
+  await render(request)
+  const food=[...host.querySelectorAll('button')].find(b=>b.textContent==='Food')!
+  await act(async()=>food.click())
+  expect(request.mock.calls.at(-1)?.[0]).toContain('category=food')
+  expect(host.textContent).toContain('3 posts in 7 days')
+})

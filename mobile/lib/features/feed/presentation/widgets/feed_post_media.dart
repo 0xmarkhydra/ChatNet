@@ -145,7 +145,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     final items = _items;
     Widget tile(int index, BoxFit fit) {
       final item = items[index];
-      return InkWell(
+      final media = InkWell(
         key: ValueKey('feed-media-$index'),
         onTap: () => _open(context, index),
         child: ClipRRect(
@@ -195,6 +195,14 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                 ),
         ),
       );
+      if (item['kind'] != 'video') return media;
+      return Builder(
+        builder: (context) => Semantics(
+          button: true,
+          label: tr(context, 'media.play'),
+          child: media,
+        ),
+      );
     }
 
     if (items.length == 1) {
@@ -208,13 +216,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
     return LayoutBuilder(
       builder: (_, constraints) => SizedBox(
-        height: 224,
+        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .85,
+            width: constraints.maxWidth * .74,
             child: tile(index, BoxFit.cover),
           ),
         ),
@@ -545,18 +553,25 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     final canToggle = translated != null && translated != widget.text;
     final visible = original ? widget.text : translated ?? widget.text;
     final style = TextStyle(
       fontSize: widget.fontSize,
       height: 1.4,
-      color: widget.colored ? Colors.white : socoText,
+      color: widget.colored
+          ? Colors.white
+          : (dark ? colors.onSurface : socoText),
       fontWeight: widget.colored ? FontWeight.w700 : FontWeight.normal,
     );
     final linkStyle = TextStyle(
       fontSize: widget.linkFontSize,
       fontWeight: FontWeight.w500,
-      color: widget.colored ? Colors.white70 : socoMuted,
+      color: widget.colored
+          ? Colors.white70
+          : (dark ? colors.onSurfaceVariant : socoMuted),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

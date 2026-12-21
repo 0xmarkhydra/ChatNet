@@ -32,7 +32,7 @@ it("retains viewer reply state within a session, resets it across sessions and g
     sessionId: "A", userId: 42, tab: "feed", mediaUploading: null,
     request: vi.fn(), name: "user", openVisitor: vi.fn(), openMessages: vi.fn(),
     ui: { activeStoryId: 7, setActiveStoryId, storyBusy: false },
-    viewer: { activeStory: story, viewerStories: [story], viewerLoadState: "ready", retryViewer },
+    viewer: { activeStory: story, viewerStories: [story], viewerLoadState: "ready", retryViewer, openOwnStory: vi.fn() },
     actions: { createStory: vi.fn(), deleteStory: vi.fn(), replyToStory: vi.fn(), reportStory: vi.fn(), shareStory: vi.fn() },
     creation: { storyDraft: { kind: "choose" }, setStoryDraft: vi.fn() },
   };

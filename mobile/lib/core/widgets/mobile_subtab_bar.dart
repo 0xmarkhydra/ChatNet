@@ -12,6 +12,7 @@ class MobileSubtabBar extends StatefulWidget {
     this.badges = const {},
     this.longPressActions = const {},
     this.scrollKey,
+    this.useDarkPalette = false,
   }) : assert(labels.length == tabKeys.length);
 
   final List<String> labels;
@@ -21,6 +22,7 @@ class MobileSubtabBar extends StatefulWidget {
   final Map<int, Widget> badges;
   final Map<int, VoidCallback> longPressActions;
   final Key? scrollKey;
+  final bool useDarkPalette;
 
   /// Match the inbox swipe threshold; a slow drag or a boundary swipe is a no-op.
   static void selectAdjacent({
@@ -44,7 +46,9 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
   @override
   void initState() {
     super.initState();
-    _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    if (widget.selectedIndex > 0) {
+      _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    }
   }
 
   @override
@@ -84,29 +88,20 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     _anchors.removeWhere((key, _) => !widget.tabKeys.contains(key));
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
       child: Container(
-        height: 38,
-        width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(19),
-          border: Border.all(color: const Color(0xFFF0F1F3)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 3,
-              offset: Offset(0, 1),
-            ),
-          ],
+          color: widget.useDarkPalette ? colors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(22),
         ),
-        padding: const EdgeInsets.all(3),
-        clipBehavior: Clip.antiAlias,
+        height: 44,
+        width: double.infinity,
         child: SingleChildScrollView(
           key: widget.scrollKey,
           scrollDirection: Axis.horizontal,
@@ -119,41 +114,51 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                   selected: i == widget.selectedIndex,
                   button: true,
                   child: InkWell(
-                    key: widget.tabKeys[i],
                     borderRadius: BorderRadius.circular(15),
                     onTap: () => widget.onSelected(i),
                     onLongPress: widget.longPressActions[i],
-                    child: AnimatedContainer(
-                      duration: duration,
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: i == widget.selectedIndex
-                            ? const Color(0xFFE8F0F7)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(15),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 7,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.labels[i],
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: i == widget.selectedIndex
-                                  ? const Color(0xFF397FB8)
-                                  : const Color(0xFF74787D),
-                              fontWeight: i == widget.selectedIndex
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                      child: AnimatedContainer(
+                        key: widget.tabKeys[i],
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: i == widget.selectedIndex
+                              ? (widget.useDarkPalette
+                                    ? colors.surfaceContainerHigh
+                                    : colors.primary)
+                              : colors.surface,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              widget.labels[i],
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: i == widget.selectedIndex
+                                    ? (widget.useDarkPalette
+                                          ? colors.secondary
+                                          : colors.onPrimary)
+                                    : colors.onSurface,
+                                fontWeight: i == widget.selectedIndex
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          if (widget.badges[i] != null) ...[
-                            const SizedBox(width: 5),
-                            SizedBox(height: 18, child: widget.badges[i]!),
+                            if (widget.badges[i] != null) ...[
+                              const SizedBox(width: 5),
+                              SizedBox(height: 18, child: widget.badges[i]!),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),

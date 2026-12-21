@@ -1,4 +1,7 @@
+import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
+import { DiscoveryError, discoveryErrorKey } from '../api/explore'
 import { getCurrentPositionSmart, geolocationErrorMessage } from "../lib/geolocation";
+import { stopNearbyPresence } from "../api/explore";
 import type { FriendSearchResult } from "../../contacts";
 import { type Session } from "../../../shared/types/session";
 import { useRef, type SetStateAction } from "react";
@@ -34,6 +37,8 @@ export function useNearbyDiscovery({
   setNearbyUsers,
   setNotice,
 }: UseNearbyDiscoveryDeps) {
+  const t = useUiTranslation()
+  const locale = useUiLocale()
   // React state updates are asynchronous. Claim the current scan synchronously
   // to prevent two rapid clicks issuing duplicate location/API requests.
   const inFlight = useRef<{ sessionId: string; request: number } | null>(null);
@@ -74,15 +79,7 @@ export function useNearbyDiscovery({
         }),
       });
       if (!isCurrentRequest()) return;
-      if (!response.ok)
-        throw new Error(
-          response.status === 429 ? "Chờ 10 giây trước khi tìm lại."
-            : response.status === 400 ? "Máy chủ không chấp nhận tọa độ hoặc bán kính tìm kiếm (400)."
-            : response.status === 401 || response.status === 403 ? "Không có quyền tìm người quanh đây. Kiểm tra phiên đăng nhập."
-            : response.status === 404 || response.status === 405 ? "Máy chủ chưa hỗ trợ API tìm người quanh đây."
-            : response.status >= 500 ? "Dịch vụ tìm người quanh đây đang gặp lỗi. Thử lại sau."
-            : "Không tìm được bạn quanh đây. Thử lại sau.",
-        );
+      if (!response.ok) throw new DiscoveryError(response.status);
       const result = (await response.json()) as {
         users: FriendSearchResult[];
         expiresAt: string;
@@ -98,15 +95,13 @@ export function useNearbyDiscovery({
       setNearbyResultRadiusKm(result.radiusKm ?? nearbyRadiusKm);
       setNearbyUntil(expiresAt);
       setNotice(
-        result.users.length
-          ? `Quét thành công: tìm thấy ${result.users.length} người trong bán kính ${nearbyRadiusKm} km.`
-          : `Quét thành công nhưng chưa tìm thấy người dùng trong bán kính ${nearbyRadiusKm} km.`,
+        t('discover.scanDone', { count:formatUiNumber(result.users.length,locale), radius:formatUiNumber(nearbyRadiusKm,locale) }),
         result.users.length ? "success" : "info",
       );
     } catch (error) {
       if (!isCurrentRequest()) return;
-      const message = phase === 'location' ? await geolocationErrorMessage(error)
-        : error instanceof Error && error.message ? error.message : "Mất kết nối với dịch vụ Quanh đây.";
+      const message = phase === 'location' ? await geolocationErrorMessage(error, t)
+        : t(discoveryErrorKey(error instanceof DiscoveryError ? error.status : 0) ?? 'discover.scanFailed');
       if (isCurrentRequest()) {
         setNotice(message, "error");
         return message;
@@ -129,23 +124,16 @@ export function useNearbyDiscovery({
       request === nearbyRequestRef.current && sessionRef.current?.sessionId === sessionId;
     setNearbyBusy(true);
     try {
-      const response = await apiFetch("/api/users/nearby", {
-        method: "DELETE",
-      });
+      const response = await stopNearbyPresence(apiFetch);
       if (!isCurrentRequest()) return;
       if (!response.ok)
         throw new Error("Chưa tắt được Quanh đây. Thử lại sau.");
       setNearbyUntil(0);
       setNearbyUsers([]);
-      setNotice("Đã tắt Quanh đây và xóa cache vị trí gần nhất.", "success");
-    } catch (error) {
+      setNotice(t("discover.stopDone"), "success");
+    } catch {
       if (!isCurrentRequest()) return;
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Mất kết nối. Chưa xác nhận đã tắt Quanh đây.",
-        "error",
-      );
+      setNotice(t("discover.stopFailed"), "error");
     } finally {
       if (inFlight.current === flight) inFlight.current = null;
       if (isCurrentRequest()) setNearbyBusy(false);

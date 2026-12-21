@@ -23,7 +23,7 @@ function renderComposer({
   profileComposerOpen = false,
   profileTimelineVisible = false,
 }: {
-  tab?: "feed" | "profile" | "chat";
+  tab?: "feed" | "profile" | "chat" | "travel";
   feedComposerOpen?: boolean;
   profileComposerOpen?: boolean;
   profileTimelineVisible?: boolean;
@@ -73,4 +73,10 @@ it("does not mount hidden composer overlays", () => {
   const container = renderComposer({ tab: "feed" });
   expect(container.querySelector('[data-testid="feed-composer"]')).toBeNull();
   expect(container.querySelector('[data-testid="profile-composer"]')).toBeNull();
+});
+
+it("opens travel check-ins using the existing profile composer", () => {
+  const container = renderComposer({ tab: "travel", profileComposerOpen: true, feedComposerOpen: true });
+  expect(container.querySelector('[data-testid="profile-composer"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="feed-composer"]')).toBeNull();
 });

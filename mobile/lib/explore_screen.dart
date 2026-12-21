@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
-import 'soco_map_view.dart';
+import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
@@ -22,6 +26,7 @@ class ExploreScreen extends StatefulWidget {
     required this.api,
     required this.query,
     this.visible = true,
+    this.hideHeader = false,
     this.onOpenConversation,
     this.onViewPosts,
     this.onOpenPost,
@@ -30,11 +35,14 @@ class ExploreScreen extends StatefulWidget {
     this.interpretationBottomInset = 0,
     this.onCategoryChanged,
     this.onBack,
+    this.onSearchRequested,
+    this.onOpenMarket,
   });
 
   final Api api;
   final String query;
   final bool visible;
+  final bool hideHeader;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
@@ -42,7 +50,17 @@ class ExploreScreen extends StatefulWidget {
   final int interpretationRequest;
   final double interpretationBottomInset;
   final ValueChanged<ExploreCategory>? onCategoryChanged;
+
+  /// Shown only when Khám phá is opened as a secondary screen. As a bottom
+  /// tab (IA-001) it has no back button.
   final VoidCallback? onBack;
+
+  /// IA-001: the market lives inside Khám phá instead of the bottom bar.
+  final VoidCallback? onOpenMarket;
+
+  /// Opens the shared header search on compact layouts, where the shell
+  /// hides its toolbar on this tab.
+  final VoidCallback? onSearchRequested;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -56,10 +74,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<Json> communities = [];
   List<Json> nearbyUsers = [];
   List<Json> suggestedUsers = [];
-  bool suggestionsLoading = true;
+  bool suggestionsLoading = false;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
-  String suggestionsError = '';
+  bool suggestionsLoadFailed = false;
 
   List<Json> get peopleItems =>
       <int, Json>{
@@ -78,7 +96,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<Json> friendRequests = [];
   int? friendBusyId;
   bool loading = true;
-  String error = '';
+  bool communitiesLoadFailed = false;
   String notice = '';
   String? topic;
   int? joiningId;
@@ -133,9 +151,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<void> _loadSuggestions() async {
+    if (suggestionsLoading) return;
     setState(() {
       suggestionsLoading = true;
-      suggestionsError = '';
+      suggestionsLoadFailed = false;
     });
     try {
       final response = objects(
@@ -149,7 +168,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       );
     } catch (_) {
       if (mounted) {
-        setState(() => suggestionsError = 'Không tải được gợi ý kết nối.');
+        setState(() => suggestionsLoadFailed = true);
       }
     } finally {
       if (mounted) setState(() => suggestionsLoading = false);
@@ -185,9 +204,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   String _friendLabel(Json user) => switch (_relationship(user)) {
     'accepted' => 'Nhắn tin',
-    'incoming' => 'Chấp nhận',
-    'outgoing' => 'Hủy lời mời',
-    _ => 'Kết bạn',
+    'incoming' => tr(context, 'explore.friendAccept'),
+    'outgoing' => tr(context, 'explore.friendCancel'),
+    _ => tr(context, 'explore.friendInvite'),
   };
 
   Future<void> _friend(Json user) async {
@@ -216,10 +235,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         await _loadRelationships();
       }
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể cập nhật kết bạn: $cause')),
+          SnackBar(content: Text(tr(context, 'explore.friendActionFailed'))),
         );
       }
     } finally {
@@ -231,7 +250,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (mounted) {
       setState(() {
         loading = true;
-        error = '';
+        communitiesLoadFailed = false;
       });
     }
     try {
@@ -250,10 +269,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
             .toList();
         loading = false;
       });
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'Không tải được cộng đồng công khai: $cause';
+          communitiesLoadFailed = true;
           loading = false;
         });
       }
@@ -274,13 +293,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (!mounted) return;
       setState(() {
         communities.removeWhere((entry) => entry['id'] == id);
-        notice = result['status'] == 'member'
-            ? 'Đã tham gia cộng đồng.'
-            : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
+        final selectedTopic = topic;
+        if (selectedTopic != null &&
+            !communities.any(
+              (entry) => entry['topic']?.toString().trim() == selectedTopic,
+            )) {
+          topic = null;
+        }
+        notice = tr(
+          context,
+          result['status'] == 'member'
+              ? 'explore.communityJoined'
+              : 'explore.communityJoinRequested',
+        );
       });
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
-        setState(() => notice = 'Không tham gia được cộng đồng: $cause');
+        setState(() => notice = tr(context, 'explore.communityJoinFailed'));
       }
     } finally {
       if (mounted) setState(() => joiningId = null);
@@ -306,9 +335,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _tabs() {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return ColoredBox(
-        color: Colors.white,
+        color: _exploreTone(socoCanvas, SocoDarkColors.canvas),
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
+          useDarkPalette: _exploreOled,
           scrollKey: const ValueKey('explore-horizontal-tabs'),
           labels: titles,
           tabKeys: [
@@ -320,20 +350,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
+    final surface = _exploreTone(Colors.white, SocoDarkColors.surface);
+    final border = _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line);
+    final selectedFill = _exploreTone(purple, SocoDarkColors.primary);
+    final neutralInk = _exploreTone(
+      const Color(0xFF19233C),
+      SocoDarkColors.ink,
+    );
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 8, 0, 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE3E3F0))),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x0A18274B),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(bottom: BorderSide(color: border)),
+        boxShadow: _exploreOled
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0A18274B),
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+              ],
       ),
       child: SizedBox(
         height: 44,
@@ -359,10 +398,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
-                    color: selected ? purple : Colors.white,
-                    border: Border.all(
-                      color: selected ? purple : const Color(0xFFE3E3F0),
-                    ),
+                    color: selected ? selectedFill : surface,
+                    border: Border.all(color: selected ? selectedFill : border),
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: Text(
@@ -370,7 +407,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : const Color(0xFF19233C),
+                      color: selected ? Colors.white : neutralInk,
                     ),
                   ),
                 ),
@@ -397,8 +434,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (view != 'all' && view != 'communities') return list;
     return RefreshIndicator(
       onRefresh: () async {
-        await (view == 'all' ? topicPreviewKey : topicListKey).currentState
-            ?.refresh();
+        await Future.wait([
+          (view == 'all' ? topicPreviewKey : topicListKey).currentState
+                  ?.refresh() ??
+              Future<void>.value(),
+          if (view == 'all') _loadSuggestions(),
+          _loadCommunities(),
+        ]);
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -416,8 +458,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  bool get _exploreOled => Theme.of(context).brightness == Brightness.dark;
+
+  Color _exploreTone(Color light, Color oled) => _exploreOled ? oled : light;
+
   Widget _section({required String heading, required Widget child}) => Material(
-    color: Colors.white,
+    color: _exploreTone(Colors.white, SocoDarkColors.surface),
     borderRadius: BorderRadius.circular(18),
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -426,10 +472,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           Text(
             heading,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF19233C),
+              color: _exploreTone(const Color(0xFF19233C), SocoDarkColors.ink),
             ),
           ),
           const SizedBox(height: 14),
@@ -439,16 +485,24 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
-  Widget _link(String label, VoidCallback onTap, {bool primary = false}) =>
+  Widget _link(String label, VoidCallback? onTap, {bool primary = false}) =>
       SizedBox(
         width: double.infinity,
         child: OutlinedButton(
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 44),
-            foregroundColor: primary ? Colors.white : purple,
-            backgroundColor: primary ? purple : Colors.white,
-            side: BorderSide(color: primary ? purple : const Color(0xFFE3E3F0)),
+            foregroundColor: primary
+                ? Colors.white
+                : _exploreTone(purple, SocoDarkColors.accentText),
+            backgroundColor: primary
+                ? _exploreTone(purple, SocoDarkColors.primary)
+                : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft),
+            side: BorderSide(
+              color: primary
+                  ? _exploreTone(purple, SocoDarkColors.primary)
+                  : _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -477,8 +531,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên Sovo.',
+        Text(
+          tr(context, 'explore.intro'),
           style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
         ),
         const SizedBox(height: 20),
@@ -515,19 +569,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _suggestionsUnavailable() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(tr(context, 'explore.suggestionsLoadFailed')),
+      const SizedBox(height: 8),
+      _link(tr(context, 'explore.suggestionsRetry'), _loadSuggestions),
+    ],
+  );
+
   Widget _people({bool preview = false}) {
     if (suggestionsLoading && peopleItems.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (suggestionsError.isNotEmpty && peopleItems.isEmpty) {
+    if (suggestionsLoadFailed && peopleItems.isEmpty) {
       return _section(
         heading: 'Người nên kết nối',
-        child: Column(
-          children: [
-            Text(suggestionsError),
-            _link('Thử lại', _loadSuggestions),
-          ],
-        ),
+        child: _suggestionsUnavailable(),
       );
     }
     if (peopleItems.isEmpty) {
@@ -582,7 +640,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
               ),
-              subtitle: Text('@${user['username']}'),
+              subtitle: Text(_personSubtitle('@${user['username']}', user)),
               trailing: TextButton(
                 onPressed: friendBusyId != null ? null : () => _friend(user),
                 child: friendBusyId == user['id']
@@ -599,7 +657,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _communityList() {
-    if (loading) {
+    if (loading && communities.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(20),
@@ -607,19 +665,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    if (error.isNotEmpty) {
+    if (communitiesLoadFailed && communities.isEmpty) {
       return Column(
         children: [
-          Text(error, style: const TextStyle(color: muted)),
+          Text(
+            tr(context, 'explore.communityDirectoryUnavailable'),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+          ),
           const SizedBox(height: 10),
-          _link('Thử lại', _loadCommunities),
+          _link(tr(context, 'common.retry'), _loadCommunities),
         ],
-      );
-    }
-    if (communities.isEmpty) {
-      return const Text(
-        'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
-        style: TextStyle(color: muted),
       );
     }
     final topics = communities
@@ -642,7 +697,41 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (notice.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(notice, style: const TextStyle(color: purple)),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                notice,
+                style: TextStyle(
+                  color: _exploreTone(purple, SocoDarkColors.accentText),
+                ),
+              ),
+            ),
+          ),
+        // A failed refresh keeps the last loaded directory and offers Retry.
+        if (communitiesLoadFailed) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              tr(context, 'explore.communityDirectoryUnavailable'),
+              key: const ValueKey('explore-community-stale-error'),
+              style: TextStyle(
+                color: _exploreTone(muted, SocoDarkColors.muted),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _link(tr(context, 'common.retry'), _loadCommunities),
+          const SizedBox(height: 12),
+        ],
+        if (communities.isEmpty)
+          Text(
+            tr(context, 'explore.communityDirectoryEmpty'),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+          )
+        else if (groups.isEmpty)
+          Text(
+            tr(context, 'explore.noMatchingChatGroups'),
+            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(
@@ -651,7 +740,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               scrollDirection: Axis.horizontal,
               children: [
                 ChoiceChip(
-                  label: const Text('Tất cả'),
+                  label: Text(tr(context, 'explore.communityAllTopics')),
                   selected: topic == null,
                   onSelected: (_) {
                     if (topic == null) return;
@@ -680,9 +769,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Container(
+              key: ValueKey("explore-community-card-${group['id']}"),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFE3E3F0)),
+                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                border: Border.all(
+                  color: _exploreTone(
+                    const Color(0xFFE3E3F0),
+                    SocoDarkColors.line,
+                  ),
+                ),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -722,18 +818,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     const SizedBox(height: 8),
                     Text(
                       group['description'].toString(),
-                      style: const TextStyle(color: muted),
+                      style: TextStyle(
+                        color: _exploreTone(muted, SocoDarkColors.muted),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '${group['memberCount'] ?? 0} thành viên',
-                    style: const TextStyle(color: muted, fontSize: 12),
+                    tr(context, 'explore.communityMemberCount').replaceAll(
+                      '{count}',
+                      (group['memberCount'] ?? 0).toString(),
+                    ),
+                    style: TextStyle(
+                      color: _exploreTone(muted, SocoDarkColors.muted),
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   _link(
-                    joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
-                    () => _join(group),
+                    tr(
+                      context,
+                      joiningId == group['id']
+                          ? 'explore.communityJoining'
+                          : 'explore.communityJoin',
+                    ),
+                    joiningId == null ? () => _join(group) : null,
                     primary: true,
                   ),
                 ],
@@ -805,6 +914,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
             trailing: const Icon(Icons.arrow_forward, size: 16),
             onTap: () => _select(item.$1),
           ),
+        if (widget.onOpenMarket case final openMarket?)
+          ListTile(
+            key: const ValueKey('explore-shortcut-market'),
+            contentPadding: EdgeInsets.zero,
+            leading: const AppIcon(LucideIcons.shoppingBag, color: purple),
+            title: Text(tr(context, 'explore.marketTitle')),
+            subtitle: Text(tr(context, 'explore.marketHint')),
+            trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+            onTap: openMarket,
+          ),
       ],
     ),
   );
@@ -820,7 +939,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
                   !suggestionsLoading &&
-                  suggestionsError.isEmpty)
+                  !suggestionsLoadFailed)
                 _section(
                   heading: 'Bắt đầu khám phá Sovo',
                   child: Column(
@@ -845,7 +964,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   onOpenPost: widget.onOpenPost,
                 ),
               ),
-              if (communities.isNotEmpty || loading || error.isNotEmpty)
+              if (communities.isNotEmpty || loading || communitiesLoadFailed)
                 _section(heading: 'Nhóm chat', child: _communityList()),
               ExploreNearbyPosts(
                 key: const ValueKey('explore-posts-preview'),
@@ -857,7 +976,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
               if (peopleItems.isNotEmpty ||
                   suggestionsLoading ||
-                  suggestionsError.isNotEmpty)
+                  suggestionsLoadFailed)
                 _people(preview: true),
               _nearYou(),
               _section(
@@ -948,26 +1067,39 @@ class _ExploreScreenState extends State<ExploreScreen> {
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
     child: Row(
       children: [
-        _roundButton(
-          Icons.arrow_back_rounded,
-          'Quay lại',
-          widget.onBack ?? () {},
-          key: const ValueKey('explore-back'),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
+        if (widget.onBack case final onBack?) ...[
+          _roundButton(
+            LucideIcons.arrowLeft,
+            'Quay lại',
+            onBack,
+            key: const ValueKey('explore-back'),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
           child: Text(
-            'Khám phá',
+            tr(context, 'nav.exploreTab'),
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: socoText,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SocoDarkColors.ink
+                  : socoText,
             ),
           ),
         ),
+        if (widget.onSearchRequested case final onSearch?) ...[
+          _roundButton(
+            LucideIcons.search,
+            tr(context, 'common.search'),
+            onSearch,
+            key: const ValueKey('explore-search'),
+          ),
+          const SizedBox(width: 8),
+        ],
         _roundButton(
-          Icons.place_outlined,
-          'Gần đây',
+          LucideIcons.mapPin,
+          tr(context, 'map.openMap'),
           _openMap,
           key: const ValueKey('explore-map'),
         ),
@@ -980,16 +1112,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String label,
     VoidCallback onTap, {
     Key? key,
-  }) => Material(
-    color: Colors.white,
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
-    child: InkWell(
-      key: key,
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 40,
-        child: Icon(icon, size: 21, color: socoBlue, semanticLabel: label),
+  }) => Semantics(
+    button: true,
+    child: Tooltip(
+      message: label,
+      child: Material(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? SocoDarkColors.surface
+            : Colors.white,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? SocoDarkColors.line
+                : const Color(0xFFEDF1F7),
+          ),
+        ),
+        child: InkWell(
+          key: key,
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: SocoTokens.touch,
+            child: AppIcon(
+              icon,
+              size: 21,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SocoDarkColors.accentText
+                  : socoBlue,
+            ),
+          ),
+        ),
       ),
     ),
   );
@@ -999,27 +1151,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String action,
     VoidCallback onTap,
   ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
     child: Row(
+      spacing: 8,
       children: [
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: socoText,
+              color: _exploreTone(socoText, SocoDarkColors.ink),
             ),
           ),
         ),
-        InkWell(
-          onTap: onTap,
+        TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: onTap,
           child: Text(
             action,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: socoBlue,
+              color: _exploreTone(socoBlue, SocoDarkColors.accentText),
             ),
           ),
         ),
@@ -1028,18 +1185,45 @@ class _ExploreScreenState extends State<ExploreScreen> {
   );
 
   BoxDecoration get _card => BoxDecoration(
-    color: Colors.white,
+    color: _exploreTone(Colors.white, SocoDarkColors.surface),
     borderRadius: BorderRadius.circular(20),
-    border: Border.all(color: const Color(0xFFEDF1F7)),
+    border: Border.all(
+      color: _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line),
+    ),
   );
+
+  String _personSubtitle(String name, Json user) {
+    final sharedGroups = user['mutualGroups'];
+    final mutualFriends = user['mutualFriends'];
+    if (sharedGroups is int && sharedGroups > 0) {
+      final count = tr(
+        context,
+        'explore.sharedGroupsCount',
+      ).replaceAll('{count}', '$sharedGroups');
+      return name.isEmpty ? count : '$name · $count';
+    }
+    if (mutualFriends is int && mutualFriends > 0) {
+      final count = tr(
+        context,
+        'explore.mutualFriendsCount',
+      ).replaceAll('{count}', '$mutualFriends');
+      return name.isEmpty ? count : '$name · $count';
+    }
+    return name;
+  }
 
   Widget _personRow(Json user) {
     final relation = _relationship(user);
     final busy = friendBusyId == user['id'];
     final filled = relation == 'none' || relation == 'incoming';
+    final actionFill = filled
+        ? _exploreTone(socoBlue, SocoDarkColors.primary)
+        : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft);
+    final actionInk = filled
+        ? Colors.white
+        : _exploreTone(socoBlue, SocoDarkColors.accentText);
     final name = user['displayName']?.toString() ?? '';
     final username = user['username']?.toString() ?? '';
-    final mutual = (user['mutualFriends'] as num?)?.toInt();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -1060,56 +1244,70 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   username,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: socoText,
+                    color: _exploreTone(socoText, SocoDarkColors.ink),
                   ),
                 ),
                 Text(
-                  mutual != null && mutual > 0
-                      ? '$name · $mutual bạn chung'
-                      : name,
+                  _personSubtitle(name, user),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(
-            height: 38,
-            child: Material(
-              color: filled ? socoBlue : Colors.white,
-              shape: StadiumBorder(
-                side: BorderSide(
-                  color: filled ? socoBlue : const Color(0xFFD5DDF0),
-                ),
-              ),
-              child: InkWell(
-                key: ValueKey('explore-person-${user['id']}'),
-                customBorder: const StadiumBorder(),
-                onTap: friendBusyId != null ? null : () => _friend(user),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: busy
-                        ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: filled ? Colors.white : socoBlue,
-                            ),
-                          )
-                        : Text(
-                            _friendLabel(user),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: filled ? Colors.white : socoBlue,
-                            ),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Material(
+                color: actionFill,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: filled
+                        ? actionFill
+                        : _exploreTone(
+                            const Color(0xFFD5DDF0),
+                            SocoDarkColors.line,
                           ),
+                  ),
+                ),
+                child: InkWell(
+                  key: ValueKey('explore-person-${user['id']}'),
+                  customBorder: const StadiumBorder(),
+                  onTap: friendBusyId != null ? null : () => _friend(user),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: busy
+                          ? SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: actionInk,
+                              ),
+                            )
+                          : Text(
+                              _friendLabel(user),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: actionInk,
+                              ),
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -1136,23 +1334,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 children: [
                   Text(
                     '${index + 1} · Thịnh hành',
-                    style: const TextStyle(fontSize: 11.5, color: socoMuted),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     name.startsWith('#') ? name : '#$name',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: socoText,
+                      color: _exploreTone(socoText, SocoDarkColors.ink),
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${_count(posts)} bài viết',
-                    style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                    ),
                   ),
                 ],
               ),
@@ -1162,13 +1366,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
               height: 56,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
-                ),
+                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                gradient: _exploreOled
+                    ? null
+                    : const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
+                      ),
               ),
-              child: const Icon(Icons.tag_rounded, color: socoBlue),
+              child: AppIcon(
+                LucideIcons.hash,
+                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+              ),
             ),
           ],
         ),
@@ -1176,8 +1386,135 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  void _openSavedPosts() {
+    final user = widget.api.user;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(tr(context, 'common.saved'))),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              child: ProfileTimeline(
+                api: widget.api,
+                savedOnly: true,
+                username: user['username']?.toString() ?? '',
+                displayName: user['displayName']?.toString() ?? '',
+                bio: '',
+                city: '',
+                email: '',
+                onOpenPost: widget.onOpenPost == null
+                    ? null
+                    : (id) {
+                        Navigator.pop(context);
+                        widget.onOpenPost!(id);
+                      },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactShortcuts() {
+    final actions = [
+      (
+        'explore-map-shortcut',
+        'map.openMap',
+        LucideIcons.mapPin,
+        socoBlue,
+        _openMap,
+      ),
+      (
+        'explore-communities',
+        'feed.communities',
+        LucideIcons.users,
+        socoViolet,
+        () => _select(ExploreCategory.communities),
+      ),
+      if (widget.onOpenMarket case final open?)
+        (
+          'explore-market',
+          'explore.marketTitle',
+          LucideIcons.shoppingBag,
+          socoTeal,
+          open,
+        ),
+      (
+        'explore-saved',
+        'common.saved',
+        LucideIcons.bookmark,
+        socoOrange,
+        _openSavedPosts,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final item in actions)
+            Expanded(
+              child: Material(
+                color: _exploreTone(Colors.white, SocoDarkColors.surface),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+                  side: BorderSide(
+                    color: _exploreTone(socoLine, SocoDarkColors.line),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey(item.$1),
+                  onTap: item.$5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: item.$4,
+                            borderRadius: BorderRadius.circular(
+                              SocoTokens.radiusMd,
+                            ),
+                          ),
+                          child: AppIcon(
+                            item.$3,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr(context, item.$2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _exploreTone(socoText, SocoDarkColors.ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _compactAll() {
     final needle = _compactSearch.text.trim().toLowerCase();
+    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
+    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
     final people = peopleItems
         .where(
           (user) =>
@@ -1203,25 +1540,69 @@ class _ExploreScreenState extends State<ExploreScreen> {
           key: const ValueKey('explore-compact-search'),
           controller: _compactSearch,
           onChanged: (_) => setState(() {}),
-          style: const TextStyle(fontSize: 15),
+          style: TextStyle(fontSize: 15),
           decoration: InputDecoration(
-            hintText: 'Tìm kiếm người quen, bạn chung...',
-            hintStyle: const TextStyle(color: socoMuted, fontSize: 14.5),
-            prefixIcon: const Icon(Icons.search, color: socoMuted),
-            suffixIcon: const Icon(Icons.tune_rounded, color: socoMuted),
+            hintText: tr(context, 'explore.searchHint'),
+            hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
+            prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
+            suffixIcon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: Color(0xFFEDF1F7)),
+              borderSide: BorderSide(color: line),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: socoBlue),
+              borderSide: BorderSide(
+                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+              ),
             ),
           ),
         ),
+        if (needle.isEmpty) ...[
+          _compactShortcuts(),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: Material(
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: Ink.image(
+                image: const AssetImage('assets/travel/coast.jpg'),
+                height: 146,
+                fit: BoxFit.cover,
+                child: InkWell(
+                  key: const ValueKey('travel-map-banner'),
+                  onTap: _openMap,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black87],
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(context, 'travel.explore'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         _compactSectionTitle(
           'Người quen có thể bạn biết',
           'Xem tất cả',
@@ -1232,22 +1613,30 @@ class _ExploreScreenState extends State<ExploreScreen> {
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
           )
+        else if (suggestionsLoadFailed && peopleItems.isEmpty)
+          Container(
+            key: const ValueKey('explore-compact-suggestions-error'),
+            padding: const EdgeInsets.all(18),
+            decoration: _card,
+            child: _suggestionsUnavailable(),
+          )
         else if (people.isEmpty)
           Container(
             padding: const EdgeInsets.all(18),
             decoration: _card,
-            child: const Text(
-              'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.',
-              style: TextStyle(color: socoMuted),
+            child: Text(
+              tr(context, 'explore.noSuggestions'),
+              style: TextStyle(color: mutedInk),
             ),
           )
         else
           Container(
+            key: const ValueKey('explore-compact-people-card'),
             decoration: _card,
             child: Column(
               children: [
                 for (var i = 0; i < people.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  if (i > 0) Divider(height: 1, color: line),
                   _personRow(people[i]),
                 ],
               ],
@@ -1264,7 +1653,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: Column(
               children: [
                 for (var i = 0; i < topics.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  if (i > 0) Divider(height: 1, color: line),
                   _topicRow(i, topics[i]),
                 ],
               ],
@@ -1278,11 +1667,30 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    return ColoredBox(
-      color: compact ? const Color(0xFFF5F8FF) : canvas,
+    return Material(
+      color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
       child: Column(
         children: [
-          if (compact) _compactHeader(),
+          if (compact)
+            AnimatedContainer(
+              key: const ValueKey('mobile-header-slot'),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 540),
+              curve: Curves.easeInOutCubic,
+              height: widget.hideHeader ? 0 : 60,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.bottomCenter,
+                  minHeight: 60,
+                  maxHeight: 60,
+                  child: IgnorePointer(
+                    ignoring: widget.hideHeader,
+                    child: _compactHeader(),
+                  ),
+                ),
+              ),
+            ),
           if (!compact || category != ExploreCategory.all) _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
