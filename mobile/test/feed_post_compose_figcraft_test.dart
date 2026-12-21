@@ -44,6 +44,28 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
       final launcher = find.byKey(const ValueKey('feed-composer-open'));
+      final launcherSurface = tester.widget<Container>(
+        find.byKey(const ValueKey('feed-composer-launcher-surface')),
+      );
+      expect(
+        (launcherSurface.decoration! as BoxDecoration).color,
+        SocoDarkColors.surface,
+      );
+      expect(
+        tester
+            .widget<ColoredBox>(
+              find.byKey(const ValueKey('feed-timeline-canvas')),
+            )
+            .color,
+        SocoDarkColors.canvas,
+      );
+      final button = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('feed-composer-publish')),
+      );
+      expect(
+        button.style?.backgroundColor?.resolve({}),
+        SocoDarkColors.primary,
+      );
       await tester.tap(launcher.hitTestable());
       await tester.pumpAndSettle();
       final canvas = tester.widget<Scaffold>(

@@ -2391,11 +2391,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Widget _compactComposer() {
     final enabled = !posting && !uploading;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Container(
+      key: const ValueKey('feed-composer-launcher-surface'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: socoLine)),
+      decoration: BoxDecoration(
+        color: dark ? colors.surface : Colors.white,
+        border: Border(
+          bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
+        ),
       ),
       child: Row(
         children: [
@@ -2425,8 +2431,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: socoMuted,
+                    style: TextStyle(
+                      color: dark ? colors.onSurfaceVariant : socoMuted,
                       fontSize: SocoTokens.body,
                     ),
                   ),
@@ -2439,7 +2445,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
+              backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -2486,8 +2492,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ? _searchResults
           : filterFeedPosts(showingSaved ? savedPosts : posts),
     );
+    final theme = Theme.of(context);
     return ColoredBox(
-      color: socoCanvas,
+      key: const ValueKey('feed-timeline-canvas'),
+      color: theme.brightness == Brightness.dark
+          ? theme.scaffoldBackgroundColor
+          : socoCanvas,
       child: RefreshIndicator(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
