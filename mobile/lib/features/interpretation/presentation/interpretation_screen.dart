@@ -125,7 +125,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return id is int && id > 0 ? 'chatnet.interpretation.history.$id' : null;
   }
 
-  double _readSpeed = 1;
+  /// UP-04: read speed is remembered per language pair.
+  final _pairReadSpeeds = <String, double>{};
+  double get _readSpeed =>
+      _pairReadSpeeds[interpretationPairKey(_source, _target)] ?? 1;
+  set _readSpeed(double value) =>
+      _pairReadSpeeds[interpretationPairKey(_source, _target)] = value;
 
   /// AI-003: the chosen mode and language pair survive the next session.
   String? get _prefsKey {
@@ -158,11 +163,22 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       if (source is! String || target is! String) return;
       final pair = interpretationPair(mode, source, target);
       final speed = (saved['readSpeed'] as num?)?.toDouble();
+      final speeds = saved['readSpeeds'];
       _update(() {
         _mode = mode;
         _source = pair.$1;
         _target = pair.$2;
-        if (interpretationReadSpeeds.contains(speed)) _readSpeed = speed!;
+        if (speeds is Map) {
+          for (final MapEntry(:key, :value) in speeds.entries) {
+            final rate = value is num ? value.toDouble() : null;
+            if (key is String && interpretationReadSpeeds.contains(rate)) {
+              _pairReadSpeeds[key] = rate!;
+            }
+          }
+        } else if (interpretationReadSpeeds.contains(speed)) {
+          // Older saves kept one speed; apply it to the restored pair.
+          _readSpeed = speed!;
+        }
       });
     } catch (_) {
       /* Defaults stay when local storage is unavailable or malformed. */
@@ -180,7 +196,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               'mode': _mode,
               'source': _source,
               'target': _target,
-              'readSpeed': _readSpeed,
+              'readSpeeds': _pairReadSpeeds,
             }),
           )
           .catchError((Object _) {}),
@@ -2506,6 +2522,15 @@ double nextInterpretationReadSpeed(double current) {
 
 /// flutter_tts uses 0.5 as the normal rate on iOS and Android.
 double interpretationTtsRate(double speed) => 0.5 * speed;
+
+/// Order-free key so swapping source and target keeps the same speed.
+String interpretationPairKey(String source, String target) {
+  final pair = [
+    interpretationLanguageBase(source),
+    interpretationLanguageBase(target),
+  ]..sort();
+  return pair.join('|');
+}
 
 String interpretationReadSpeedLabel(double speed) =>
     '${speed == speed.roundToDouble() ? speed.toInt() : speed}×';

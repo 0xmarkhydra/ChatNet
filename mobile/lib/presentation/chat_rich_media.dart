@@ -780,6 +780,15 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     }
   }
 
+  Future<void> _seek(Duration target) async {
+    setState(() => position = target);
+    try {
+      await player?.seek(target);
+    } catch (_) {
+      /* Seeking is best effort; playback continues from the old position. */
+    }
+  }
+
   Future<void> _toggle() async {
     if (busy) return;
     final uri = Uri.tryParse(widget.url);
@@ -851,14 +860,41 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
         Row(
           children: [
             Expanded(
-              child: Semantics(
-                label: tr(context, 'chat.voicePlaybackProgress'),
-                child: LinearProgressIndicator(
-                  key: const ValueKey('chat-audio-progress'),
-                  value: progress,
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+              // UP-01: a 4px track inside a 44px vertical touch area that
+              // seeks on tap or drag once the duration is known.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  void seekTo(double dx) {
+                    if (duration.inMilliseconds <= 0) return;
+                    final fraction = (dx / constraints.maxWidth).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    _seek(duration * fraction);
+                  }
+
+                  return Semantics(
+                    label: tr(context, 'chat.voicePlaybackProgress'),
+                    child: GestureDetector(
+                      key: const ValueKey('chat-audio-seek'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (details) => seekTo(details.localPosition.dx),
+                      onHorizontalDragUpdate: (details) =>
+                          seekTo(details.localPosition.dx),
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: LinearProgressIndicator(
+                            key: const ValueKey('chat-audio-progress'),
+                            value: progress,
+                            minHeight: 4,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(width: 4),
