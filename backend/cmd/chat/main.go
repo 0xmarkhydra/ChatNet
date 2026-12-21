@@ -142,6 +142,7 @@ func main() {
 	mux := http.NewServeMux()
 	s.registerScheduledMessages(mux)
 	s.registerChatLock(mux)
+	s.registerSavedPlaces(mux)
 	s.registerTyping(mux)
 	go s.runScheduledMessages(ctx)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -1041,6 +1042,9 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	// Existing participants may read their chat history after a block.
 	// Mutations and media downloads still enforce the block policy.
 	channelID := int64(0)
@@ -1323,6 +1327,9 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			httpx.Error(w, http.StatusForbidden, "not a conversation member")
 		}
+		return
+	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
 		return
 	}
 	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {

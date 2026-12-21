@@ -82,6 +82,21 @@ func (s *server) isChatLockUnlocked(ctx context.Context, claims *authx.Claims) b
 	return err == nil && val == "1"
 }
 
+func (s *server) rejectIfConversationLocked(w http.ResponseWriter, r *http.Request, conversationID int64, claims *authx.Claims) bool {
+	if s.isChatLockUnlocked(r.Context(), claims) {
+		return false
+	}
+	var locked bool
+	err := s.db.QueryRow(r.Context(), `
+		SELECT locked_at IS NOT NULL FROM conversation_members WHERE conversation_id=$1 AND user_id=$2
+	`, conversationID, claims.UserID).Scan(&locked)
+	if err == nil && locked {
+		httpx.JSON(w, http.StatusLocked, map[string]any{"error": "chat_locked"})
+		return true
+	}
+	return false
+}
+
 func (s *server) registerChatLock(mux *http.ServeMux) {
 	wrap := func(h http.HandlerFunc) http.Handler {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)

@@ -110,6 +110,12 @@ var travelPassportSQL string
 //go:embed migrations/029_chat_lock.sql
 var chatLockSQL string
 
+//go:embed migrations/030_saved_places.sql
+var savedPlacesSQL string
+
+//go:embed migrations/031_social_events.sql
+var socialEventsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -225,6 +231,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, chatLockSQL); err != nil {
 		return fmt.Errorf("apply chat lock migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, savedPlacesSQL); err != nil {
+		return fmt.Errorf("apply saved places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, socialEventsSQL); err != nil {
+		return fmt.Errorf("apply social events migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
