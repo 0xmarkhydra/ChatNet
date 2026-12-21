@@ -1,3 +1,6 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:soco/state/app_providers.dart';
+import 'package:soco/api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,7 +55,69 @@ Future<void> selectContactSection(WidgetTester tester, int index) async {
   await tester.pumpAndSettle();
 }
 
+class _IsolatedInvitesApi extends DemoApi {
+  int invitationGets = 0;
+  int friendWrites = 0;
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final route = Uri.parse(path).path;
+    if (route == '/api/friends/requests' && method == 'GET') {
+      invitationGets++;
+      if (invitationGets == 1) throw StateError('fixture-only invite failure');
+    }
+    if (method != 'GET' && route.startsWith('/api/friends/')) friendWrites++;
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets('Contacts stay usable when invitations need a retry', (
+    tester,
+  ) async {
+    final api = _IsolatedInvitesApi();
+    addTearDown(api.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ContactsScreen(
+              api: api,
+              query: '',
+              onOpenConversation: (_) {},
+              onAddFriend: () {},
+              onCreateGroup: () {},
+              onScanQr: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12 && friend.evaluate().isEmpty; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friend, findsOneWidget);
+    expect(api.invitationGets, 1);
+    await selectContactSection(tester, 2);
+    final retry = find.byKey(const ValueKey('invitations-retry'));
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(find.text('fixture-only invite failure'), findsNothing);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(api.invitationGets, 2);
+    expect(api.friendWrites, 0);
+    expect(
+      find.byKey(const ValueKey('contacts-invitation-panel')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'DM-02 invitations use OLED panels without changing the selected list',
     (tester) async {

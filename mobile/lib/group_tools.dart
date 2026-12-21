@@ -575,6 +575,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
 
   String _requestKind(String tab) => tab == 'audio' ? 'files' : tab;
   final values = <String, List<Json>>{};
+  final nextBefore = <String, int>{};
   final loading = <String>{};
   final errors = <String, String>{};
   bool _searchOpen = false;
@@ -586,12 +587,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         (field) => field?.toString().toLowerCase().contains(_query) == true,
       );
 
-  Widget _searchEmpty() => KeyedSubtree(
+  Widget _searchEmpty({Widget? footer}) => KeyedSubtree(
     key: const ValueKey('chat-shared-search-no-matches'),
     child: _scrollableState(
       icon: LucideIcons.search,
       title: tr(context, 'chat.sharedSearch.empty'),
       description: '',
+      footer: footer,
     ),
   );
 
@@ -606,20 +608,44 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     });
   }
 
-  Future<void> _load(String kind) async {
-    if (values.containsKey(kind) || loading.contains(kind)) return;
+  Future<void> _load(String kind, {bool append = false}) async {
+    final before = append ? nextBefore[kind] : null;
+    if (loading.contains(kind) ||
+        (append ? before == null : values.containsKey(kind))) {
+      return;
+    }
     setState(() {
       loading.add(kind);
       errors.remove(kind);
     });
     try {
+      final cursor = before == null ? '' : '&before=$before';
       final result = object(
         await widget.api.request(
           'GET',
-          '/api/conversations/${widget.conversation['id']}/shared?kind=$kind&limit=48&channelId=${widget.channelId}',
+          '/api/conversations/${widget.conversation['id']}/shared?kind=$kind&limit=48&channelId=${widget.channelId}$cursor',
         ),
       );
-      if (mounted) setState(() => values[kind] = objects(result['items']));
+      if (!mounted) return;
+      final page = objects(result['items']);
+      final previous = append ? values[kind] ?? const <Json>[] : const <Json>[];
+      final seen = previous.map((item) => item['id']).whereType<int>().toSet();
+      final next = result['nextBefore'];
+      setState(() {
+        values[kind] = <Json>[
+          ...previous,
+          for (final item in page)
+            if (item['id'] is! int || seen.add(item['id'] as int)) item,
+        ];
+        if (page.isNotEmpty &&
+            next is int &&
+            next > 0 &&
+            (before == null || next < before)) {
+          nextBefore[kind] = next;
+        } else {
+          nextBefore.remove(kind);
+        }
+      });
     } catch (value) {
       if (mounted) setState(() => errors[kind] = value.toString());
     } finally {
@@ -723,12 +749,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     required IconData icon,
     required String title,
     required String description,
+    Widget? footer,
   }) => LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
       primary: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: constraints.maxHeight),
-        child: constraints.maxHeight >= 200
+        child: constraints.maxHeight >= 200 && footer == null
             ? EmptyState(icon: icon, title: title, description: description)
             : Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -746,6 +773,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    ?footer,
                   ],
                 ),
               ),
@@ -753,15 +781,39 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     ),
   );
 
-  Widget _emptyState() => _scrollableState(
+  Widget _emptyState({Widget? footer}) => _scrollableState(
     icon: Icons.collections_outlined,
     title: 'Chưa có nội dung',
     description: 'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+    footer: footer,
   );
+
+  Widget? _pageFooter(String kind) {
+    final requestKind = _requestKind(kind);
+    if (!nextBefore.containsKey(requestKind)) return null;
+    return Align(
+      alignment: Alignment.center,
+      child: OutlinedButton(
+        key: ValueKey('chat-shared-load-more-$kind'),
+        onPressed: loading.contains(requestKind)
+            ? null
+            : () => _load(requestKind, append: true),
+        child: Text(
+          tr(
+            context,
+            errors.containsKey(requestKind)
+                ? 'reactions.sheet.retry'
+                : 'chat.find.loadMore',
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _items(String kind) {
     final requestKind = _requestKind(kind);
     final items = values[requestKind];
+    final footer = _pageFooter(kind);
     if (loading.contains(requestKind) && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -774,7 +826,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
     }
     if (items == null || items.isEmpty) {
-      return _query.isEmpty ? _emptyState() : _searchEmpty();
+      return _query.isEmpty
+          ? _emptyState(footer: footer)
+          : _searchEmpty(footer: footer);
     }
     if (kind == 'links') {
       final links = items
@@ -792,13 +846,18 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
           )
           .where((item) => _matches([item.url, item.sender]))
           .toList();
-      if (links.isEmpty) return _query.isEmpty ? _emptyState() : _searchEmpty();
+      if (links.isEmpty) {
+        return _query.isEmpty
+            ? _emptyState(footer: footer)
+            : _searchEmpty(footer: footer);
+      }
       return ListView.separated(
         key: const ValueKey('chat-shared-links'),
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-        itemCount: links.length,
+        itemCount: links.length + (footer == null ? 0 : 1),
         separatorBuilder: (_, _) => const SizedBox(height: 6),
         itemBuilder: (context, index) {
+          if (index == links.length) return footer!;
           final item = links[index];
           return _SharedContentRow(
             key: ValueKey('chat-shared-link-$index'),
@@ -830,73 +889,84 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
           };
         })
         .toList();
-    if (attachments.isEmpty)
-      return _query.isEmpty ? _emptyState() : _searchEmpty();
+    if (attachments.isEmpty) {
+      return _query.isEmpty
+          ? _emptyState(footer: footer)
+          : _searchEmpty(footer: footer);
+    }
     if (kind == 'media') {
-      return GridView.builder(
+      return CustomScrollView(
         key: const ValueKey('chat-shared-media-grid'),
-        padding: const EdgeInsets.all(14),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 136,
-          crossAxisSpacing: 6,
-          mainAxisSpacing: 6,
-          childAspectRatio: 115 / 102,
-        ),
-        itemCount: attachments.length,
-        itemBuilder: (context, index) {
-          final item = attachments[index];
-          final radius = BorderRadius.circular(12);
-          return InkWell(
-            key: ValueKey('chat-shared-media-$index'),
-            borderRadius: radius,
-            onTap: () => openAttachment(context, item),
-            child: ClipRRect(
-              borderRadius: radius,
-              child: item['kind'] == 'image'
-                  ? Image.network(
-                      item['url']?.toString() ?? '',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const ColoredBox(color: socoSoftBlue),
-                    )
-                  : const ColoredBox(
-                      color: socoNavy,
-                      child: Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: EdgeInsets.all(6),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(10),
-                              ),
-                            ),
-                            child: SizedBox(
-                              width: 28,
-                              height: 20,
-                              child: Center(
-                                child: AppIcon(
-                                  LucideIcons.play,
-                                  size: 12,
-                                  color: Colors.white,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(14),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 136,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+                childAspectRatio: 115 / 102,
+              ),
+              itemCount: attachments.length,
+              itemBuilder: (context, index) {
+                final item = attachments[index];
+                final radius = BorderRadius.circular(12);
+                return InkWell(
+                  key: ValueKey('chat-shared-media-$index'),
+                  borderRadius: radius,
+                  onTap: () => openAttachment(context, item),
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: item['kind'] == 'image'
+                        ? Image.network(
+                            item['url']?.toString() ?? '',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const ColoredBox(color: socoSoftBlue),
+                          )
+                        : const ColoredBox(
+                            color: socoNavy,
+                            child: Align(
+                              alignment: Alignment.bottomRight,
+                              child: Padding(
+                                padding: EdgeInsets.all(6),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(10),
+                                    ),
+                                  ),
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 20,
+                                    child: Center(
+                                      child: AppIcon(
+                                        LucideIcons.play,
+                                        size: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+          if (footer != null) SliverToBoxAdapter(child: footer),
+        ],
       );
     }
     return ListView.separated(
       padding: const EdgeInsets.all(14),
-      itemCount: attachments.length,
+      itemCount: attachments.length + (footer == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: 6),
       itemBuilder: (context, index) {
+        if (index == attachments.length) return footer!;
         final item = attachments[index];
         return _SharedFileRow(
           key: ValueKey(

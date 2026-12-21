@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+
+import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
@@ -140,6 +142,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           ? Image.file(
               File(file.path!),
               fit: BoxFit.contain,
+              frameBuilder: DarkImageGuard.frame,
               errorBuilder: (_, _, _) => const Icon(
                 Icons.broken_image_outlined,
                 color: Colors.white,
@@ -153,6 +156,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                   return Image.memory(
                     snapshot.data!,
                     fit: BoxFit.contain,
+                    frameBuilder: DarkImageGuard.frame,
                     errorBuilder: (_, _, _) => const Icon(
                       Icons.broken_image_outlined,
                       color: Colors.white,
@@ -198,7 +202,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               Center(
                 child: AspectRatio(
                   aspectRatio: controller.value.aspectRatio,
-                  child: VideoPlayer(controller),
+                  child: DarkImageGuard(child: VideoPlayer(controller)),
                 ),
               ),
               IconButton.filledTonal(
@@ -392,9 +396,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       const SizedBox(height: 24),
       Text(
         tr(context, 'story.create.mediaHeading'),
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 8),
       ListTile(
