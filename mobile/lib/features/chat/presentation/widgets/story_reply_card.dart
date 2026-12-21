@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
@@ -104,6 +105,7 @@ class StoryReplyCard extends StatelessWidget {
                     fit: BoxFit.cover,
                     cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context))
                         .round(),
+                    frameBuilder: DarkImageGuard.frame,
                     errorBuilder: (_, _, _) => fallback(),
                   )
                 : text is String && text.isNotEmpty && palette != null

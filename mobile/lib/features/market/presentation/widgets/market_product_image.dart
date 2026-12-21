@@ -33,13 +33,12 @@ class MarketProductImage extends StatelessWidget {
     if (!{'http', 'https'}.contains(url.scheme) || url.host.isEmpty) {
       return placeholder;
     }
-    return DarkImageGuard(
-      child: Image.network(
-        uri.hasScheme ? path : url.toString(),
-        fit: fit,
-        excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => placeholder,
-      ),
+    return Image.network(
+      uri.hasScheme ? path : url.toString(),
+      fit: fit,
+      excludeFromSemantics: true,
+      frameBuilder: DarkImageGuard.frame,
+      errorBuilder: (_, _, _) => placeholder,
     );
   }
 }
