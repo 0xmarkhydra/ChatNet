@@ -2607,7 +2607,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
               foregroundColor: Colors.white,
-              minimumSize: const Size(0, 36),
+              minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 18),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),

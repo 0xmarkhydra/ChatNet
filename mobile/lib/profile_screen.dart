@@ -24,6 +24,7 @@ import 'profile_qr.dart';
 import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/chat/presentation/personal_wallpaper_screen.dart';
 import 'features/settings/presentation/accent_palette_screen.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
 import 'core/widgets/app_icon.dart';
@@ -1750,6 +1751,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
         ),
+      if (match(tr(context, 'wallpaper.photo.title')))
+        _settingRow(
+          key: const ValueKey('profile-settings-wallpaper'),
+          icon: LucideIcons.image,
+          color: socoBlue,
+          title: tr(context, 'wallpaper.photo.title'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PersonalWallpaperScreen(api: widget.api),
+            ),
+          ),
+        ),
       if (match(tr(context, 'profile.density')))
         _DensitySetting(
           key: const ValueKey('profile-settings-density'),
@@ -2020,7 +2033,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     icon: const Icon(Icons.camera_alt_outlined, size: 17),
                     label: Text(tr(context, 'profile.changeCover')),
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 38),
+                      minimumSize: const Size(0, 44),
                       backgroundColor: Colors.white.withValues(alpha: .92),
                       foregroundColor: socoNavy,
                     ),

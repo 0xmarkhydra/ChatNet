@@ -1165,8 +1165,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       foregroundColor: socoBlue,
       backgroundColor: Colors.transparent,
       hoverColor: socoSoftBlue,
-      minimumSize: const Size.square(42),
-      maximumSize: const Size.square(42),
+      minimumSize: const Size.square(44),
+      maximumSize: const Size.square(44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );

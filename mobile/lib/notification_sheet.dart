@@ -292,7 +292,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                           foregroundColor: socoBlue,
                           side: const BorderSide(color: Color(0xFFE2E8F0)),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          minimumSize: const Size(0, 36),
+                          minimumSize: const Size(0, 44),
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(Icons.done_all_rounded, size: 16),

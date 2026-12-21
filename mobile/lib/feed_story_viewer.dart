@@ -1734,6 +1734,19 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                         style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 16),
+                      if (own && !widget.highlightMode)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: FilledButton.icon(
+                            key: const ValueKey('story-expired-highlight'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                            ),
+                            onPressed: busy ? null : _highlight,
+                            icon: const AppIcon(LucideIcons.bookmark),
+                            label: Text(tr(context, 'story.saveToHighlight')),
+                          ),
+                        ),
                       if (story['author'] case final String author
                           when author.isNotEmpty)
                         OutlinedButton.icon(

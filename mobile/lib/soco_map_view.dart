@@ -637,7 +637,7 @@ class _RoundButton extends StatelessWidget {
       style: IconButton.styleFrom(
         backgroundColor: dark ? scheme.surface : Colors.white,
         side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
-        minimumSize: const Size.square(40),
+        minimumSize: const Size.square(44),
       ),
       icon: AppIcon(icon, color: dark ? scheme.onSurface : socoText, size: 20),
     );

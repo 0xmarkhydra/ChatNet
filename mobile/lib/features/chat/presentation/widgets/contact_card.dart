@@ -15,12 +15,18 @@ class ContactCard extends StatefulWidget {
     required this.username,
     this.onOpen,
     this.friend = false,
+    this.showQr = true,
+    this.showPhone = false,
+    this.phone = '',
   });
 
   final Api api;
   final String username;
   final void Function(String displayName)? onOpen;
   final bool friend;
+  final bool showQr;
+  final bool showPhone;
+  final String phone;
 
   @override
   State<ContactCard> createState() => _ContactCardState();
@@ -151,23 +157,38 @@ class _ContactCardState extends State<ContactCard> {
                               fontSize: SocoTokens.caption,
                             ),
                           ),
+                          if (widget.showPhone &&
+                              widget.phone.trim().isNotEmpty)
+                            Text(
+                              widget.phone.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: widget.friend
+                                    ? colors.onSurfaceVariant
+                                    : Colors.white70,
+                                fontSize: SocoTokens.caption,
+                              ),
+                            ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          SocoTokens.radiusSm,
+                    if (widget.showQr) ...[
+                      const SizedBox(width: 6),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(
+                            SocoTokens.radiusSm,
+                          ),
+                        ),
+                        child: QrImageView(
+                          data: contactCardUrl(widget.username),
+                          size: 56,
+                          padding: const EdgeInsets.all(5),
                         ),
                       ),
-                      child: QrImageView(
-                        data: contactCardUrl(widget.username),
-                        size: 56,
-                        padding: const EdgeInsets.all(5),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ],

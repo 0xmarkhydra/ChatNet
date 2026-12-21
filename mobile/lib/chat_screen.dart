@@ -33,6 +33,7 @@ import 'presentation/mobile_reverse_scroll_region.dart';
 import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
+import 'features/chat/presentation/personal_wallpaper_screen.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
@@ -4290,6 +4291,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final choice = await showChatWallpaperSheet(
       context,
       selected: room['wallpaper']?.toString() ?? 'default',
+      onOpenPhotoWallpaper: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PersonalWallpaperScreen(
+            api: widget.api,
+            conversationId: (room['id'] as num?)?.toInt(),
+          ),
+        ),
+      ),
       options: [
         for (final item in _wallpapers.entries)
           (
@@ -4460,16 +4469,95 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (conversationId != null) {
           await Navigator.of(context).push<void>(
             MaterialPageRoute<void>(
-              builder: (routeContext) => Scaffold(
-                appBar: AppBar(
-                  title: Text(tr(routeContext, 'chat.callHistory')),
-                ),
-                body: CallHistoryScreen(
-                  api: widget.api,
-                  conversationId: conversationId,
-                  onOpenConversation: (_) => Navigator.of(routeContext).pop(),
-                ),
-              ),
+              builder: (routeContext) {
+                final theme = Theme.of(routeContext);
+                final colors = theme.colorScheme;
+                final dark = theme.brightness == Brightness.dark;
+                final roomName = room['name']?.toString().trim() ?? '';
+                return Scaffold(
+                  backgroundColor: theme.scaffoldBackgroundColor,
+                  body: SafeArea(
+                    child: Column(
+                      children: [
+                        Container(
+                          key: const ValueKey('call-history-sovo-header'),
+                          constraints: const BoxConstraints(minHeight: 56),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SocoTokens.space2,
+                            vertical: SocoTokens.space1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            border: Border(
+                              bottom: BorderSide(color: colors.outlineVariant),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: tr(routeContext, 'common.back'),
+                                onPressed: () =>
+                                    Navigator.of(routeContext).maybePop(),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: dark
+                                      ? colors.surfaceContainer
+                                      : theme.scaffoldBackgroundColor,
+                                  foregroundColor: colors.onSurface,
+                                  minimumSize: const Size.square(
+                                    SocoTokens.touch,
+                                  ),
+                                  shape: const CircleBorder(),
+                                ),
+                                icon: const AppIcon(
+                                  LucideIcons.arrowLeft,
+                                  size: 18,
+                                ),
+                              ),
+                              const SizedBox(width: SocoTokens.space2),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      tr(routeContext, 'chat.callHistory'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: SocoTokens.subtitle,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                    if (roomName.isNotEmpty)
+                                      Text(
+                                        roomName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: SocoTokens.caption,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: CallHistoryScreen(
+                            api: widget.api,
+                            conversationId: conversationId,
+                            onOpenConversation: (_) =>
+                                Navigator.of(routeContext).pop(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           );
         }
@@ -5777,8 +5865,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final compact = constraints.maxWidth <= 760;
         final veryNarrow = constraints.maxWidth <= 360;
         final actionGap = compact ? (veryNarrow ? 2.0 : 3.0) : 6.0;
-        return ColoredBox(
-          color: _wallpapers[room['wallpaper']] ?? _defaultWallpaper,
+        return ChatPhotoWallpaperBackground(
+          api: widget.api,
+          conversationId: (room['id'] as num?)?.toInt(),
+          fallbackColor: _wallpapers[room['wallpaper']] ?? _defaultWallpaper,
           child: Column(
             children: [
               Container(

@@ -1736,8 +1736,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         foregroundColor: colors.brightness == Brightness.dark
             ? colors.secondary
             : colors.primary,
-        fixedSize: const Size(40, 40),
-        minimumSize: const Size(40, 40),
+        fixedSize: const Size(44, 44),
+        minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
