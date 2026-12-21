@@ -14,6 +14,7 @@ import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
+import 'features/profile/presentation/travel_passport_summary_screen.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
@@ -63,6 +64,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     searchController.addListener(_searchTextChanged);
+    unawaited(_restoreDestination());
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
@@ -316,6 +318,191 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       tab == SocoTab.market ? SocoTab.discover.index : SocoTab.chat.index,
     );
   }
+
+  String _destination = '';
+  String get _destinationKey => 'sovo.destination.${widget.api.user['id']}';
+
+  Future<void> _restoreDestination() async {
+    final key = _destinationKey;
+    try {
+      final value = widget.api.isDemo
+          ? widget.api.user['demoDestination'] as String?
+          : await widget.api.storage.read(key: key);
+      if (mounted && key == _destinationKey && value != null) {
+        setState(() => _destination = value);
+      }
+    } catch (_) {
+      if (mounted) _showTravelError();
+    }
+  }
+
+  void _showTravelError() {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
+  }
+
+  Future<void> _travelMode() async {
+    var destination = _destination;
+    final key = _destinationKey;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(tr(context, 'travel.hub')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: destination,
+              maxLength: 60,
+              decoration: InputDecoration(
+                labelText: tr(context, 'travel.destination'),
+              ),
+              onChanged: (value) => destination = value.trim(),
+            ),
+            ListTile(
+              leading: const AppIcon(LucideIcons.languages),
+              title: Text(tr(context, 'calls.ambientTab')),
+              onTap: () => Navigator.pop(context, 'interpret'),
+            ),
+            ListTile(
+              leading: const AppIcon(LucideIcons.mapPin),
+              title: Text(tr(context, 'travel.explore')),
+              onTap: () => Navigator.pop(context, 'discover'),
+            ),
+            ListTile(
+              leading: const AppIcon(LucideIcons.globe),
+              title: Text(tr(context, 'profile.travelPassport')),
+              onTap: () => Navigator.pop(context, 'passport'),
+            ),
+            if (_destination.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  destination = '';
+                  Navigator.pop(context, 'save');
+                },
+                child: Text(tr(context, 'travel.stop')),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(context, 'common.close')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'save'),
+            child: Text(tr(context, 'common.save')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null || key != _destinationKey) return;
+    if (action == 'passport') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TravelPassportSummaryScreen(api: widget.api),
+        ),
+      );
+      return;
+    }
+    if (action == 'interpret') {
+      _openInterpretation();
+      return;
+    }
+    if (action == 'discover') {
+      _select(SocoTab.discover.index);
+      return;
+    }
+    try {
+      if (!widget.api.isDemo) {
+        await widget.api.storage.write(key: key, value: destination);
+      }
+      if (mounted && key == _destinationKey) {
+        setState(() => _destination = destination);
+      }
+    } catch (_) {
+      if (mounted) _showTravelError();
+    }
+  }
+
+  Widget _travelBanner() => Material(
+    clipBehavior: Clip.antiAlias,
+    borderRadius: BorderRadius.circular(16),
+    child: Ink(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [socoBlue, socoViolet]),
+      ),
+      child: InkWell(
+        key: const ValueKey('travel-mode'),
+        onTap: _travelMode,
+        child: SizedBox(
+          height: 50,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                const AppIcon(LucideIcons.plane, color: Colors.white, size: 16),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          tr(context, 'travel.mode'),
+                          if (_destination.isNotEmpty) _destination,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (MediaQuery.textScalerOf(context).scale(11) < 15)
+                        Text(
+                          tr(context, 'travel.tools'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .18),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      tr(context, 'travel.open'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _openInterpretation() {
     _select(SocoTab.discover.index);
@@ -839,6 +1026,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                if (MediaQuery.sizeOf(context).height >= 680) ...[
+                  _travelBanner(),
+                  const SizedBox(height: 8),
+                ],
                 InkWell(
                   key: const ValueKey('header-search-open'),
                   borderRadius: BorderRadius.circular(22),

@@ -143,15 +143,133 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
+  String _filter = 'feed.forYouTab';
+  int _feedRevision = 0;
+  bool get _connections =>
+      _filter == 'feed.postCompose.friends' || _filter == 'feed.followingTab';
+
+  List<Json> _filterTimeline(List<Json> items) {
+    if (_filter == 'feed.postCompose.friends') {
+      final owner = widget.api.user;
+      return items
+          .where(
+            (item) =>
+                item['author'] != owner['username'] &&
+                item['author'] != owner['displayName'],
+          )
+          .toList();
+    }
+    if (_filter == 'travel.filter') {
+      final travel = RegExp(
+        r'(#travel\b|#trip\b|du lịch|#dulich\b|旅行|旅遊|旅游|여행)',
+        caseSensitive: false,
+      );
+      return items
+          .where(
+            (item) =>
+                item['tripId'] != null ||
+                travel.hasMatch(item['content']?.toString() ?? ''),
+          )
+          .toList();
+    }
+    return items;
+  }
+
+  Widget _filters() {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        children: [
+          for (final key in [
+            'feed.postCompose.friends',
+            'feed.followingTab',
+            'feed.forYouTab',
+            'travel.filter',
+          ])
+            Semantics(
+              selected: _filter == key,
+              button: true,
+              child: InkWell(
+                key: ValueKey('filter-$key'),
+                onTap: () {
+                  if (_filter == key) return;
+                  final previous = _connections;
+                  setState(() => _filter = key);
+                  if (previous != _connections) {
+                    setState(() {
+                      posts = [];
+                      morePosts = false;
+                      loading = true;
+                      loadingMore = false;
+                    });
+                    _load();
+                  }
+                },
+                child: Container(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 7,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _filter == key ? socoBlue : scheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      if (key == 'travel.filter') ...[
+                        AppIcon(
+                          LucideIcons.plane,
+                          size: 14,
+                          color: _filter == key
+                              ? Colors.white
+                              : scheme.onSurface,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        tr(context, key),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _filter == key
+                              ? Colors.white
+                              : scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _load() async {
+    final revision = ++_feedRevision;
     _autoPageBlocked = false;
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
       final snapshot = await ref.read(feedProvider.future);
-      if (!mounted) return;
+      if (!mounted || revision != _feedRevision) return;
+      final timeline = _connections
+          ? objects(
+              await widget.api.request(
+                'GET',
+                '/api/posts?scope=following&limit=15',
+              ),
+            )
+          : snapshot.posts.map((post) => post.toJson()).toList();
+      if (!mounted || revision != _feedRevision) return;
       setState(() {
-        posts = snapshot.posts.map((post) => post.toJson()).toList();
+        posts = timeline;
         morePosts = posts.length == 15;
         stories = snapshot.stories
             .where(
@@ -165,7 +283,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         error = '';
       });
     } catch (value) {
-      if (mounted) {
+      if (mounted && revision == _feedRevision) {
         final keptPosts = posts.isNotEmpty;
         setState(() {
           loading = false;
@@ -502,13 +620,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       return;
     }
     if (posts.isEmpty || !morePosts) return;
+    final revision = _feedRevision;
+    final scope = _connections ? '&scope=following' : '';
     setState(() => loadingMore = true);
     try {
       final before = posts.last['id'];
       final items = objects(
-        await widget.api.request('GET', '/api/posts?limit=15&before=$before'),
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=15&before=$before$scope',
+        ),
       );
-      if (!mounted) return;
+      if (!mounted || revision != _feedRevision) return;
       final seen = posts.map((p) => p['id']).toSet();
       final fresh = items.where((p) => seen.add(p['id'])).toList();
       setState(() {
@@ -516,10 +639,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         morePosts = items.length == 15 && fresh.isNotEmpty;
       });
     } catch (err) {
+      if (!mounted || revision != _feedRevision) return;
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
-      if (mounted) setState(() => loadingMore = false);
+      if (mounted && revision == _feedRevision) {
+        setState(() => loadingMore = false);
+      }
     }
   }
 
@@ -2493,7 +2619,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final visible = collapseQuickReposts(
       _searchActive
           ? _searchResults
-          : filterFeedPosts(showingSaved ? savedPosts : posts),
+          : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
     );
     final theme = Theme.of(context);
     return ColoredBox(
@@ -2587,6 +2713,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!_searchActive && !showingSaved) _filters(),
                         _storyTray(),
                         _compactComposer(),
                         if (showingSaved)

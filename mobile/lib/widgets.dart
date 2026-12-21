@@ -336,6 +336,14 @@ class GradientText extends StatelessWidget {
   }
 }
 
+class PreviewAvatars extends InheritedWidget {
+  const PreviewAvatars({super.key, required this.images, required super.child});
+  final Map<String, String> images;
+  @override
+  bool updateShouldNotify(PreviewAvatars oldWidget) =>
+      images != oldWidget.images;
+}
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -364,6 +372,10 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final preview = context
+        .dependOnInheritedWidgetOfExactType<PreviewAvatars>()
+        ?.images;
+    final photo = preview?[username] ?? preview?[name];
     final resolvedImageUrl = avatarImageUrl(
       name: name,
       username: username,
@@ -416,7 +428,20 @@ class UserAvatar extends StatelessWidget {
                       ]
                     : const [],
               ),
-              child: resolvedImageUrl == null
+              child: photo != null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        circular ? size : size * .32,
+                      ),
+                      child: Image.asset(
+                        'assets/travel/$photo.jpg',
+                        fit: BoxFit.cover,
+                        cacheWidth:
+                            (size * MediaQuery.devicePixelRatioOf(context) * 2)
+                                .ceil(),
+                      ),
+                    )
+                  : resolvedImageUrl == null
                   ? group
                         ? Center(
                             child: Icon(

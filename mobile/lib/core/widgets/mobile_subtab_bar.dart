@@ -46,7 +46,9 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
   @override
   void initState() {
     super.initState();
-    _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    if (widget.selectedIndex > 0) {
+      _revealSelection(ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    }
   }
 
   @override

@@ -905,24 +905,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     colors: [socoBlue, socoViolet],
                                   ),
                                 ),
-                                child: ListTile(
-                                  key: const ValueKey('profile-passport-open'),
-                                  onTap: _openPassport,
-                                  leading: const AppIcon(
-                                    LucideIcons.globe,
-                                    color: Colors.white,
-                                  ),
-                                  title: Text(
-                                    tr(context, 'profile.travelPassport'),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  trailing: const AppIcon(
-                                    LucideIcons.chevronRight,
-                                    color: Colors.white,
-                                  ),
+                                child: TravelPassportCard(
+                                  key: ValueKey(username),
+                                  api: widget.api,
+                                  onOpen: _openPassport,
                                 ),
                               ),
                             ),

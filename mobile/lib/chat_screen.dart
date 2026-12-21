@@ -1,5 +1,6 @@
 import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -441,6 +442,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     WidgetsBinding.instance.addObserver(this);
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
+    unawaited(_readNotes());
     if (!widget.api.isDemo) {
       retryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         if (appForeground) unawaited(_drainOutbox());
@@ -2729,6 +2731,157 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  final _notes = <String>[];
+  bool _writingNotes = false;
+  bool _notesReady = false;
+  String get _notesKey => 'sovo.saved.${widget.api.user['id']}';
+
+  Future<void> _readNotes() async {
+    final key = _notesKey;
+    try {
+      final raw = widget.api.isDemo
+          ? null
+          : await widget.api.storage.read(key: key);
+      if (!mounted || key != _notesKey) return;
+      final notes = raw == null
+          ? <String>[
+              if (widget.api.isDemo && widget.api.user['demoNote'] is String)
+                widget.api.user['demoNote'] as String,
+            ]
+          : List<String>.from(jsonDecode(raw) as List);
+      setState(() {
+        _notes
+          ..clear()
+          ..addAll(notes);
+        _notesReady = true;
+      });
+    } catch (_) {
+      if (mounted) _show(tr(context, 'chat.localError'));
+    }
+  }
+
+  Future<bool> _writeNotes(List<String> notes) async {
+    if (_writingNotes || !_notesReady) return false;
+    final key = _notesKey;
+    _writingNotes = true;
+    try {
+      if (!widget.api.isDemo) {
+        await widget.api.storage.write(key: key, value: jsonEncode(notes));
+      }
+      if (!mounted || key != _notesKey) return false;
+      setState(() {
+        _notes
+          ..clear()
+          ..addAll(notes);
+      });
+      return true;
+    } catch (_) {
+      if (mounted) _show(tr(context, 'chat.localError'));
+      return false;
+    } finally {
+      _writingNotes = false;
+    }
+  }
+
+  Future<void> _savedMessages() async {
+    if (!_notesReady) await _readNotes();
+    if (!mounted || !_notesReady) return;
+    final input = GlobalKey<FormFieldState<String>>();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, update) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheet).bottom,
+          ),
+          child: SafeArea(
+            child: FractionallySizedBox(
+              heightFactor: .82,
+              child: Column(
+                children: [
+                  ListTile(
+                    title: Text(tr(sheet, 'chat.savedTitle')),
+                    trailing: CloseButton(
+                      onPressed: () => Navigator.pop(sheet),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: _notes.length,
+                      itemBuilder: (_, i) => ListTile(
+                        title: SelectableText(_notes[i]),
+                        trailing: IconButton(
+                          tooltip: tr(sheet, 'chat.removeNote'),
+                          icon: const AppIcon(LucideIcons.trash2),
+                          onPressed: () async {
+                            if (await _writeNotes([..._notes]..removeAt(i)) &&
+                                sheet.mounted) {
+                              update(() {});
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextFormField(
+                      key: input,
+                      maxLines: 2,
+                      minLines: 1,
+                      decoration: InputDecoration(
+                        hintText: tr(sheet, 'chat.localNote'),
+                        suffixIcon: IconButton(
+                          key: const ValueKey('saved-add'),
+                          tooltip: tr(sheet, 'chat.saveText'),
+                          icon: const AppIcon(LucideIcons.plus),
+                          onPressed: () async {
+                            final value =
+                                input.currentState?.value?.trim() ?? '';
+                            if (value.isNotEmpty &&
+                                await _writeNotes([value, ..._notes]) &&
+                                sheet.mounted) {
+                              if (input.currentState?.value?.trim() == value) {
+                                input.currentState?.reset();
+                              }
+                              update(() {});
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _savedRow() => ListTile(
+    key: const ValueKey('saved-messages'),
+    onTap: _savedMessages,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    dense: true,
+    leading: CircleAvatar(
+      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+      child: const AppIcon(LucideIcons.bookmark),
+    ),
+    title: Text(
+      tr(context, 'chat.savedTitle'),
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+    ),
+    subtitle: Text(
+      _notes.isEmpty ? tr(context, 'chat.localNote') : _notes.first,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+
   Future<void> _messageActions(Json message) async {
     final mine = message['senderId'] == widget.api.user['id'];
     await showModalBottomSheet<void>(
@@ -2821,6 +2974,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         _saveDraftSoon();
                       },
                     ),
+                    if (_notesReady &&
+                        message['deleted'] != true &&
+                        message['expiresAt'] == null &&
+                        (message['text']?.toString().trim().isNotEmpty ??
+                            false))
+                      ListTile(
+                        leading: const AppIcon(LucideIcons.bookmark),
+                        title: Text(tr(context, 'chat.saveText')),
+                        onTap: () async {
+                          Navigator.pop(context);
+                          if (await _writeNotes([
+                                message['text'].toString(),
+                                ..._notes,
+                              ]) &&
+                              mounted) {
+                            _show(tr(this.context, 'common.saved'));
+                          }
+                        },
+                      ),
                     if (message['text']?.toString().isNotEmpty ?? false)
                       ListTile(
                         leading: const Icon(Icons.copy_rounded),
@@ -4483,7 +4655,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    const height = 112.0;
+    final height = MediaQuery.sizeOf(context).height >= 680 ? 170.0 : 112.0;
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -4596,6 +4768,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ),
                 ),
               ),
+              if (!compactRail &&
+                  !hiddenFilters &&
+                  !folderFiltered &&
+                  roomFilter == ChatListFilter.all &&
+                  widget.query.trim().isEmpty &&
+                  MediaQuery.sizeOf(context).height >= 680 &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
+                _savedRow(),
               if (!compactRail &&
                   _folderError.isNotEmpty &&
                   _railCategoryId != null)

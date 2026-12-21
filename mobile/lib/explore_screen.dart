@@ -1561,7 +1561,48 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ),
-        if (needle.isEmpty) _compactShortcuts(),
+        if (needle.isEmpty) ...[
+          _compactShortcuts(),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: Material(
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: Ink.image(
+                image: const AssetImage('assets/travel/coast.jpg'),
+                height: 146,
+                fit: BoxFit.cover,
+                child: InkWell(
+                  key: const ValueKey('travel-map-banner'),
+                  onTap: _openMap,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black87],
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          tr(context, 'travel.explore'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         _compactSectionTitle(
           'Người quen có thể bạn biết',
           'Xem tất cả',

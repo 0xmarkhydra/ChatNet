@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 
 /// Owner-only, read-only summary. This route does not request location or
@@ -22,25 +23,11 @@ class _TravelPassportSummaryScreenState
   @override
   void initState() {
     super.initState();
-    _summary = _load();
-  }
-
-  Future<_TravelCounts?> _load() async {
-    final username = widget.api.user['username']?.toString().trim() ?? '';
-    if (widget.api.isDemo || username.isEmpty) return null;
-    final result = object(
-      await widget.api.request(
-        'GET',
-        '/api/feed/travel/passports/${Uri.encodeComponent(username)}',
-      ),
-    );
-    // Do not present a response for a different user as the owner's summary.
-    if (result['isOwner'] != true) return null;
-    return _TravelCounts.fromResponse(result);
+    _summary = _loadPassport(widget.api);
   }
 
   void _retry() {
-    final pending = _load();
+    final pending = _loadPassport(widget.api);
     setState(() {
       _summary = pending;
     });
@@ -128,6 +115,26 @@ class _TravelPassportSummaryScreenState
                     tr(context, 'travel.sharedTrips'),
                     '$count',
                   ),
+                if (summary.badges case final badges?)
+                  _metric(
+                    context,
+                    'badges',
+                    tr(context, 'travel.badges'),
+                    '$badges',
+                  ),
+                if (summary.current case final trip?)
+                  Card(
+                    child: ListTile(
+                      leading: const AppIcon(LucideIcons.plane),
+                      title: Text(tr(context, 'travel.current')),
+                      subtitle: Text(
+                        [
+                          trip['title'],
+                          trip['destination'],
+                        ].whereType<String>().join(' · '),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   tr(context, 'travel.readOnly'),
@@ -164,6 +171,8 @@ class _TravelCounts {
     required this.total,
     required this.countries,
     required this.trips,
+    required this.badges,
+    required this.current,
   });
 
   factory _TravelCounts.fromResponse(Json response) {
@@ -184,6 +193,12 @@ class _TravelCounts {
           : null,
       countries: showGeography ? count('countriesCount') : null,
       trips: count('tripsCount'),
+      badges: showGeography && response['badges'] is List
+          ? (response['badges'] as List).whereType<String>().toSet().length
+          : null,
+      current: response['currentTrip'] is Json
+          ? response['currentTrip'] as Json
+          : null,
     );
   }
 
@@ -192,6 +207,128 @@ class _TravelCounts {
   final int? total;
   final int? countries;
   final int? trips;
+  final int? badges;
+  final Json? current;
 
   bool get hasGeography => provinces != null || countries != null;
+}
+
+Future<_TravelCounts?> _loadPassport(Api api) async {
+  final username = api.user['username']?.toString().trim() ?? '';
+  if (username.isEmpty) return null;
+  if (api.isDemo && api.user['demoPassport'] == null) return null;
+  final result = api.isDemo
+      ? object(api.user['demoPassport'])
+      : object(
+          await api.request(
+            'GET',
+            '/api/feed/travel/passports/${Uri.encodeComponent(username)}',
+          ),
+        );
+  // Do not present a response for a different user as the owner's summary.
+  if (result['isOwner'] != true) return null;
+  return _TravelCounts.fromResponse(result);
+}
+
+class TravelPassportCard extends StatefulWidget {
+  const TravelPassportCard({
+    super.key,
+    required this.api,
+    required this.onOpen,
+  });
+  final Api api;
+  final VoidCallback onOpen;
+  @override
+  State<TravelPassportCard> createState() => _TravelPassportCardState();
+}
+
+class _TravelPassportCardState extends State<TravelPassportCard> {
+  late final _counts = _loadPassport(widget.api);
+  @override
+  Widget build(BuildContext context) => InkWell(
+    key: const ValueKey('profile-passport-open'),
+    onTap: widget.onOpen,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const AppIcon(LucideIcons.globe, color: Colors.white, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tr(context, 'travel.passportTitle'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const AppIcon(LucideIcons.chevronRight, color: Colors.white),
+            ],
+          ),
+          FutureBuilder<_TravelCounts?>(
+            future: _counts,
+            builder: (context, snapshot) {
+              final counts = snapshot.data;
+              if (counts == null) return const SizedBox.shrink();
+              final items = [
+                if (counts.provinces != null)
+                  (
+                    'travel.provinces',
+                    counts.total == null
+                        ? '${counts.provinces}'
+                        : '${counts.provinces} / ${counts.total}',
+                  ),
+                if (counts.countries != null)
+                  ('travel.countries', '${counts.countries}'),
+                if (counts.badges != null)
+                  ('travel.badges', '${counts.badges}')
+                else if (counts.trips != null)
+                  ('travel.tripsCount', '${counts.trips}'),
+              ];
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final item in items)
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.fromLTRB(2, 10, 2, 0),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: .14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              item.$2,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              tr(context, item.$1),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../demo.dart';
+import '../widgets.dart' show PreviewAvatars;
 
 /// Local preview with a signed-in DemoApi, no backend. Run:
 /// flutter run -d web-server --web-port 8124 -t lib/demo/preview_main.dart
@@ -12,5 +13,49 @@ void main() {
   if (!kDebugMode) {
     throw StateError('Demo preview requires a debug build.');
   }
-  runApp(SocoApp(api: DemoApi()));
+  final api = DemoApi();
+  api.session!['user'].addAll({
+    'demoDestination': 'Tokyo',
+    'demoNote': 'Mã đặt phòng Shibuya Hotel',
+    'demoPassport': {
+      'isOwner': true,
+      'geographyStatus': 'ready',
+      'provincesVisited': 18,
+      'provincesTotal': 34,
+      'countriesCount': 14,
+      'tripsCount': 5,
+      'badges': [
+        'first_checkin',
+        'ten_provinces',
+        'three_countries',
+        'five_shared_trips',
+      ],
+      'currentTrip': {'title': 'Tokyo — Kamakura 2026', 'destination': 'Tokyo'},
+    },
+  });
+  api.posts.first['attachments'].first['url'] = 'asset:skyline';
+  api.posts.first['content'] =
+      'Hoàng hôn đầu đông ở Tokyo đẹp đến nao lòng! Ai đang gần khu Shibuya Sky tối nay đi uống cà phê chung nhé? #travel';
+  for (final author in ['Minh Anh', 'Lina', 'Alex Chen']) {
+    api.stories.add({
+      ...api.stories.first,
+      'id': api.stories.length + 1,
+      'author': author,
+    });
+  }
+  runApp(
+    PreviewAvatars(
+      images: const {
+        'Linh Nguyễn': 'coffee',
+        'linhnguyen': 'coffee',
+        'Minh Anh': 'friends',
+        'minhanh': 'friends',
+        'Lina': 'lantern',
+        'Alex Chen': 'portrait',
+        'alexchen': 'portrait',
+        'Sovo Design Team': 'coast',
+      },
+      child: SocoApp(api: api),
+    ),
+  );
 }
