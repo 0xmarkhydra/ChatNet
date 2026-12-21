@@ -61,11 +61,21 @@ class FeedRepository {
     int limit = 15,
     int? before,
     bool saved = false,
+  }) => _posts(limit: limit, before: before, scope: saved ? 'saved' : null);
+
+  /// Own posts and posts by accepted friends, filtered by the feed service.
+  Future<List<FeedPost>> friendsPosts({int limit = 15, int? before}) =>
+      _posts(limit: limit, before: before, scope: 'following');
+
+  Future<List<FeedPost>> _posts({
+    required int limit,
+    required String? scope,
+    int? before,
   }) async {
-    final scope = saved ? '&scope=saved' : '';
+    final scopeQuery = scope == null ? '' : '&scope=$scope';
     final cursor = before == null ? '' : '&before=$before';
     final data = objects(
-      await api.request('GET', '/api/posts?limit=$limit$scope$cursor'),
+      await api.request('GET', '/api/posts?limit=$limit$scopeQuery$cursor'),
     );
     return List.unmodifiable(data.map(FeedPost.fromJson));
   }
