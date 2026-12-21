@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
-import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/api.dart';
 import 'package:soco/presentation/channel_list_presenter.dart';
