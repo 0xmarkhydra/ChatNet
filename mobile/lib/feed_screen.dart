@@ -36,6 +36,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     required this.query,
     this.createRequest = 0,
     this.openPostRequest = 0,
+    this.savedRequest = 0,
     this.openPostId,
     this.showCommunities = false,
     this.onToggleCommunities,
@@ -47,6 +48,9 @@ class FeedScreen extends ConsumerStatefulWidget {
   final String query;
   final int createRequest;
   final int openPostRequest;
+
+  /// Bumped by Explore's "Đã lưu" tile to open the saved-posts view.
+  final int savedRequest;
   final int? openPostId;
   final bool showCommunities;
   final VoidCallback? onToggleCommunities;
@@ -104,6 +108,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void initState() {
     super.initState();
     _load();
+    if (widget.savedRequest > 0) {
+      showingSaved = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadSaved();
+      });
+    }
     if (_searchActive) _schedulePostSearch();
     if (widget.openPostRequest > 0 && widget.openPostId != null) {
       final id = widget.openPostId;
@@ -120,6 +130,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
       _schedulePostSearch();
+    }
+    if (widget.savedRequest != oldWidget.savedRequest) {
+      setState(() => showingSaved = true);
+      _loadSaved();
     }
     if (widget.createRequest != oldWidget.createRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -13,6 +13,7 @@ import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/widgets/app_icon.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
 import 'localization.dart';
@@ -51,6 +52,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
   int _interpretationRequest = 0;
+  int _savedPostsRequest = 0;
   bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
@@ -515,6 +517,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onToggleCommunities: _toggleCommunities,
             openPostId: requestedPostId,
             openPostRequest: openPostRequest,
+            savedRequest: _savedPostsRequest,
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
           ),
@@ -583,6 +586,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
+            onOpenSaved: () {
+              _select(SocoTab.feed.index);
+              setState(() => _savedPostsRequest++);
+            },
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: _openFeedPost,
@@ -741,11 +748,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         ),
                       ),
                       circleButton(
-                        key: const ValueKey('header-explore'),
-                        tooltip: tr(context, 'nav.discover'),
-                        onPressed: () => _select(SocoTab.discover.index),
-                        icon: Icon(
-                          Icons.explore_outlined,
+                        key: const ValueKey('header-interpretation'),
+                        tooltip: tr(context, 'calls.ambientTab'),
+                        onPressed: _openInterpretation,
+                        icon: AppIcon(
+                          LucideIcons.languages,
                           size: 20,
                           color: _shellColor(
                             socoBlue,
@@ -948,12 +955,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ),
     );
     return [
-      circle(
-        const ValueKey('market-header-explore'),
-        tr(context, 'nav.discover'),
-        Icons.explore_outlined,
-        () => _select(SocoTab.discover.index),
-      ),
       circle(
         const ValueKey('market-header-cart'),
         'Giỏ hàng',

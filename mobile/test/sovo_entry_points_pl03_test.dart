@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/app.dart';
+
+void main() {
+  testWidgets('PL-03a chat header has no Khám phá duplicate', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('header-explore')), findsNothing);
+    final interpretation = find.byKey(const ValueKey('header-interpretation'));
+    expect(interpretation.hitTestable(), findsOneWidget);
+    await tester.tap(interpretation);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('PL-03b market is entered from the Khám phá quick tiles', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
+    await tester.pumpAndSettle();
+
+    final tiles = find.byKey(const ValueKey('explore-quick-tiles'));
+    expect(tiles, findsOneWidget);
+    for (final key in [
+      'explore-quick-map',
+      'explore-quick-communities',
+      'explore-market',
+      'explore-quick-saved',
+    ]) {
+      final tile = find.descendant(
+        of: tiles,
+        matching: find.byKey(ValueKey(key)),
+      );
+      expect(tile, findsOneWidget, reason: key);
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(44));
+    }
+    await tester.tap(find.byKey(const ValueKey('explore-market')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
+    expect(find.byKey(const ValueKey('market-header-cart')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Đã lưu tile opens the saved posts view in Bảng tin', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('explore-quick-saved')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quay lại Bảng tin'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

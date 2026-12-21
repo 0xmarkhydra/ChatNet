@@ -35,6 +35,7 @@ class ExploreScreen extends StatefulWidget {
     this.onBack,
     this.onSearchRequested,
     this.onOpenMarket,
+    this.onOpenSaved,
   });
 
   final Api api;
@@ -54,6 +55,7 @@ class ExploreScreen extends StatefulWidget {
 
   /// IA-001: the market lives inside Khám phá instead of the bottom bar.
   final VoidCallback? onOpenMarket;
+  final VoidCallback? onOpenSaved;
 
   /// Opens the shared header search on compact layouts, where the shell
   /// hides its toolbar on this tab.
@@ -1094,15 +1096,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           const SizedBox(width: 8),
         ],
-        if (widget.onOpenMarket case final openMarket?) ...[
-          _roundButton(
-            LucideIcons.shoppingBag,
-            tr(context, 'explore.marketTitle'),
-            openMarket,
-            key: const ValueKey('explore-market'),
-          ),
-          const SizedBox(width: 8),
-        ],
         _roundButton(
           LucideIcons.mapPin,
           tr(context, 'map.openMap'),
@@ -1387,6 +1380,109 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  /// PL-03b: the four quick tiles are the official Market entry on compact
+  /// Explore; the header no longer carries a shopping-bag shortcut.
+  Widget _quickTiles() {
+    final tiles = [
+      (
+        'explore-quick-map',
+        'explore.quick.map',
+        LucideIcons.mapPin,
+        const Color(0xFF2563EB),
+        _openMap as VoidCallback?,
+      ),
+      (
+        'explore-quick-communities',
+        'explore.quick.communities',
+        LucideIcons.users,
+        const Color(0xFF8B5CF6),
+        () => _select(ExploreCategory.communities),
+      ),
+      (
+        'explore-market',
+        'explore.marketTitle',
+        LucideIcons.shoppingBag,
+        const Color(0xFF14B8A6),
+        widget.onOpenMarket,
+      ),
+      (
+        'explore-quick-saved',
+        'explore.quick.saved',
+        LucideIcons.bookmark,
+        const Color(0xFFEA580C),
+        widget.onOpenSaved,
+      ),
+    ].where((tile) => tile.$5 != null).toList();
+    final ink = _exploreTone(const Color(0xFF111B33), SocoDarkColors.ink);
+    return Row(
+      key: const ValueKey('explore-quick-tiles'),
+      children: [
+        for (var i = 0; i < tiles.length; i++) ...[
+          if (i > 0) const SizedBox(width: 9),
+          Expanded(
+            child: Material(
+              color: _exploreTone(Colors.white, SocoDarkColors.surface),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: _exploreTone(
+                    const Color(0xFFE2E8F5),
+                    SocoDarkColors.line,
+                  ),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey(tiles[i].$1),
+                onTap: tiles[i].$5,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 76),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: tiles[i].$4,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: SizedBox.square(
+                            dimension: 34,
+                            child: AppIcon(
+                              tiles[i].$3,
+                              size: 17,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr(context, tiles[i].$2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _compactAll() {
     final needle = _compactSearch.text.trim().toLowerCase();
     final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
@@ -1437,6 +1533,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _quickTiles(),
         _compactSectionTitle(
           'Người quen có thể bạn biết',
           'Xem tất cả',

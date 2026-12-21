@@ -97,7 +97,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('header-explore')));
+      await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
       await tester.pumpAndSettle();
 
       final search = find.byKey(const ValueKey('explore-search'));

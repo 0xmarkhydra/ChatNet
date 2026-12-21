@@ -17,9 +17,9 @@ void main() {
     await tester.pumpAndSettle();
 
     const headerControls = {
-      'chat': 'header-explore',
+      'chat': 'header-interpretation',
       'contacts': 'contacts-search-open',
-      'discover': 'explore-market',
+      'discover': 'explore-map',
       'feed': 'header-search-open',
       'profile': 'profile-settings-open',
     };
@@ -58,7 +58,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('market-header-explore')).hitTestable(),
+      find.byKey(const ValueKey('market-header-cart')).hitTestable(),
       findsOneWidget,
     );
     for (var step = 0; step < 3; step++) {
@@ -179,7 +179,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-explore')));
+    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
     await tester.pumpAndSettle();
 
     tester.binding.platformDispatcher.accessibilityFeaturesTestValue =

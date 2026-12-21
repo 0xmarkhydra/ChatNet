@@ -322,13 +322,13 @@ void main() {
     'Explore keeps category tabs fixed and isolates overview search',
     (tester) async {
       await open(tester, _ExploreSuggestionsDemoApi());
-      await tap(tester, 'header-explore');
+      await tap(tester, 'nav-discover');
       await settleNav(tester);
       final overview = key('explore-compact-all');
       final search = key('explore-compact-search');
       final strip = key('explore-fixed-tabs');
-      // IA-001: Khám phá is a bottom tab, so it shows the market entry and
-      // no back button.
+      // IA-001: Khám phá is a bottom tab, so its overview shows the market
+      // tile and no back button.
       final back = key('explore-back');
       final market = key('explore-market');
       final people = key('explore-scroll-people');
@@ -351,7 +351,8 @@ void main() {
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);
       expect(back, findsNothing);
-      expect(market.hitTestable(), findsOneWidget);
+      // PL-03b: the market tile belongs to the overview, not each category.
+      expect(market.hitTestable(), findsNothing);
       final peopleScroller = find
           .descendant(of: people, matching: find.byType(Scrollable))
           .first;
