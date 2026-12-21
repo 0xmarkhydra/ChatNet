@@ -444,9 +444,20 @@ void main() {
     expect(find.byKey(const ValueKey('chat-shared-file-0')), findsOneWidget);
     final count = api.requests.length;
     final toggle = find.byKey(const ValueKey('chat-shared-search-toggle'));
+    final firstFile = find.byKey(const ValueKey('chat-shared-file-0'));
+    final fileTop = tester.getTopLeft(firstFile).dy;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('chat-shared-search-field'));
+    // PL-01b: the field replaces the title, so the list stays in place.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-shared-header')),
+        matching: search,
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(firstFile).dy, fileTop);
     await tester.enterText(search, ' FIXTURE.INVALID ');
     await tester.pumpAndSettle();
     expect(find.text(_SharedApi.longName), findsOneWidget);

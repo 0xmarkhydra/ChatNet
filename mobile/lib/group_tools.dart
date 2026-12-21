@@ -666,15 +666,34 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         height: MediaQuery.sizeOf(context).height * .8,
         child: Column(
           children: [
-            Padding(
+            // PL-01b: the search field replaces the title inside the same
+            // 56px header, so opening search never moves the list.
+            Container(
+              key: const ValueKey('chat-shared-header'),
+              height: 56,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Nội dung đã chia sẻ',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                    child: _searchOpen
+                        ? TextField(
+                            key: const ValueKey('chat-shared-search-field'),
+                            autofocus: true,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: tr(context, 'chat.sharedSearch.hint'),
+                            ),
+                            onChanged: (value) => setState(
+                              () => _query = value.trim().toLowerCase(),
+                            ),
+                          )
+                        : Text(
+                            'Nội dung đã chia sẻ',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                   ),
                   IconButton(
                     key: const ValueKey('chat-shared-search-toggle'),
@@ -700,21 +719,6 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                 ],
               ),
             ),
-            if (_searchOpen)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                child: TextField(
-                  key: const ValueKey('chat-shared-search-field'),
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: tr(context, 'chat.sharedSearch.hint'),
-                  ),
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
-                ),
-              ),
             TabBar(
               controller: controller,
               isScrollable: true,
