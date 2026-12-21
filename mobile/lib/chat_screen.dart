@@ -5007,7 +5007,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF2A58C9),
                 backgroundColor: const Color(0xFFEDF3FF),
-                minimumSize: const Size(0, 39),
+                minimumSize: const Size(0, SocoTokens.touch),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),

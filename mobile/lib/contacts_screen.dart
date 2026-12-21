@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'core/theme/soco_tokens.dart';
 import 'package:flutter/material.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
@@ -1622,7 +1623,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: socoBlue,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 30),
+                  minimumSize: const Size(0, SocoTokens.touch),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.standard,
                   padding: const EdgeInsets.symmetric(
@@ -1737,7 +1738,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               foregroundColor: friendFilter == entry.$1
                                   ? const Color(0xFF2465EB)
                                   : const Color(0xFF64789C),
-                              minimumSize: const Size(0, 30),
+                              minimumSize: const Size(0, SocoTokens.touch),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.standard,
                               backgroundColor: friendFilter == entry.$1
@@ -2447,7 +2448,7 @@ ButtonStyle _contactActionStyle({bool secondary = false}) =>
           ? const Color(0xFFF2F4F8)
           : const Color(0xFFEDF3FF),
       foregroundColor: secondary ? socoMuted : socoBlue,
-      minimumSize: const Size(0, 30),
+      minimumSize: const Size(0, SocoTokens.touch),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),

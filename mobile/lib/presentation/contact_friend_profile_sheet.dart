@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/soco_tokens.dart';
 import '../api.dart';
 import '../call_surface.dart';
 import '../core/widgets/app_icon.dart';
@@ -80,7 +81,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
               const Color(0xFF7185A9),
               scheme.onSurfaceVariant,
             ),
-            minimumSize: const Size(0, 32),
+            minimumSize: const Size(0, SocoTokens.touch),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             textStyle: const TextStyle(fontSize: 11),
@@ -125,8 +126,8 @@ class ContactFriendProfileSheet extends StatelessWidget {
                         const Color(0xFF415679),
                         scheme.onSurfaceVariant,
                       ),
-                      fixedSize: const Size(32, 32),
-                      minimumSize: const Size(32, 32),
+                      fixedSize: const Size.square(SocoTokens.touch),
+                      minimumSize: const Size.square(SocoTokens.touch),
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),

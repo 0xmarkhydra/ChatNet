@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/theme/soco_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/market_screen.dart' show MarketProductDetailScreen;
 
@@ -142,8 +143,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (mounted) _openRoom(room);
     } catch (value) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(value.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(value.toString())));
     }
   }
 
@@ -355,7 +357,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     onPressed: onTap,
     style: FilledButton.styleFrom(
       backgroundColor: socoBlue,
-      minimumSize: const Size(0, 32),
+      minimumSize: const Size(0, SocoTokens.touch),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
     ),

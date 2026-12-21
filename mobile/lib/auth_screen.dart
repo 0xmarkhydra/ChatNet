@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'core/theme/soco_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -891,7 +892,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: muted,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(0, SocoTokens.touch),
                 ),
               ),
             ),

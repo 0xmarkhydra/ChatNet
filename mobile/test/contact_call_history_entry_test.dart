@@ -53,4 +53,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('contact-call-history')), findsNothing);
   });
+
+  testWidgets('DS-16 profile close and option buttons are 44px tall', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pump(tester, onCallHistory: () {});
+    await tester.pumpAndSettle();
+    final close = find.widgetWithIcon(IconButton, Icons.close_rounded);
+    expect(tester.getSize(close).shortestSide, greaterThanOrEqualTo(44));
+    for (final label in ['Đặt biệt danh', 'Báo cáo', 'Ghi chú riêng']) {
+      final option = find.widgetWithText(TextButton, label);
+      expect(tester.getSize(option).height, greaterThanOrEqualTo(44));
+    }
+  });
 }

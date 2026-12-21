@@ -1708,7 +1708,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(
           alpha: .4,
         ),
-        minimumSize: const Size(32, 36),
+        minimumSize: const Size.square(SocoTokens.touch),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
