@@ -33,3 +33,15 @@ export function mergeRefreshedPosts(current: Post[], incoming: Post[], preserveO
   const updates = new Map(incoming.map(post => [post.id, post]))
   return current.map(post => updates.get(post.id) ?? post)
 }
+
+/** The backend owns both the order and the opaque pagination cursor. */
+export function parseRankedFeedPage(value: unknown): { posts: Post[]; nextCursor?: string } {
+  if (!value || typeof value !== 'object' || !('posts' in value) || !Array.isArray(value.posts)) {
+    throw new Error('Invalid ranked feed page')
+  }
+  const nextCursor = 'nextCursor' in value ? value.nextCursor : undefined
+  if (nextCursor !== undefined && (typeof nextCursor !== 'string' || !nextCursor)) {
+    throw new Error('Invalid ranked feed cursor')
+  }
+  return { posts: value.posts as Post[], nextCursor }
+}

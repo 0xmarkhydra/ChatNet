@@ -1,3 +1,11 @@
+import { communityId } from '@/shared/utils/communityPath'
+import { Hash, MapPinned, BookOpen, Navigation } from 'lucide-react'
+import bay from '@/shared/assets/travel/p1.webp'
+import cycling from '@/shared/assets/travel/bike.webp'
+import lanterns from '@/shared/assets/travel/street.webp'
+import beach from '@/shared/assets/travel/p5.webp'
+import bridge from '@/shared/assets/travel/p3.webp'
+import oldTown from '@/shared/assets/travel/yellow.webp'
 import DiscoverNavigation, { parseTab, type ExploreTab } from './DiscoverNavigation'
 import DiscoverSearch from './DiscoverSearch'
 import DiscoverLoading from './DiscoverLoading'
@@ -18,6 +26,15 @@ import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
 import DestinationPreview from './DestinationPreview'
 import '../styles/explore-page.css'
+
+const banners = {
+  topics: { icon: Hash, image: lanterns, intro: 'discover.topicIntro' },
+  places: { icon: MapPinned, image: bay, intro: 'discover.placeIntro' },
+  people: { icon: UserPlus, image: cycling, intro: 'discover.peopleIntro' },
+  posts: { icon: BookOpen, image: oldTown, intro: 'discover.postIntro' },
+  communities: { icon: UsersRound, image: beach, intro: 'discover.communityIntro' },
+  recent: { icon: Navigation, image: bridge, intro: 'discover.nearbyIntro' },
+} as const
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
@@ -43,11 +60,14 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const [remoteTopic, setRemoteTopic] = useState('')
   const [nearbyError, setNearbyError] = useState('')
   const tab = parseTab(params.get('tab'))
+  const boardId = tab === 'communities' ? communityId(params.get('community')) : undefined
+  const joined = tab === 'communities' && params.get('scope') === 'joined'
+  const active = tab === 'all' || tab === 'interpretation' || tab === 'companions' ? undefined : banners[tab]
   const pane = useRef<HTMLElement>(null)
   const offsets = useRef(new Map<string, number>())
   const placeId = params.get('place')
   const topicId=params.get('topic')
-  const screen = placeId || topicId ? 'detail' : tab
+  const screen = placeId || topicId || boardId ? 'detail' : joined ? 'joined' : tab
   useLayoutEffect(() => {
     const node = pane.current
     if (!node) return
@@ -71,10 +91,10 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       node.removeEventListener('wheel', stop)
       node.removeEventListener('touchstart', stop)
     }
-  }, [screen, placeId, topicId])
+  }, [screen, placeId, topicId, boardId])
   const [groupSearch,setGroupSearch]=useState('')
   const communityQuery = (tab==='communities' ? groupSearch : '') || (props.scopedHeaderSearch ? props.globalSearch : '')
-  const communities = useExploreCommunities(props.request, props.sessionId, tab === 'all' || tab === 'communities',communityQuery,remoteTopic)
+  const communities = useExploreCommunities(props.request, props.sessionId, tab === 'all' || (tab === 'communities' && !boardId && !joined),communityQuery,remoteTopic)
   const suggestions = useExplorePeople(props.request, tab === 'all' || tab === 'people')
   const peopleById = new Map(props.nearbyUsers.map(user => [user.id, user]))
   for (const user of suggestions.items) if (!peopleById.has(user.id)) peopleById.set(user.id, user)
@@ -94,7 +114,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   function setTab(value: ExploreTab) {
     const next = new URLSearchParams(params)
     if (value === 'interpretation') { next.set('interpretation', '1'); setParams(next); return }
-    if (value === tab && !params.has('topic') && !params.has('place')) return
+    if (value === tab && !boardId && !joined && !params.has('topic') && !params.has('place')) return
+    next.delete('community')
+    next.delete('scope')
     next.delete('topic')
     next.delete('place')
     if (value === 'all') next.delete('tab')
@@ -141,12 +163,40 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     <Button variant="outline" className="h-auto min-h-control-touch whitespace-normal" disabled={props.nearbyBusy} onClick={() => setTab('recent')}><MapPin size={18} aria-hidden="true" />{trUi("discover.nearbyScan")}</Button>
   </section>
 
+  const communitySuggestions = <>
+      {tab === 'communities' && <DiscoverSearch label="discover.groupSearch" value={groupSearch} onChange={value=>{setGroupSearch(value);setSelectedTopic(null);setRemoteTopic('')}}/>}
+      {(tab === 'all'||tab==='communities') && topics.length > 0 && <section className="explore-topics" aria-labelledby="explore-topics-title">
+        <h2 id="explore-topics-title">{trUi('discover.groupTopics')}</h2>
+        <div className="explore-topic-list [&>button]:min-h-control-touch">
+          {(tab==='all' ? topics.slice(0,6) : topics).map(topic => <Button variant="outline" className="min-h-control-touch rounded-full text-ui-label" key={topic}
+            aria-pressed={activeTopic === topic}
+            onClick={() => {
+              const next = activeTopic === topic ? null : topic
+              setSelectedTopic(next)
+              if (remoteTopic || communities.next || communities.topics.length) setRemoteTopic(next ?? '')
+            }}>
+            {topic}
+          </Button>)}
+        </div>
+      </section>}
+        {showCommunities && <CommunitySuggestions communities={communities} items={tab==='all'?filteredCommunities.slice(0,4):filteredCommunities}
+          title={trUi("discover.communities")}
+          showMore={tab==='communities'} onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
+  </>
+
   return <div className="explore-shell [--soco-muted:color-mix(in_srgb,var(--soco-text)_72%,var(--soco-surface))]">
     <DiscoverNavigation tab={tab} onSelect={setTab}/>
     <main ref={pane} className="explore-page" onScroll={event => {
       if (screen !== 'detail') offsets.current.set(screen, event.currentTarget.scrollTop)
     }}>
       <h1 className="explore-visually-hidden">{trUi("discover.discover")}</h1>
+      {active && !boardId && !(tab === 'places' && params.get('place')) && !(tab === 'topics' && params.get('topic')) &&
+        <header className="relative isolate flex min-h-24 items-center gap-ui-3 overflow-hidden rounded-ui-lg bg-foreground p-ui-4 text-primary-foreground @lg:min-h-32 @lg:p-ui-6">
+          <img src={active.image} alt="" className="absolute inset-y-0 right-0 -z-20 h-full w-2/3 object-cover @lg:w-1/2" />
+          <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-foreground from-35% via-foreground/80 via-60% to-transparent" />
+          <active.icon className="shrink-0" size={24} aria-hidden="true" />
+          <h2 className="max-w-1/2 text-balance wrap-anywhere">{trUi(active.intro)}</h2>
+        </header>}
       {tab === 'all' && <DestinationPreview request={props.request} search={keyword} onSearch={query => {
         const next = new URLSearchParams(params)
         next.set('tab', 'places')
@@ -156,6 +206,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         next.delete('place')
         setParams(next)
       }} />}
+      {tab === 'all' && <Button variant="outline" className="min-h-control-touch justify-self-start" onClick={() => setTab('places')}>{trUi('discover.findDestination')}</Button>}
 
     {tab === 'recent' ? <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi("common.recent")} onRetry={retry} />}>
       <Suspense fallback={<AsyncSectionFallback title={trUi("common.recent")} loading />}>
@@ -200,24 +251,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           else next.delete('topic')
           setParams(next, { replace })
         }} />}
-      {tab === 'communities' && <DiscoverSearch label="discover.groupSearch" value={groupSearch} onChange={value=>{setGroupSearch(value);setSelectedTopic(null);setRemoteTopic('')}}/>}
-      {(tab === 'all'||tab==='communities') && topics.length > 0 && <section className="explore-topics" aria-labelledby="explore-topics-title">
-        <h2 id="explore-topics-title">{trUi('discover.groupTopics')}</h2>
-        <div className="explore-topic-list [&>button]:min-h-control-touch">
-          {(tab==='all' ? topics.slice(0,6) : topics).map(topic => <Button variant="outline" className="min-h-control-touch rounded-full text-ui-label" key={topic}
-            aria-pressed={activeTopic === topic}
-            onClick={() => {
-              const next = activeTopic === topic ? null : topic
-              setSelectedTopic(next)
-              if (remoteTopic || communities.next || communities.topics.length) setRemoteTopic(next ?? '')
-            }}>
-            {topic}
-          </Button>)}
-        </div>
-      </section>}
-        {showCommunities && <CommunitySuggestions communities={communities} items={tab==='all'?filteredCommunities.slice(0,4):filteredCommunities}
-          title={trUi("discover.communities")}
-          showMore={tab==='communities'} onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
+        {tab === 'communities' && props.renderCommunities
+          ? props.renderCommunities(boardId, props.scopedHeaderSearch ? props.globalSearch : '', communitySuggestions)
+          : communitySuggestions}
         {tab === 'people' && people}
         {tab === 'companions' && <TravelCompanions request={props.request} friendRelationship={props.friendRelationship} friendActionBusy={props.friendActionBusy} actOnFriend={props.actOnFriend}/>}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts key={'posts:' + tab} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}

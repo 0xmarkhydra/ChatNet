@@ -4,9 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/app_providers.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
-import '../../../core/widgets/app_icon.dart';
 
-/// 01 Inbox stories strip: "Đăng tin" plus one avatar per author with a story.
+/// Shows one avatar per author with a story.
 class InboxStoriesStrip extends ConsumerWidget {
   const InboxStoriesStrip({super.key, required this.onOpen});
 
@@ -15,6 +14,7 @@ class InboxStoriesStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stories = ref.watch(storiesProvider).value ?? const [];
+    if (stories.isEmpty) return const SizedBox.shrink();
     final statuses = ref.watch(avatarStoryStatusesProvider);
     final authors = <String, String>{};
     for (final story in stories) {
@@ -30,21 +30,6 @@ class InboxStoriesStrip extends ConsumerWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         children: [
-          _tile(
-            key: const ValueKey('inbox-story-add'),
-            label: 'Đăng tin',
-            child: Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: socoSoftBlue,
-                border: Border.all(color: socoBlue.withValues(alpha: .4)),
-              ),
-              child: const AppIcon(LucideIcons.plus, color: socoBlue, size: 22),
-            ),
-          ),
           for (final entry in authors.entries)
             _tile(
               key: ValueKey('inbox-story-${entry.key}'),
@@ -78,14 +63,16 @@ class InboxStoriesStrip extends ConsumerWidget {
         children: [
           child,
           const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: socoText,
+          Builder(
+            builder: (context) => Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: context.sovo.text2,
+              ),
             ),
           ),
         ],

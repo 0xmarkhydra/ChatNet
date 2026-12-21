@@ -6,6 +6,7 @@ import DiscoverPostDialog from './DiscoverPostDialog'
 import { ArrowLeft, Hash, MessageCircle, Heart, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { cn } from '@/shared/lib/utils'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import type { ApiRequest } from '../../../shared/types/api'
 import type { Post } from '../../feed'
@@ -13,6 +14,8 @@ import { feedPostPath } from '../../../shared/utils/feedPostPath'
 import { parsePostExtras } from '../../feed'
 import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
 import UserAvatar from '../../../shared/ui/UserAvatar'
+const tones = ['bg-secondary text-primary', 'bg-composer-media/10 text-composer-media', 'bg-composer-location/10 text-composer-location']
+
 type Topic = { key: string; name: string; postCount: number; authorCount: number; category?: string; description?: string; curated?: boolean; preference?: 'follow' | 'mute' | ''; recentCount?: number }
 
 export type TopicFilters = {search?:string; category?:string; expanded?:boolean}
@@ -209,8 +212,8 @@ export default function TopicCommunities({ filters, onFiltersChange, request, qu
         <Link to={feedPostPath(post.id, post.author)} className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-muted-foreground"><Heart size={16} />{post.likes} <MessageCircle size={16} />{post.commentCount ?? post.comments.length} · {tr('discover.viewPost')}</Link>
       </article>)}
       {activePost!==null && <DiscoverPostDialog posts={posts} id={activePost} select={setActivePost}/>}
-    </> : <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">{(preview ? items.slice(0,pageSize) : items).map(topic => <button key={topic.key} type="button" className="explore-community-card min-h-0! gap-2 p-4! text-left transition-colors hover:border-primary! focus-visible:ring-2 focus-visible:ring-ring" onClick={() => selectTopic(topic)}>
-      <span className="flex flex-wrap items-center justify-between gap-2"><span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary"><Hash size={22} /></span>
+    </> : <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">{(preview ? items.slice(0,pageSize) : items).map((topic, index) => <button key={topic.key} type="button" className="explore-community-card min-h-0! gap-2 p-4! text-left transition-colors hover:border-primary! focus-visible:ring-2 focus-visible:ring-ring" onClick={() => selectTopic(topic)}>
+      <span className="flex flex-wrap items-center justify-between gap-2"><span className={cn('grid size-10 place-items-center rounded-xl', tones[index % tones.length])}><Hash size={22} /></span>
       {!!topic.recentCount && <small className="text-primary">{tr('discover.weekPosts',{count:topic.recentCount})}</small>}</span>
       <strong className="wrap-anywhere">{topic.name}</strong>{topic.description && <span className="line-clamp-2 wrap-anywhere text-ui-label text-muted-foreground">{topic.description}</span>}{topic.preference === 'follow' && <small className="text-primary">{tr('feed.following')}</small>}<small className="text-muted-foreground">{tr('feed.topicStats', { posts: topic.postCount, authors: topic.authorCount })}</small>
     </button>)}</div>}

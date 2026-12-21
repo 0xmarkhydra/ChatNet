@@ -30,6 +30,8 @@ class SocoApp extends StatefulWidget {
 }
 
 class _SocoAppState extends State<SocoApp> {
+  // Initialize Shad before MaterialApp mounts its deeply nested web builder.
+  final _shadTheme = socoShadTheme;
   late Api api = widget.api;
   final _shell = GlobalKey<HomeShellState>();
   Map<String, String> messages = uiSourceMessages;
@@ -137,15 +139,27 @@ class _SocoAppState extends State<SocoApp> {
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: MaterialApp(
+        child: ValueListenableBuilder<bool>(
+          valueListenable: darkModeNotifier,
+          builder: (context, dark, _) => _materialApp(dark),
+        ),
+      ),
+    );
+  }
+
+  // Built once per brightness; screens read colours through `context.sovo`.
+  static final _lightTheme = buildSocoTheme(Brightness.light);
+  static final _darkTheme = buildSocoTheme(Brightness.dark);
+
+  Widget _materialApp(bool dark) => MaterialApp(
           title: 'Sovo',
           debugShowCheckedModeBanner: false,
-          theme: buildSocoTheme(),
-          builder: (context, child) => DarkModeScope(
-            child: ShadTheme(
-              data: socoShadTheme,
-              child: ShadAppBuilder(child: child),
-            ),
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
+          themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+          builder: (context, child) => ShadTheme(
+            data: _shadTheme,
+            child: ShadAppBuilder(child: child),
           ),
           onGenerateRoute: (settings) {
             final uri = Uri.tryParse(settings.name ?? '');
@@ -190,8 +204,5 @@ class _SocoAppState extends State<SocoApp> {
                   onLogout: _logout,
                   onLocaleChanged: _loadLocale,
                 ),
-        ),
-      ),
-    );
-  }
+        );
 }

@@ -6,8 +6,8 @@ import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/core/widgets/app_icon.dart';
-import 'package:soco/core/widgets/app_outline_button.dart';
-import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
+import 'package:soco/presentation/mobile_header_search.dart'
+    show MobileSearchAction;
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -18,7 +18,28 @@ Future<void> openMobile(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> openDirectChat(WidgetTester tester) async {
-  await tester.tap(find.text('Linh Nguyễn').first);
+  // The stories strip above the inbox also shows "Linh Nguyễn", so open the
+  // conversation row itself rather than the first matching text.
+  await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+  await tester.pumpAndSettle();
+}
+
+/// Opens the first feed post's comments. The comment action is icon-only
+/// in the Sovo design, so find it by key rather than its old "Bình luận" label.
+Future<void> openFirstPostComments(WidgetTester tester) async {
+  final comment = find.byKey(const ValueKey('feed-post-comment-1'));
+  await tester.scrollUntilVisible(
+    comment,
+    150,
+    scrollable: find
+        .descendant(
+          of: find.byType(CustomScrollView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(comment);
   await tester.pumpAndSettle();
 }
 
@@ -59,8 +80,17 @@ class RetryDemoApi extends RealtimeDemoApi {
   }
 }
 
+/// Like [testWidgets], but lets DemoApi's simulated 160ms latency finish
+/// before the test ends, so background refreshes don't leave timers pending.
+void testMobile(String description, WidgetTesterCallback callback) {
+  testWidgets(description, (tester) async {
+    await callback(tester);
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
 void main() {
-  testWidgets('group inbox lists all topics on one ellipsized line', (
+  testMobile('group inbox lists all topics on one ellipsized line', (
     tester,
   ) async {
     final api = DemoApi();
@@ -81,15 +111,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  testMobile(
     'a new group opens a normal chat until its owner creates a topic',
     (tester) async {
       final api = DemoApi();
+      // DemoApi waits 160ms; outside a pump that only elapses in real time.
       final room = object(
-        await api.request('POST', '/api/conversations/groups', {
-          'name': 'Nhóm mới không topic',
-          'usernames': <String>[],
-        }),
+        await tester.runAsync(
+          () => api.request('POST', '/api/conversations/groups', {
+            'name': 'Nhóm mới không topic',
+            'usernames': <String>[],
+          }),
+        ),
       );
       final id = (room['id'] as num).toInt();
       expect(room['hasTopics'], isFalse);
@@ -101,15 +134,25 @@ void main() {
       expect(find.text('Thảo luận chung'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
       await tester.pumpAndSettle();
+      // The info sheet's list builds lazily; scroll to the group section.
       final create = find.text('Tạo kênh');
-      await tester.ensureVisible(create);
+      await tester.scrollUntilVisible(
+        create,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(create);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('channel-create-name')),
         'Công việc',
       );
+      await tester.pump();
       await tester.tap(find.text('Tạo kênh').last);
+      await tester.pumpAndSettle();
+      // The new channel list reloads through DemoApi's simulated latency.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(
         api.channels[id]!.where((item) => item['id'] != 0).single['name'],
@@ -127,7 +170,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testMobile(
     'realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat',
     (tester) async {
       final api = RealtimeDemoApi()..preferences['autoTranslate'] = false;
@@ -174,7 +217,7 @@ void main() {
     },
   );
 
-  testWidgets('drafts stay isolated between direct chats and group channels', (
+  testMobile('drafts stay isolated between direct chats and group channels', (
     tester,
   ) async {
     final api = DemoApi()..preferences['autoTranslate'] = false;
@@ -218,7 +261,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
+  testMobile(
     'ambiguous offline send retries with the same client ID without duplicating',
     (tester) async {
       final api = RetryDemoApi()..preferences['autoTranslate'] = false;
@@ -232,22 +275,26 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Gửi tin nhắn'));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsOneWidget);
+      // The lost response only surfaces after DemoApi's simulated latency.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      // A queued (ambiguous) send stays "Đang gửi" until it is confirmed; only
+      // a permanent failure shows "Không gửi được". The old "Chờ kết nối" label
+      // was dropped in 79ef02c8 (optimistic delivery).
+      final queued = find.textContaining('Đang gửi');
+      expect(queued, findsOneWidget);
+      expect(find.textContaining('Không gửi được'), findsNothing);
       expect(api.messages[2]!.length, before + 1);
       api.loseResponse = false;
       api.emit({'type': 'reconnect'});
       await tester.pump();
-      for (
-        var i = 0;
-        i < 12 && find.text('Chờ kết nối').evaluate().isNotEmpty;
-        i++
-      ) {
+      for (var i = 0; i < 12 && queued.evaluate().isNotEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 250));
       }
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsNothing);
+      expect(queued, findsNothing);
       expect(api.attempts.length, 2);
       expect(api.attempts.toSet().length, 1);
       expect(api.messages[2]!.length, before + 1);
@@ -259,7 +306,7 @@ void main() {
     },
   );
 
-  testWidgets('unread total covers chats outside the first conversation page', (
+  testMobile('unread total covers chats outside the first conversation page', (
     tester,
   ) async {
     final api = DemoApi();
@@ -273,16 +320,13 @@ void main() {
       });
     }
     await openMobile(tester, api);
-    final tab = find.byKey(const ValueKey('nav-chat'));
-    expect(
-      find.descendant(of: tab, matching: find.text('99+')),
-      findsOneWidget,
-    );
+    // The active tab's badge rides on the droplet bubble, not the tab cell.
+    expect(find.text('99+'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
 
-  testWidgets('loads older history beyond the initial 200 messages', (
+  testMobile('loads older history beyond the initial 200 messages', (
     tester,
   ) async {
     final api = DemoApi()..preferences['autoTranslate'] = false;
@@ -312,7 +356,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('expanded inbox badges align at the row center and right edge', (
+  testMobile('expanded inbox badges align at the row center and right edge', (
     tester,
   ) async {
     final api = DemoApi();
@@ -342,7 +386,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  testMobile(
     'collapsed avatar rail keeps unread badges inside compact viewport',
     (tester) async {
       final api = DemoApi();
@@ -389,7 +433,7 @@ void main() {
     },
   );
 
-  testWidgets('mobile tabs initialize on first visit and retain their state', (
+  testMobile('mobile tabs initialize on first visit and retain their state', (
     tester,
   ) async {
     await openMobile(tester, DemoApi());
@@ -421,14 +465,17 @@ void main() {
     );
   });
 
-  testWidgets('chat searches sender text without leaving the conversation', (
+  testMobile('chat searches sender text without leaving the conversation', (
     tester,
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
     await openDirectChat(tester);
 
-    await tester.tap(find.byTooltip('Tìm tin nhắn'));
+    // On phones, message search lives in the conversation info sheet.
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tìm tin nhắn').last);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
@@ -449,7 +496,14 @@ void main() {
     expect(searchParameters['channelId'], '0');
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
 
-    await tester.tap(find.byTooltip('Đóng tìm kiếm'));
+    // On phones the search replaces the header; its leading back action
+    // closes it ("Đóng tìm kiếm" is the wide-layout header button).
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('conversation-header')),
+        matching: find.byType(MobileSearchAction),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
@@ -457,7 +511,7 @@ void main() {
     );
   });
 
-  testWidgets('long press can pin and forward a direct message', (
+  testMobile('long press can pin and forward a direct message', (
     tester,
   ) async {
     final api = DemoApi();
@@ -477,6 +531,9 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey('message-context-pin')));
+    await tester.pumpAndSettle();
+    // Pins reload through DemoApi's simulated latency.
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
     expect(find.byKey(const ValueKey('pinned-message-20')), findsOneWidget);
@@ -502,7 +559,7 @@ void main() {
     expect(api.messages[3]!.last['text'], 'Mình vừa cập nhật bảng màu mới.');
   });
 
-  testWidgets(
+  testMobile(
     'PWA mobile keeps avatar rail and channel picker on one sliding seam',
     (tester) async {
       final api = DemoApi();
@@ -545,9 +602,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      final inFlightRail = railVisibleWidth();
-      expect(inFlightRail, greaterThan(70));
-      expect(inFlightRail, lessThan(390));
+      // Tests run with reduced motion (flutter_test_config), so the seam
+      // moves without an in-between frame; the two panes still add up.
+      expect(railVisibleWidth(), greaterThan(70));
       expect(railVisibleWidth() + channelVisibleWidth(), closeTo(390, 1));
       expect(tester.getSize(groupRow), expandedRowSize);
       await tester.pumpAndSettle();
@@ -596,7 +653,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testMobile(
     'switching groups retracts the previous picker and reveals the next',
     (tester) async {
       final api = DemoApi();
@@ -619,12 +676,7 @@ void main() {
       await tester.tapAt(
         tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(seam(), greaterThan(70));
-      expect(seam(), lessThan(390));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(seam(), greaterThan(350));
+      // Reduced motion in tests: the picker swaps without in-between frames.
       await tester.pumpAndSettle();
       expect(seam(), closeTo(70, 1));
       expect(find.text('Kỹ thuật'), findsOneWidget);
@@ -635,14 +687,6 @@ void main() {
         tester.getTopLeft(direct) +
             Offset(35, tester.getSize(direct).height / 2),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(seam(), greaterThan(70));
-      expect(seam(), lessThan(390));
-      expect(
-        find.byKey(const ValueKey('mobile-channel-picker')),
-        findsOneWidget,
-      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
       expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
@@ -652,7 +696,7 @@ void main() {
     },
   );
 
-  testWidgets('group channel keeps its own message content and navigation', (
+  testMobile('group channel keeps its own message content and navigation', (
     tester,
   ) async {
     final api = DemoApi();
@@ -677,7 +721,7 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
-  testWidgets('group composer ports React mention suggestions to Dart', (
+  testMobile('group composer ports React mention suggestions to Dart', (
     tester,
   ) async {
     final api = DemoApi();
@@ -706,10 +750,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nhắn tin'), findsOneWidget);
+    // The profile preview shows "Nhắn tin" on its button and its menu.
+    expect(find.text('Nhắn tin'), findsWidgets);
   });
 
-  testWidgets('older groups remain reachable beyond the first PWA page', (
+  testMobile('older groups remain reachable beyond the first PWA page', (
     tester,
   ) async {
     final api = DemoApi();
@@ -749,7 +794,7 @@ void main() {
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
   });
 
-  testWidgets('muting groups preserves @mention notifications like PWA', (
+  testMobile('muting groups preserves @mention notifications like PWA', (
     tester,
   ) async {
     final api = DemoApi();
@@ -777,12 +822,20 @@ void main() {
     expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
   });
 
-  testWidgets('friends plus opens incoming friend invitations', (tester) async {
+  testMobile('friends plus opens incoming friend invitations', (tester) async {
     final api = DemoApi();
     await openMobile(tester, api);
+    // "Thêm bạn" is the wide web app bar action; on phones the contacts "+"
+    // starts a chat and invitations are the "Lời mời" segment (next test).
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Thêm bạn'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
@@ -792,7 +845,7 @@ void main() {
     expect(find.text('Chấp nhận'), findsWidgets);
   });
 
-  testWidgets(
+  testMobile(
     'friend invitations have incoming sent and QR subpages like PWA',
     (tester) async {
       final api = DemoApi();
@@ -818,7 +871,7 @@ void main() {
     },
   );
 
-  testWidgets('profile subpage saves bio city and server privacy', (
+  testMobile('profile subpage saves bio city and server privacy', (
     tester,
   ) async {
     final api = DemoApi();
@@ -826,6 +879,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-profile')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('profile-settings-open')));
+    await tester.pumpAndSettle();
+    // Account privacy now lives one level down, under Settings > Quyền hiển thị.
+    final privacyRow = find.byKey(const ValueKey('profile-settings-privacy'));
+    await tester.ensureVisible(privacyRow);
+    await tester.pumpAndSettle();
+    await tester.tap(privacyRow);
     await tester.pumpAndSettle();
     final privacyToggle = find.byKey(
       const ValueKey('privacy-searchableByUsername'),
@@ -836,13 +895,18 @@ void main() {
     await tester.tap(privacyToggle);
     await tester.pumpAndSettle();
     expect(api.privacy['searchableByUsername'], false);
+    // Back from privacy returns to Settings, and back again to the overview.
     final back = find.byKey(const ValueKey('profile-back'));
-    await tester.ensureVisible(back);
-    await tester.pumpAndSettle();
-    await tester.tap(back.hitTestable());
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.ensureVisible(back);
+      await tester.pumpAndSettle();
+      await tester.tap(back.hitTestable());
+      await tester.pumpAndSettle();
+    }
     final edit = find.byKey(const ValueKey('profile-edit-open'));
-    await tester.ensureVisible(edit);
+    // Centre it: aligned to the top edge it sits under the floating profile
+    // header, which is stacked over the overview scroll.
+    await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
     await tester.pumpAndSettle();
     await tester.tap(edit.hitTestable());
     await tester.pumpAndSettle();
@@ -865,7 +929,7 @@ void main() {
     expect(api.profile['city'], 'Hà Nội');
   });
 
-  testWidgets('feed story opens fullscreen native viewer and returns to feed', (
+  testMobile('feed story opens fullscreen native viewer and returns to feed', (
     tester,
   ) async {
     final api = DemoApi();
@@ -874,8 +938,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Linh Nguyễn').first);
     await tester.pumpAndSettle();
-    expect(find.text('@Linh Nguyễn'), findsOneWidget);
-    await tester.tap(find.byTooltip('Đóng').last);
+    // The viewer header now shows the display name without an @ handle.
+    final close = find.byKey(const ValueKey('feed-story-viewer-close'));
+    expect(close, findsOneWidget);
+    expect(find.text('Linh Nguyễn'), findsWidgets);
+    await tester.tap(close);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
@@ -896,14 +963,15 @@ void main() {
     expect(() => postShareUri(0), throwsArgumentError);
   });
 
-  testWidgets(
+  testMobile(
     'new main Feed post details retain actions and comment composer',
     (tester) async {
       final api = DemoApi();
       await openMobile(tester, api);
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
-      expect(find.byType(AppOutlineButton), findsOneWidget);
+      // The composer entry is now a pill, not an AppOutlineButton.
+      expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
       final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
       await tester.scrollUntilVisible(
         commentAction,
@@ -922,7 +990,7 @@ void main() {
       );
       await tester.tap(commentAction);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+      expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-share')), findsOneWidget);
       expect(
@@ -931,8 +999,11 @@ void main() {
       );
 
       final input = find.byKey(const ValueKey('post-detail-comment-input'));
-      expect(tester.widget(input), isA<ShadInput>());
+      // The post detail composer is a plain TextField (it never used ShadInput).
+      expect(tester.widget(input), isA<TextField>());
       await tester.enterText(input, 'Bình luận từ Flutter Dart');
+      // The send button enables on the next frame, once it sees the text.
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('post-detail-send-comment')));
       await tester.pumpAndSettle();
       expect(
@@ -952,20 +1023,17 @@ void main() {
     },
   );
 
-  testWidgets('post author opens visitor only after post detail closes', (
+  testMobile('post author opens visitor only after post detail closes', (
     tester,
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
-    await tester.pumpAndSettle();
+    await openFirstPostComments(tester);
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -976,22 +1044,19 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
 
-  testWidgets('comment author opens visitor, then messages the right user', (
+  testMobile('comment author opens visitor, then messages the right user', (
     tester,
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
-    await tester.pumpAndSettle();
+    await openFirstPostComments(tester);
     await tester.ensureVisible(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1008,7 +1073,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('visitor timeline can open full native post details', (
+  testMobile('visitor timeline can open full native post details', (
     tester,
   ) async {
     final api = DemoApi();
@@ -1029,7 +1094,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(visitorPost);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    // The full post loads through DemoApi's simulated latency.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('close-post-detail')));
     await tester.pumpAndSettle();
     expect(
@@ -1038,14 +1106,17 @@ void main() {
     );
   });
 
-  testWidgets('contacts includes usable call history', (tester) async {
+  testMobile('contacts includes usable call history', (tester) async {
     final api = DemoApi();
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
+    // On phones, call history is in the "Các mục danh bạ" menu.
+    await tester.tap(find.byTooltip('Các mục danh bạ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Cuộc gọi'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsWidgets);

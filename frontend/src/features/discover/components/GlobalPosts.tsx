@@ -39,18 +39,20 @@ function PostTile({post,grid,open}:{post:PublicPost; grid:boolean;open:()=>void}
   </article>
 }
 
-export default function GlobalPosts({request,query,grid}:{request:ApiRequest;query:string;grid:boolean}){
+export default function GlobalPosts({request,query,grid,preview=false}:{preview?:boolean;request:ApiRequest;query:string;grid:boolean}){
   const t=useUiTranslation()
   const page=useSocialPage(request,query,readGlobalPosts)
   const [active,setActive]=useState<number|null>(null)
+  if (preview && !page.items.length && page.status !== 'loading') return null
+  const visible = preview ? page.items.slice(0,3) : page.items
   return <>
     <div className={'grid min-w-0 gap-3 '+(grid?'grid-cols-2 md:grid-cols-3 xl:grid-cols-4':'grid-cols-1')}>
-      {page.items.map(post=><PostTile key={post.id} post={post} grid={grid} open={()=>setActive(post.id)}/>)}
+      {visible.map(post=><PostTile key={post.id} post={post} grid={grid} open={()=>setActive(post.id)}/>)}
     </div>
     {page.status==='loading'?<DiscoverLoading layout={grid?'posts':'list'} count={page.items.length ? 1 : undefined}/>
-      :page.status==='error'?<div role="alert">{t('discover.postsFailed')} <Button variant="outline" onClick={page.load}>{t('common.retry')}</Button></div>
+      :preview?null:page.status==='error'?<div role="alert">{t('discover.postsFailed')} <Button variant="outline" onClick={page.load}>{t('common.retry')}</Button></div>
       :page.next?<Button variant="outline" className="min-h-control-touch" onClick={page.load}>{t('discover.loadPosts')}</Button>
       :!page.items.length && <p role="status">{t('discover.noMatch')}</p>}
-    <DiscoverPostDialog posts={page.items} id={active} select={setActive}/>
+    <DiscoverPostDialog posts={visible} id={active} select={setActive}/>
   </>
 }

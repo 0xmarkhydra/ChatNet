@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../localization.dart';
 import '../../../../theme.dart';
 import '../../../feed/presentation/widgets/feed_attachment_image.dart';
 import '../../../../widgets.dart';
@@ -21,6 +22,7 @@ class ProfileMasthead extends StatelessWidget {
     this.friendCount,
     this.coverAction,
     this.avatarAction,
+    this.onAvatarTap,
     this.actions,
   });
 
@@ -35,18 +37,36 @@ class ProfileMasthead extends StatelessWidget {
   final String? friendCount;
   final Widget? coverAction;
   final Widget? avatarAction;
+
+  /// Own profile only: tapping the avatar itself changes the photo, so no
+  /// camera badge is drawn over it. Null for visitors (avatar is not a button).
+  final VoidCallback? onAvatarTap;
   final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     const geometry = ProfileHeroGeometry.own;
+    final frame = SocoProfileAvatarFrame(
+      hasStory: false,
+      online: online,
+      child: UserAvatar(
+        name: displayName,
+        username: username,
+        size: ProfileHeroGeometry.photoSize,
+        circular: true,
+        showShadow: false,
+        imageUrl: avatarUrl,
+        fetchProfileImage: fetchProfileImage,
+      ),
+    );
     return ColoredBox(
       color: colors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
+            key: const ValueKey('profile-cover-hero'),
             height: geometry.height,
             child: Stack(
               clipBehavior: Clip.none,
@@ -80,19 +100,22 @@ class ProfileMasthead extends StatelessWidget {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        SocoProfileAvatarFrame(
-                          hasStory: false,
-                          online: online,
-                          child: UserAvatar(
-                            name: displayName,
-                            username: username,
-                            size: ProfileHeroGeometry.photoSize,
-                            circular: true,
-                            showShadow: false,
-                            imageUrl: avatarUrl,
-                            fetchProfileImage: fetchProfileImage,
+                        if (onAvatarTap == null)
+                          frame
+                        else
+                          Tooltip(
+                            message: tr(context, 'profile.changeAvatar'),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                key: const ValueKey('profile-avatar-change'),
+                                customBorder: const CircleBorder(),
+                                onTap: onAvatarTap,
+                                child: frame,
+                              ),
+                            ),
                           ),
-                        ),
                         if (avatarAction != null)
                           Positioned(
                             right: -4,

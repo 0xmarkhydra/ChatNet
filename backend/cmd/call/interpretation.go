@@ -223,6 +223,8 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	var hello struct {
 		Ticket          string `json:"ticket"`
 		Audio           bool   `json:"audio"`
+		DeviceSpeech    bool   `json:"deviceSpeech"`
+		DetectLanguage  bool   `json:"detectLanguage"`
 		StrictDirection bool   `json:"strictDirection"`
 	}
 	if client.ReadJSON(&hello) != nil || len(hello.Ticket) < 20 || len(hello.Ticket) > 120 {
@@ -291,6 +293,11 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		}
 		go func() { <-ctx.Done(); _ = client.Close() }()
 		runSpeakerInterpretation(ctx, cancel, client, ticket, send)
+		return
+	}
+	if hello.DetectLanguage && hello.Audio && hello.StrictDirection {
+		go func() { <-ctx.Done(); _ = client.Close() }()
+		runRoutedInterpretation(ctx, cancel, client, ticket, send, hello.DeviceSpeech)
 		return
 	}
 	type direction struct {
@@ -382,7 +389,6 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		message := map[string]any{"realtimeInput": map[string]any{"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"}}}
-		// Both directions receive the same mic frame; target-language echo is off.
 		for _, d := range directions {
 			_ = d.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 			if err := d.conn.WriteJSON(message); err != nil {

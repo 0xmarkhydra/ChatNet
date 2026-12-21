@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/profile_cover_wave_clipper.dart';
 import 'package:soco/features/profile/profile.dart';
 
 void main() {
@@ -37,11 +38,17 @@ void main() {
         final avatar = tester.getRect(
           find.byKey(const ValueKey('profile-avatar-wrap')),
         );
-        expect(cover.size, Size(width, 250));
-        expect(avatar.size, const Size(180, 180));
-        expect(avatar.center.dx, closeTo(cover.center.dx, 0.1));
+        expect(cover.size, Size(width, ProfileHeroGeometry.own.imageHeight));
+        // ChatNet.pen 06a: 104px avatar, left-aligned, set into the cover's
+        // circular cutout.
+        const geometry = ProfileHeroGeometry.own;
+        expect(
+          avatar.size,
+          const Size.square(ProfileHeroGeometry.avatarSize),
+        );
+        expect(avatar.left, closeTo(ProfileHeroGeometry.avatarLeft, 0.1));
+        expect(avatar.top, closeTo(geometry.avatarTop, 0.1));
         expect(avatar.top, lessThan(cover.bottom));
-        expect(avatar.bottom, greaterThan(cover.bottom));
         expect(find.text('Một ngày mới'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('test-cover-action')));
         expect(edits, 1);

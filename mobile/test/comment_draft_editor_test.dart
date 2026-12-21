@@ -135,6 +135,8 @@ void main() {
     await tester.tap(reply);
     await tester.pumpAndSettle();
     await tester.enterText(input, 'Saved reply');
+    // enterText no longer pumps a frame; rebuild so Send becomes enabled.
+    await tester.pump();
     await tester.tap(send);
     await tester.pumpAndSettle();
     expect(jsonDecode(api.sent!.body), {

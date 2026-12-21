@@ -1,4 +1,5 @@
 import { API } from '@/shared/lib/config'
+import { interpretationLanguages } from '../lib/interpretationLanguages'
 import type { CallRequest } from '../lib/calls'
 import { decodeTranslatedPCM, translatedSampleRate } from '../lib/pcmAudio'
 
@@ -52,30 +53,48 @@ export function startAmbientLive(options: {
   let playbackUntil = 0
   let speaking = false
   let playbackActive = false
-  let speechQuietMs = 650
+  const pauseMs = 280
+  let speechQuietMs = pauseMs
+  let recentPeak = 0
   let playbackWatchdog: ReturnType<typeof setTimeout> | undefined
   let playbackDeadline = 0
-  const deferred: { direction: string; pcm?: Uint8Array }[] = []
+  let deferred: { direction: string; pcm?: Uint8Array }[] = []
   let deferredBytes = 0
-  // AEC is best-effort on a shared phone speaker. Never stream its own output.
+  let synthesized = false
+  let reading: SpeechSynthesisUtterance | undefined
+  const pending: { direction: string; text: string; voice?: string }[] = []
+  const localVoices = new Map<string, SpeechSynthesisVoice>()
+  let interrupted: string | undefined
   let congestedSince: number | undefined
   let audioFailed = false
   let player: AudioWorkletNode | undefined
   let sequence = 0
   let activeDirection: string | undefined
   let activeEnded = false
-  const waiting: { direction: string; pcm?: Uint8Array }[] = []
+  let waiting: { direction: string; pcm?: Uint8Array }[] = []
   let waitingBytes = 0
   const setSpeaking = (value: boolean) => {
     if (speaking !== value) { speaking = value; options.onSpeaking?.(value) }
   }
   const acousticTail = () => audio ? audio.currentTime + 0.45 + Math.min(0.35, Math.max(0, audio.outputLatency || 0, audio.baseLatency || 0)) : 0
-  const cancelPlayback = () => {
+  const cancelPlayback = (yieldToSpeaker = false) => {
     clearTimeout(playbackWatchdog)
     playbackDeadline = 0
-    deferred.length = 0
-    deferredBytes = 0
-    waiting.length = 0
+    if (reading) {
+      reading = undefined
+      window.speechSynthesis.cancel()
+    }
+    if (!yieldToSpeaker) pending.length = 0
+    // Stop only the current voice. Other participants may already be queued.
+    if (yieldToSpeaker) {
+      interrupted = activeEnded ? undefined : activeDirection
+      deferred.push(...waiting)
+      deferredBytes += waitingBytes
+    } else {
+      deferred = []
+      deferredBytes = 0
+    }
+    waiting = []
     waitingBytes = 0
     activeDirection = undefined
     activeEnded = false
@@ -83,6 +102,37 @@ export function startAmbientLive(options: {
     if (playbackActive || speaking) playbackUntil = acousticTail()
     playbackActive = false
     if (disposed) setSpeaking(false)
+  }
+  const readMissing = () => {
+    const next = pending[0]
+    if (!next || playbackActive || speechQuietMs < pauseMs || disposed || !enabled) return
+    pending.shift()
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+      options.onAudioUnavailable?.()
+      return
+    }
+    const utterance = new SpeechSynthesisUtterance(next.text)
+    utterance.lang = interpretationLanguages[next.direction]?.[0] ?? next.direction
+    utterance.voice = localVoices.get(next.direction) ?? null
+    // Device voices vary by OS. Keep the speaker registers distinct.
+    utterance.pitch = next.voice === 'Charon' ? 0.75 : next.voice === 'Puck' ? 0.9 : next.voice === 'Aoede' ? 1.2 : 1
+    reading = utterance
+    playbackActive = true
+    setSpeaking(true)
+    const finish = (failed: boolean) => {
+      if (reading !== utterance) return
+      reading = undefined
+      clearTimeout(playbackWatchdog)
+      playbackActive = false
+      playbackUntil = acousticTail()
+      if (failed) options.onAudioUnavailable?.()
+    }
+    utterance.onend = () => finish(false)
+    utterance.onerror = () => finish(true)
+    playbackWatchdog = setTimeout(() => {
+      if (reading === utterance) { finish(true); window.speechSynthesis.cancel() }
+    }, 30000)
+    try { window.speechSynthesis.speak(utterance) } catch { finish(true) }
   }
   const emitPCM = (pcm: Uint8Array) => {
     playbackActive = true
@@ -111,10 +161,10 @@ export function startAmbientLive(options: {
     else if (waiting.filter(item => item.direction === direction).at(-1)?.pcm && waiting.length < 4096) waiting.push({ direction })
   }
   const play = (direction: string, data: string) => {
-    if (!enabled || !player || audioFailed) return
+    if (direction === interrupted || !enabled || !player || audioFailed) return
     const pcm = decodeTranslatedPCM(data)
     if (!pcm) return
-    if (!playbackActive && (speechQuietMs < 650 || deferred.length > 0)) {
+    if (reading || !playbackActive && (speechQuietMs < pauseMs || deferred.length > 0)) {
       // Preserve the rest of the human utterance, even when the provider starts
       // producing its first translated word before the human finishes speaking.
       if (deferredBytes + pcm.byteLength > translatedSampleRate * 2 * 60 || deferred.length >= 4096) {
@@ -211,7 +261,18 @@ export function startAmbientLive(options: {
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
-      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true, strictDirection: true } : {}) })) }
+      socket.onopen = () => {
+        if (disposed || socket?.readyState !== WebSocket.OPEN) return
+        if (options.audio && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const voices = window.speechSynthesis?.getVoices?.() ?? []
+          for (const code of [options.source, options.target]) {
+            const locale = interpretationLanguages[code]?.[0] ?? code
+            const match = voices.find(v => v.localService && v.lang.replace('_', '-').toLowerCase() === locale.toLowerCase())
+            if (match) localVoices.set(code, match)
+          }
+        }
+        socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true, strictDirection: true, detectLanguage: true } : {}), ...(localVoices.size === 2 ? { deviceSpeech: true } : {}) }))
+      }
       socket.onerror = () => fail('network_disconnected')
       socket.onclose = () => fail('network_disconnected')
       let ready = false
@@ -220,18 +281,22 @@ export function startAmbientLive(options: {
       socket.onmessage = event => {
         if (disposed) return
         try {
-          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; data?: string }
+          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; synthesized?: boolean; voice?: string; data?: string }
           if (message.type === 'error') { fail(message.code); return }
           if (message.type === 'ready' && !ready) {
+            synthesized = options.audio === true && message.synthesized === true
             ready = true
             clearTimeout(timer)
             sourceNode = audio!.createMediaStreamSource(stream!)
             capture = new AudioWorkletNode(audio!, 'chatnet-media-translation', { processorOptions: { frameSamples: options.speakerAware ? 1600 : 640 } })
             silent = audio!.createGain()
             silent.gain.value = 0
+            const canInterrupt = acquired.getAudioTracks()[0]?.getSettings?.().echoCancellation === true
+            const onset: ArrayBuffer[] = []
             capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
               if (socket?.readyState === WebSocket.OPEN) {
                 if (socket.bufferedAmount > 64000) {
+                  onset.length = 0
                   congestedSince ??= performance.now()
                   // Never accumulate stale microphone frames. A transient stall
                   // is not a fatal error; reconnect only on persistent congestion.
@@ -239,21 +304,32 @@ export function startAmbientLive(options: {
                   return
                 }
                 congestedSince = undefined
-                // Half-duplex on the shared speaker, even if AEC reports enabled.
-                // Keep the socket and mic alive; send silence until actual playout
-                // has drained, including device output latency and acoustic tail.
+                const pcm = new DataView(data)
+                let energy = 0
+                const samples = Math.floor(pcm.byteLength / 2)
+                for (let i = 0; i < samples; i++) { const sample = pcm.getInt16(i * 2, true) / 32768; energy += sample * sample }
+                const level = samples ? Math.sqrt(energy / samples) : 0
                 const gated = playbackActive || Boolean(audio && audio.currentTime < playbackUntil)
-                if (!gated) {
-                  setSpeaking(false)
-                  const pcm = new DataView(data)
-                  let energy = 0
-                  const samples = Math.floor(pcm.byteLength / 2)
-                  for (let i = 0; i < samples; i++) { const sample = pcm.getInt16(i * 2, true) / 32768; energy += sample * sample }
-                  if (samples && Math.sqrt(energy / samples) >= 0.012) speechQuietMs = 0
-                  else speechQuietMs = Math.min(650, speechQuietMs + samples / 16)
+                // ponytail: sustained post-AEC energy, not speaker identification. Reject short clinks.
+                if (gated && canInterrupt && level >= 0.04) {
+                  if (onset.length < 2) { onset.push(data); socket.send(new ArrayBuffer(data.byteLength)); return }
+                  if (playbackActive) cancelPlayback(true)
+                  playbackUntil = 0
+                } else if (gated) {
+                  onset.length = 0
+                  socket.send(new ArrayBuffer(data.byteLength))
+                  return
                 }
-                socket.send(gated ? new ArrayBuffer(data.byteLength) : data)
-                if (!gated && speechQuietMs >= 650 && deferred.length) flushDeferred()
+                setSpeaking(false)
+                recentPeak = Math.max(level, recentPeak * 0.98)
+                const threshold = Math.max(0.012, Math.min(0.025, recentPeak / 6))
+                speechQuietMs = level >= threshold ? 0 : Math.min(pauseMs, speechQuietMs + samples / 16)
+                if (!gated && level < 0.04) onset.length = 0
+                for (const frame of onset) socket.send(frame)
+                onset.length = 0
+                socket.send(data)
+                if (!reading && speechQuietMs >= pauseMs && deferred.length) flushDeferred()
+                if (pending.length) readMissing()
               }
             }
             sourceNode.connect(capture)
@@ -268,18 +344,27 @@ export function startAmbientLive(options: {
             if (message.phase && ['self','other','checking','ready','uncertain'].includes(message.phase)) options.onCalibration?.(message.phase)
             return
           }
-          if (!['original','translated','boundary','utterance','audio'].includes(message.type)) return
+          if (!['original','translated','boundary','utterance','audio','read'].includes(message.type)) return
           const source = normalize(message.source ?? '')
           const target = normalize(message.target ?? '')
           if (!((source === options.source && target === options.target) || (source === options.target && target === options.source))) return
+          if (message.type === 'read') {
+            if (synthesized && enabled && typeof message.text === 'string' && message.text.trim() && message.text.length <= 4000) {
+              if (pending.length >= 16) { fail('provider_unavailable'); return }
+              pending.push({direction: target, text: message.text, voice: message.voice})
+            }
+            return
+          }
           if (message.type === 'audio') {
             if (options.audio && !options.speakerAware && typeof message.data === 'string') play(target, message.data)
             return
           }
           if (message.type === 'boundary' && options.audio && !options.speakerAware) {
+            if (interrupted === target) interrupted = undefined
             if (deferred.some(item => item.direction === target)) {
               if (deferred.filter(item => item.direction === target).at(-1)?.pcm) deferred.push({ direction: target })
             } else boundary(target)
+            if (synthesized) return // Text is already complete; this boundary belongs to earlier audio.
           }
           if (message.type === 'utterance') {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })

@@ -11,7 +11,7 @@ import type { MediaAttachment } from '../../../shared/utils/media'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
-function ComposerHarness({ cameraFirst = false, topics = false, busy = false, error = '' }: { cameraFirst?: boolean; topics?: boolean; busy?: boolean; error?: string }) {
+function ComposerHarness({ cameraFirst = false, topics = false, busy = false, error = '', addFeedFiles = async () => undefined, mediaUploading = null }: { cameraFirst?: boolean; topics?: boolean; busy?: boolean; error?: string; addFeedFiles?: (files: File[]) => Promise<void>; mediaUploading?: 'chat' | 'feed' | 'story' | 'profile' | null }) {
   const [postTopic, setPostTopic] = useState<string[] | null>(topics ? ['Flutter'] : null)
   const [postText, setPostText] = useState(busy ? 'A draft' : '')
   const [postBackground, setPostBackground] = useState('')
@@ -28,8 +28,8 @@ function ComposerHarness({ cameraFirst = false, topics = false, busy = false, er
     postText={postText} setPostText={setPostText} taggableFriends={[]}
     taggedFriends={taggedFriends} setTaggedFriends={setTaggedFriends} feelingId={feelingId}
     setFeelingId={setFeelingId} feedAlbumInputRef={feedAlbumInputRef}
-    addFeedFiles={async () => undefined} postAttachments={postAttachments}
-    setPostAttachments={setPostAttachments} mediaUploading={null}
+    addFeedFiles={addFeedFiles} postAttachments={postAttachments}
+    setPostAttachments={setPostAttachments} mediaUploading={mediaUploading}
     showPostBackgrounds={showPostBackgrounds} setShowPostBackgrounds={setShowPostBackgrounds}
     postVisibility={postVisibility} setPostVisibility={setPostVisibility} />
 }
@@ -209,4 +209,52 @@ it('uses equal-sized background swatches and retains the selected background', (
   expect(host!.querySelector('textarea')?.classList.contains('placeholder:text-black')).toBe(true)
   act(() => swatches[0].click())
   expect(host!.querySelector('textarea')?.classList.contains('placeholder:text-muted-foreground')).toBe(true)
+})
+
+function pasteIntoComposer(clipboardData: { items?: Array<{kind: string; getAsFile: () => File | null}>; files?: File[]; types?: string[] }) {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+  act(() => host!.querySelector('textarea')!.dispatchEvent(event))
+  return event
+}
+
+it('uploads pasted clipboard images once, with filenames for screenshots', () => {
+  const addFeedFiles = vi.fn(async (_files: File[]) => undefined)
+  mount(<ComposerHarness addFeedFiles={addFeedFiles} />)
+  const screenshot = new File(['screenshot'], '', { type: 'image/png' })
+  const photo = new File(['photo'], 'travel.jpg', { type: 'image/jpeg' })
+  const document = new File(['document'], 'notes.pdf', { type: 'application/pdf' })
+  const files = [screenshot, photo, document]
+  const event = pasteIntoComposer({ items: files.map(file => ({ kind: 'file', getAsFile: () => file })), files })
+  expect(event.defaultPrevented).toBe(true)
+  expect(addFeedFiles).toHaveBeenCalledTimes(1)
+  const uploaded = addFeedFiles.mock.calls[0][0]
+  expect(uploaded).toHaveLength(2)
+  expect(uploaded[0].name).toMatch(/^clipboard-.*\.png$/)
+  expect(uploaded[0].size).toBe(screenshot.size)
+  expect(uploaded[0].type).toBe('image/png')
+  expect(uploaded[1]).toBe(photo)
+})
+
+it('supports clipboard files fallback without interrupting text or non-image paste', () => {
+  const addFeedFiles = vi.fn(async (_files: File[]) => undefined)
+  mount(<ComposerHarness addFeedFiles={addFeedFiles} />)
+  expect(pasteIntoComposer({ items: [{kind: 'string', getAsFile: () => null}], files: [], types: ['text/plain'] }).defaultPrevented).toBe(false)
+  expect(pasteIntoComposer({ files: [new File(['pdf'], 'test.pdf', { type: 'application/pdf' })] }).defaultPrevented).toBe(false)
+  expect(addFeedFiles).not.toHaveBeenCalled()
+  const photo = new File(['photo'], 'travel.webp', { type: 'image/webp' })
+  expect(pasteIntoComposer({ items: [], files: [photo] }).defaultPrevented).toBe(true)
+  expect(addFeedFiles).toHaveBeenCalledExactlyOnceWith([photo])
+})
+
+it('does not start another upload while submitting or uploading media', () => {
+  const addFeedFiles = vi.fn(async (_files: File[]) => undefined)
+  mount(<ComposerHarness busy addFeedFiles={addFeedFiles} />)
+  const files = [new File(['photo'], 'travel.png', { type: 'image/png' })]
+  pasteIntoComposer({ files })
+  act(() => root!.render(<ComposerHarness mediaUploading="chat" addFeedFiles={addFeedFiles} />))
+  pasteIntoComposer({ files })
+  act(() => root!.render(<ComposerHarness mediaUploading="feed" addFeedFiles={addFeedFiles} />))
+  pasteIntoComposer({ files })
+  expect(addFeedFiles).not.toHaveBeenCalled()
 })

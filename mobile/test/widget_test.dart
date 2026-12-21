@@ -49,7 +49,7 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-market')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -65,15 +65,20 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
+    for (final tab in ['chat', 'contacts', 'feed', 'market', 'profile']) {
       await tester.tap(find.byKey(ValueKey('nav-$tab')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
-        reason: 'search target on $tab',
+      final target = tester.getSize(
+        find.byKey(const ValueKey('header-search-open')),
       );
+      if (tab == 'chat' || tab == 'contacts') {
+        // Chat and contacts show a full-width 44px search pill.
+        expect(target.height, 44, reason: 'search target on $tab');
+      } else {
+        // Sovo header actions share the 44px touch token (profile included).
+        expect(target, const Size(44, 44), reason: 'search target on $tab');
+      }
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
       await tester.pumpAndSettle();
       expect(
@@ -113,7 +118,7 @@ void main() {
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
     expect(
       tester.getSize(find.byKey(const ValueKey('channel-search-open'))),
-      const Size(42, 42),
+      const Size(44, 44),
     );
     await tester.tap(find.byKey(const ValueKey('channel-search-open')));
     await tester.pumpAndSettle();
@@ -140,6 +145,8 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('connect-action')), findsOneWidget);
+    // Let the demo API's delayed background loads finish before teardown.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('web parity controls stay visible across primary tabs', (
@@ -154,9 +161,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
+    // Let DemoApi's latency finish: nothing animates while friends load.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
-    expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
+    // On phones the other subpages ("Nhóm chat", …) are in the sections menu.
+    expect(find.byTooltip('Các mục danh bạ'), findsOneWidget);
     // Contacts uses the shared header search rather than a duplicate input.
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('header-search-open')));
@@ -175,9 +186,9 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    // The composer renders these actions as icon buttons with tooltips.
-    final tag = find.byTooltip('Gắn thẻ');
-    final location = find.byTooltip('Vị trí');
+    // The composer renders these actions as labelled chips in a scroll row.
+    final tag = find.text('Gắn thẻ');
+    final location = find.text('Vị trí');
     expect(tag.hitTestable(), findsOneWidget);
     expect(location.hitTestable(), findsOneWidget);
     await tester.tap(tag);
@@ -187,13 +198,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(location);
     await tester.pumpAndSettle();
-    expect(find.text('Gắn thẻ vị trí'), findsOneWidget);
+    // Public posts open the place picker dialog (the old "Gắn thẻ vị trí"
+    // title went away in aa27657a).
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Nhập tên địa điểm'), findsOneWidget);
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    // Explore now opens from the chat header rather than the bottom bar.
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('header-explore')));
     await tester.pumpAndSettle();
     // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
     await tester.drag(
@@ -251,7 +268,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('friend-row-2')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-profile-content')),
@@ -290,7 +309,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
@@ -360,9 +379,9 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
-    await tester.longPress(find.textContaining('Bản dịch minh họa.'));
+    await tester.longPress(find.textContaining('Bản dịch minh họa.').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Sao chép'), findsOneWidget);
@@ -391,7 +410,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
     expect(find.text('Sovo Design Team'), findsOneWidget);
-    expect(find.text('Linh Nguyễn'), findsNothing);
+    expect(find.byKey(const ValueKey('rail-room-2')), findsNothing);
   });
 
   testWidgets('nearby places has offline demo results', (tester) async {
@@ -401,7 +420,10 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    // Explore now opens from the chat header rather than the bottom bar.
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('header-explore')));
     await tester.pumpAndSettle();
     // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
     await tester.drag(
@@ -428,7 +450,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -473,6 +495,8 @@ void main() {
       find.byKey(const ValueKey('notification-mention:60')),
       findsOneWidget,
     );
+    // Let the demo API's delayed notification refresh finish.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('profile QR dialog renders without camera startup', (

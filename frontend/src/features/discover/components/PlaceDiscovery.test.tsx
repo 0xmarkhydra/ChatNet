@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { UiLocaleContext } from '@/shared/i18n/locale'
+import { SessionContext } from '@/shared/context/SessionContext'
+import { UiLocaleContext, createUiTranslator } from '@/shared/i18n/locale'
 import type { ApiRequest } from '@/shared/types/api'
 import PlaceDiscovery from './PlaceDiscovery'
 import { getCurrentPositionSmart } from '../lib/geolocation'
@@ -244,4 +245,52 @@ it('renders only one ranked page, retries an append and sends filters to the bac
   expect(request.mock.calls.at(-1)?.[0]).toContain('saved=1')
   expect(host.querySelectorAll('article')).toHaveLength(1)
   expect(host.querySelector('#place-poi-163')).toBeTruthy()
+})
+
+
+it('saves a catalog place directly into a collection without changing its saved flag',async()=>{
+  const t = createUiTranslator('en')
+  const session = { token: 'mock', sessionId: 'place-collection', user: { id: 1, email: '', username: 'owner', displayName: 'Owner' } }
+  const request = vi.fn(async (path:string,init?:RequestInit)=>{
+    if(path === '/api/feed/travel/passports/owner/collections') return Response.json({collections:[{id:'board',title:'Travel board',shared:false}],nextCursor:null})
+    if(path.endsWith('/board/items')) return Response.json({items:[],nextCursor:null})
+    if(init?.method==='PUT') return new Response(null,{status:204})
+    return ok([place,province])
+  })
+  await act(async()=>root.render(<MemoryRouter><UiLocaleContext.Provider value={{locale:'en'}}><SessionContext.Provider value={{session,sessionRef:{current:session}}}>
+    <PlaceDiscovery placeId={null} search="" request={request}/>
+  </SessionContext.Provider></UiLocaleContext.Provider></MemoryRouter>))
+  await act(async()=>vi.advanceTimersByTimeAsync(300))
+  const button=[...host.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===t('profile.boardSaveTo')+' '+String.fromCharCode(183)+' '+place.name)!
+  expect(button).toBeDefined()
+  await act(async()=>button.click())
+  const board=[...document.querySelectorAll('button')].find(b=>b.textContent?.includes('Travel board'))!
+  expect(board).toBeDefined()
+  await act(async()=>board.click())
+  const put=request.mock.calls.find(([,init])=>init?.method==='PUT')!
+  expect(JSON.parse(String(put[1]?.body))).toMatchObject({placeId:place.id,postId:null})
+  expect(request.mock.calls.some(([path])=>path.endsWith('/save'))).toBe(false)
+  expect(host.textContent).toContain(t('profile.boardSavedOk'))
+})
+
+
+it('uses exact place photos with attribution and never borrows a photo for unknown places', async () => {
+  const bridge = {...place, id:'wd-Q10752403', name:'Cầu Thê Húc', kind:'poi', province:'Hà Nội', source:'Q10752403'}
+  const market = {...place, id:'wd-Q3232879', name:'Chợ Bến Thành', kind:'poi', province:'Hồ Chí Minh', source:'Q3232879'}
+  const request = vi.fn(async () => ok([bridge, market, province]))
+  await show(request)
+  const cards = [...host.querySelectorAll('article')]
+  expect(cards).toHaveLength(3)
+  const bridgeImage = cards[0].querySelector('img')!
+  const marketImage = cards[1].querySelector('img')!
+  expect(bridgeImage.src).toContain('/places/Q10752403.jpg')
+  expect(marketImage.src).toContain('/places/Q3232879.jpg')
+  expect(decodeURIComponent(cards[0].querySelector<HTMLAnchorElement>('a[href*="commons.wikimedia"]')!.href)).toContain('Cầu_thê_húc_Hà_nội_vietnam')
+  expect(decodeURIComponent(cards[1].querySelector<HTMLAnchorElement>('a[href*="commons.wikimedia"]')!.href)).toContain('Ben_Thanh_market_in_Vietnam')
+  expect(cards[0].textContent).toContain('trungydang')
+  expect(cards[1].textContent).toContain('CC BY-SA 2.0')
+  expect(cards[2].querySelector('img')).toBeNull()
+  await act(async()=>bridgeImage.dispatchEvent(new Event('error')))
+  expect(cards[0].querySelector('img')).toBeNull()
+  expect(cards[1].querySelector('img')).not.toBeNull()
 })

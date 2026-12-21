@@ -1,7 +1,9 @@
+import { SaveToCollectionDialog } from '@/features/collection-save'
+import { SessionContext } from '@/shared/context/SessionContext'
 import DiscoverSearch from './DiscoverSearch'
 import DiscoverLoading from './DiscoverLoading'
-import { lazy, Suspense, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { ArrowLeft, Bookmark, Check, ChevronDown, List, LocateFixed, Map as MapIcon, MapPin, Navigation } from 'lucide-react'
+import { lazy, Suspense, useContext, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { ArrowLeft, BookmarkPlus, Bookmark, Check, ChevronDown, List, LocateFixed, Map as MapIcon, MapPin, Navigation } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/shared/ui/button'
 import type { Place } from '@/shared/api/places'
@@ -63,6 +65,9 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
     if (text.trim() || search) next.set('destination',text.trim())
     return '/discover?' + next
   }
+  const session = useContext(SessionContext)
+  const [collectionTarget, setCollectionTarget] = useState<Place | null>(null)
+  const [collectionNotice, setCollectionNotice] = useState('')
   const [position, setPosition] = useState<Location | null>(null)
   const locationRequest = useRef(0)
   const [locating, setLocating] = useState(false)
@@ -109,6 +114,13 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
     } catch { setFailed(item.id) }
     finally { lock.current = false; setBusy('') }
   }
+  function collectionButton(p: Place, full = false) {
+    return session && <Button variant="outline" type="button" className="min-h-control-touch shadow-ui-sm" aria-label={t('profile.boardSaveTo') + ' \u00b7 ' + p.name} title={t('profile.boardSaveTo')}
+      onClick={() => { setCollectionNotice(''); setCollectionTarget(p) }}><BookmarkPlus size={17}/>{full && t('profile.boardSaveTo')}</Button>
+  }
+  const collectionDialog = collectionTarget && <SaveToCollectionDialog request={request} reference={{ placeId: collectionTarget.id, postId: null }} title={collectionTarget.name}
+    onClose={() => setCollectionTarget(null)} onSaved={setCollectionNotice} />
+
   function saveButton(p:Place, full=false) {
     const saved = saves[p.id] ?? p.saved
     const title = t(saved ? 'discover.unsavePlace' : 'discover.savePlace')
@@ -129,7 +141,7 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
           </small>}
         </span>
       </Link>
-      <div className="absolute top-2 right-2 rounded-ui-md bg-card shadow-ui-sm">{saveButton(p)}</div>
+      <div className="absolute top-2 right-2 flex gap-1 rounded-ui-md bg-card shadow-ui-sm">{saveButton(p)}{collectionButton(p)}</div>
       <div className="mt-auto px-3 pb-3"><PhotoCredit id={p.id} /></div>
       {failed === p.id && <small className="w-full text-destructive" role="alert">{t('discover.placeFailure')}</small>}
     </article>
@@ -156,7 +168,7 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:min-w-0 [&>*]:px-2 sm:[&>*]:px-4">
             {onCheckIn && <Button className={control + ' text-primary-foreground!'} onClick={() => onCheckIn({id:p.id,name:p.name})}><MapPin size={17}/>{t('feed.checkInShort')}</Button>}
             {username && <TripStopPicker key={p.id} request={request} username={username} place={p}/>}
-            {saveButton(p,true)}
+            {saveButton(p,true)}{collectionButton(p,true)}
             <Button variant="outline" asChild className={control}>
               <a href={'https://www.openstreetmap.org/directions?route=' + encodeURIComponent(';' + p.latitude + ',' + p.longitude)}
                 target="_blank" rel="noreferrer" className="no-underline">
@@ -165,6 +177,8 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
             </Button>
           </div>
           {onCheckIn && <small className="text-muted-foreground">{t('feed.publicGpsHint')}</small>}
+          {collectionNotice && <p role="status" className="text-ui-label text-primary">{collectionNotice}</p>}
+          {collectionDialog}
           <Attribution place={p}/>
         </header>
         <PlaceExperience key={'experience-' + p.id} place={p} items={result.data.items} destination={destination} request={request}/>
@@ -225,6 +239,8 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
           <Button variant="outline" className={control} onClick={result.more}>{t('discover.morePlaces')}</Button>
           : !visible.length ? empty : null}
     </>}
+    {collectionNotice && <p role="status" className="text-ui-label text-primary">{collectionNotice}</p>}
+    {collectionDialog}
     <Attribution/>
   </section>
 }

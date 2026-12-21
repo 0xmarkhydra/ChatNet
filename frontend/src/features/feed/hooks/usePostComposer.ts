@@ -24,6 +24,9 @@ export type PostDraftSnapshot = {
   topic: string[] | null;
   tags: TaggedFriend[];
   feelingId: string;
+  rating: string;
+  tip: string;
+  trip: string;
   visibility: "public" | "friends" | "private";
   background: string;
   showBackgrounds: boolean;
@@ -86,6 +89,9 @@ export function usePostComposer({
   const [postTopic, setPostTopic] = useState<string[] | null>(null);
   const [postTaggedFriends, setPostTaggedFriends] = useState<TaggedFriend[]>([]);
   const [postFeelingId, setPostFeelingId] = useState("");
+  const [postRating, setPostRating] = useState("");
+  const [postTip, setPostTip] = useState("");
+  const [postTrip, setPostTrip] = useState("");
   const [postVisibility, setPostVisibility] = useState<
     "public" | "friends" | "private"
   >("public");
@@ -120,6 +126,9 @@ export function usePostComposer({
         place: postPlace,
         tags: [...postTaggedFriends],
         feelingId: postFeelingId,
+        rating: postRating,
+        tip: postTip,
+        trip: postTrip,
         visibility: postVisibility,
         background: postBackground,
         showBackgrounds: showPostBackgrounds,
@@ -138,6 +147,9 @@ export function usePostComposer({
           displayName: friend?.displayName || username };
       }));
       setPostFeelingId(extras.feelingId);
+      setPostRating(extras.rating);
+      setPostTip(extras.tip);
+      setPostTrip(extras.trip);
       setFeedCheckInLocation(post.place?.name ?? extras.location);
       setFeedCheckInOpen(Boolean(post.place || extras.location));
       setPostVisibility(post.visibility || "public");
@@ -155,6 +167,9 @@ export function usePostComposer({
         setPostPlace(previous.place);
         setPostTaggedFriends(previous.tags);
         setPostFeelingId(previous.feelingId);
+        setPostRating(previous.rating);
+        setPostTip(previous.tip);
+        setPostTrip(previous.trip);
         setPostVisibility(previous.visibility);
         setPostBackground(previous.background);
         setShowPostBackgrounds(previous.showBackgrounds);
@@ -173,12 +188,18 @@ export function usePostComposer({
       const draft = validatePostDraft({
         caption: postText, checkInOpen: feedCheckInOpen, checkInLocation: feedCheckInLocation,
         taggedUsernames: postTaggedFriends.map(friend => friend.username), feelingId: postFeelingId,
+        rating: postRating, tip: postTip, trip: postTrip,
+        requirePlace: !editingPost?.communityId && (postTopic !== null || postVisibility === "public"),
         attachmentCount: postAttachments.length, topics: postTopic,
       });
       if (!draft.hasContent) return;
       setPostSubmitError("");
       if (draft.missingLocation) {
         setPostSubmitError("Vui lòng nhập địa điểm check-in.");
+        return;
+      }
+      if (draft.missingPlace) {
+        setPostSubmitError(trUi("feed.experiencePlaceRequired"));
         return;
       }
       if (draft.overLimit) {
@@ -276,6 +297,9 @@ export function usePostComposer({
         setPostPlace(undefined);
         setPostTaggedFriends([]);
         setPostFeelingId("");
+        setPostRating("");
+        setPostTip("");
+        setPostTrip("");
         setPostAttachments([]);
         setPostBackground("");
         setShowPostBackgrounds(false);
@@ -313,6 +337,9 @@ export function usePostComposer({
     postBackground,
     postEditBusy,
     postFeelingId,
+    postRating,
+    postTip,
+    postTrip,
     postTaggedFriends,
     postText,
     postSubmitError,
@@ -328,6 +355,9 @@ export function usePostComposer({
     setPostBackground,
     setPostEditBusy,
     setPostFeelingId,
+    setPostRating,
+    setPostTip,
+    setPostTrip,
     setPostTaggedFriends,
     setPostText,
     setPostVisibility,

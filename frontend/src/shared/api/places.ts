@@ -14,7 +14,7 @@ export type Place = PlaceLabel & {
 }
 export const placeUrl = (id: string) => '/discover?' + new URLSearchParams({tab: 'places', place: id})
 
-export async function requestPlaces(request: ApiRequest, query: string, signal: AbortSignal, limit?: number, order: 'catalogue' | 'discover' = 'catalogue') {
+export async function requestPlaces(request: ApiRequest, query: string, signal: AbortSignal, limit?: number, order: 'catalogue' | 'discover' | boolean = 'catalogue') {
   const size = limit ?? 80
   // Reuse the same tie breaker across pages. Keep the full catalogue stable
   // for back navigation, while the small home preview can rotate per visit.
@@ -23,6 +23,7 @@ export async function requestPlaces(request: ApiRequest, query: string, signal: 
   const items = new Map<string, Place>()
   for (let offset = 0; offset <= 8000; offset += size) {
     const params = new URLSearchParams({ q: query.trim(), limit: String(size) })
+    if (order === true) params.set('saved', '1')
     if (ranked) params.set('sort', 'discover')
     if (rotation !== undefined) params.set('rotation', String(rotation))
     if (offset) params.set('offset', String(offset))

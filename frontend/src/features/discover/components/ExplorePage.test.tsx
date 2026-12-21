@@ -758,3 +758,63 @@ it('translates a failed people request when the locale changes',async()=>{
   await view.setLocale('vi')
   expect(alert()).toContain('Không tải được gợi ý kết nối')
 })
+
+
+it('opens destinations without asking for location and keeps nearby scanning explicit', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  await act(async () => view.button('Tìm điểm đến')?.click())
+  expect(view.route()).toBe('/discover?tab=places')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})
+
+it('loads public travel stories without geolocation and paginates older ones', async () => {
+  const story = (id: number) => ({
+    id, author: 'an', authorDisplayName: 'An', content: 'Chuyến đi ' + id, visibility: 'public',
+    createdAt: '2026-01-01T00:00:00Z', likes: 3, commentCount: 2, topics: ['Đà Nẵng'],
+  })
+  const request = vi.fn(async (path: string) => path.startsWith('/api/feed/discover/posts?')
+    ? Response.json(path.includes('before=') ? {items: [story(1)], nextCursor: null} : {items: [story(10), story(2)], nextCursor: 2})
+    : ok([]))
+  const view = mount(request, '/discover?tab=posts')
+  await view.render()
+  expect(String(request.mock.calls[0]?.[0])).toContain('/api/feed/discover/posts?')
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  expect(view.host.textContent).toContain('Chuyến đi 10')
+  expect(view.host.querySelector('a[href="/an/post/10"]')).not.toBeNull()
+  await act(async () => view.button('Tải thêm bài viết')?.click())
+  expect(view.host.querySelector('a[href="/an/post/1"]')).not.toBeNull()
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain('before=2')
+})
+
+it('brings the active category into view without losing its position on a language switch', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  const main = view.host.querySelector('main')!
+  main.scrollTop = 350
+  await act(async () => view.button('Mọi người')?.click())
+  expect(main.scrollTop).toBe(0)
+  expect(main.querySelector('header h2')?.textContent).toBe('Gặp những người bạn mới')
+  main.scrollTop = 140
+  await view.setLocale('en')
+  expect(main.scrollTop).toBe(140)
+  expect(main.querySelector('header h2')?.textContent).toBe('Meet new people')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+})
+
+it('keeps the community tab active for group links and paginates public groups', async () => {
+  const group = (id: number) => ({ id, name: 'Board ' + id, memberCount: 2, visibility: 'public' })
+  const request = vi.fn(async (path: string) => ok(path.includes('before=2') ? [group(1)] :
+    Array.from({ length: 30 }, (_, index) => group(31 - index))))
+  const view = mount(request, '/discover?tab=communities')
+  await view.render()
+  await act(async () => view.button('Tải thêm')?.click())
+  expect(view.host.querySelectorAll('.explore-community-card')).toHaveLength(31)
+  const link = view.host.querySelectorAll<HTMLAnchorElement>('.explore-community-copy h3 a')[30]
+  expect(link.getAttribute('href')).toBe('/discover?tab=communities&community=1')
+  await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+  expect(view.route()).toBe('/discover?tab=communities&community=1')
+  await act(async () => view.button('Mọi người')?.click())
+  expect(view.route()).toBe('/discover?tab=people')
+})

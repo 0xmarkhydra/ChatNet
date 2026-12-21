@@ -177,6 +177,9 @@ void main() {
       'attachments': [
         {
           'name': 'reply.png',
+          // MediaAttachment always serialises size and type.
+          'sizeBytes': 0,
+          'contentType': '',
           'kind': 'image',
           'url': 'https://example.com/reply.png',
         },

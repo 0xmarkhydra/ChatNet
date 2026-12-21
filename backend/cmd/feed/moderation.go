@@ -83,6 +83,7 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
         SELECT fr.id,fr.target_type,fr.target_id,u.username,fr.reason,
                COALESCE(CASE fr.target_type
+                 WHEN 'community' THEN (SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group')
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
@@ -162,9 +163,11 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if body.Decision == "remove" {
-		// A removed target becomes inaccessible via all existing feed read paths.
+		// Community moderation only delists the group. Chat history and membership stay intact.
 		var query string
 		switch targetType {
+		case "community":
+			query = "UPDATE conversations SET group_visibility='private' WHERE id=$1 AND type='group'"
 		case "post":
 			query = "DELETE FROM posts WHERE id=$1"
 		case "comment":

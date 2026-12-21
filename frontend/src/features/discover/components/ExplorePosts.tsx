@@ -3,7 +3,7 @@ import DiscoverLoading from './DiscoverLoading'
 import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, LayoutGrid, List, ChevronDown, FileText, Globe, LocateFixed, MapPin, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Heart, MessageCircle, LayoutGrid, List, ChevronDown, FileText, Globe, LocateFixed, MapPin, SlidersHorizontal } from 'lucide-react'
 import type { ApiRequest } from '../../../shared/types/api'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -32,7 +32,7 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '', 
   const [selectedRadiusKm, setRadiusKm] = useState(5)
   const radiusKm = fixedRadiusKm ?? selectedRadiusKm
   const [location, setLocation] = useState<ExplorePostLocation | null>(null)
-  const global = canSwitch && !location
+  const global = (canSwitch || preview) && !location
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -117,7 +117,7 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '', 
       {locating && <p role="status" className="text-ui-label">{trUi("discover.locating")}</p>}
       {locationError && <div role="alert" className="grid gap-ui-2 rounded-ui-sm border border-destructive/30 bg-destructive/5 p-ui-3 text-destructive">{locationError} <Button variant="secondary" size="sm" onClick={() => void locate()}>{trUi("common.retry")}</Button></div>}
     </div>
-    {global && <GlobalPosts request={request} query={term ?? query} grid={grid}/>}
+    {global && <GlobalPosts request={request} query={term ?? query} grid={preview || grid} preview={preview}/>}
     {fixedRadiusKm !== undefined && !location && !locating && !locationError && <div className="grid justify-items-center gap-ui-2 rounded-ui-lg border border-border bg-card p-ui-6 text-center">
       <span className="grid size-12 place-items-center rounded-ui-lg bg-muted text-muted-foreground"><FileText size={23} aria-hidden="true" /></span>
       <strong className="text-ui-body">{trUi('discover.nearbyShares')}</strong>
@@ -202,6 +202,8 @@ function NearbyPostCard({ post, grid, open }: { post: ExplorePost; grid: boolean
       <span className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full bg-secondary px-ui-2 py-1 text-ui-caption font-semibold text-primary"><MapPin size={14} aria-hidden="true" />{distanceLabel(post.distanceMeters, trUi, locale)}</span>
     </header>
     <div className="grid min-w-0 gap-ui-2">
+      {post.place?.name && !extras.location && <span className="text-ui-label text-primary">{post.place.name}</span>}
+      {!!post.topics?.length && <span className="text-ui-caption text-muted-foreground">{post.topics.map(topic => '#' + topic).join(' ')}</span>}
       <PostExtrasView extras={extras} onAuthorOpen={username => navigate(profilePath(username))} />
       {extras.caption && <div className="line-clamp-5 whitespace-pre-wrap wrap-anywhere text-ui-body leading-relaxed text-foreground">{extras.caption}</div>}
     </div>
@@ -209,6 +211,8 @@ function NearbyPostCard({ post, grid, open }: { post: ExplorePost; grid: boolean
       <MediaAttachmentsView items={post.attachments} onImageClick={open} />
     </div>}
     <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-ui-2">
+      <span className="inline-flex items-center gap-1 text-ui-caption"><Heart size={15} fill={post.liked ? 'currentColor' : 'none'} aria-hidden="true" />{formatUiNumber(post.likes ?? 0, locale)}</span>
+      <span className="inline-flex items-center gap-1 text-ui-caption"><MessageCircle size={15} aria-hidden="true" />{formatUiNumber(post.commentCount ?? 0, locale)}</span>
       <Button variant="secondary" className="min-h-control-touch" onClick={open}>{trUi('discover.previewPost')}</Button>
       <Button asChild variant="ghost" className="min-h-control-touch text-muted-foreground hover:text-primary">
         <Link to={postPath} className="no-underline" >{trUi('discover.viewPost')} <ArrowRight size={17} aria-hidden="true" /></Link>

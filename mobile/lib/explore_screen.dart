@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
@@ -7,6 +8,8 @@ import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
 import 'features/map/presentation/soco_map_view.dart';
+import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart' show MobileSearchAction;
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -28,22 +31,27 @@ class ExploreScreen extends StatefulWidget {
     this.onViewPosts,
     this.onOpenPost,
     this.onSearchScopeChanged,
-    this.interpretationRequest = 0,
-    this.interpretationBottomInset = 0,
-    this.onCategoryChanged,
+    this.onInterpretation,
     this.onBack,
+    this.headerSearch,
+    this.onSearchRequested,
   });
 
   final Api api;
   final String query;
+
+  /// Phone only: the shell's open search field, shown in place of the header.
+  final Widget? headerSearch;
+
+  /// Phone only: opens the shell's shared search (tabs other than "Tất cả",
+  /// which has its own field).
+  final VoidCallback? onSearchRequested;
   final bool visible;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
   final VoidCallback? onSearchScopeChanged;
-  final int interpretationRequest;
-  final double interpretationBottomInset;
-  final ValueChanged<ExploreCategory>? onCategoryChanged;
+  final VoidCallback? onInterpretation;
   final VoidCallback? onBack;
 
   @override
@@ -100,9 +108,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.interpretationRequest > 0) {
-      category = ExploreCategory.interpretation;
-    }
     _loadCommunities();
     _loadRelationships();
     _loadSuggestions();
@@ -123,14 +128,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (mounted) setState(() => trendingTopics = objects(page['items']));
     } catch (_) {
       // Trending is optional; the section stays hidden when unavailable.
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ExploreScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.interpretationRequest != widget.interpretationRequest) {
-      category = ExploreCategory.interpretation;
     }
   }
 
@@ -290,10 +287,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _select(ExploreCategory next) {
+    if (next == ExploreCategory.interpretation) {
+      (widget.onInterpretation ??
+          () => showLiveInterpretation(context, widget.api))();
+      return;
+    }
     if (category == next) return;
     widget.onSearchScopeChanged?.call();
     setState(() => category = next);
-    widget.onCategoryChanged?.call(next);
   }
 
   void _scanNearby() {
@@ -302,7 +303,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       category = ExploreCategory.recent;
       scanRequest++;
     });
-    widget.onCategoryChanged?.call(ExploreCategory.recent);
   }
 
   Widget _tabs() {
@@ -907,18 +907,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
       _section(heading: 'Nhóm chat', child: _communityList()),
     ]),
-    ExploreCategory.interpretation =>
-      category == ExploreCategory.interpretation
-          ? Padding(
-              padding: EdgeInsets.only(
-                bottom: widget.interpretationBottomInset,
-              ),
-              child: InterpretationScreen(
-                api: widget.api,
-                visible: widget.visible,
-              ),
-            )
-          : const SizedBox.shrink(),
+    ExploreCategory.interpretation => const SizedBox.shrink(),
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),
       api: widget.api,
@@ -955,35 +944,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _compactHeader() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: Row(
-      children: [
-        _roundButton(
-          LucideIcons.arrowLeft,
-          'Quay lại',
-          widget.onBack ?? () {},
-          key: const ValueKey('explore-back'),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            tr(context, 'explore.title'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: socoText,
-            ),
-          ),
-        ),
-        _roundButton(
-          LucideIcons.mapPin,
-          'Gần đây',
-          _openMap,
-          key: const ValueKey('explore-map'),
-        ),
-      ],
+  Widget _compactHeader() => MobilePageHeader(
+    title: tr(context, 'explore.title'),
+    search: widget.headerSearch,
+    leading: _roundButton(
+      LucideIcons.arrowLeft,
+      'Quay lại',
+      widget.onBack ?? () {},
+      key: const ValueKey('explore-back'),
     ),
+    actions: [
+      if (category != ExploreCategory.all && widget.onSearchRequested != null)
+        MobileSearchAction(
+          key: const ValueKey('header-search-open'),
+          style: MobilePageHeader.actionStyle,
+          onPressed: widget.onSearchRequested!,
+        ),
+      _roundButton(
+        LucideIcons.mapPin,
+        'Gần đây',
+        _openMap,
+        key: const ValueKey('explore-map'),
+      ),
+    ],
   );
 
   Widget _roundButton(
@@ -991,21 +974,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String label,
     VoidCallback onTap, {
     Key? key,
-  }) => Material(
-    color: Colors.white,
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
-    child: InkWell(
-      key: key,
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 40,
-        child: Semantics(
-          label: label,
-          child: AppIcon(icon, size: 21, color: socoBlue),
-        ),
-      ),
-    ),
+  }) => IconButton(
+    key: key,
+    tooltip: label,
+    onPressed: onTap,
+    style: MobilePageHeader.actionStyle,
+    icon: AppIcon(icon, size: 20, color: socoBlue),
   );
 
   Widget _compactSectionTitle(
@@ -1296,12 +1270,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    return ColoredBox(
+    return Material(
       color: compact ? const Color(0xFFF5F8FF) : canvas,
       child: Column(
         children: [
           if (compact) _compactHeader(),
-          if (!compact || category != ExploreCategory.all) _tabs(),
+          _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(

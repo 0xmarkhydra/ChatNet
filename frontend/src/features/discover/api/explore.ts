@@ -1,7 +1,7 @@
 import type { MediaAttachment } from '../../../shared/utils/media'
 
 export type ExplorePerson = { id: number; username: string; displayName: string; online: boolean; reason?: string; mutualGroups?: number }
-export type ExplorePost = { place?: import('@/shared/api/places').PlaceLabel; topics?: string[]; createdAt?: string; id: number; author: string; authorDisplayName?: string; content: string; visibility: 'public'; distanceMeters: number; attachments?: MediaAttachment[] }
+export type ExplorePost = { likes?: number; liked?: boolean; commentCount?: number; place?: import('@/shared/api/places').PlaceLabel; topics?: string[]; createdAt?: string; id: number; author: string; authorDisplayName?: string; content: string; visibility: 'public'; distanceMeters: number; attachments?: MediaAttachment[] }
 import type { ApiRequest } from '../../../shared/types/api'
 
 export type PublicCommunity = {
@@ -10,6 +10,8 @@ export type PublicCommunity = {
   description: string
   topic: string
   visibility: 'public' | 'private'
+  role?: 'owner' | 'admin' | 'member'
+  pending?: boolean
   approval?: boolean
   memberCount: number
 }

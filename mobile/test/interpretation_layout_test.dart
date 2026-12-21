@@ -1,10 +1,84 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
 
 void main() {
+  testWidgets('chat menu opens the interpreter without a floating button', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    Finder key(String value) => find.byKey(ValueKey(value));
+    // The floating interpretation shortcut was replaced by a chat menu item.
+    expect(key('global-interpretation-shortcut'), findsNothing);
+    expect(key('live-microphone'), findsNothing);
+    await tester.tap(key('mobile-chat-menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('header-interpretation'));
+    await tester.pumpAndSettle();
+    expect(key('live-microphone'), findsOneWidget);
+    expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(find.byTooltip('Âm thanh bản dịch'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.settings), findsNothing);
+    await tester.tap(key('live-audio'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.volumeX), findsOneWidget);
+    await tester.tap(key('live-language-swap'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: key('interpretation-language-source'),
+        matching: find.text('Tiếng Việt'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(key('live-close'));
+    await tester.pumpAndSettle();
+    expect(key('live-microphone'), findsNothing);
+    expect(key('mobile-chat-menu'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live language preference and controls fit a short landscape', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(640, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InterpretationScreen(
+            api: DemoApi(),
+            visible: true,
+            liveTarget: 'en',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('interpretation-language-target')),
+        matching: find.text('English'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('live-microphone')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in [
     const Size(320, 490),
     const Size(360, 640),

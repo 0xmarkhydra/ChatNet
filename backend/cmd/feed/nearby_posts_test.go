@@ -73,6 +73,7 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 	closest := insert(1, "public", `{"latitude":-78.001,"longitude":30}`)
 	tie := insert(1, "public", `{"latitude":-78.001,"longitude":30}`)
 	farther := insert(1, "public", `{"latitude":-78.02,"longitude":30}`)
+	withinTen := insert(1, "public", `{"latitude":-78.06,"longitude":30}`)
 	insert(1, "public", `{"latitude":-79,"longitude":30}`)
 	insert(0, "private", `{"latitude":-78,"longitude":30}`)
 	insert(0, "friends", `{"latitude":-78,"longitude":30}`)
@@ -85,10 +86,10 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 	}
 	handler := authx.Middleware("nearpost-test", http.HandlerFunc((&server{db: db}).nearbyPosts))
 	query := ""
-	find := func(cursor *nearbyPostCursor) ([]nearbyPost, *nearbyPostCursor) {
+	find := func(radius float64, cursor *nearbyPostCursor) ([]nearbyPost, *nearbyPostCursor) {
 		t.Helper()
 		lat, lon := -78.0, 30.0
-		body, _ := json.Marshal(nearbyPostsInput{Latitude: &lat, Longitude: &lon, RadiusKm: 5, Limit: 2, Cursor: cursor, Query: query})
+		body, _ := json.Marshal(nearbyPostsInput{Latitude: &lat, Longitude: &lon, RadiusKm: radius, Limit: 2, Cursor: cursor, Query: query})
 		req := httptest.NewRequest(http.MethodPost, "/api/posts/nearby", strings.NewReader(string(body)))
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
@@ -108,20 +109,31 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 		}
 		return result.Posts, result.Next
 	}
-	page, next := find(nil)
+	page, next := find(5, nil)
 	if len(page) != 2 || page[0].ID != tie || page[1].ID != closest || next == nil || page[0].DistanceMeters < 100 || page[0].DistanceMeters > 120 {
 		t.Fatalf("unexpected first page: %+v", page)
 	}
-	page, next = find(next)
+	if page[0].CreatedAt.IsZero() || page[0].CommentCount == nil || page[0].Comments == nil {
+		t.Fatalf("nearby post missing normal feed fields: %+v", page[0])
+	}
+	page, next = find(5, next)
 	if len(page) != 1 || page[0].ID != farther || next != nil {
 		t.Fatalf("unexpected next page: %+v", page)
+	}
+	page, next = find(10, nil)
+	if next == nil || len(page) != 2 {
+		t.Fatalf("unexpected first 10km page: %+v", page)
+	}
+	page, next = find(10, next)
+	if len(page) != 2 || page[0].ID != farther || page[1].ID != withinTen || next != nil {
+		t.Fatalf("unexpected second 10km page: %+v", page)
 	}
 
 	if _, err := db.Exec(ctx, "UPDATE posts SET place_id='wd-Q25281',topic_names=ARRAY['travel'] WHERE id=$1", farther); err != nil {
 		t.Fatal(err)
 	}
 	query = "da lat"
-	page, next = find(nil)
+	page, next = find(5, nil)
 	if len(page) != 1 || page[0].ID != farther || next != nil || page[0].Place == nil || page[0].CreatedAt.IsZero() || len(page[0].Topics) != 1 {
 		t.Fatalf("nearby metadata/search: %+v", page)
 	}

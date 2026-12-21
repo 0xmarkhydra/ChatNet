@@ -1,9 +1,9 @@
 package main
 
 import (
-	"chatnet/internal/searchx"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -13,7 +13,8 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
-	"chatnet/internal/mediax"
+	"chatnet/internal/searchx"
+	"github.com/jackc/pgx/v5"
 )
 
 type nearbyPostCursor struct {
@@ -22,20 +23,20 @@ type nearbyPostCursor struct {
 }
 
 type nearbyPostsInput struct {
-	Query     string            `json:"q,omitempty"`
 	Latitude  *float64          `json:"latitude"`
 	Longitude *float64          `json:"longitude"`
 	RadiusKm  float64           `json:"radiusKm"`
 	Limit     int               `json:"limit"`
 	Cursor    *nearbyPostCursor `json:"cursor,omitempty"`
+	Query     string            `json:"q,omitempty"`
 }
 
 func (input nearbyPostsInput) valid() bool {
-	if utf8.RuneCountInString(input.Query) > 100 || strings.ContainsRune(input.Query, 0) || input.Latitude == nil || input.Longitude == nil ||
+	if strings.ContainsRune(input.Query, 0) || input.Latitude == nil || input.Longitude == nil ||
 		math.Abs(*input.Latitude) > 90 || math.Abs(*input.Longitude) > 180 ||
 		math.IsNaN(*input.Latitude) || math.IsNaN(*input.Longitude) ||
 		math.IsNaN(input.RadiusKm) || input.RadiusKm < 1 || input.RadiusKm > 50 ||
-		input.Limit < 1 || input.Limit > 30 {
+		input.Limit < 1 || input.Limit > 30 || utf8.RuneCountInString(input.Query) > 120 {
 		return false
 	}
 	return input.Cursor == nil || (input.Cursor.DistanceMeters != nil && *input.Cursor.DistanceMeters >= 0 &&
@@ -43,16 +44,9 @@ func (input nearbyPostsInput) valid() bool {
 }
 
 type nearbyPost struct {
-	Topics            []string            `json:"topics,omitempty"`
-	Place             *placeLabel         `json:"place,omitempty"`
-	CreatedAt         time.Time           `json:"createdAt"`
-	ID                int64               `json:"id"`
-	Author            string              `json:"author"`
-	AuthorDisplayName string              `json:"authorDisplayName"`
-	Content           string              `json:"content"`
-	Visibility        string              `json:"visibility"`
-	DistanceMeters    int64               `json:"distanceMeters"`
-	Attachments       []mediax.Attachment `json:"attachments,omitempty"`
+	post
+	DistanceMeters int64 `json:"distanceMeters"`
+	originalID     int64
 }
 
 // Only opted-in public publication coordinates are used. Do not save the viewer's
@@ -68,6 +62,7 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid nearby post search")
 		return
 	}
+	query := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(input.Query))
 	var cursorDistance int64 = -1
 	var cursorID int64
 	if input.Cursor != nil {
@@ -99,14 +94,20 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
   FROM eligible WHERE lat IS NOT NULL AND lon IS NOT NULL
     AND ABS(lat-$1::double precision) <= $4::double precision/110.0
  )
- SELECT d.id,u.username,COALESCE(u.display_name,''),d.content,d.meters,p.created_at,p.topic_names,`+postPlaceSQL+`
- FROM distances d JOIN users u ON u.id=d.user_id JOIN posts p ON p.id=d.id
- LEFT JOIN places l ON l.id=p.place_id
+ SELECT p.id,u.username,COALESCE(u.display_name,''),p.content,p.likes_count,p.created_at,
+ p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0),
+ EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),
+ p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),
+ p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,d.meters,`+postPlaceSQL+`
+ FROM distances d JOIN posts p ON p.id=d.id JOIN users u ON u.id=d.user_id LEFT JOIN places l ON l.id=p.place_id
  WHERE d.meters <= $4::double precision*1000
  AND (d.meters > $5::bigint OR (d.meters=$5 AND d.id<$6::bigint))
- AND ($8::text='' OR strpos(`+searchx.FoldSQL("concat_ws(' ',u.username,u.display_name,d.content,l.name,l.aliases,array_to_string(p.topic_names,' '))")+`,`+searchx.FoldSQL("$8")+`)>0)
+ AND ($8='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
+ OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
+ OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
+ OR `+searchx.FoldSQL("concat_ws(' ',l.name,l.aliases,array_to_string(p.topic_names,' '))")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%')
  ORDER BY d.meters ASC,d.id DESC LIMIT $7`,
-		*input.Latitude, claims.UserID, *input.Longitude, input.RadiusKm, cursorDistance, cursorID, input.Limit+1, strings.TrimSpace(input.Query))
+		*input.Latitude, claims.UserID, *input.Longitude, input.RadiusKm, cursorDistance, cursorID, input.Limit+1, query)
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "nearby posts unavailable")
 		return
@@ -114,8 +115,10 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	posts := make([]nearbyPost, 0, input.Limit+1)
 	for rows.Next() {
-		p := nearbyPost{Visibility: "public"}
-		if err := rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.DistanceMeters, &p.CreatedAt, &p.Topics, &p.Place); err != nil {
+		var p nearbyPost
+		if err := rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
+			&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &p.originalID, &p.Saved,
+			&p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.DistanceMeters, &p.Place); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "nearby posts unavailable")
 			return
 		}
@@ -132,8 +135,25 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		last := posts[len(posts)-1]
 		next = &nearbyPostCursor{DistanceMeters: &last.DistanceMeters, ID: last.ID}
 	}
-	for i := range posts {
-		posts[i].Attachments = s.postAttachments(ctx, posts[i].ID)
+	result := make([]nearbyPost, 0, len(posts))
+	for _, entry := range posts {
+		if err := s.attachPostReactions(ctx, &entry.post, claims.UserID); err != nil {
+			httpx.Error(w, 503, "nearby post reactions unavailable")
+			return
+		}
+		if err := s.attachCommentPreview(r.WithContext(ctx), &entry.post, claims.UserID); err != nil {
+			httpx.Error(w, 503, "nearby post comments unavailable")
+			return
+		}
+		entry.Attachments = s.postAttachments(ctx, entry.ID)
+		if err := s.attachRepost(ctx, &entry.post, entry.originalID, claims.UserID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			httpx.Error(w, 503, "nearby repost unavailable")
+			return
+		}
+		result = append(result, entry)
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"posts": posts, "nextCursor": next})
+	httpx.JSON(w, http.StatusOK, map[string]any{"posts": result, "nextCursor": next})
 }

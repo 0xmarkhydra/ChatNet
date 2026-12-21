@@ -1,7 +1,12 @@
+import type { ReactNode } from 'react'
+import type { Conversation } from '../../features/chat'
+import type { useFeedUiState } from '../../features/feed/hooks/useFeedUiState'
+import { applyPostLikePreviews } from '../../features/feed/utils/applyPostLikePreviews'
+import CommunityBoard from '../../features/feed/components/CommunityBoard'
+import FeedCommunitiesList from '../../features/feed/components/FeedCommunitiesList'
 import type { ComponentProps } from "react";
 import FeedSection from "../../features/feed/components/FeedSection";
 import FeedPostDetail from "../../features/feed/components/FeedPostDetail";
-import ExplorePosts from "../../features/discover/components/ExplorePosts";
 import CommunitySuggestions from "../../features/discover/components/CommunitySuggestions";
 import { createFeedSectionBindings } from "../../features/feed/components/createFeedSectionBindings";
 import type { createFeedSurfacePresentation } from "../../features/feed/components/createFeedSurfacePresentation";
@@ -15,7 +20,6 @@ import { selectDisplayedFeedPosts } from "../selectors/feedListSelector";
 type Feed = ComponentProps<typeof FeedSection>;
 type Detail = ComponentProps<typeof FeedPostDetail>;
 const fields = {
-  inbox: ["conversations", "conversationLoadingMore", "hasMoreConversations", "loadMoreConversations"],
   contacts: ["friends", "friendRequests"],
   search: ["friendBusyIds"],
   profile: ["isProfileDesktop", "profileMedia"],
@@ -23,9 +27,10 @@ const fields = {
 type Owners = { [Group in keyof typeof fields]: Pick<Feed, (typeof fields)[Group][number]> };
 type Bindings = Parameters<typeof createFeedSectionBindings>[0];
 type Options = Owners & {
+  inbox: { conversations: Conversation[] };
   story: Pick<ReturnType<typeof useStoryActions>, "retryStory" | "cancelStory" | "pendingStoryView">;
   bindings: {
-    ui: Bindings["ui"] & Pick<Detail, "commentSortOrder" | "likePreviews" | "setCommentSortOrder">;
+    ui: Bindings["ui"] & Pick<ReturnType<typeof useFeedUiState>, "openCommunity" | "communityPosts"> & Pick<Detail, "commentSortOrder" | "likePreviews" | "setCommentSortOrder">;
     data: Bindings["data"] & Pick<Parameters<typeof selectDisplayedFeedPosts>[0], "savedPosts">;
     mutations: Bindings["mutations"] & Pick<ReturnType<typeof useFeedMutationRuntime>, "closeFeedPostDetails" | "closeFeedCommentDetail" | "focusedCommentRootId" | "openFeedPostDetails" | "like" | "openEditPost" | "removeFeedPost" | "syncFeedPost">;
   };
@@ -34,11 +39,8 @@ type Options = Owners & {
   tab: Tab;
   detailCommentId: number | null;
   feedQuery: string;
-  phoneSearchLayout: boolean;
-  mobileQuery: string;
-  communityTitle: string;
   closeLabel: string;
-  view: Pick<Feed, "actOnFriend" | "onScrollPosition" | "mediaUploading" | "name" | "onSearchSubmit" | "openVisitor" | "setActiveConversationId" | "setChatListFilter" | "setStoryDraft" | "switchTab">;
+  view: Pick<Feed, "actOnFriend" | "onScrollPosition" | "mediaUploading" | "name" | "onSearchSubmit" | "openVisitor" | "setStoryDraft" | "switchTab"> & { setActiveConversationId: (id: number) => void; setChatListFilter: (filter: "all") => void };
   detail: Pick<Detail, "apiFetch" | "friendTaggedNames" | "onReactionUsers" | "onShareToChat" | "session" | "setNotice" | "targetLanguage" | "translationPreferencesLoaded">;
 };
 
@@ -47,19 +49,28 @@ export function createFeedPagePresentation(o: Options) {
   const { activePost, feedRoutePostId, visiblePosts } = o.surface;
   const { ui, data, mutations } = o.bindings;
   const { view, presentation, detailCommentId } = o;
-  const query = o.mobileQuery.trim().toLocaleLowerCase("vi-VN");
-  const conversations = o.phoneSearchLayout && ui.feedCommunitiesOpen && query
-    ? o.inbox.conversations.filter(item => item.name.toLocaleLowerCase("vi-VN").includes(query))
-    : o.inbox.conversations;
+  const openChat = (id: number) => {
+    view.switchTab("chat");
+    view.setChatListFilter("all");
+    view.setActiveConversationId(id);
+  };
   const communityCard = <CommunitySuggestions
-    title={o.communityTitle}
     joinedItems={o.inbox.conversations.filter(group => group.type === "group").slice(0, 3).map(group => ({
       id: group.id, name: group.name, memberCount: group.memberCount, avatarUrl: group.avatarUrl,
     }))}
-    onViewAll={() => view.switchTab("discover")}
-    onOpenJoined={id => { view.switchTab("chat"); view.setChatListFilter("all"); view.setActiveConversationId(id); }}
+    onViewAll={() => ui.openCommunity()}
+    onOpenJoined={ui.openCommunity}
   />;
   return {
+    renderCommunities: (id: number | undefined, search: string, suggestions: ReactNode) => id ? (
+      <div className="mx-auto w-full min-w-0 max-w-[700px] overflow-clip rounded-2xl border border-border-subtle bg-card" data-slot="threads-feed">
+        <CommunityBoard key={id} id={id} posts={ui.communityPosts} setPosts={ui.setCommunityPosts}
+          onOpenChat={openChat} upload={presentation.uploadMediaFiles} uploading={Boolean(view.mediaUploading)}
+          render={items => presentation.renderPosts(applyPostLikePreviews(items, ui.likePreviews), o.profile.isProfileDesktop, undefined, 'thread')} />
+      </div>
+    ) : (
+      <FeedCommunitiesList groups={o.inbox.conversations} search={search} onOpen={openChat}>{suggestions}</FeedCommunitiesList>
+    ),
     detail: activePost ? <FeedPostDetail
       {...o.detail}
       {...pickViewProps(ui, ["commentSortOrder", "likePreviews", "setCommentSortOrder"])}
@@ -79,7 +90,6 @@ export function createFeedPagePresentation(o: Options) {
       {feedRoutePostId > 0 && !activePost ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"><button type="button" onClick={mutations.closeFeedPostDetails} className="rounded-lg border border-border px-4 py-2">{o.closeLabel}</button></div> : null}
       <FeedSection
         {...createFeedSectionBindings(o.bindings)}
-        {...pickViewProps(o.inbox, fields.inbox)}
         {...pickViewProps(o.contacts, fields.contacts)}
         {...pickViewProps(o.search, fields.search)}
         {...pickViewProps(o.profile, fields.profile)}
@@ -87,12 +97,10 @@ export function createFeedPagePresentation(o: Options) {
         pendingStory={o.story.pendingStoryView}
         {...view}
         hidden={feedRoutePostId > 0}
-        conversations={conversations}
         normalizedSearch={o.feedQuery.trim().toLocaleLowerCase("vi-VN")}
         communityCard={communityCard}
-        nearbyPosts={ui.feedFilter === "nearby" ? <ExplorePosts key={o.detail.session.sessionId} request={o.detail.apiFetch} preview={false} onViewAll={() => {}} query={o.feedQuery} fixedRadiusKm={10} /> : null}
         renderPosts={presentation.renderPosts}
-        searchedPosts={selectDisplayedFeedPosts({ searchActive: data.feedSearchActive, searchPosts: data.postSearch.posts, savedPosts: data.savedPosts, followingPosts: data.followingFeed.posts, visiblePosts, filter: ui.feedFilter, likePreviews: ui.likePreviews })}
+        searchedPosts={selectDisplayedFeedPosts({ searchActive: data.feedSearchActive, searchPosts: data.postSearch.posts, savedPosts: data.savedPosts, followingPosts: data.followingFeed.posts, nearbyPosts: data.nearbyFeed?.posts, visiblePosts, filter: ui.feedFilter, likePreviews: ui.likePreviews })}
       />
     </>,
   };

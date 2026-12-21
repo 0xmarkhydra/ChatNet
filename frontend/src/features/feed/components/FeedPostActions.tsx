@@ -7,9 +7,11 @@ import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { createPortal } from 'react-dom'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { postShareUrl } from '../utils/postSharing'
-import { Bookmark, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkPlus, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
 import '../styles/feed-actions.css'
 import { threadPostActionClassName } from './postCompactActions'
+import { SaveToCollectionDialog } from '@/features/collection-save'
+import { SessionContext } from '@/shared/context/SessionContext'
 
 export type FeedActionPost = {
   id: number
@@ -54,6 +56,8 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   const quickRepost = post.repostKind === 'quick'
   const deleteLabel = quickRepost ? 'Bỏ đăng lại' : 'Xóa bài viết'
   const portalContainer = useContext(ModalPortalContext)
+  const session = useContext(SessionContext)
+  const [collectionOpen, setCollectionOpen] = useScopedState<boolean>(post.id, false)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const [open, setOpen] = useState(false)
@@ -247,6 +251,9 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
                 <button type="button" disabled={busy} onClick={() => void savePost()}>
                   <Bookmark size={19} />{saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
                 </button>
+                {session && <button type="button" disabled={busy} onClick={() => { close(); setCollectionOpen(true) }}>
+                  <BookmarkPlus size={19} />{trUi('profile.boardSaveTo')}
+                </button>}
                 <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
                   <Share2 size={19} />{trUi("feed.sharePost")}</button>
                 <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback, true) }}>
@@ -271,6 +278,8 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
         </div>,
         portalContainer ?? document.body,
       )}
+      {collectionOpen && <SaveToCollectionDialog request={request} reference={{ placeId: null, postId: post.id }} title={post.content.trim().slice(0, 140) || trUi('feed.post')}
+        onClose={() => { setCollectionOpen(false); trigger.current?.focus() }} onSaved={message => onFeedback(message, 'success')} />}
     </div>
   )
 }

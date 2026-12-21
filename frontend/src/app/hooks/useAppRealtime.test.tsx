@@ -128,7 +128,20 @@ describe('app SSE subscription lifecycle', () => {
       const newSocket = FakeEventSource.instances[1]
       await act(async () => newSocket.onopen?.())
       expect(syncNew).toHaveBeenCalledTimes(3) // Visibility resumes membership reconciliation.
+
+      // Privacy invalidation is a hard boundary, not a passive duplicate.
+      const pending: Array<() => void> = []
+      syncNew.mockImplementation(() => new Promise<void>(resolve => { pending.push(resolve) }))
+      await act(async () => window.dispatchEvent(new Event('online')))
+      expect(syncNew).toHaveBeenCalledTimes(4)
+      await act(async () => newSocket.emit('update', { type: 'privacy.updated' }))
+      expect(syncNew).toHaveBeenCalledTimes(5)
+      expect(required.responseCache.current.invalidate).toHaveBeenCalledWith(expect.arrayContaining(['messages', 'conversations', 'friends']))
+      await act(async () => pending[0]())
+      await act(async () => window.dispatchEvent(new Event('online')))
+      expect(syncNew).toHaveBeenCalledTimes(5)
       await act(async () => root.unmount())
+      await act(async () => pending[1]())
       expect(newSocket.closed).toBe(true)
       const syncCalls = syncNew.mock.calls.length
       await act(async () => window.dispatchEvent(new Event('online')))

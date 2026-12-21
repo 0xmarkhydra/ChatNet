@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'data/chat_local_state.dart';
 import 'feed_story_create_sheet.dart';
+import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -872,7 +873,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       return Center(
         child: AspectRatio(
           aspectRatio: v.value.aspectRatio,
-          child: VideoPlayer(v),
+          child: DarkImageGuard(child: VideoPlayer(v)),
         ),
       );
     }
@@ -891,7 +892,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
               WidgetsBinding.instance.addPostFrameCallback(
                 (_) => _imageReady(attempt),
               );
-              return child;
+              return DarkImageGuard(child: child);
             }
             return const Center(
               child: CircularProgressIndicator(color: Colors.white),
@@ -1219,6 +1220,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             cacheWidth: _storyDecodeWidth(context),
             fit: BoxFit.contain,
             webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+            frameBuilder: DarkImageGuard.frame,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         );

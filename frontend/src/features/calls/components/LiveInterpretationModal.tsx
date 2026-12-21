@@ -40,6 +40,20 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
   const openPicker = (which: 'source' | 'target') => { setQuery(''); setPicker(which) }
   const closeModal = () => { stop(); onClose() }
 
+  useEffect(() => {
+    if (!active || !navigator.wakeLock) return
+    let closed = false
+    let lock: WakeLockSentinel | undefined
+    void navigator.wakeLock.request('screen').then(value => {
+      if (closed) return value.release()
+      lock = value
+    }).catch(() => { /* Low power mode may deny screen wake locks. */ })
+    return () => {
+      closed = true
+      void lock?.release().catch(() => {})
+    }
+  }, [active])
+
   const release = useCallback(() => {
     generation.current++
     clearTimeout(retryTimer.current)
@@ -77,15 +91,16 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
     openTurns.current.clear()
     const id = ++generation.current
     const current = () => generation.current === id
-    let connected = false
+    let connectedAt: number | undefined
     session.current = startAmbientLive({
       request, source, target, speakerAware: false, audio: true,
       onSpeaking: value => { if (current()) setSpeaking(value) },
       onAudioUnavailable: () => { if (current()) setAudioUnavailable(true) },
-      onReady: () => { if (current()) { connected = true; setPhase('live') } },
+      onReady: () => { if (current()) { connectedAt = Date.now(); setPhase('live') } },
       onError: code => {
         if (!current()) return
-        if (connected && !retry && (code === 'network_disconnected' || code === 'provider_disconnected') && document.visibilityState !== 'hidden' && navigator.onLine) {
+        // Each healthy 30-minute session gets a fresh retry, not a reconnect loop.
+        if (connectedAt !== undefined && (!retry || Date.now() - connectedAt >= 60_000) && (code === 'network_disconnected' || code === 'provider_disconnected') && document.visibilityState !== 'hidden' && navigator.onLine) {
           release()
           setSpeaking(false)
           setPhase('connecting')

@@ -39,6 +39,8 @@ describe('travel passport API contract', () => {
   it('rejects malformed payloads and mismatched ownership', () => {
     expect(() => parseTravelPassport([], false)).toThrow()
     expect(() => parseTravelPassport(summary, true)).toThrow()
+    expect(() => parseTravelPassport({ ...summary, visibility: ['details'] }, false)).toThrow()
+    expect(() => parseTravelPassport({ ...summary, geographyStatus: ['ready'] }, false)).toThrow()
   })
   it('uses the authenticated request transport with encoded username, abort and no-store', async () => {
     const signal = new AbortController().signal
@@ -58,6 +60,7 @@ describe('travel passport writes', () => {
     expect(await saveTravelTrip(request, trip, signal)).toEqual(trip)
     expect(request).toHaveBeenCalledWith('/api/feed/travel/me/trips/test-trip', expect.objectContaining({ method: 'PUT', body: JSON.stringify(trip), signal }))
     await expect(saveTravelTrip(async () => new Response(JSON.stringify({ ...trip, id: 'other' })), trip, signal)).rejects.toThrow()
+    await expect(saveTravelTrip(async () => Response.json({ ...trip, shared: false }), trip, signal)).rejects.toThrow()
   })
   it('preserves the 409 conflict status instead of assuming a JSON error', async () => {
     await expect(saveTravelTrip(async () => new Response('conflict', { status: 409 }), trip, signal)).rejects.toMatchObject({ status: 409 })
@@ -77,5 +80,6 @@ describe('travel passport writes', () => {
     await deleteTravelTrip(remove, trip.id, signal)
     await deleteTravelTrip(remove, trip.id, signal)
     expect(remove).toHaveBeenCalledTimes(2)
+    await expect(deleteTravelTrip(async () => new Response('ok'), trip.id, signal)).rejects.toThrow('Invalid delete acknowledgement')
   })
 })

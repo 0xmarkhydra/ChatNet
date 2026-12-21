@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestInterpretationEventsTwoDirections(t *testing.T) {
@@ -34,6 +37,17 @@ func TestInterpretationTicketRequiresAuthentication(t *testing.T) {
 	(&server{}).createInterpretationSession(w, r)
 	if w.Code != 401 {
 		t.Fatalf("status=%d", w.Code)
+	}
+}
+
+func TestInterpretationPreservesSpeakerVoices(t *testing.T) {
+	t.Setenv("GEMINI_INTERPRETATION_MODEL", "")
+	for _, target := range []string{"vi", "zh"} {
+		setup := interpretationSetup(target)["setup"].(map[string]any)
+		generation := setup["generationConfig"].(map[string]any)
+		if setup["model"] != "models/gemini-4-live-translate" || generation["speechConfig"] != nil {
+			t.Fatal("a fixed voice would replace every participant's voice")
+		}
 	}
 }
 
@@ -87,5 +101,207 @@ func TestInterpretationAudioEvents(t *testing.T) {
 	}
 	if got := interpretationEvents(raw, "en", "vi"); len(got) != 0 {
 		t.Fatalf("legacy text events changed: %+v", got)
+	}
+}
+
+func TestInterpretationLanguageDecision(t *testing.T) {
+	for _, pair := range [][2]string{{"ja", "ko"}, {"de", "fr"}, {"vi", "zh-Hans"}, {"zh-Hant", "en"}} {
+		ticket := interpretationTicket{Source: pair[0], Target: pair[1]}
+		for label, want := range map[string]string{"A": pair[0], "B": pair[1], pair[0]: pair[0], pair[1]: pair[1], "X": "", "other": ""} {
+			got, err := detectedLanguage(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"[\"`+label+`\",\"hello\",\"bonjour\"]"}]}}]}`), ticket)
+			if got.source != want || (err != nil) != (label == "other") {
+				t.Fatalf("%v %s: %q %v", pair, label, got, err)
+			}
+		}
+	}
+}
+
+func TestInterpretationShortReplies(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	voice := make([]byte, 1280)
+	for i := 1; i < len(voice); i += 4 {
+		voice[i] = 32
+	}
+	quiet := make([]byte, len(voice))
+	for _, frames := range []int{1, 6} {
+		for i := 0; i < frames; i++ {
+			vad.push(voice, false)
+		}
+		var got []byte
+		for i := 0; i < 12; i++ {
+			if chunk := vad.push(quiet, false); chunk != nil {
+				got = chunk
+			}
+		}
+		if (len(got) > 0) != (frames == 6) {
+			t.Fatalf("%d voice frames: got %d bytes", frames, len(got))
+		}
+	}
+}
+
+func TestInterpretationRouteReplies(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	turns := make(chan []byte, 4)
+	for _, i := range []byte{1, 0, 2, 3} {
+		turns <- []byte{i}
+	}
+	close(turns)
+	replies := routeReplies(ctx, interpretationTicket{Source: "ja", Target: "de"}, turns, func(_ context.Context, ticket interpretationTicket, pcm []byte) (interpretedTurn, error) {
+		if pcm[0] == 0 {
+			return interpretedTurn{}, nil
+		}
+		a, b := ticket.Source, ticket.Target
+		if pcm[0] == 2 {
+			a, b = b, a
+		}
+		return interpretedTurn{source: a, target: b}, nil
+	})
+	for i, source := range []string{"ja", "de", "ja"} {
+		select {
+		case r := <-replies:
+			if r.source != source || len(r.pcm) != 1 || r.pcm[0] != byte(i+1) {
+				t.Fatalf("wrong voice or direction at turn %d", i+1)
+			}
+		case <-ctx.Done():
+			t.Fatal("lost queued turn")
+		}
+	}
+}
+
+func TestInterpretationMeetingBackground(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	frame := make([]byte, 1280)
+	for i := 0; i < 27; i++ {
+		// 600 ms of speech followed by 480 ms of quieter room noise.
+		for j := 1; j < len(frame); j += 4 {
+			if i < 15 {
+				frame[j] = 32
+			} else {
+				frame[j] = 4
+			}
+		}
+		if got := vad.push(frame, false); got != nil {
+			if i < 26 {
+				t.Fatal("speech cut too early")
+			}
+			return
+		}
+	}
+	t.Fatal("background noise kept the turn open")
+}
+
+func TestInterpretationTextDoesNotWaitForAudio(t *testing.T) {
+	for _, device := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		replies := make(chan routedReply, 2)
+		for _, text := range []string{"one", "two"} {
+			replies <- routedReply{interpretedTurn: interpretedTurn{source: "de", target: "en", translation: text}}
+		}
+		events := make(chan any, 8)
+		blocked := make(chan struct{}, 2)
+		go deliverReplies(ctx, replies, func(event any) error { events <- event; return nil }, device, func(ctx context.Context, _ interpretedTurn, _ string) ([]byte, error) {
+			blocked <- struct{}{}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		texts, reads := 0, 0
+		for texts < 2 || device && reads < 2 {
+			select {
+			case e := <-events:
+				switch msg := e.(type) {
+				case interpretationEvent:
+					if msg.Type == "translated" {
+						texts++
+					}
+				case map[string]string:
+					if msg["type"] == "read" {
+						reads++
+					}
+				}
+			case <-ctx.Done():
+				t.Fatalf("device=%v: text stalled behind speech", device)
+			}
+		}
+		if device {
+			select {
+			case <-blocked:
+				t.Fatal("device mode called remote speech")
+			default:
+			}
+		} else {
+			select {
+			case <-blocked:
+			case <-ctx.Done():
+				t.Fatal("missing speech request")
+			}
+		}
+		cancel()
+	}
+}
+
+func TestInterpretationQuotaFallsBackOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	replies := make(chan routedReply, 2)
+	reads := make(chan string, 2)
+	for _, text := range []string{"one", "two"} {
+		replies <- routedReply{interpretedTurn: interpretedTurn{source: "de", target: "en", translation: text}}
+	}
+	calls := 0
+	go deliverReplies(ctx, replies, func(event any) error {
+		if msg, ok := event.(map[string]string); ok && msg["type"] == "read" {
+			reads <- msg["text"]
+		}
+		return nil
+	}, false, func(context.Context, interpretedTurn, string) ([]byte, error) { calls++; return nil, errGeminiQuota })
+	for _, want := range []string{"one", "two"} {
+		select {
+		case got := <-reads:
+			if got != want {
+				t.Fatalf("got %s want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal("device speech missing")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("repeated requests after quota: %d", calls)
+	}
+}
+
+func TestInterpretationKeepsMidSentencePause(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	frame := make([]byte, 1280)
+	for i := 0; i < 52; i++ {
+		clear(frame)
+		if i < 15 || i >= 25 && i < 40 {
+			for j := 1; j < len(frame); j += 4 {
+				frame[j] = 32
+			}
+		}
+		got := vad.push(frame, false)
+		if got != nil && i < 40 {
+			t.Fatal("400ms pause split a sentence")
+		}
+		if i == 51 && len(got) != 52*len(frame) {
+			t.Fatal("lost start or end of utterance")
+		}
+	}
+}
+
+func TestInterpretationSteadyBackground(t *testing.T) {
+	pcm := make([]byte, speakerPCMSecond)
+	for i := 1; i < len(pcm); i += 4 {
+		pcm[i] = 8
+	}
+	if !steadyBackground(pcm) || steadyBackground(pcm[:speakerPCMSecond/4]) {
+		t.Fatal("only sustained steady noise should be rejected")
+	}
+	for i := 1; i < len(pcm)/2; i += 4 {
+		pcm[i] = 32
+	}
+	if steadyBackground(pcm) {
+		t.Fatal("variable speech energy rejected")
 	}
 }

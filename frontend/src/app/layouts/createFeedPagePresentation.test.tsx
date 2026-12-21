@@ -29,18 +29,18 @@ function conversation(id: number, name: string, type: Conversation["type"] = "gr
 function fixture(): Options {
   const noop = vi.fn();
   const bindings = {
-    ui: { feedFilter: "saved", feedCommunitiesOpen: true, commentSortOrder: "newest", likePreviews: { 7: true }, setCommentSortOrder: noop },
+    ui: { openCommunity: vi.fn(), feedFilter: "saved", feedCommunitiesOpen: true, commentSortOrder: "newest", likePreviews: { 7: true }, setCommentSortOrder: noop },
     data: { feedSearchActive: false, postSearch: { posts: [] }, followingFeed: { posts: [] }, savedPosts: [post] },
     mutations: { closeFeedPostDetails: noop, closeFeedCommentDetail: vi.fn(), focusedCommentRootId: vi.fn(() => 11), openFeedPostDetails: noop, like: noop, openEditPost: noop, removeFeedPost: noop, syncFeedPost: noop },
   } as unknown as Options["bindings"];
   return {
     bindings, surface: { activePost: null, feedRoutePostId: 0, visiblePosts: [] },
-    presentation: { friendTaggedNames: {}, openPostDetailProfile: noop, renderPostDiscussion: vi.fn(() => <div />), refreshAfterRepost: noop, renderPosts: () => [] },
-    inbox: { conversations: [conversation(1, "Bạn bè", "direct"), conversation(2, "Du lịch"), conversation(3, "Âm nhạc"), conversation(4, "Du lịch Việt"), conversation(5, "Khác")], conversationLoadingMore: false, hasMoreConversations: true, loadMoreConversations: noop },
+    presentation: { uploadMediaFiles: async () => [], friendTaggedNames: {}, openPostDetailProfile: noop, renderPostDiscussion: vi.fn(() => <div />), refreshAfterRepost: noop, renderPosts: () => [] },
+    inbox: { conversations: [conversation(1, "Bạn bè", "direct"), conversation(2, "Du lịch"), conversation(3, "Âm nhạc"), conversation(4, "Du lịch Việt"), conversation(5, "Khác")] },
     contacts: { friends: [], friendRequests: [] }, search: { friendBusyIds: new Set() },
     profile: { isProfileDesktop: false, profileMedia: null }, story: { retryStory: noop, cancelStory: noop, pendingStoryView: { status: "posting", percent: 99, kind: "Ảnh" } },
-    tab: "feed", detailCommentId: null, feedQuery: "  HELLO ", phoneSearchLayout: true, mobileQuery: " DU LỊCH ",
-    communityTitle: "Community", closeLabel: "Close",
+    tab: "feed", detailCommentId: null, feedQuery: "  HELLO ",
+    closeLabel: "Close",
     view: { actOnFriend: noop, onScrollPosition: noop, mediaUploading: null, name: "me", onSearchSubmit: noop, openVisitor: noop, setActiveConversationId: vi.fn(), setChatListFilter: vi.fn(), setStoryDraft: noop, switchTab: vi.fn() },
     detail: { apiFetch: noop, friendTaggedNames: {}, onReactionUsers: noop, onShareToChat: noop, session: { token: "", sessionId: "s", user: { id: 1, username: "me", displayName: "Me", email: "" } }, setNotice: noop, targetLanguage: "en", translationPreferencesLoaded: true },
   };
@@ -51,18 +51,19 @@ function feedProps(result: ReturnType<typeof createFeedPagePresentation>): FeedS
 it("preserves source selection, optimistic previews and the unfiltered community card", () => {
   const options = fixture();
   const props = feedProps(createFeedPagePresentation(options));
-  expect(props.conversations.map(item => item.id)).toEqual([2, 4]);
+  const directory = createFeedPagePresentation(options).renderCommunities(undefined, "du lịch", null);
+  expect(directory.props.search).toBe("du lịch");
+  expect(directory.props.groups).toBe(options.inbox.conversations);
   expect(props.normalizedSearch).toBe("hello");
   expect(props.pendingStory).toEqual(options.story.pendingStoryView);
   expect(props.searchedPosts[0]).toMatchObject({ id: 7, liked: true, likes: 3 });
   expect(post.liked).toBe(false);
-  expect(feedProps(createFeedPagePresentation({ ...options, phoneSearchLayout: false })).conversations).toBe(options.inbox.conversations);
   const community = (props.communityCard as ReactElement<ComponentProps<typeof CommunitySuggestions>>).props;
   expect(community.joinedItems?.map(item => item.id)).toEqual([2, 3, 4]);
   community.onOpenJoined?.(4);
-  expect(options.view.switchTab).toHaveBeenCalledWith("chat");
-  expect(options.view.setChatListFilter).toHaveBeenCalledWith("all");
-  expect(options.view.setActiveConversationId).toHaveBeenCalledWith(4);
+  expect(options.bindings.ui.openCommunity).toHaveBeenCalledWith(4);
+  community.onViewAll?.();
+  expect(options.bindings.ui.openCommunity).toHaveBeenCalledWith();
 });
 it("keeps the feed mounted through routed details and closes the selected comment thread", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
