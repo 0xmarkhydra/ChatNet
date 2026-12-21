@@ -63,7 +63,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+    await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();

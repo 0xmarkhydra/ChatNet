@@ -23,7 +23,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = DemoApi();
-    await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+    await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.byKey(const ValueKey('nav-profile')));
     await tapVisible(

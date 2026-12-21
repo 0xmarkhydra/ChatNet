@@ -9,15 +9,11 @@ import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
-Future<void> openContacts(
-  WidgetTester tester,
-  DemoApi api, {
-  bool oledPreview = false,
-}) async {
+Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(SocoApp(api: api, oledPreview: oledPreview));
+  await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('nav-contacts')));
   await tester.pumpAndSettle();
@@ -67,7 +63,7 @@ void main() {
         darkModeNotifier.value = false;
       });
       final api = DemoApi();
-      await openContacts(tester, api, oledPreview: true);
+      await openContacts(tester, api);
       await selectContactSection(tester, 2);
       final panel = tester.widget<Container>(
         find.byKey(const ValueKey('contacts-invitation-panel')),
@@ -143,9 +139,9 @@ void main() {
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
     final row = find.byKey(const ValueKey('friend-row-2'));
     final add = find.byKey(const ValueKey('contacts-add-friend'));
-    expect(tester.getSize(tab).height, 36);
+    expect(tester.getSize(tab).height, 44);
     expect(tester.getSize(row), const Size(355, 60));
-    expect(tester.getSize(add), const Size.square(40));
+    expect(tester.getSize(add), const Size.square(44));
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
@@ -253,7 +249,7 @@ void main() {
     });
     final api = DemoApi()..stories.clear();
     addTearDown(api.dispose);
-    await openContacts(tester, api, oledPreview: true);
+    await openContacts(tester, api);
     await selectContactSection(tester, 1);
     final groups = find.byKey(const ValueKey('contacts-group-directory-panel'));
     final surface =

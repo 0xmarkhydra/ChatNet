@@ -95,7 +95,7 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
       child: Container(
         decoration: BoxDecoration(
-          color: widget.useDarkPalette ? colors.surface : Colors.white,
+          color: widget.useDarkPalette ? colors.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
         ),
         height: 44,

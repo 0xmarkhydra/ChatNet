@@ -82,9 +82,7 @@ void main() {
         SocoDarkColors.surface,
       );
       final selected = key('explore-tab-people');
-      final pill = tester.widget<AnimatedContainer>(
-        find.descendant(of: selected, matching: find.byType(AnimatedContainer)),
-      );
+      final pill = tester.widget<AnimatedContainer>(selected);
       expect(
         (pill.decoration! as BoxDecoration).color,
         SocoDarkColors.surfaceSoft,
@@ -98,12 +96,7 @@ void main() {
           (SocoDarkColors.surfaceSoft.computeLuminance() + .05);
       expect(contrast, greaterThanOrEqualTo(4.5));
       await tap(tester, 'explore-tab-posts');
-      final chosen = tester.widget<AnimatedContainer>(
-        find.descendant(
-          of: key('explore-tab-posts'),
-          matching: find.byType(AnimatedContainer),
-        ),
-      );
+      final chosen = tester.widget<AnimatedContainer>(key('explore-tab-posts'));
       expect(
         (chosen.decoration! as BoxDecoration).color,
         SocoDarkColors.surfaceSoft,
@@ -183,7 +176,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('test-strip'));
-    final legacy = tester.widget<Container>(
+    final background = tester.widget<Container>(
       find
           .ancestor(
             of: key('test-strip-scroll'),
@@ -191,7 +184,7 @@ void main() {
           )
           .first,
     );
-    expect((legacy.decoration! as BoxDecoration).color, Colors.white);
+    expect((background.decoration! as BoxDecoration).color, Colors.transparent);
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
@@ -276,7 +269,7 @@ void main() {
       final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 36);
+      expect(friendsRect.height, 44);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);

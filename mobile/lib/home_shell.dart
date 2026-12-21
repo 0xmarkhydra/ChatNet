@@ -641,8 +641,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ? _expandedHeaderSearch()
           : Row(
               children: [
-                SocoLogo(size: compact ? 32 : 40),
-                SizedBox(width: compact ? 10 : 10),
+                if (!compact || tab != SocoTab.feed) ...[
+                  SocoLogo(size: compact ? 32 : 40),
+                  const SizedBox(width: 10),
+                ],
                 if (compact)
                   Expanded(
                     child: Text(

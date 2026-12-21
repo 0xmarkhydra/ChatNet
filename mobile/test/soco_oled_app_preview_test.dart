@@ -8,16 +8,16 @@ import 'package:soco/demo.dart';
 
 void main() {
   testWidgets(
-    'DS-007 preview maps Sáng, Tối and Theo hệ thống at the app root',
+    'DS-007 defaults to OLED and maps Sáng, Tối and Theo hệ thống at the app root',
     (tester) async {
-      FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+      FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() {
         appearanceNotifier.value = SocoAppearance.light;
         darkModeNotifier.value = false;
         tester.platformDispatcher.clearPlatformBrightnessTestValue();
       });
       final api = DemoApi();
-      await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+      await tester.pumpWidget(SocoApp(api: api));
       for (var step = 0; step < 6; step++) {
         await tester.pump(const Duration(milliseconds: 200));
       }

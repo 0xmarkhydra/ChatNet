@@ -22,10 +22,9 @@ import 'localization.dart';
 import 'theme.dart';
 
 class SocoApp extends StatefulWidget {
-  const SocoApp({super.key, required this.api, this.oledPreview = false});
+  const SocoApp({super.key, required this.api});
 
   final Api api;
-  final bool oledPreview;
 
   @override
   State<SocoApp> createState() => _SocoAppState();
@@ -224,8 +223,8 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
-    MaterialApp materialApp(SocoAppearance? previewAppearance) {
-      final mode = switch (previewAppearance) {
+    MaterialApp materialApp(SocoAppearance appearance) {
+      final mode = switch (appearance) {
         SocoAppearance.dark => ThemeMode.dark,
         SocoAppearance.system => ThemeMode.system,
         _ => ThemeMode.light,
@@ -234,13 +233,13 @@ class _SocoAppState extends State<SocoApp> {
         title: 'Sovo',
         debugShowCheckedModeBanner: false,
         theme: buildSocoTheme(),
-        darkTheme: previewAppearance == null ? null : buildSocoDarkTheme(),
+        darkTheme: buildSocoDarkTheme(),
         themeMode: mode,
         builder: (context, child) => SocoMotionScope(
           preference: _motion,
           child: SocoMotionMedia(
             child: DarkModeScope(
-              legacyFilter: previewAppearance == null,
+              legacyFilter: false,
               child: kIsWeb && kDebugMode
                   ? child!
                   : ShadTheme(
@@ -270,12 +269,10 @@ class _SocoAppState extends State<SocoApp> {
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: kDebugMode && widget.oledPreview
-            ? ValueListenableBuilder<SocoAppearance>(
-                valueListenable: appearanceNotifier,
-                builder: (_, appearance, _) => materialApp(appearance),
-              )
-            : materialApp(null),
+        child: ValueListenableBuilder<SocoAppearance>(
+          valueListenable: appearanceNotifier,
+          builder: (_, appearance, _) => materialApp(appearance),
+        ),
       ),
     );
   }

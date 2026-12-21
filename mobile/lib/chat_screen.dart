@@ -3137,9 +3137,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       color: folderBadge
           ? const Color(0xFF73A5D9)
           : muted
-          ? (railBadge
-                ? const Color(0xFFBFC3C6)
-                : Theme.of(context).colorScheme.onSurfaceVariant)
+          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
           : socoBlue,
       border: railBadge
           ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
@@ -3423,7 +3421,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     }
     return MobileSubtabBar(
-      useDarkPalette: Theme.of(context).brightness == Brightness.dark,
       labels: [for (final tab in tabs) tab.name],
       tabKeys: [
         for (final tab in tabs)
