@@ -21,7 +21,64 @@ class _TravelApi extends DemoApi {
   }
 }
 
+class _RetryTravelApi extends _TravelApi {
+  _RetryTravelApi()
+    : super({'isOwner': true, 'geographyStatus': 'ready', 'tripsCount': 2});
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final result = await super.request(method, path, body);
+    if (calls.length == 1) throw StateError('fixture unavailable');
+    return result;
+  }
+}
+
 void main() {
+  for (final (size, scale) in [
+    (const Size(568, 320), 2.0),
+    (const Size(320, 240), 2.5),
+  ]) {
+    testWidgets('DM-18 OLED error Retry works at $size, text $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RetryTravelApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: TravelPassportSummaryScreen(api: api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final retry = find.byType(OutlinedButton);
+      expect(retry, findsOneWidget);
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(retry, findsNothing);
+      final trips = find.byKey(const ValueKey('travel-summary-trips'));
+      await tester.scrollUntilVisible(trips, 80);
+      expect(tester.widget<Text>(trips).data, '2');
+      expect(api.calls, [
+        ('GET', '/api/feed/travel/passports/minhanh'),
+        ('GET', '/api/feed/travel/passports/minhanh'),
+      ]);
+    });
+  }
+
   for (final status in [
     'ready',
     'partial',

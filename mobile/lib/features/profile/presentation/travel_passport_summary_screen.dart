@@ -39,6 +39,13 @@ class _TravelPassportSummaryScreenState
     return _TravelCounts.fromResponse(result);
   }
 
+  void _retry() {
+    final pending = _load();
+    setState(() {
+      _summary = pending;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -52,35 +59,35 @@ class _TravelPassportSummaryScreenState
             if (snapshot.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        tr(context, 'travel.summaryUnavailable'),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: () => setState(() => _summary = _load()),
-                        child: Text(tr(context, 'common.retry')),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
             final summary = snapshot.data;
             if (summary == null) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    tr(context, 'travel.summaryUnavailable'),
-                    textAlign: TextAlign.center,
+              return LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              tr(context, 'travel.summaryUnavailable'),
+                              textAlign: TextAlign.center,
+                            ),
+                            if (snapshot.hasError) ...[
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                onPressed: _retry,
+                                child: Text(tr(context, 'common.retry')),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               );
