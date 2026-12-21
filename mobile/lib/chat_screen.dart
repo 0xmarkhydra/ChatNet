@@ -33,8 +33,13 @@ import 'presentation/mobile_reverse_scroll_region.dart';
 import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
+import 'features/chat/data/chat_lock_store.dart';
+import 'features/chat/presentation/chat_lock_screens.dart';
 import 'features/chat/presentation/personal_wallpaper_screen.dart';
+import 'features/chat/presentation/widgets/chat_message_interactions.dart';
+import 'features/chat/presentation/widgets/chat_peek_dialog.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
+import 'features/chat/presentation/widgets/inbox_swipe_row.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
 import 'features/chat/presentation/widgets/composer_mention_suggestions.dart';
@@ -438,6 +443,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool friendActionBusy = false;
   String friendError = '';
   String error = '';
+  late final ChatLockStore _chatLockStore;
+  final Set<int> _selectedMessageIds = {};
+  final List<String> _typingNames = const [];
+
+  void _onChatLockChanged() {
+    if (mounted) setState(() {});
+  }
 
   void _onDensityChanged() {
     if (mounted) setState(() {});
@@ -448,6 +460,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     densityNotifier.addListener(_onDensityChanged);
+    _chatLockStore = ChatLockStore(widget.api);
+    _chatLockStore.state.addListener(_onChatLockChanged);
+    unawaited(_chatLockStore.load());
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     unawaited(_readNotes());
@@ -1837,8 +1852,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  Future<void> _openLockedChats() async {
+    final hasPin = _chatLockStore.state.value.hasPin;
+    final unlocked = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ChatLockPinScreen(store: _chatLockStore, setupMode: !hasPin),
+      ),
+    );
+    if (!mounted || unlocked != true) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LockedChatsScreen(
+          api: widget.api,
+          store: _chatLockStore,
+          conversations: conversations,
+          onOpenRoom: _openRoom,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleRoomLock(Json room) async {
+    final id = (room['id'] as num?)?.toInt();
+    if (id == null) return;
+    final locked = _chatLockStore.state.value.lockedRoomIds.contains(id);
+    if (!locked && !_chatLockStore.state.value.hasPin) {
+      final created = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) =>
+              ChatLockPinScreen(store: _chatLockStore, setupMode: true),
+        ),
+      );
+      if (!mounted || created != true) return;
+    }
+    await _chatLockStore.toggleRoomLock(id, !locked);
+  }
+
+  Future<void> _copySelectedMessages() async {
+    final lines = messages
+        .where((m) {
+          final id = (m['id'] as num?)?.toInt();
+          return id != null && _selectedMessageIds.contains(id);
+        })
+        .map((m) => m['text']?.toString() ?? '')
+        .where((text) => text.isNotEmpty)
+        .join('\n');
+    if (lines.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: lines));
+      if (mounted) _show(tr(context, 'common.saved'));
+    }
+    if (mounted) setState(() => _selectedMessageIds.clear());
+  }
+
   Future<void> _roomActions(Json room) async {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
+    final roomId = (room['id'] as num?)?.toInt();
+    final roomLocked =
+        roomId != null &&
+        _chatLockStore.state.value.lockedRoomIds.contains(roomId);
     final hasUnread =
         room['manualUnread'] == true ||
         ((room['unreadCount'] as num?) ?? 0) > 0;
@@ -1909,6 +1981,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onTap: () {
                 Navigator.pop(sheetContext);
                 _toggleConversationPin(room);
+              },
+            ),
+            ListTile(
+              leading: const AppIcon(LucideIcons.eye, size: 20),
+              title: Text(tr(sheetContext, 'chat.peekOpen')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                final raw = room['lastMessage']?.toString().trim() ?? '';
+                unawaited(
+                  showChatPeekDialog(
+                    context,
+                    api: widget.api,
+                    room: room,
+                    preview: raw.isNotEmpty
+                        ? conversationMessagePreview(raw)
+                        : tr(context, 'inbox.start'),
+                    locked: roomLocked,
+                    onOpen: () => _openRoom(room),
+                    onTogglePin: () => _toggleConversationPin(room),
+                    onToggleLock: () => _toggleRoomLock(room),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: AppIcon(
+                roomLocked ? LucideIcons.lockOpen : LucideIcons.lock,
+                size: 20,
+              ),
+              title: Text(
+                tr(
+                  sheetContext,
+                  roomLocked ? 'chatLock.unlockRoom' : 'chatLock.lockRoom',
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                unawaited(_toggleRoomLock(room));
               },
             ),
             ListTile(
@@ -2982,6 +3092,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         _saveDraftSoon();
                       },
                     ),
+                    if ((message['id'] as num?) != null)
+                      ListTile(
+                        leading: const AppIcon(
+                          LucideIcons.checkSquare,
+                          size: 20,
+                        ),
+                        title: Text(
+                          tr(
+                            context,
+                            'chat.selectedCount',
+                          ).replaceAll('{count}', '1'),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          setState(
+                            () => _selectedMessageIds.add(
+                              (message['id'] as num).toInt(),
+                            ),
+                          );
+                        },
+                      ),
                     if (_notesReady &&
                         message['deleted'] != true &&
                         message['expiresAt'] == null &&
@@ -4627,6 +4758,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     densityNotifier.removeListener(_onDensityChanged);
+    _chatLockStore.state.removeListener(_onChatLockChanged);
+    _chatLockStore.dispose();
     unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
     retryTimer?.cancel();
@@ -4799,18 +4932,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
         filterConversations(
-              filtered,
-              filter: compactRail ? ChatListFilter.all : roomFilter,
-            )
-            .where(
-              (room) =>
-                  compactRail ||
-                  _railCategoryId == null ||
-                  (((room['categoryId'] as num?)?.toInt() ?? 0) ==
-                          _railCategoryId &&
-                      (_folderIds == null || _folderIds!.contains(room['id']))),
-            )
-            .toList();
+          filtered,
+          filter: compactRail ? ChatListFilter.all : roomFilter,
+        ).where((room) {
+          final id = (room['id'] as num?)?.toInt();
+          if (id != null && _chatLockStore.state.value.isRoomHidden(id)) {
+            return false;
+          }
+          return compactRail ||
+              _railCategoryId == null ||
+              (((room['categoryId'] as num?)?.toInt() ?? 0) ==
+                      _railCategoryId &&
+                  (_folderIds == null || _folderIds!.contains(room['id'])));
+        }).toList();
 
     final hiddenFilters =
         compactRail; // Vertical scroll only hides the main chrome.
@@ -4872,6 +5006,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   MediaQuery.sizeOf(context).height >= 680 &&
                   MediaQuery.viewInsetsOf(context).bottom == 0)
                 _savedRow(),
+              if (!compactRail &&
+                  !hiddenFilters &&
+                  !folderFiltered &&
+                  roomFilter == ChatListFilter.all &&
+                  widget.query.trim().isEmpty &&
+                  _chatLockStore.state.value.lockedRoomIds.isNotEmpty)
+                ListTile(
+                  key: const ValueKey('locked-chats-entry'),
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: const AppIcon(LucideIcons.lock, size: 20),
+                  title: Text(
+                    tr(context, 'chatLock.vaultTitle'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  trailing: Text(
+                    '${_chatLockStore.state.value.lockedRoomIds.length}',
+                  ),
+                  onTap: _openLockedChats,
+                ),
               if (!compactRail &&
                   _folderError.isNotEmpty &&
                   _railCategoryId != null)
@@ -5019,245 +5173,266 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   unread > 0 || room['manualUnread'] == true;
                               // One full-width row in both split states. The shared
                               // viewport clips it without changing its height or avatar.
-                              return InkWell(
-                                key: ValueKey('rail-room-${room['id']}'),
-                                onTap: () => _openRoom(room),
-                                onLongPress: () => _roomActions(room),
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    minHeight: hasTopics
-                                        ? densityNotifier.value.rowHeight + 5
-                                        : densityNotifier.value.rowHeight - 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? (dark
-                                              ? theme
-                                                    .colorScheme
-                                                    .surfaceContainer
-                                              : socoSoftBlue)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: densityNotifier.value.rowPadding,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        width: 48,
-                                        height: 48,
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
-                                          alignment: Alignment.center,
-                                          children: [
-                                            ConversationAvatarView(
-                                              room: room,
-                                              size: 48,
-                                              fetchProfileImage:
-                                                  !widget.api.isDemo,
-                                            ),
-                                            if (showBadge)
-                                              Positioned(
-                                                right: -6,
-                                                bottom: -3,
-                                                child: IgnorePointer(
-                                                  child: AnimatedOpacity(
-                                                    duration:
-                                                        MediaQuery.disableAnimationsOf(
-                                                          context,
-                                                        )
-                                                        ? Duration.zero
-                                                        : const Duration(
-                                                            milliseconds: 120,
-                                                          ),
-                                                    opacity: compactRail
-                                                        ? 1
-                                                        : 0,
-                                                    child: _inboxBadge(
-                                                      unread,
-                                                      muted,
-                                                      railBadge: true,
-                                                      key: compactRail
-                                                          ? ValueKey(
-                                                              'rail-unread-${room['id']}',
-                                                            )
-                                                          : null,
+                              return InboxSwipeRow(
+                                rowKey: ValueKey('rail-swipe-${room['id']}'),
+                                rightLabel: tr(context, 'chat.swipePin'),
+                                leftLabel: tr(context, 'chat.swipeMute'),
+                                onSwipeRight: () =>
+                                    unawaited(_toggleConversationPin(room)),
+                                onSwipeLeft: () {
+                                  if (room['muted'] == true) {
+                                    unawaited(
+                                      _toggleConversationNotifications(room),
+                                    );
+                                  } else {
+                                    unawaited(_chooseMuteDuration(room));
+                                  }
+                                },
+                                child: InkWell(
+                                  key: ValueKey('rail-room-${room['id']}'),
+                                  onTap: () => _openRoom(room),
+                                  onLongPress: () => _roomActions(room),
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      minHeight: hasTopics
+                                          ? densityNotifier.value.rowHeight + 5
+                                          : densityNotifier.value.rowHeight - 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? (dark
+                                                ? theme
+                                                      .colorScheme
+                                                      .surfaceContainer
+                                                : socoSoftBlue)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical:
+                                          densityNotifier.value.rowPadding,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: Stack(
+                                            clipBehavior: Clip.none,
+                                            alignment: Alignment.center,
+                                            children: [
+                                              ConversationAvatarView(
+                                                room: room,
+                                                size: 48,
+                                                fetchProfileImage:
+                                                    !widget.api.isDemo,
+                                              ),
+                                              if (showBadge)
+                                                Positioned(
+                                                  right: -6,
+                                                  bottom: -3,
+                                                  child: IgnorePointer(
+                                                    child: AnimatedOpacity(
+                                                      duration:
+                                                          MediaQuery.disableAnimationsOf(
+                                                            context,
+                                                          )
+                                                          ? Duration.zero
+                                                          : const Duration(
+                                                              milliseconds: 120,
+                                                            ),
+                                                      opacity: compactRail
+                                                          ? 1
+                                                          : 0,
+                                                      child: _inboxBadge(
+                                                        unread,
+                                                        muted,
+                                                        railBadge: true,
+                                                        key: compactRail
+                                                            ? ValueKey(
+                                                                'rail-unread-${room['id']}',
+                                                              )
+                                                            : null,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: ExcludeSemantics(
-                                          excluding: compactRail,
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Row(
-                                                      children: [
-                                                        Flexible(
-                                                          child: Text(
-                                                            room['name']
-                                                                    ?.toString() ??
-                                                                '',
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              fontSize: 15,
-                                                              height: 1.2,
-                                                              fontWeight:
-                                                                  unread > 0
-                                                                  ? FontWeight
-                                                                        .w700
-                                                                  : FontWeight
-                                                                        .w600,
-                                                              color: titleColor,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        if (muted) ...[
-                                                          const SizedBox(
-                                                            width: 4,
-                                                          ),
-                                                          Icon(
-                                                            Icons
-                                                                .notifications_off_outlined,
-                                                            size: 14,
-                                                            color: mutedColor,
-                                                          ),
-                                                        ],
-                                                        if (pinned) ...[
-                                                          const SizedBox(
-                                                            width: 3,
-                                                          ),
-                                                          Icon(
-                                                            Icons
-                                                                .push_pin_rounded,
-                                                            size: 13,
-                                                            color: mutedColor,
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    conversationPreviewTime(
-                                                      room['lastMessageAt'],
-                                                      locale:
-                                                          UiTranslations.localeOf(
-                                                            context,
-                                                          ),
-                                                    ),
-                                                    maxLines: 1,
-                                                    style: TextStyle(
-                                                      color: secondaryLabel,
-                                                      fontSize: 12,
-                                                      height: 1.2,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 2),
-                                              if (hasTopics) ...[
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: ExcludeSemantics(
+                                            excluding: compactRail,
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
                                                 Row(
                                                   children: [
-                                                    Icon(
-                                                      Icons.tag_rounded,
-                                                      size: 15,
-                                                      color: mutedColor,
-                                                    ),
-                                                    const SizedBox(width: 4),
                                                     Expanded(
-                                                      child: Text(
-                                                        topics,
-                                                        key: ValueKey(
-                                                          'rail-topic-${room['id']}',
-                                                        ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          height: 1.2,
-                                                          color: secondaryLabel,
-                                                        ),
+                                                      child: Row(
+                                                        children: [
+                                                          Flexible(
+                                                            child: Text(
+                                                              room['name']
+                                                                      ?.toString() ??
+                                                                  '',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 15,
+                                                                height: 1.2,
+                                                                fontWeight:
+                                                                    unread > 0
+                                                                    ? FontWeight
+                                                                          .w700
+                                                                    : FontWeight
+                                                                          .w600,
+                                                                color:
+                                                                    titleColor,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          if (muted) ...[
+                                                            const SizedBox(
+                                                              width: 4,
+                                                            ),
+                                                            Icon(
+                                                              Icons
+                                                                  .notifications_off_outlined,
+                                                              size: 14,
+                                                              color: mutedColor,
+                                                            ),
+                                                          ],
+                                                          if (pinned) ...[
+                                                            const SizedBox(
+                                                              width: 3,
+                                                            ),
+                                                            Icon(
+                                                              Icons
+                                                                  .push_pin_rounded,
+                                                              size: 13,
+                                                              color: mutedColor,
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Text(
+                                                      conversationPreviewTime(
+                                                        room['lastMessageAt'],
+                                                        locale:
+                                                            UiTranslations.localeOf(
+                                                              context,
+                                                            ),
+                                                      ),
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        color: secondaryLabel,
+                                                        fontSize: 12,
+                                                        height: 1.2,
                                                       ),
                                                     ),
                                                   ],
                                                 ),
                                                 const SizedBox(height: 2),
-                                              ],
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text.rich(
-                                                      TextSpan(
-                                                        style: TextStyle(
-                                                          fontSize: 14,
-                                                          height: 1.2,
-                                                          color: secondaryLabel,
-                                                        ),
-                                                        children: [
-                                                          if (sender
-                                                                  .isNotEmpty &&
-                                                              raw.isNotEmpty)
-                                                            TextSpan(
-                                                              text: '$sender: ',
-                                                              style: TextStyle(
-                                                                color:
-                                                                    titleColor,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
-                                                              ),
-                                                            ),
-                                                          TextSpan(
-                                                            text: preview,
+                                                if (hasTopics) ...[
+                                                  Row(
+                                                    children: [
+                                                      Icon(
+                                                        Icons.tag_rounded,
+                                                        size: 15,
+                                                        color: mutedColor,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Expanded(
+                                                        child: Text(
+                                                          topics,
+                                                          key: ValueKey(
+                                                            'rail-topic-${room['id']}',
                                                           ),
-                                                        ],
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            height: 1.2,
+                                                            color:
+                                                                secondaryLabel,
+                                                          ),
+                                                        ),
                                                       ),
-                                                      key: ValueKey(
-                                                        'rail-preview-${room['id']}',
-                                                      ),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
+                                                    ],
                                                   ),
+                                                  const SizedBox(height: 2),
                                                 ],
-                                              ),
-                                            ],
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text.rich(
+                                                        TextSpan(
+                                                          style: TextStyle(
+                                                            fontSize: 14,
+                                                            height: 1.2,
+                                                            color:
+                                                                secondaryLabel,
+                                                          ),
+                                                          children: [
+                                                            if (sender
+                                                                    .isNotEmpty &&
+                                                                raw.isNotEmpty)
+                                                              TextSpan(
+                                                                text:
+                                                                    '$sender: ',
+                                                                style: TextStyle(
+                                                                  color:
+                                                                      titleColor,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                              ),
+                                                            TextSpan(
+                                                              text: preview,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                        key: ValueKey(
+                                                          'rail-preview-${room['id']}',
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      if (showBadge) ...[
-                                        const SizedBox(width: 6),
-                                        _inboxBadge(
-                                          unread,
-                                          muted,
-                                          key: compactRail
-                                              ? null
-                                              : ValueKey(
-                                                  'rail-unread-${room['id']}',
-                                                ),
-                                        ),
+                                        if (showBadge) ...[
+                                          const SizedBox(width: 6),
+                                          _inboxBadge(
+                                            unread,
+                                            muted,
+                                            key: compactRail
+                                                ? null
+                                                : ValueKey(
+                                                    'rail-unread-${room['id']}',
+                                                  ),
+                                          ),
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -6212,7 +6387,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ),
                 ),
               ),
-              _composer(availableHeight: constraints.maxHeight),
+              SocoTypingIndicator(names: _typingNames),
+              if (_selectedMessageIds.isNotEmpty)
+                MultiSelectActionBar(
+                  count: _selectedMessageIds.length,
+                  onCancel: () => setState(() => _selectedMessageIds.clear()),
+                  onCopy: _copySelectedMessages,
+                  onForward: () {
+                    final first = messages.firstWhere(
+                      (m) => _selectedMessageIds.contains(
+                        (m['id'] as num?)?.toInt(),
+                      ),
+                      orElse: () => <String, dynamic>{},
+                    );
+                    setState(() => _selectedMessageIds.clear());
+                    if (first.isNotEmpty) _forwardMessage(first);
+                  },
+                  onDelete: () => setState(() => _selectedMessageIds.clear()),
+                )
+              else
+                _composer(availableHeight: constraints.maxHeight),
             ],
           ),
         );
@@ -6791,13 +6985,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             decoration: BoxDecoration(
-              color: mine && !deleted ? const Color(0xFF2563EB) : Colors.white,
-              border: mine ? null : Border.all(color: const Color(0xFFE3E9F5)),
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(!mine && joinsPrevious ? 6 : 18),
-                topRight: Radius.circular(mine && joinsPrevious ? 6 : 18),
-                bottomLeft: Radius.circular(!mine && joinsNext ? 6 : 18),
-                bottomRight: Radius.circular(mine && joinsNext ? 6 : 18),
+              color: mine && !deleted
+                  ? Theme.of(context).colorScheme.primary
+                  : (Theme.of(context).brightness == Brightness.dark
+                        ? Theme.of(context).colorScheme.surface
+                        : Colors.white),
+              border: mine
+                  ? null
+                  : Border.all(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Theme.of(context).colorScheme.outlineVariant
+                          : const Color(0xFFE3E9F5),
+                    ),
+              borderRadius: clusterBubbleRadius(
+                mine: mine,
+                joinsPrevious: joinsPrevious,
+                joinsNext: joinsNext,
               ),
             ),
             child: ChatMentionText(
@@ -6809,7 +7012,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               members: mentionMembers,
               onMemberTap: _showMentionProfile,
               style: TextStyle(
-                color: mine && !deleted ? Colors.white : socoText,
+                color: mine && !deleted
+                    ? Colors.white
+                    : (Theme.of(context).brightness == Brightness.dark
+                          ? Theme.of(context).colorScheme.onSurface
+                          : socoText),
                 fontStyle: deleted ? FontStyle.italic : FontStyle.normal,
                 fontSize: 14,
                 height: 1.46,
@@ -6904,10 +7111,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
       ],
     );
-    return Align(
+    final messageId = (message['id'] as num?)?.toInt();
+    final isSelected =
+        messageId != null && _selectedMessageIds.contains(messageId);
+    final bubbleNode = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         key: ValueKey('chat-message-${message['id']}'),
+        onTap: _selectedMessageIds.isNotEmpty && messageId != null
+            ? () => setState(() {
+                if (isSelected) {
+                  _selectedMessageIds.remove(messageId);
+                } else {
+                  _selectedMessageIds.add(messageId);
+                }
+              })
+            : null,
         onLongPress: deleted || pending != null
             ? null
             : () => _messageActions(message),
@@ -6918,6 +7137,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             left: mine ? 48 : 0,
             right: mine ? 0 : 48,
           ),
+          decoration: isSelected
+              ? BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+                )
+              : null,
           child: mine
               ? content
               : Row(
@@ -6946,6 +7173,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ],
                 ),
         ),
+      ),
+    );
+    if (deleted || pending != null || _selectedMessageIds.isNotEmpty) {
+      return bubbleNode;
+    }
+    return SwipeToReplyWrapper(
+      onReply: () {
+        setState(() => replyingTo = message);
+        _saveDraftSoon();
+      },
+      child: DoubleTapHeartBurst(
+        onDoubleTap: () => unawaited(_react(message, '❤️')),
+        child: bubbleNode,
       ),
     );
   }
