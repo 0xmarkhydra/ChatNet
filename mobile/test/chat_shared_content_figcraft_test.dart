@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/group_tools.dart';
@@ -149,6 +150,68 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  for (final dark in [false, true]) {
+    testWidgets('DM-12 preview status keeps the intended palette: dark=$dark', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RetrySharedPreviewApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? buildSocoDarkTheme() : ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showChatInformationSheet(
+                  context,
+                  api: api,
+                  conversation: {'id': 22, 'name': 'Fixture chat'},
+                  channelId: 0,
+                  isDemo: true,
+                ),
+                child: const Text('Open fixture'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open fixture'));
+      await tester.pumpAndSettle();
+      final shell = find.byKey(const ValueKey('chat-info-shared-preview'));
+      final status = find.byKey(
+        const ValueKey('chat-info-shared-preview-status'),
+      );
+      await tester.ensureVisible(status);
+      await tester.pumpAndSettle();
+      final container = tester.widget<Container>(status);
+      final background = (container.decoration! as BoxDecoration).color!;
+      final label = find.descendant(of: status, matching: find.byType(Text));
+      final text = tester.widget<Text>(label);
+      expect(text.data, contains('tải được ảnh xem trước'));
+      final ink = text.style!.color!;
+      expect(
+        (tester.widget<Container>(shell).decoration! as BoxDecoration).color,
+        dark ? SocoDarkColors.surface : const Color(0xFFFAFCFF),
+      );
+      expect(
+        background,
+        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF5F8FD),
+      );
+      expect(ink, dark ? SocoDarkColors.muted : const Color(0xFF8193AE));
+      if (dark) {
+        final contrast =
+            (ink.computeLuminance() + .05) /
+            (background.computeLuminance() + .05);
+        expect(contrast, greaterThanOrEqualTo(4.5));
+      }
+      expect(api.calls, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('DM-12 shared-media preview retries once and stays open', (
     tester,
   ) async {
