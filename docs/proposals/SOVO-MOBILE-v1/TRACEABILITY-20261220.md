@@ -257,7 +257,7 @@ Master chọn làm bảng tin Threads trước huy hiệu du lịch.
 | TH-01/07 | Một phần | Bảng tin đã có bố cục kiểu Threads từ trước (avatar trái, không khung, thanh tác vụ). Thêm số "1/2" trên từng ảnh trượt. Chưa đổi thanh tab Dành cho bạn/Đang theo dõi/Bạn bè/Du lịch vì Master vừa làm bộ lọc bạn bè. Không thêm dòng "N phản hồi · N lượt thích" vì số đã hiện cạnh từng nút. |
 | TH-02 | Xong (bản đầu) | Chuỗi tự nối 1/2 → 2/2: phần nối tiếp hiện dưới bài gốc với đường nối và nhãn vị trí. Bình chọn (poll) và thẻ lịch trình chưa làm. |
 | TH-03 | Đã có | Trích dẫn bài viết và dịch AI đã có sẵn. |
-| TH-04/08 | Chưa làm | Chi tiết chuỗi: phần nối tiếp đã có trong API chi tiết bài, màn chi tiết chưa hiện. |
+| TH-04/08 | Một phần | Màn chi tiết bài hiện cả chuỗi theo thứ tự (cùng khối với bảng tin). Chưa có thanh "Tiếp tục chuỗi" riêng cho tác giả. |
 | TH-05 | Xong (bản đầu) | Màn "Chuỗi mới" mở từ nút cạnh ô soạn bài. Chỉ chữ, tối đa 10 phần; chưa có ảnh, hẹn giờ, gợi ý AI, bản nháp. |
 | TH-06 | Xong | Sheet đăng lại: 6 cảm xúc, đăng lại nhanh, trích dẫn, gửi nhanh qua Chat Sovo, lưu, sao chép link, chia sẻ khác. Ô "Dịch AI" thay bằng "Chia sẻ khác" để giữ chức năng chia sẻ ra ngoài. |
 
