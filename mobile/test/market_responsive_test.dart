@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/features/market/presentation/market_screen.dart';
+import 'package:soco/features/market/presentation/widgets/market_product_image.dart';
 
 class _MarketApi extends Api {
+  _MarketApi([this.first = const {}]);
+
+  final Json first;
+
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method != 'GET') throw StateError('Unexpected mutation: $path');
@@ -17,6 +22,7 @@ class _MarketApi extends Api {
               'sellerName': 'Seller',
               'priceAmount': 100000,
               'priceUnit': 'VND',
+              if (i == 1) ...first,
             },
         ],
       };
@@ -55,6 +61,65 @@ void main() {
 
     expect(position(1).dy, position(3).dy);
     expect(position(3).dx, greaterThan(position(2).dx));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('small cards grow with price and text, then open details', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 844);
+    addTearDown(tester.view.reset);
+    final api = _MarketApi({
+      'title': 'Espresso Mini coffee machine with a very long title',
+      'priceAmount': 1234567890123,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(body: MarketScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final cart = find.byKey(const ValueKey('market-card-cart-1'));
+    final size = tester.getSize(cart);
+    expect(size.width, greaterThanOrEqualTo(44));
+    expect(size.height, greaterThanOrEqualTo(44));
+    final price = find.text('1.234.567.890.123đ');
+    expect(tester.widget<Text>(price).maxLines, isNull);
+    final fallback = find.byKey(const ValueKey('market-image-placeholder'));
+    expect(fallback, findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(price);
+    await tester.pumpAndSettle();
+    await tester.tap(price);
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketProductDetailScreen), findsOneWidget);
+    expect(fallback, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('product image uses its own URL and falls back on failure', (
+    tester,
+  ) async {
+    const url = 'https://example.invalid/coffee.jpg?key=a%2Fb';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MarketProductImage(product: {'id': 2, 'imageUrl': url}),
+      ),
+    );
+    final image = tester.widget<Image>(find.byType(Image));
+    expect((image.image as NetworkImage).url, url);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('market-image-placeholder')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }
