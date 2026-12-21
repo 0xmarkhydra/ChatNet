@@ -936,7 +936,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 _feedStoryLabelLineHeight)
             .ceilToDouble();
     return ColoredBox(
-      color: Theme.of(context).colorScheme.surface,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SizedBox(
         height: _feedStoryFrameSize + _feedStoryLabelGap + labelHeight + 10,
         child: ListView(
@@ -2696,415 +2696,362 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
     return Container(
       key: ValueKey('feed-post-${post['id']}'),
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(color: Theme.of(context).dividerColor),
-        ),
+        color: colors.surface,
+        border: Border.all(color: dark ? colors.outlineVariant : socoLine),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            key: ValueKey('feed-post-author-${post['id']}'),
-            onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-            borderRadius: BorderRadius.circular(50),
-            child: SizedBox.square(
-              dimension: compactAuthor ? SocoTokens.touch : 40,
-              child: Center(
-                child: UserAvatar(
-                  name: post['authorDisplayName']?.toString().isNotEmpty == true
-                      ? post['authorDisplayName'].toString()
-                      : post['author']?.toString() ?? '',
-                  username: post['author']?.toString(),
-                  size: compactAuthor ? 38 : 40,
-                  circular: true,
-                  showShadow: false,
-                  fetchProfileImage: !widget.api.isDemo,
+          if (post['topics'] is List || post['topic'] != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                ((post['topics'] as List?)?.whereType<String>().toList() ??
+                        [if (post['topic'] is String) post['topic'] as String])
+                    .map((name) => '# $name')
+                    .join('  '),
+                style: TextStyle(fontWeight: FontWeight.w600, color: muted),
+              ),
+            ),
+          if (post['communityName'] != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Cộng đồng · ${post['communityName']}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: muted,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          ),
-          SizedBox(width: compactAuthor ? 8 : 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (post['topics'] is List || post['topic'] != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      ((post['topics'] as List?)
-                                  ?.whereType<String>()
-                                  .toList() ??
-                              [
-                                if (post['topic'] is String)
-                                  post['topic'] as String,
-                              ])
-                          .map((name) => '# $name')
-                          .join('  '),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: muted,
-                      ),
+          if (post['repostKind'] == 'quick')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  AppIcon(
+                    LucideIcons.repeat2,
+                    size: SocoTokens.iconSm,
+                    color: muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Đã đăng lại',
+                    style: TextStyle(
+                      fontSize: SocoTokens.caption,
+                      color: muted,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                if (post['communityName'] != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      'Cộng đồng · ${post['communityName']}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: muted,
-                        fontWeight: FontWeight.w600,
-                      ),
+                ],
+              ),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                key: ValueKey('feed-post-author-${post['id']}'),
+                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                borderRadius: BorderRadius.circular(50),
+                child: SizedBox.square(
+                  dimension: compactAuthor ? SocoTokens.touch : 40,
+                  child: Center(
+                    child: UserAvatar(
+                      name:
+                          post['authorDisplayName']?.toString().isNotEmpty ==
+                              true
+                          ? post['authorDisplayName'].toString()
+                          : post['author']?.toString() ?? '',
+                      username: post['author']?.toString(),
+                      size: compactAuthor ? 38 : 40,
+                      circular: true,
+                      showShadow: false,
+                      fetchProfileImage: !widget.api.isDemo,
                     ),
                   ),
-                if (post['repostKind'] == 'quick')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        AppIcon(
-                          LucideIcons.repeat2,
-                          size: SocoTokens.iconSm,
-                          color: muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Đã đăng lại',
-                          style: TextStyle(
-                            fontSize: SocoTokens.caption,
-                            color: muted,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                Row(
+                ),
+              ),
+              SizedBox(width: compactAuthor ? 8 : 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FeedPostAuthorLine(
-                            stacked: compactAuthor,
-                            name:
-                                post['authorDisplayName']
-                                        ?.toString()
-                                        .isNotEmpty ==
-                                    true
-                                ? post['authorDisplayName'].toString()
-                                : post['author']?.toString() ?? '',
-                            time: _feedRelativeTime(
-                              post['createdAt'],
-                            ).replaceFirst(' trước', ''),
-                            visibility: post['visibility']?.toString(),
-                            onAuthorTap: () =>
-                                _openVisitor(post['author']?.toString() ?? ''),
-                            onTimeTap: () => _openPostDetail(post),
-                          ),
-                          PublicPostLocationLink(post: post),
-                        ],
-                      ),
+                    FeedPostAuthorLine(
+                      stacked: compactAuthor,
+                      name:
+                          post['authorDisplayName']?.toString().isNotEmpty ==
+                              true
+                          ? post['authorDisplayName'].toString()
+                          : post['author']?.toString() ?? '',
+                      time: _feedRelativeTime(
+                        post['createdAt'],
+                      ).replaceFirst(' trước', ''),
+                      visibility: post['visibility']?.toString(),
+                      onAuthorTap: () =>
+                          _openVisitor(post['author']?.toString() ?? ''),
+                      onTimeTap: () => _openPostDetail(post),
                     ),
-                    IconButton(
-                      key: ValueKey('feed-post-options-${post['id']}'),
-                      tooltip: tr(context, 'feed.postOptions'),
-                      icon: AppIcon(
-                        LucideIcons.ellipsis,
-                        color: muted,
-                        size: SocoTokens.iconSm,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        minimumSize: Size.square(
-                          compactAuthor
-                              ? SocoTokens.touch
-                              : SocoTokens.controlMd,
-                        ),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => _showPostOptions(post),
-                    ),
+                    PublicPostLocationLink(post: post),
                   ],
                 ),
-                if (postContentWithoutLocation(post).isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: EdgeInsets.zero,
-                    child: Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.all(
-                        (post['background']?.toString().isNotEmpty ?? false)
-                            ? 20
-                            : 0,
-                      ),
-                      decoration: _backgroundDecoration(
-                        post['background']?.toString() ?? '',
-                      ),
-                      child: TranslatedPostText(
-                        key: ValueKey('feed-translation-${post['id']}'),
-                        text: postContentWithoutLocation(post),
-                        api: widget.api,
-                        cache: _postTranslationCache,
-                        target:
-                            ref
-                                .watch(preferencesProvider)
-                                .value
-                                ?.targetLanguage ??
-                            '',
-                        onOpen: () => _openPostDetail(post),
-                        colored:
-                            post['background']?.toString().isNotEmpty ?? false,
-                      ),
-                    ),
+              ),
+              IconButton(
+                key: ValueKey('feed-post-options-${post['id']}'),
+                tooltip: tr(context, 'feed.postOptions'),
+                icon: AppIcon(
+                  LucideIcons.ellipsis,
+                  color: muted,
+                  size: SocoTokens.iconSm,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  minimumSize: Size.square(
+                    compactAuthor ? SocoTokens.touch : SocoTokens.controlMd,
                   ),
-                ],
-                if (media.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  FeedPostMedia(
-                    items: media,
-                    post: post,
-                    onLike:
-                        _pendingReactions.contains((post['id'] as num).toInt())
-                        ? null
-                        : () {
-                            final current = _latestReactionPost(post);
-                            return _like(
-                              current,
-                              emoji: togglePostReactionEmoji(current),
-                            );
-                          },
-                    onAction: (action) async {
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => _showPostOptions(post),
+              ),
+            ],
+          ),
+          if (postContentWithoutLocation(post).isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: EdgeInsets.zero,
+              child: Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(
+                  (post['background']?.toString().isNotEmpty ?? false) ? 20 : 0,
+                ),
+                decoration: _backgroundDecoration(
+                  post['background']?.toString() ?? '',
+                ),
+                child: TranslatedPostText(
+                  key: ValueKey('feed-translation-${post['id']}'),
+                  text: postContentWithoutLocation(post),
+                  api: widget.api,
+                  cache: _postTranslationCache,
+                  target:
+                      ref.watch(preferencesProvider).value?.targetLanguage ??
+                      '',
+                  onOpen: () => _openPostDetail(post),
+                  colored: post['background']?.toString().isNotEmpty ?? false,
+                ),
+              ),
+            ),
+          ],
+          if (media.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            FeedPostMedia(
+              items: media,
+              post: post,
+              onLike: _pendingReactions.contains((post['id'] as num).toInt())
+                  ? null
+                  : () {
                       final current = _latestReactionPost(post);
-                      switch (action) {
-                        case 'comment':
-                          await _openPostDetail(current);
-                        case 'repost':
-                          await _sharePost(current);
-                        case 'share':
-                          await _postAction(current, 'share');
-                      }
+                      return _like(
+                        current,
+                        emoji: togglePostReactionEmoji(current),
+                      );
                     },
-                  ),
-                ],
-                if (original != null) ...[
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: EdgeInsets.zero,
-                    child: InkWell(
-                      key: ValueKey('feed-original-post-${post['id']}'),
-                      onTap: () => _openOriginalPost(original),
-                      borderRadius: BorderRadius.circular(13),
-                      child: Container(
-                        key: ValueKey("feed-original-surface-${post['id']}"),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: dark ? colors.outlineVariant : socoLine,
-                          ),
-                          borderRadius: BorderRadius.circular(13),
-                          color: dark
-                              ? colors.surfaceContainer
-                              : const Color(0xFFF8FAFE),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              original['authorDisplayName']
-                                          ?.toString()
-                                          .isNotEmpty ==
-                                      true
-                                  ? original['authorDisplayName'].toString()
-                                  : original['author']?.toString() ?? '',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              original['content']?.toString() ?? '',
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (objects(
-                              original['attachments'],
-                            ).isNotEmpty) ...[
-                              const SizedBox(height: 7),
-                              FeedPostMedia(
-                                items: objects(original['attachments']),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+              onAction: (action) async {
+                final current = _latestReactionPost(post);
+                switch (action) {
+                  case 'comment':
+                    await _openPostDetail(current);
+                  case 'repost':
+                    await _sharePost(current);
+                  case 'share':
+                    await _postAction(current, 'share');
+                }
+              },
+            ),
+          ],
+          if (original != null) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: EdgeInsets.zero,
+              child: InkWell(
+                key: ValueKey('feed-original-post-${post['id']}'),
+                onTap: () => _openOriginalPost(original),
+                borderRadius: BorderRadius.circular(13),
+                child: Container(
+                  key: ValueKey("feed-original-surface-${post['id']}"),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: dark ? colors.outlineVariant : socoLine,
                     ),
+                    borderRadius: BorderRadius.circular(13),
+                    color: dark
+                        ? colors.surfaceContainer
+                        : const Color(0xFFF8FAFE),
                   ),
-                ],
-                const SizedBox(height: 2),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 1,
-                  children: [
-                    if (post['repostKind'] != 'quick') ...[
-                      GestureDetector(
-                        onLongPress:
-                            _pendingReactions.contains(
-                              (post['id'] as num).toInt(),
-                            )
-                            ? null
-                            : () async {
-                                final emoji =
-                                    await showModalBottomSheet<String>(
-                                      context: context,
-                                      builder: (ctx) => SafeArea(
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Wrap(
-                                            alignment: WrapAlignment.center,
-                                            children: [
-                                              for (final emoji in [
-                                                '👍',
-                                                '❤️',
-                                                '😂',
-                                                '😮',
-                                                '😢',
-                                                '😡',
-                                              ])
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(ctx, emoji),
-                                                  child: Text(
-                                                    emoji,
-                                                    style: const TextStyle(
-                                                      fontSize: 28,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        original['authorDisplayName']?.toString().isNotEmpty ==
+                                true
+                            ? original['authorDisplayName'].toString()
+                            : original['author']?.toString() ?? '',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        original['content']?.toString() ?? '',
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (objects(original['attachments']).isNotEmpty) ...[
+                        const SizedBox(height: 7),
+                        FeedPostMedia(items: objects(original['attachments'])),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 2),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 1,
+            children: [
+              if (post['repostKind'] != 'quick') ...[
+                GestureDetector(
+                  onLongPress:
+                      _pendingReactions.contains((post['id'] as num).toInt())
+                      ? null
+                      : () async {
+                          final emoji = await showModalBottomSheet<String>(
+                            context: context,
+                            builder: (ctx) => SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Wrap(
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    for (final emoji in [
+                                      '👍',
+                                      '❤️',
+                                      '😂',
+                                      '😮',
+                                      '😢',
+                                      '😡',
+                                    ])
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, emoji),
+                                        child: Text(
+                                          emoji,
+                                          style: const TextStyle(fontSize: 28),
                                         ),
                                       ),
-                                    );
-                                if (mounted && emoji != null) {
-                                  await _like(post, emoji: emoji);
-                                }
-                              },
-                        child: Tooltip(
-                          message: tr(
-                            context,
-                            liked ? 'feed.unlike' : 'feed.like',
-                          ),
-                          child: TextButton.icon(
-                            key: ValueKey('feed-post-like-${post['id']}'),
-                            onPressed:
-                                _pendingReactions.contains(
-                                  (post['id'] as num).toInt(),
-                                )
-                                ? null
-                                : () => _like(
-                                    post,
-                                    emoji:
-                                        post['myReaction']
-                                                ?.toString()
-                                                .isNotEmpty ==
-                                            true
-                                        ? post['myReaction'].toString()
-                                        : (liked ? '👍' : '❤️'),
-                                  ),
-                            style: engagementStyle,
-                            icon: AppIcon(
-                              LucideIcons.heart,
-                              selected: liked || post['myReaction'] != null,
-                              color: liked || post['myReaction'] != null
-                                  ? SocoTokens.reactionLike
-                                  : muted,
+                                  ],
+                                ),
+                              ),
                             ),
-                            label: Text(likes > 0 ? _compactCount(likes) : ''),
-                          ),
-                        ),
-                      ),
-                      Tooltip(
-                        message: tr(context, 'feed.comment'),
-                        child: TextButton.icon(
-                          key: ValueKey('feed-post-comment-${post['id']}'),
-                          onPressed: () => _openPostDetail(post),
-                          style: engagementStyle,
-                          icon: const AppIcon(LucideIcons.messageCircle),
-                          label: Text(
-                            commentCount > 0 ? _compactCount(commentCount) : '',
-                          ),
-                        ),
-                      ),
-                    ],
-                    Tooltip(
-                      message: tr(context, 'feed.repost'),
-                      child: TextButton.icon(
-                        key: ValueKey('feed-post-share-${post['id']}'),
-                        onPressed: () => _sharePost(post),
-                        style: engagementStyle,
-                        icon: const AppIcon(LucideIcons.repeat2),
-                        label: Text(
-                          ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
-                              ? _compactCount(
-                                  (post['repostCount'] as num).toInt(),
-                                )
-                              : '',
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('feed-post-send-${post['id']}'),
-                      tooltip: tr(context, 'feed.share'),
-                      onPressed: () => _postAction(post, 'share'),
-                      icon: AppIcon(LucideIcons.send, color: muted),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        minimumSize: const Size(
-                          SocoTokens.touch,
-                          SocoTokens.touch,
-                        ),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('feed-post-save-${post['id']}'),
-                      tooltip: tr(
-                        context,
-                        post['saved'] == true
-                            ? 'feed.unsavePost'
-                            : 'feed.savePost',
-                      ),
-                      onPressed: () => _postAction(post, 'save'),
+                          );
+                          if (mounted && emoji != null) {
+                            await _like(post, emoji: emoji);
+                          }
+                        },
+                  child: Tooltip(
+                    message: tr(context, liked ? 'feed.unlike' : 'feed.like'),
+                    child: TextButton.icon(
+                      key: ValueKey('feed-post-like-${post['id']}'),
+                      onPressed:
+                          _pendingReactions.contains(
+                            (post['id'] as num).toInt(),
+                          )
+                          ? null
+                          : () => _like(
+                              post,
+                              emoji:
+                                  post['myReaction']?.toString().isNotEmpty ==
+                                      true
+                                  ? post['myReaction'].toString()
+                                  : (liked ? '👍' : '❤️'),
+                            ),
+                      style: engagementStyle,
                       icon: AppIcon(
-                        LucideIcons.bookmark,
-                        selected: post['saved'] == true,
-                        color: muted,
+                        LucideIcons.heart,
+                        selected: liked || post['myReaction'] != null,
+                        color: liked || post['myReaction'] != null
+                            ? SocoTokens.reactionLike
+                            : muted,
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        minimumSize: const Size(
-                          SocoTokens.touch,
-                          SocoTokens.touch,
-                        ),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                      label: Text(likes > 0 ? _compactCount(likes) : ''),
                     ),
-                  ],
+                  ),
+                ),
+                Tooltip(
+                  message: tr(context, 'feed.comment'),
+                  child: TextButton.icon(
+                    key: ValueKey('feed-post-comment-${post['id']}'),
+                    onPressed: () => _openPostDetail(post),
+                    style: engagementStyle,
+                    icon: const AppIcon(LucideIcons.messageCircle),
+                    label: Text(
+                      commentCount > 0 ? _compactCount(commentCount) : '',
+                    ),
+                  ),
                 ),
               ],
-            ),
+              Tooltip(
+                message: tr(context, 'feed.repost'),
+                child: TextButton.icon(
+                  key: ValueKey('feed-post-share-${post['id']}'),
+                  onPressed: () => _sharePost(post),
+                  style: engagementStyle,
+                  icon: const AppIcon(LucideIcons.repeat2),
+                  label: Text(
+                    ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
+                        ? _compactCount((post['repostCount'] as num).toInt())
+                        : '',
+                  ),
+                ),
+              ),
+              IconButton(
+                key: ValueKey('feed-post-send-${post['id']}'),
+                tooltip: tr(context, 'feed.share'),
+                onPressed: () => _postAction(post, 'share'),
+                icon: AppIcon(LucideIcons.send, color: muted),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+              IconButton(
+                key: ValueKey('feed-post-save-${post['id']}'),
+                tooltip: tr(
+                  context,
+                  post['saved'] == true ? 'feed.unsavePost' : 'feed.savePost',
+                ),
+                onPressed: () => _postAction(post, 'save'),
+                icon: AppIcon(
+                  LucideIcons.bookmark,
+                  selected: post['saved'] == true,
+                  color: muted,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -3223,7 +3170,11 @@ class _StoryCard extends StatelessWidget {
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,
-                  color: create ? socoBlue : const Color(0xFF334155),
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? (create
+                            ? Theme.of(context).colorScheme.secondary
+                            : Theme.of(context).colorScheme.onSurface)
+                      : (create ? socoBlue : socoText),
                 ),
               ),
             ],

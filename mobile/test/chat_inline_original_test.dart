@@ -28,6 +28,7 @@ void main() {
     expect(translated, findsOneWidget);
     final showOriginal = find.widgetWithText(TextButton, 'Xem bản gốc');
     expect(showOriginal.hitTestable(), findsOneWidget);
+    expect(tester.getSize(showOriginal).shortestSide, greaterThanOrEqualTo(44));
     await tester.tap(showOriginal);
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);

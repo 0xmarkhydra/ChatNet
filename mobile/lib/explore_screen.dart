@@ -12,6 +12,7 @@ import 'soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
@@ -25,6 +26,7 @@ class ExploreScreen extends StatefulWidget {
     required this.api,
     required this.query,
     this.visible = true,
+    this.hideHeader = false,
     this.onOpenConversation,
     this.onViewPosts,
     this.onOpenPost,
@@ -40,6 +42,7 @@ class ExploreScreen extends StatefulWidget {
   final Api api;
   final String query;
   final bool visible;
+  final bool hideHeader;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
@@ -332,7 +335,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _tabs() {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return ColoredBox(
-        color: _exploreTone(Colors.white, SocoDarkColors.canvas),
+        color: _exploreTone(socoCanvas, SocoDarkColors.canvas),
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
           useDarkPalette: _exploreOled,
@@ -1075,7 +1078,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
         Expanded(
           child: Text(
-            'Khám phá',
+            tr(context, 'nav.exploreTab'),
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
@@ -1091,15 +1094,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
             tr(context, 'common.search'),
             onSearch,
             key: const ValueKey('explore-search'),
-          ),
-          const SizedBox(width: 8),
-        ],
-        if (widget.onOpenMarket case final openMarket?) ...[
-          _roundButton(
-            LucideIcons.shoppingBag,
-            tr(context, 'explore.marketTitle'),
-            openMarket,
-            key: const ValueKey('explore-market'),
           ),
           const SizedBox(width: 8),
         ],
@@ -1157,8 +1151,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String action,
     VoidCallback onTap,
   ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
     child: Row(
+      spacing: 8,
       children: [
         Expanded(
           child: Text(
@@ -1170,8 +1165,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ),
-        InkWell(
-          onTap: onTap,
+        TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: onTap,
           child: Text(
             action,
             style: TextStyle(
@@ -1387,6 +1386,131 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  void _openSavedPosts() {
+    final user = widget.api.user;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(tr(context, 'common.saved'))),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              child: ProfileTimeline(
+                api: widget.api,
+                savedOnly: true,
+                username: user['username']?.toString() ?? '',
+                displayName: user['displayName']?.toString() ?? '',
+                bio: '',
+                city: '',
+                email: '',
+                onOpenPost: widget.onOpenPost == null
+                    ? null
+                    : (id) {
+                        Navigator.pop(context);
+                        widget.onOpenPost!(id);
+                      },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactShortcuts() {
+    final actions = [
+      (
+        'explore-map-shortcut',
+        'map.openMap',
+        LucideIcons.mapPin,
+        socoBlue,
+        _openMap,
+      ),
+      (
+        'explore-communities',
+        'feed.communities',
+        LucideIcons.users,
+        socoViolet,
+        () => _select(ExploreCategory.communities),
+      ),
+      if (widget.onOpenMarket case final open?)
+        (
+          'explore-market',
+          'explore.marketTitle',
+          LucideIcons.shoppingBag,
+          socoTeal,
+          open,
+        ),
+      (
+        'explore-saved',
+        'common.saved',
+        LucideIcons.bookmark,
+        socoOrange,
+        _openSavedPosts,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final item in actions)
+            Expanded(
+              child: Material(
+                color: _exploreTone(Colors.white, SocoDarkColors.surface),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+                  side: BorderSide(
+                    color: _exploreTone(socoLine, SocoDarkColors.line),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey(item.$1),
+                  onTap: item.$5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: item.$4,
+                            borderRadius: BorderRadius.circular(
+                              SocoTokens.radiusMd,
+                            ),
+                          ),
+                          child: AppIcon(
+                            item.$3,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr(context, item.$2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _exploreTone(socoText, SocoDarkColors.ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _compactAll() {
     final needle = _compactSearch.text.trim().toLowerCase();
     final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
@@ -1437,6 +1561,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ),
+        if (needle.isEmpty) _compactShortcuts(),
         _compactSectionTitle(
           'Người quen có thể bạn biết',
           'Xem tất cả',
@@ -1502,13 +1627,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     return ColoredBox(
-      color: _exploreTone(
-        compact ? const Color(0xFFF5F8FF) : canvas,
-        SocoDarkColors.canvas,
-      ),
+      color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
       child: Column(
         children: [
-          if (compact) _compactHeader(),
+          if (compact)
+            AnimatedContainer(
+              key: const ValueKey('mobile-header-slot'),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 540),
+              curve: Curves.easeInOutCubic,
+              height: widget.hideHeader ? 0 : 60,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.bottomCenter,
+                  minHeight: 60,
+                  maxHeight: 60,
+                  child: IgnorePointer(
+                    ignoring: widget.hideHeader,
+                    child: _compactHeader(),
+                  ),
+                ),
+              ),
+            ),
           if (!compact || category != ExploreCategory.all) _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.

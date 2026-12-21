@@ -66,6 +66,13 @@ void main() {
       const ValueKey('post-comment-translation-71'),
     );
     expect(translation, findsOneWidget);
+    final box =
+        tester.widget<Container>(translation).decoration! as BoxDecoration;
+    expect((box.border! as Border).left.width, 3);
+    expect(
+      box.borderRadius,
+      const BorderRadius.horizontal(right: Radius.circular(10)),
+    );
     expect(find.text('Xin chào mọi người'), findsOneWidget);
     expect(api.translateBodies.single['text'], 'Xin chào mọi người');
 

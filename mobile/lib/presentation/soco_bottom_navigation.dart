@@ -69,15 +69,19 @@ class SocoBottomNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) return _buildFloatingBar(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final activeColor = dark ? SocoDarkColors.accentText : socoBlue;
     final index = _currentIndex;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Container(
       key: const ValueKey('bottom-navigation'),
       height: compact ? 69 : 74,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFEFEFF),
-        border: Border(top: BorderSide(color: socoLine)),
-        boxShadow: [
+      decoration: BoxDecoration(
+        color: dark ? SocoDarkColors.surface : const Color(0xFFFEFEFF),
+        border: Border(
+          top: BorderSide(color: dark ? SocoDarkColors.line : socoLine),
+        ),
+        boxShadow: const [
           BoxShadow(
             color: Color(0x0B223E74),
             blurRadius: 12,
@@ -139,7 +143,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                         height: compact ? 63 : 68,
                         margin: const EdgeInsets.symmetric(horizontal: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE7EEFF),
+                          color: dark
+                              ? SocoDarkColors.surfaceSoft
+                              : const Color(0xFFE7EEFF),
                           borderRadius: BorderRadius.circular(18),
                         ),
                       ),
@@ -172,7 +178,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     IconTheme(
                                       data: IconThemeData(
                                         color: _current == item.tab
-                                            ? socoBlue
+                                            ? activeColor
+                                            : dark
+                                            ? SocoDarkColors.navMuted
                                             : const Color(0xFF8893A9),
                                         size: 25,
                                       ),
@@ -238,7 +246,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                       fontSize: compact ? 10 : 11,
                                       height: 1.1,
                                       color: _current == item.tab
-                                          ? socoBlue
+                                          ? activeColor
+                                          : dark
+                                          ? SocoDarkColors.navMuted
                                           : socoMuted,
                                       fontWeight: _current == item.tab
                                           ? FontWeight.w800
@@ -312,6 +322,26 @@ class SocoBottomNavigationBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!highContrast)
+                    Positioned(
+                      top: 1,
+                      left: 24,
+                      right: 24,
+                      height: 1.5,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                const Color(0x00FFFFFF),
+                                dark ? Colors.white24 : Colors.white,
+                                const Color(0x00FFFFFF),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.all(5),
                     child: Stack(

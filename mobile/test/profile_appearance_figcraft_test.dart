@@ -20,11 +20,18 @@ Future<void> _openSettings(WidgetTester tester, DemoApi api) async {
 
 Finder _segments() => find.descendant(
   of: find.byKey(const ValueKey('profile-settings-theme')),
-  matching: find.byType(SegmentedButton<SocoAppearance>),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is SegmentedButton<SocoAppearance> ||
+        widget is RadioGroup<SocoAppearance>,
+  ),
 );
 
-Set<SocoAppearance> _selection(WidgetTester tester) =>
-    tester.widget<SegmentedButton<SocoAppearance>>(_segments()).selected;
+Set<SocoAppearance> _selection(WidgetTester tester) {
+  final selector = tester.widget(_segments());
+  if (selector is RadioGroup<SocoAppearance>) return {selector.groupValue!};
+  return (selector as SegmentedButton<SocoAppearance>).selected;
+}
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -56,7 +63,12 @@ void main() {
       final api = DemoApi();
       await _openSettings(tester, api);
       expect(_selection(tester), {SocoAppearance.light});
-      expect(tester.getSize(_segments()).height, greaterThanOrEqualTo(60));
+      if (width == 320) {
+        expect(find.byType(RadioListTile<SocoAppearance>), findsNWidgets(3));
+        expect(tester.getSize(_segments()).height, greaterThanOrEqualTo(156));
+      } else {
+        expect(tester.getSize(_segments()).height, greaterThanOrEqualTo(60));
+      }
       final dark = find.descendant(of: _segments(), matching: find.text('Tối'));
       await tapVisible(tester, dark);
       expect(_selection(tester), {SocoAppearance.dark});

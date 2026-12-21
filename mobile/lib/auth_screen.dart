@@ -891,7 +891,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 style: TextButton.styleFrom(
                   foregroundColor: muted,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(44, 44),
                 ),
               ),
             ),

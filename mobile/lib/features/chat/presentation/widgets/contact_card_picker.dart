@@ -4,7 +4,7 @@ import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
-import '../../../../theme.dart';
+import 'contact_card.dart';
 import '../../../../widgets.dart';
 
 /// Lets the user choose one accepted friend to share; resolves to that username.
@@ -29,6 +29,8 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
   List<Json>? friends;
   bool failed = false;
   String query = '';
+  String? selected;
+  bool preview = false;
 
   @override
   void initState() {
@@ -58,6 +60,46 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final usernameToSend = selected;
+    final colors = Theme.of(context).colorScheme;
+    if (preview && usernameToSend != null) {
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(SocoTokens.space4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                tr(context, 'story.create.preview'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 20),
+              ContactCard(
+                api: widget.api,
+                username: usernameToSend,
+                friend: true,
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(44, 48),
+                  ),
+                  onPressed: () => Navigator.pop(context, usernameToSend),
+                  child: Text(tr(context, 'chat.contactCardSend')),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                onPressed: () => setState(() => preview = false),
+                child: Text(tr(context, 'common.back')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final needle = query.trim().toLowerCase();
     final options = (friends ?? const <Json>[]).where((item) {
       final name = item['displayName']?.toString().toLowerCase() ?? '';
@@ -81,12 +123,15 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
             children: [
               Text(
                 tr(context, 'chat.contactCardSend'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: SocoTokens.space3),
               TextField(
                 key: const ValueKey('contact-card-search'),
-                autofocus: true,
+                autofocus: false,
                 decoration: InputDecoration(
                   hintText: tr(context, 'chat.contactCardSearch'),
                   prefixIcon: const AppIcon(LucideIcons.search, size: 18),
@@ -114,7 +159,7 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
                     ? Center(
                         child: Text(
                           tr(context, 'chat.contactCardEmpty'),
-                          style: const TextStyle(color: socoMuted),
+                          style: TextStyle(color: colors.onSurfaceVariant),
                         ),
                       )
                     : ListView.builder(
@@ -123,7 +168,10 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
                           final item = options[index];
                           final username = item['username']?.toString() ?? '';
                           final name =
-                              item['displayName']?.toString().trim().isNotEmpty ==
+                              item['displayName']
+                                      ?.toString()
+                                      .trim()
+                                      .isNotEmpty ==
                                   true
                               ? item['displayName'].toString()
                               : username;
@@ -142,10 +190,43 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text('@$username'),
-                            onTap: () => Navigator.pop(context, username),
+                            selected: username == selected,
+                            trailing: Checkbox(
+                              value: username == selected,
+                              onChanged: username.isEmpty
+                                  ? null
+                                  : (value) => setState(
+                                      () => selected = value == true
+                                          ? username
+                                          : null,
+                                    ),
+                            ),
+                            onTap: username.isEmpty
+                                ? null
+                                : () => setState(
+                                    () => selected = selected == username
+                                        ? null
+                                        : username,
+                                  ),
                           );
                         },
                       ),
+              ),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('contact-card-preview'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(44, 48),
+                  ),
+                  onPressed: selected == null
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          setState(() => preview = true);
+                        },
+                  child: Text(tr(context, 'story.create.preview')),
+                ),
               ),
             ],
           ),

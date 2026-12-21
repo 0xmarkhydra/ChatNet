@@ -322,7 +322,7 @@ void main() {
     'Explore keeps category tabs fixed and isolates overview search',
     (tester) async {
       await open(tester, _ExploreSuggestionsDemoApi());
-      await tap(tester, 'header-explore');
+      await tap(tester, 'nav-discover');
       await settleNav(tester);
       final overview = key('explore-compact-all');
       final search = key('explore-compact-search');
@@ -351,7 +351,7 @@ void main() {
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);
       expect(back, findsNothing);
-      expect(market.hitTestable(), findsOneWidget);
+      expect(market.hitTestable(), findsNothing);
       final peopleScroller = find
           .descendant(of: people, matching: find.byType(Scrollable))
           .first;

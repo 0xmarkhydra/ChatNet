@@ -758,7 +758,25 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   StreamSubscription<void>? completion;
   StreamSubscription<Duration>? positionSub, durationSub;
   Duration position = Duration.zero, duration = Duration.zero;
+  double? dragProgress;
   double rate = 1;
+
+  Future<void> _seek(double value) async {
+    try {
+      await player?.seek(duration * value);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'chat.voicePlaybackUnavailable'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => dragProgress = null);
+    }
+  }
+
+  String _clock(Duration time) =>
+      '${time.inMinutes}:${time.inSeconds.remainder(60).toString().padLeft(2, '0')}';
   bool playing = false, busy = false;
 
   void _listen(AudioPlayer p) {
@@ -837,7 +855,11 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     );
     final name = widget.name?.trim();
     final button = _playbackButton(context, colors, title, name);
-    if (!playing && position == Duration.zero) return button;
+    if (!playing &&
+        player?.state != PlayerState.paused &&
+        position == Duration.zero) {
+      return button;
+    }
     final progress = duration.inMilliseconds <= 0
         ? null
         : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
@@ -853,11 +875,25 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
             Expanded(
               child: Semantics(
                 label: tr(context, 'chat.voicePlaybackProgress'),
-                child: LinearProgressIndicator(
-                  key: const ValueKey('chat-audio-progress'),
-                  value: progress,
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(2),
+                child: SizedBox(
+                  height: 48,
+                  child: progress == null
+                      ? const Center(
+                          child: LinearProgressIndicator(minHeight: 4),
+                        )
+                      : SliderTheme(
+                          data: SliderTheme.of(
+                            context,
+                          ).copyWith(trackHeight: 4),
+                          child: Slider(
+                            key: const ValueKey('chat-audio-progress'),
+                            value: dragProgress ?? progress,
+                            onChanged: (v) => setState(() => dragProgress = v),
+                            onChangeEnd: _seek,
+                            semanticFormatterCallback: (v) =>
+                                _clock(duration * v),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -913,6 +949,41 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      for (final height in const [
+                        6,
+                        12,
+                        8,
+                        16,
+                        20,
+                        10,
+                        6,
+                        14,
+                        18,
+                        8,
+                        12,
+                        6,
+                        16,
+                        10,
+                        4,
+                      ])
+                        Container(
+                          width: 3,
+                          height: height.toDouble(),
+                          margin: const EdgeInsets.only(right: 2),
+                          color: colors.primary,
+                        ),
+                      if (duration > Duration.zero)
+                        Text(
+                          '${_clock(dragProgress == null ? position : duration * dragProgress!)} / ${_clock(duration)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
                 if (name != null && name.isNotEmpty)
                   Text(
                     name,
