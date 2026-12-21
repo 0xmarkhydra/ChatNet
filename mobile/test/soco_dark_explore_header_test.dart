@@ -18,12 +18,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
-          home: Scaffold(
-            body: ExploreScreen(
-              api: DemoApi(),
-              query: '',
-              onSearchRequested: () => searches++,
-            ),
+          home: ExploreScreen(
+            api: DemoApi(),
+            query: '',
+            onSearchRequested: () => searches++,
           ),
         ),
       );

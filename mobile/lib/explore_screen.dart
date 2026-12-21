@@ -1626,7 +1626,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    return ColoredBox(
+    return Material(
       color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
       child: Column(
         children: [
