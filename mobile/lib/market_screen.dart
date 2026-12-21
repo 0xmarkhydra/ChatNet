@@ -1821,6 +1821,14 @@ class MarketProductDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final surface = dark ? colors.surface : Colors.white;
+    final line = dark ? colors.outlineVariant : socoLine;
+    final ink = dark ? colors.onSurface : socoText;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
+    final accent = dark ? colors.secondary : socoBlue;
     final demo = api.isDemo;
     final stock = product['stock'];
     final sellerName =
@@ -1832,12 +1840,13 @@ class MarketProductDetailScreen extends StatelessWidget {
       product['priceUnit']?.toString() ?? 'VND',
     );
     final noPhoto = ColoredBox(
-      color: socoSoftBlue,
+      key: const ValueKey('market-detail-photo-placeholder'),
+      color: dark ? colors.surfaceContainer : socoSoftBlue,
       child: Center(
         child: Text(
           tr(context, 'market.photoUnavailable'),
           textAlign: TextAlign.center,
-          style: const TextStyle(color: socoMuted),
+          style: TextStyle(color: muted),
         ),
       ),
     );
@@ -1851,16 +1860,13 @@ class MarketProductDetailScreen extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onTap,
       style: IconButton.styleFrom(
-        backgroundColor: visible ? Colors.white : Colors.transparent,
+        backgroundColor: visible ? surface : Colors.transparent,
       ),
-      icon: Icon(
-        icon,
-        size: 20,
-        color: visible ? socoText : Colors.transparent,
-      ),
+      icon: AppIcon(icon, size: 20, color: visible ? ink : Colors.transparent),
     );
     return Scaffold(
-      backgroundColor: Colors.white,
+      key: const ValueKey('market-detail-canvas'),
+      backgroundColor: dark ? theme.scaffoldBackgroundColor : Colors.white,
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -1922,8 +1928,8 @@ class MarketProductDetailScreen extends StatelessWidget {
                     Expanded(
                       child: Text(
                         price,
-                        style: const TextStyle(
-                          color: socoBlue,
+                        style: TextStyle(
+                          color: accent,
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
                         ),
@@ -1936,13 +1942,17 @@ class MarketProductDetailScreen extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
+                          color: dark
+                              ? colors.surfaceContainer
+                              : const Color(0xFFDCFCE7),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Mới 99%',
                           style: TextStyle(
-                            color: Color(0xFF16A34A),
+                            color: dark
+                                ? colors.tertiary
+                                : const Color(0xFF16A34A),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1953,25 +1963,26 @@ class MarketProductDetailScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   product['title']?.toString() ?? '',
-                  style: const TextStyle(
-                    color: socoNavy,
+                  style: TextStyle(
+                    color: dark ? ink : socoNavy,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),
                 if (demo)
-                  const Text(
+                  Text(
                     'Quận 1, TP.HCM · 1,2 km · Đăng 2 giờ trước',
-                    style: TextStyle(color: socoMuted, fontSize: 12),
+                    style: TextStyle(color: muted, fontSize: 12),
                   ),
                 const SizedBox(height: 14),
                 Container(
+                  key: const ValueKey('market-detail-seller-surface'),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: socoLine),
+                    border: Border.all(color: line),
                   ),
                   child: Row(
                     children: [
@@ -1990,19 +2001,16 @@ class MarketProductDetailScreen extends StatelessWidget {
                           children: [
                             Text(
                               sellerName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: socoText,
+                                color: ink,
                               ),
                             ),
                             if (demo) ...[
                               const SizedBox(height: 2),
-                              const Text(
+                              Text(
                                 '4,9 ★ (34 đánh giá) · 98% phản hồi',
-                                style: TextStyle(
-                                  color: socoMuted,
-                                  fontSize: 11.5,
-                                ),
+                                style: TextStyle(color: muted, fontSize: 11.5),
                               ),
                             ],
                           ],
@@ -2042,7 +2050,7 @@ class MarketProductDetailScreen extends StatelessWidget {
                   product['description']?.toString().isNotEmpty == true
                       ? product['description'].toString()
                       : 'Sản phẩm được niêm yết trên Chợ Sovo.',
-                  style: const TextStyle(color: socoMuted, height: 1.45),
+                  style: TextStyle(color: muted, height: 1.45),
                 ),
                 if (stock is num) ...[
                   const SizedBox(height: 4),
@@ -2051,8 +2059,8 @@ class MarketProductDetailScreen extends StatelessWidget {
                       context,
                       'market.stockRemaining',
                     ).replaceFirst('{stock}', '$stock'),
-                    style: const TextStyle(
-                      color: socoMuted,
+                    style: TextStyle(
+                      color: muted,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2062,12 +2070,12 @@ class MarketProductDetailScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: socoSoftBlue,
+                    color: dark ? colors.surfaceContainer : socoSoftBlue,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Tự động dịch tin nhắn khi trao đổi và thương lượng với người bán.',
-                    style: TextStyle(color: socoBlue, fontSize: 12),
+                    style: TextStyle(color: accent, fontSize: 12),
                   ),
                 ),
               ],
@@ -2077,10 +2085,11 @@ class MarketProductDetailScreen extends StatelessWidget {
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
+          key: const ValueKey('market-detail-actions-surface'),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: socoLine)),
+          decoration: BoxDecoration(
+            color: surface,
+            border: Border(top: BorderSide(color: line)),
           ),
           child: Row(
             children: [
