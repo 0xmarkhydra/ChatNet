@@ -135,6 +135,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       barrierDismissible: true,
       barrierColor: const Color(0x8A0D1A36),
       builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final dark = theme.brightness == Brightness.dark;
+        final colors = theme.colorScheme;
+        final ink = dark ? colors.onSurface : socoNavy;
+        final muted = dark ? colors.onSurfaceVariant : const Color(0xFF8A9CB8);
         String t(String key) => tr(dialogContext, 'calls.detail.$key');
         Widget detail(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
@@ -143,10 +148,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF8A9CB8),
-                  ),
+                  style: TextStyle(fontSize: 11, color: muted),
                 ),
               ),
               const SizedBox(width: 12),
@@ -154,10 +156,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 child: Text(
                   value,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: socoNavy,
+                    color: ink,
                   ),
                 ),
               ),
@@ -176,10 +178,15 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           onPressed: onPressed,
           style: IconButton.styleFrom(
             backgroundColor: chat
-                ? const Color(0xFFEDF1FF)
-                : const Color(0xFF2963F0),
-            foregroundColor: chat ? const Color(0xFF315FE8) : Colors.white,
-            disabledBackgroundColor: const Color(0xFFE7EBF3),
+                ? (dark ? colors.surfaceContainer : const Color(0xFFEDF1FF))
+                : (dark ? colors.primary : const Color(0xFF2963F0)),
+            foregroundColor: chat
+                ? (dark ? colors.secondary : const Color(0xFF315FE8))
+                : (dark ? colors.onPrimary : Colors.white),
+            disabledBackgroundColor: dark
+                ? colors.surfaceContainer
+                : const Color(0xFFE7EBF3),
+            disabledForegroundColor: dark ? colors.onSurfaceVariant : null,
             fixedSize: const Size.square(44),
             minimumSize: const Size.square(44),
             maximumSize: const Size.square(44),
@@ -203,7 +210,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         }
 
         return Dialog(
-          backgroundColor: Colors.white,
+          backgroundColor: dark ? colors.surface : Colors.white,
           surfaceTintColor: Colors.transparent,
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 18,
@@ -226,10 +233,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       Expanded(
                         child: Text(
                           t('title'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            color: socoNavy,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -238,8 +245,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                         tooltip: t('close'),
                         onPressed: () => Navigator.pop(dialogContext),
                         style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFFF0F3FC),
-                          foregroundColor: const Color(0xFF455A7C),
+                          backgroundColor: dark
+                              ? colors.surfaceContainer
+                              : const Color(0xFFF0F3FC),
+                          foregroundColor: dark
+                              ? colors.onSurfaceVariant
+                              : const Color(0xFF455A7C),
                           fixedSize: const Size.square(44),
                           minimumSize: const Size.square(44),
                           maximumSize: const Size.square(44),
@@ -262,10 +273,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                   Text(
                     _callName(call),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      color: socoNavy,
+                      color: ink,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -275,8 +286,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       color: missed
-                          ? const Color(0xFFED4E69)
-                          : const Color(0xFF00A884),
+                          ? (dark ? colors.error : const Color(0xFFED4E69))
+                          : (dark ? colors.tertiary : const Color(0xFF00A884)),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -284,9 +295,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     key: const ValueKey('call-details-facts'),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
-                      color: Theme.of(
-                        dialogContext,
-                      ).colorScheme.surfaceContainerLow,
+                      color: dark
+                          ? colors.surfaceContainer
+                          : colors.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
@@ -342,9 +353,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     Text(
                       t('missingRoom'),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF8897B3),
+                        color: dark
+                            ? colors.onSurfaceVariant
+                            : const Color(0xFF8897B3),
                       ),
                     ),
                 ],
