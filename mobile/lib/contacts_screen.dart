@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
@@ -12,6 +14,7 @@ import 'presentation/contact_friend_profile_sheet.dart';
 import 'presentation/contact_metadata_editor.dart';
 import 'call_translation_settings_screen.dart';
 import 'feed_visitor_profile.dart';
+import 'features/contacts/presentation/widgets/contact_invitation_load_failure.dart';
 
 import 'api.dart';
 import 'localization.dart';
@@ -20,6 +23,8 @@ import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'widgets.dart';
+
+enum _InviteStatus { idle, loading, ready, failed }
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({
@@ -66,6 +71,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   bool groupLoading = false;
   FriendListFilter friendFilter = FriendListFilter.all;
   List<Json> requests = [];
+  _InviteStatus _inviteStatus = _InviteStatus.idle;
   List<Json> suggestions = [];
   bool loading = true;
   int contactTab = 0;
@@ -138,8 +144,30 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             .contains(query);
   }
 
+  Future<void> _loadInvitations() async {
+    if (_inviteStatus == _InviteStatus.loading) return;
+    final api = widget.api;
+    final generation = api.generation;
+    bool current() =>
+        mounted && identical(widget.api, api) && api.generation == generation;
+
+    setState(() => _inviteStatus = _InviteStatus.loading);
+    try {
+      final result = await api.request('GET', '/api/friends/requests');
+      if (!current()) return;
+      if (result is! List) throw const FormatException();
+      setState(() {
+        requests = objects(result);
+        _inviteStatus = _InviteStatus.ready;
+      });
+    } catch (_) {
+      if (current()) setState(() => _inviteStatus = _InviteStatus.failed);
+    }
+  }
+
   Future<void> _load() async {
     if (_refreshing) return;
+    unawaited(_loadInvitations());
     setState(() {
       _refreshing = true;
       loading = true;
@@ -148,9 +176,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     try {
       ref.invalidate(contactsProvider);
       final snapshot = await ref.read(contactsProvider.future);
-      final invitations = objects(
-        await widget.api.request('GET', '/api/friends/requests'),
-      );
       List<Json> personalContacts = [];
       try {
         personalContacts = objects(
@@ -177,7 +202,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             },
           };
         }).toList();
-        requests = invitations;
         suggestions = snapshot.suggestions
             .map((person) => person.toJson())
             .toList();
@@ -250,6 +274,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Future<void> _act(Json person, {bool decline = false}) async {
+    if (busyId != null || _inviteStatus != _InviteStatus.ready) return;
     final id = (person['id'] as num).toInt();
     final relationship = _relationship(id);
     setState(() => busyId = id);
@@ -1034,9 +1059,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           (item) => item['direction'] == 'outgoing' && _matchesPerson(item),
         )
         .toList();
-    if (loading) return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _loadInvitations,
       child: ListView(
         key: const ValueKey('friend-invitation-screen'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1125,6 +1149,17 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           ),
           if (invitationTab == 'qr')
             _connectionQrPanel()
+          else if (_inviteStatus == _InviteStatus.failed)
+            ContactInvitationLoadFailure(onRetry: _loadInvitations)
+          else if (_inviteStatus != _InviteStatus.ready)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: CircularProgressIndicator(
+                  key: ValueKey('invitations-loading'),
+                ),
+              ),
+            )
           else
             _inviteList(
               hint: invitationTab == 'incoming'

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/contacts_screen.dart';
 import 'package:soco/demo.dart';
 
 Future<void> openProfile(WidgetTester tester, DemoApi api) async {
@@ -86,5 +87,10 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    // Invitations now load independently, so the route can settle before the
+    // demo transport's latency timer completes.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContactsScreen).hitTestable(), findsOneWidget);
   });
 }
