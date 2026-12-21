@@ -216,13 +216,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
     return LayoutBuilder(
       builder: (_, constraints) => SizedBox(
-        height: 224,
+        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .85,
+            width: constraints.maxWidth * .74,
             child: tile(index, BoxFit.cover),
           ),
         ),

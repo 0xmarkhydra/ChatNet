@@ -48,6 +48,23 @@ const _newKeys = [
   'market.decreaseQuantity',
   'market.increaseQuantity',
   'feed.refreshFailed',
+  'travel.overview',
+  'travel.unlocked',
+  'travel.locked',
+  'travel.all',
+  'travel.badgeDetails',
+  'travel.first_checkin',
+  'travel.ten_provinces',
+  'travel.three_countries',
+  'travel.all_vietnam',
+  'travel.five_shared_trips',
+  'travel.east_asia',
+  'travel.ten_countries',
+  'travel.food',
+  'travel.global',
+  'travel.share',
+  'travel.emptyBadges',
+  'travel.shareFailed',
   'travel.mode',
   'travel.badges',
   'travel.current',
@@ -84,6 +101,7 @@ void main() {
       'provincesVisited': 18,
       'provincesTotal': 34,
       'countriesCount': 14,
+      'badges': ['first_checkin', 'ten_provinces'],
       'tripsCount': 4,
     };
     await tester.pumpWidget(SocoApp(api: api));
@@ -113,10 +131,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('feed-timeline-canvas'), findsOneWidget);
     expect(key('filter-feed.forYouTab'), findsOneWidget);
-    await tester.drag(
-      key('filter-feed.postCompose.friends'),
-      const Offset(-600, 0),
-    );
+    await tester.drag(key('filter-feed.forYouTab'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('filter-travel.filter'));
     await tester.pumpAndSettle();
     await tap(key('filter-travel.filter'));
     expect(key('feed-row-1'), findsOneWidget);
@@ -131,6 +148,9 @@ void main() {
     expect(find.text('18 / 34'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
+    await tap(key('passport-badges'));
+    await tap(key('badge-first_checkin'));
+    expect(find.text('Chi tiết Huy hiệu'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

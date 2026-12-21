@@ -27,13 +27,19 @@ void main() {
       'badges': [
         'first_checkin',
         'ten_provinces',
-        'three_countries',
-        'five_shared_trips',
+        'east_asia',
+        'ten_countries',
       ],
       'currentTrip': {'title': 'Tokyo — Kamakura 2026', 'destination': 'Tokyo'},
     },
   });
+  api.preferences['autoTranslate'] = false;
   api.posts.first['attachments'].first['url'] = 'asset:skyline';
+  api.posts.first['attachments'].add({
+    'url': 'asset:coast',
+    'kind': 'image',
+    'name': 'Kamakura',
+  });
   api.posts.first['content'] =
       'Hoàng hôn đầu đông ở Tokyo đẹp đến nao lòng! Ai đang gần khu Shibuya Sky tối nay đi uống cà phê chung nhé? #travel';
   for (final author in ['Minh Anh', 'Lina', 'Alex Chen']) {

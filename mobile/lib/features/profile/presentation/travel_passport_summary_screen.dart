@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import 'travel_badge_gallery.dart';
 
 /// Owner-only, read-only summary. This route does not request location or
 /// change any passport visibility or trip data.
@@ -19,6 +20,7 @@ class TravelPassportSummaryScreen extends StatefulWidget {
 class _TravelPassportSummaryScreenState
     extends State<TravelPassportSummaryScreen> {
   late Future<_TravelCounts?> _summary;
+  bool _showBadges = false;
 
   @override
   void initState() {
@@ -82,64 +84,102 @@ class _TravelPassportSummaryScreenState
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (summary.partial)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(tr(context, 'travel.summaryPartial')),
-                  ),
-                if (!summary.hasGeography)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(tr(context, 'travel.geographyUnavailable')),
-                  ),
-                if (summary.provinces case final count?)
-                  _metric(
-                    context,
-                    'provinces',
-                    tr(context, 'travel.provinces'),
-                    summary.total == null
-                        ? '$count'
-                        : '$count / ${summary.total}',
-                  ),
-                if (summary.countries case final count?)
-                  _metric(
-                    context,
-                    'countries',
-                    tr(context, 'travel.countries'),
-                    '$count',
-                  ),
-                if (summary.trips case final count?)
-                  _metric(
-                    context,
-                    'trips',
-                    tr(context, 'travel.sharedTrips'),
-                    '$count',
-                  ),
-                if (summary.badges case final badges?)
-                  _metric(
-                    context,
-                    'badges',
-                    tr(context, 'travel.badges'),
-                    '$badges',
-                  ),
-                if (summary.current case final trip?)
-                  Card(
-                    child: ListTile(
-                      leading: const AppIcon(LucideIcons.plane),
-                      title: Text(tr(context, 'travel.current')),
-                      subtitle: Text(
-                        [
-                          trip['title'],
-                          trip['destination'],
-                        ].whereType<String>().join(' · '),
-                      ),
+                if (summary.earned != null) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final tab in [false, true])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              key: ValueKey(
+                                tab ? 'passport-badges' : 'passport-overview',
+                              ),
+                              label: Text(
+                                tr(
+                                  context,
+                                  tab ? 'travel.badges' : 'travel.overview',
+                                ),
+                              ),
+                              selected: _showBadges == tab,
+                              showCheckmark: false,
+                              onSelected: (_) =>
+                                  setState(() => _showBadges = tab),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                const SizedBox(height: 8),
-                Text(
-                  tr(context, 'travel.readOnly'),
-                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                ),
+                  const SizedBox(height: 12),
+                ],
+                if (_showBadges && summary.earned != null)
+                  TravelBadgeGallery(
+                    earned: summary.earned!,
+                    preview:
+                        widget.api.isDemo &&
+                        widget.api.user['demoPassport'] != null,
+                  )
+                else ...[
+                  if (summary.partial)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(tr(context, 'travel.summaryPartial')),
+                    ),
+                  if (!summary.hasGeography)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(tr(context, 'travel.geographyUnavailable')),
+                    ),
+                  if (summary.provinces case final count?)
+                    _metric(
+                      context,
+                      'provinces',
+                      tr(context, 'travel.provinces'),
+                      summary.total == null
+                          ? '$count'
+                          : '$count / ${summary.total}',
+                    ),
+                  if (summary.countries case final count?)
+                    _metric(
+                      context,
+                      'countries',
+                      tr(context, 'travel.countries'),
+                      '$count',
+                    ),
+                  if (summary.trips case final count?)
+                    _metric(
+                      context,
+                      'trips',
+                      tr(context, 'travel.sharedTrips'),
+                      '$count',
+                    ),
+                  if (summary.badges case final badges?)
+                    _metric(
+                      context,
+                      'badges',
+                      tr(context, 'travel.badges'),
+                      '$badges',
+                    ),
+                  if (summary.current case final trip?)
+                    Card(
+                      child: ListTile(
+                        leading: const AppIcon(LucideIcons.plane),
+                        title: Text(tr(context, 'travel.current')),
+                        subtitle: Text(
+                          [
+                            trip['title'],
+                            trip['destination'],
+                          ].whereType<String>().join(' · '),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    tr(context, 'travel.readOnly'),
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ],
               ],
             );
           },
@@ -171,7 +211,7 @@ class _TravelCounts {
     required this.total,
     required this.countries,
     required this.trips,
-    required this.badges,
+    required this.earned,
     required this.current,
   });
 
@@ -193,8 +233,8 @@ class _TravelCounts {
           : null,
       countries: showGeography ? count('countriesCount') : null,
       trips: count('tripsCount'),
-      badges: showGeography && response['badges'] is List
-          ? (response['badges'] as List).whereType<String>().toSet().length
+      earned: showGeography && response['badges'] is List
+          ? (response['badges'] as List).whereType<String>().toSet()
           : null,
       current: response['currentTrip'] is Json
           ? response['currentTrip'] as Json
@@ -207,7 +247,8 @@ class _TravelCounts {
   final int? total;
   final int? countries;
   final int? trips;
-  final int? badges;
+  final Set<String>? earned;
+  int? get badges => earned?.length;
   final Json? current;
 
   bool get hasGeography => provinces != null || countries != null;

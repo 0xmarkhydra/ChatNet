@@ -810,7 +810,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
       decoration: BoxDecoration(
         color: _shellColor(
-          compact ? socoCanvas : Colors.white,
+          compact && tab != SocoTab.feed ? socoCanvas : Colors.white,
           compact ? SocoDarkColors.canvas : SocoDarkColors.surface,
         ),
         border: compact
@@ -828,6 +828,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ? _expandedHeaderSearch()
           : Row(
               children: [
+                if (compact && tab == SocoTab.feed)
+                  MobileSearchAction(
+                    key: const ValueKey('header-search-open'),
+                    onPressed: _openMobileSearch,
+                  ),
                 if (!compact || tab != SocoTab.feed) ...[
                   SocoLogo(size: compact ? 32 : 40),
                   const SizedBox(width: 10),
@@ -836,7 +841,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   Expanded(
                     child: Text(
                       switch (tab) {
-                        SocoTab.feed => 'Bảng tin',
+                        SocoTab.feed => tr(context, 'nav.feed'),
                         SocoTab.market => 'Chợ Sovo',
                         SocoTab.profile => 'Cá nhân',
                         SocoTab.discover => 'Quanh đây',
@@ -844,8 +849,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       },
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: tab == SocoTab.feed
+                          ? TextAlign.center
+                          : TextAlign.start,
                       style: TextStyle(
-                        fontSize: 24,
+                        fontSize: tab == SocoTab.feed ? 18 : 24,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -.4,
                         color: _shellColor(socoNavy, SocoDarkColors.ink),
@@ -866,7 +874,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   ..._marketHeaderActions()
                 else
                   ..._headerActions(compact: compact),
-                if (compact && tab != SocoTab.market)
+                if (compact && tab != SocoTab.market && tab != SocoTab.feed)
                   MobileSearchAction(
                     key: const ValueKey('header-search-open'),
                     onPressed: _openMobileSearch,
