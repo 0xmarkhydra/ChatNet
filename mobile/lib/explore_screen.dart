@@ -9,6 +9,7 @@ import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
 import 'features/map/presentation/soco_map_view.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart' show MobileSearchAction;
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -32,10 +33,19 @@ class ExploreScreen extends StatefulWidget {
     this.onSearchScopeChanged,
     this.onInterpretation,
     this.onBack,
+    this.headerSearch,
+    this.onSearchRequested,
   });
 
   final Api api;
   final String query;
+
+  /// Phone only: the shell's open search field, shown in place of the header.
+  final Widget? headerSearch;
+
+  /// Phone only: opens the shell's shared search (tabs other than "Tất cả",
+  /// which has its own field).
+  final VoidCallback? onSearchRequested;
   final bool visible;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
@@ -936,6 +946,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _compactHeader() => MobilePageHeader(
     title: tr(context, 'explore.title'),
+    search: widget.headerSearch,
     leading: _roundButton(
       LucideIcons.arrowLeft,
       'Quay lại',
@@ -943,6 +954,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: const ValueKey('explore-back'),
     ),
     actions: [
+      if (category != ExploreCategory.all && widget.onSearchRequested != null)
+        MobileSearchAction(
+          key: const ValueKey('header-search-open'),
+          style: MobilePageHeader.actionStyle,
+          onPressed: widget.onSearchRequested!,
+        ),
       _roundButton(
         LucideIcons.mapPin,
         'Gần đây',

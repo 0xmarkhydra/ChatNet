@@ -36,6 +36,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Let DemoApi's simulated 160ms latency finish so no timer is pending.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('thread shows total comment count and heart reaction', (

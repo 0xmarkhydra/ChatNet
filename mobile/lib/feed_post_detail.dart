@@ -946,6 +946,26 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final rootId = root['id'];
     final expanded = _expandedThreads.contains(rootId);
     final visible = expanded ? replies : replies.take(1).toList();
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _commentTile(
+          root,
+          parent: byId[root['parentId']],
+          connectToReplies: visible.isNotEmpty,
+        ),
+        for (var index = 0; index < visible.length; index++)
+          _commentTile(
+            visible[index],
+            parent: byId[visible[index]['parentId']],
+            reply: true,
+            hasNextReply: index < visible.length - 1,
+            connectToPreview: !expanded && replies.length > 1,
+          ),
+        if (replies.length > 1)
+          _replyToggle(rootId, expanded ? null : replies[1]),
+      ],
+    );
     return Container(
       key: ValueKey('post-comment-group-$rootId'),
       decoration: BoxDecoration(
@@ -953,33 +973,17 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
           bottom: BorderSide(color: Theme.of(context).dividerColor),
         ),
       ),
-      child: AnimatedSize(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : SocoTokens.motionNormal,
-        alignment: Alignment.topCenter,
-        curve: Curves.easeOut,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _commentTile(
-              root,
-              parent: byId[root['parentId']],
-              connectToReplies: visible.isNotEmpty,
+      // With reduced motion, skip AnimatedSize entirely: a zero-duration
+      // AnimatedSize re-dirties itself during layout when its child resizes
+      // and throws, e.g. after liking a comment.
+      child: MediaQuery.disableAnimationsOf(context)
+          ? body
+          : AnimatedSize(
+              duration: SocoTokens.motionNormal,
+              alignment: Alignment.topCenter,
+              curve: Curves.easeOut,
+              child: body,
             ),
-            for (var index = 0; index < visible.length; index++)
-              _commentTile(
-                visible[index],
-                parent: byId[visible[index]['parentId']],
-                reply: true,
-                hasNextReply: index < visible.length - 1,
-                connectToPreview: !expanded && replies.length > 1,
-              ),
-            if (replies.length > 1)
-              _replyToggle(rootId, expanded ? null : replies[1]),
-          ],
-        ),
-      ),
     );
   }
 

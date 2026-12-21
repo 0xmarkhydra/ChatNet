@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/soco_story_ring.dart';
 import 'package:soco/models/feed_models.dart';
 import 'package:soco/presentation/chat_rich_media.dart';
 import 'package:soco/state/app_providers.dart';
@@ -53,14 +55,11 @@ void main() {
       expect(background('personal').borderRadius, isNull);
       expect(background('group').shape, BoxShape.rectangle);
       expect(background('round-group').shape, BoxShape.circle);
-      final ring =
-          tester
-                  .widget<DecoratedBox>(
-                    find.byKey(const ValueKey('avatar-story-unseen')),
-                  )
-                  .decoration
-              as BoxDecoration;
-      expect(ring.borderRadius, BorderRadius.circular(48));
+      // The unseen ring is now the shared gradient SocoStoryRing.
+      expect(
+        tester.widget(find.byKey(const ValueKey('avatar-story-unseen'))),
+        isA<SocoStoryRing>(),
+      );
     },
   );
 
@@ -82,7 +81,13 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(find.text('NT'), findsOneWidget);
     expect(find.text('?'), findsOneWidget);
-    expect(find.text('👥'), findsOneWidget);
+    // Groups show the Lucide "users" glyph instead of the old emoji.
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == LucideIcons.users,
+      ),
+      findsOneWidget,
+    );
   });
 
   test('GIPHY-only previews match PWA without rewriting normal links', () {

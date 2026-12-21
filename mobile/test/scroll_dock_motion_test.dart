@@ -6,6 +6,13 @@ void main() {
   testWidgets(
     'Pen hide collapses before sliding; show slides before detaching',
     (tester) async {
+      // flutter_test_config turns platform "reduce motion" on for every test,
+      // which also makes AnimationController run at 5% of its duration. This
+      // test measures the real timings, so turn it back off here; the
+      // MediaQuery below still drives the widget's own reduced-motion path.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       var detach = 0.0;
       Widget frame(bool hidden, {bool reduced = false}) => MaterialApp(
         home: MediaQuery(

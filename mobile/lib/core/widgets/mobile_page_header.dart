@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/soco_tokens.dart';
 import '../../theme.dart';
-import '../../widgets.dart';
 
-/// Primary mobile toolbar. Search shortcuts and filters live below this row.
+/// Primary mobile toolbar: page title on the screen background, round 44px
+/// actions on the right. Search shortcuts and filters live below this row.
 class MobilePageHeader extends StatelessWidget {
   const MobilePageHeader({
     super.key,
@@ -14,12 +14,10 @@ class MobilePageHeader extends StatelessWidget {
     this.search,
   });
 
+  /// Neutral round action. Colours come from the theme's [IconButtonTheme]
+  /// (text on surface2), so they follow light and dark mode.
   static final actionStyle = IconButton.styleFrom(
-    foregroundColor: socoBlue,
-    backgroundColor: Colors.white,
-    hoverColor: socoSoftBlue,
     shape: const CircleBorder(),
-    side: const BorderSide(color: socoLine),
     minimumSize: const Size.square(SocoTokens.touch),
     maximumSize: const Size.square(SocoTokens.touch),
     visualDensity: VisualDensity.standard,
@@ -28,41 +26,50 @@ class MobilePageHeader extends StatelessWidget {
     iconSize: SocoTokens.iconMd,
   );
 
+  /// The one primary action a screen may have (e.g. compose).
+  static ButtonStyle primaryActionStyle(BuildContext context) =>
+      actionStyle.merge(
+        IconButton.styleFrom(
+          foregroundColor: Colors.white,
+          backgroundColor: context.sovo.primary,
+        ),
+      );
+
   final String title;
   final List<Widget> actions;
   final Widget? leading;
   final Widget? search;
 
   @override
-  Widget build(BuildContext context) => Container(
-    key: const ValueKey('web-appbar'),
-    height: mobileToolbarHeight,
-    color: mobileHeaderSurface,
-    padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
-    child:
-        search ??
-        Row(
-          children: [
-            leading ?? const SocoLogo(size: 32),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: SocoTokens.page,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -.4,
-                  color: socoNavy,
+  Widget build(BuildContext context) {
+    final c = context.sovo;
+    return Container(
+      key: const ValueKey('web-appbar'),
+      height: mobileToolbarHeight,
+      color: c.bg,
+      padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+      child:
+          search ??
+          Row(
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: SocoTokens.space3),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
-            ),
-            for (final (index, action) in actions.indexed) ...[
-              if (index > 0) const SizedBox(width: SocoTokens.space1),
-              action,
+              for (final (index, action) in actions.indexed) ...[
+                if (index > 0) const SizedBox(width: SocoTokens.space2),
+                action,
+              ],
             ],
-          ],
-        ),
-  );
+          ),
+    );
+  }
 }

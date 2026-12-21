@@ -1262,21 +1262,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       constraints: const BoxConstraints(maxHeight: 236),
       margin: const EdgeInsets.only(bottom: 7),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: const [
+        color: context.sovo.surface,
+        border: Border.all(color: context.sovo.line),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x173C5064),
+            color: context.sovo.isDark
+                ? Colors.transparent
+                : const Color(0x173C5064),
             blurRadius: 14,
-            offset: Offset(0, -3),
+            offset: const Offset(0, -3),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
         child: Material(
-          color: Colors.white,
+          color: context.sovo.surface,
           child: ListView.builder(
             shrinkWrap: true,
             itemCount: matches.length,
@@ -1290,14 +1292,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   vertical: 0,
                 ),
                 leading: member.all
-                    ? const CircleAvatar(
+                    ? CircleAvatar(
                         radius: 18,
-                        backgroundColor: socoSoftBlue,
+                        backgroundColor: context.sovo.primarySoft,
                         child: Text(
                           '@',
                           style: TextStyle(
-                            color: socoBlue,
-                            fontWeight: FontWeight.w800,
+                            color: context.sovo.onPrimarySoft,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       )
@@ -1315,7 +1317,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
                 subtitle: Text(
                   '@${member.username}',
-                  style: const TextStyle(color: socoMuted, fontSize: 11),
+                  style: TextStyle(color: context.sovo.text2, fontSize: 12),
                 ),
                 onTap: () => _selectMention(member),
               );
@@ -1353,7 +1355,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               Text(
                 '@${member.username}',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
               const SizedBox(height: 14),
               ListTile(
@@ -1911,7 +1913,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ChatSheetChoice(
               value: (category['id'] as num).toInt(),
               label: category['name']?.toString() ?? '',
-              leading: const Icon(Icons.folder_outlined, color: socoBlue),
+              leading: Icon(Icons.folder_outlined, color: context.sovo.accent),
             ),
         ],
         selected: ((room['categoryId'] ?? 0) as num).toInt(),
@@ -1976,12 +1978,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ChatSheetChoice(
             value: duration.key,
             label: duration.value,
-            leading: const Icon(Icons.timer_outlined, color: socoBlue),
+            leading: Icon(Icons.timer_outlined, color: context.sovo.accent),
           ),
-        const ChatSheetChoice(
+        ChatSheetChoice(
           value: 0,
           label: 'Vô thời hạn',
-          leading: Icon(Icons.notifications_off_outlined, color: socoBlue),
+          leading: Icon(
+            Icons.notifications_off_outlined,
+            color: context.sovo.accent,
+          ),
         ),
       ],
     );
@@ -2226,11 +2231,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (pins.isEmpty) return const SizedBox.shrink();
     final message = object(pins.first['message']);
     return Material(
-      color: const Color(0xFFF8FAFF),
+      color: context.sovo.surface2,
       child: ListTile(
         key: ValueKey('pinned-message-${message['id']}'),
         dense: true,
-        leading: const Icon(Icons.push_pin_rounded, color: socoBlue, size: 19),
+        leading: Icon(Icons.push_pin_rounded, color: context.sovo.accent, size: 19),
         title: Text(
           message['text']?.toString().trim().isNotEmpty == true
               ? message['text'].toString()
@@ -2867,15 +2872,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   .7,
               child: Column(
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 7,
+                    ),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
                         'Chuyển tiếp tin nhắn',
                         style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: socoNavy,
+                          fontWeight: FontWeight.w700,
+                          color: context.sovo.text,
                           fontSize: 18,
                         ),
                       ),
@@ -2889,7 +2897,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           : 'Tin nhắn có tệp đính kèm',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted),
+                      style: TextStyle(color: context.sovo.text2),
                     ),
                   ),
                   Padding(
@@ -2936,9 +2944,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           subtitle: Text(
                             room['type'] == 'group' ? 'Nhóm' : 'Cá nhân',
                           ),
-                          trailing: const Icon(
+                          trailing: Icon(
                             Icons.arrow_forward_rounded,
-                            color: socoBlue,
+                            color: context.sovo.accent,
                           ),
                           onTap: () => send(room),
                         );
@@ -3274,14 +3282,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     alignment: Alignment.center,
+    // Unread counts use the primary colour; red stays for notifications.
     decoration: BoxDecoration(
       color: folderBadge
-          ? const Color(0xFF73A5D9)
+          ? context.sovo.primarySoft
           : muted
-          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
-          : socoBlue,
+          ? context.sovo.text3
+          : context.sovo.primary,
       border: railBadge
-          ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
+          ? Border.all(color: context.sovo.surface2, width: 1.5)
           : null,
       borderRadius: BorderRadius.circular(20),
     ),
@@ -3295,9 +3304,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : '$unread',
       maxLines: 1,
       style: TextStyle(
-        color: Colors.white,
-        fontSize: compact ? 11 : 13,
-        fontWeight: FontWeight.w600,
+        color: folderBadge ? context.sovo.onPrimarySoft : Colors.white,
+        fontSize: compact ? 11 : 12,
+        fontWeight: FontWeight.w700,
         height: 1.15,
       ),
     ),
@@ -3414,16 +3423,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             context,
             title: 'Thư mục hội thoại',
             options: [
-              const ChatSheetChoice(
+              ChatSheetChoice(
                 value: -1,
                 label: 'Tạo thư mục',
-                leading: Icon(Icons.add_rounded, color: socoBlue),
+                leading: Icon(Icons.add_rounded, color: context.sovo.accent),
               ),
               for (final category in _folderCategories)
                 ChatSheetChoice(
                   value: (category['id'] as num).toInt(),
                   label: category['name'].toString(),
-                  leading: const Icon(Icons.folder_outlined, color: socoBlue),
+                  leading: Icon(Icons.folder_outlined, color: context.sovo.accent),
                 ),
             ],
           );
@@ -3818,11 +3827,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _topicPermissionEpoch == widget.api.generation &&
         _canCreateTopic;
     return Material(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Container(
         height: 55,
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFFE8E8E8))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.sovo.line)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(
@@ -3832,7 +3841,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               tooltip: tr(context, 'inbox.topicBack'),
               style: IconButton.styleFrom(
                 backgroundColor: Colors.transparent,
-                foregroundColor: socoText,
+                foregroundColor: context.sovo.text,
               ),
               onPressed: () {
                 if (_topicSearchOpen) {
@@ -3874,17 +3883,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         room['name']?.toString() ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: socoText,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: context.sovo.text,
                         ),
                       ),
                       Text(
                         "${room['memberCount'] ?? 0} ${tr(context, 'inbox.topicMembers')}",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, color: socoMuted),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.sovo.text2,
+                        ),
                       ),
                     ],
                   ),
@@ -3957,50 +3969,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _createGroupChannel(Json room) async {
     final roomId = (room['id'] as num?)?.toInt();
     if (roomId == null) return;
-    final name = TextEditingController();
-    final topic = TextEditingController();
+    // The dialog owns its controllers: disposing them here, right after the
+    // route pops, crashed while the closing transition still built the fields.
     final details = await showDialog<Map<String, String>>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Tạo kênh hội thoại'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('channel-create-name'),
-              controller: name,
-              autofocus: true,
-              maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Tên kênh'),
-            ),
-            TextField(
-              key: const ValueKey('channel-create-topic'),
-              controller: topic,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (name.text.trim().isEmpty) return;
-              Navigator.pop(dialogContext, {
-                'name': name.text.trim(),
-                'description': topic.text.trim(),
-              });
-            },
-            child: const Text('Tạo kênh'),
-          ),
-        ],
-      ),
+      builder: (_) => const _CreateChannelDialog(),
     );
-    name.dispose();
-    topic.dispose();
     if (details == null || !mounted || !_isGroupSurface(roomId)) return;
     try {
       final created = object(
@@ -4207,7 +4181,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           'poll' => Icons.poll_outlined,
                                           'reminder' => Icons.event_outlined,
                                           _ => Icons.description_outlined,
-                                        }, color: socoBlue)
+                                        }, color: context.sovo.accent)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
                                           size: 42,
@@ -4684,7 +4658,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: compactRail ? const Color(0xFFF6F6F6) : Colors.white,
+          color: compactRail ? context.sovo.surface2 : context.sovo.bg,
           child: Column(
             children: [
               AnimatedContainer(
@@ -4869,11 +4843,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 onLongPress: () => _roomActions(room),
                                 child: Container(
                                   constraints: BoxConstraints(
-                                    minHeight: hasTopics ? 84 : 70,
+                                    minHeight: hasTopics ? 84 : 72,
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected
-                                        ? socoSoftBlue
+                                        ? context.sovo.primarySoft
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -4963,7 +4937,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                         .w700
                                                                   : FontWeight
                                                                         .w600,
-                                                              color: socoText,
+                                                              color: context
+                                                                  .sovo
+                                                                  .text,
                                                             ),
                                                           ),
                                                         ),
@@ -4971,22 +4947,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                           const SizedBox(
                                                             width: 4,
                                                           ),
-                                                          const Icon(
+                                                          Icon(
                                                             Icons
                                                                 .notifications_off_outlined,
                                                             size: 14,
-                                                            color: socoMuted,
+                                                            color: context
+                                                                .sovo
+                                                                .text3,
                                                           ),
                                                         ],
                                                         if (pinned) ...[
                                                           const SizedBox(
                                                             width: 3,
                                                           ),
-                                                          const Icon(
+                                                          Icon(
                                                             Icons
                                                                 .push_pin_rounded,
-                                                            size: 13,
-                                                            color: socoMuted,
+                                                            size: 14,
+                                                            color: context
+                                                                .sovo
+                                                                .text3,
                                                           ),
                                                         ],
                                                       ],
@@ -5002,10 +4982,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                           ),
                                                     ),
                                                     maxLines: 1,
-                                                    style: const TextStyle(
-                                                      color: socoMuted,
+                                                    // Accent time marks unread.
+                                                    style: TextStyle(
+                                                      color: showBadge
+                                                          ? context.sovo.accent
+                                                          : context.sovo.text2,
                                                       fontSize: 12,
                                                       height: 1.2,
+                                                      fontWeight: showBadge
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w500,
                                                     ),
                                                   ),
                                                 ],
@@ -5014,10 +5000,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                               if (hasTopics) ...[
                                                 Row(
                                                   children: [
-                                                    const Icon(
+                                                    Icon(
                                                       Icons.tag_rounded,
-                                                      size: 15,
-                                                      color: socoMuted,
+                                                      size: 16,
+                                                      color: context.sovo.text3,
                                                     ),
                                                     const SizedBox(width: 4),
                                                     Expanded(
@@ -5029,10 +5015,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                         maxLines: 1,
                                                         overflow: TextOverflow
                                                             .ellipsis,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                           fontSize: 14,
                                                           height: 1.2,
-                                                          color: socoMuted,
+                                                          color: context
+                                                              .sovo
+                                                              .text2,
                                                         ),
                                                       ),
                                                     ),
@@ -5045,10 +5033,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   Expanded(
                                                     child: Text.rich(
                                                       TextSpan(
-                                                        style: const TextStyle(
+                                                        // Unread previews read
+                                                        // in text/500, read
+                                                        // ones in text2.
+                                                        style: TextStyle(
                                                           fontSize: 15,
                                                           height: 1.25,
-                                                          color: socoMuted,
+                                                          fontWeight: showBadge
+                                                              ? FontWeight.w500
+                                                              : FontWeight.w400,
+                                                          color: showBadge
+                                                              ? context
+                                                                    .sovo
+                                                                    .text
+                                                              : context
+                                                                    .sovo
+                                                                    .text2,
                                                         ),
                                                         children: [
                                                           if (sender
@@ -5056,8 +5056,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                               raw.isNotEmpty)
                                                             TextSpan(
                                                               text: '$sender: ',
-                                                              style: const TextStyle(
-                                                                color: socoText,
+                                                              style: TextStyle(
+                                                                color: context
+                                                                    .sovo
+                                                                    .text,
                                                                 fontWeight:
                                                                     FontWeight
                                                                         .w600,
@@ -5144,7 +5146,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Widget _conversationList(List<Json> filtered) {
     return ColoredBox(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Column(
         children: [
           SectionHeading(
@@ -5156,14 +5158,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF2A58C9),
-                backgroundColor: const Color(0xFFEDF3FF),
-                minimumSize: const Size(0, 39),
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFDCE6FF)),
-                ),
+                foregroundColor: context.sovo.onPrimarySoft,
+                backgroundColor: context.sovo.primarySoft,
+                minimumSize: const Size(0, SocoTokens.touch),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: const StadiumBorder(),
               ),
               iconAlignment: IconAlignment.end,
               icon: const Icon(Icons.arrow_outward_rounded, size: 15),
@@ -5219,17 +5218,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         borderRadius: BorderRadius.circular(16),
                         child: Ink(
                           decoration: BoxDecoration(
-                            gradient: selected
-                                ? const LinearGradient(
-                                    colors: [
-                                      Color(0xFFEDF3FF),
-                                      Color(0xFFF7F5FF),
-                                    ],
-                                  )
-                                : null,
+                            color: selected ? context.sovo.primarySoft : null,
                             border: selected
-                                ? const Border(
-                                    left: BorderSide(color: socoBlue, width: 3),
+                                ? Border(
+                                    left: BorderSide(
+                                      color: context.sovo.accent,
+                                      width: 3,
+                                    ),
                                   )
                                 : null,
                             borderRadius: BorderRadius.circular(16),
@@ -5252,10 +5247,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Container(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: Color(0xFFEEF1F8),
+                                              color: context.sovo.line,
                                             ),
                                           ),
                                         ),
@@ -5274,10 +5269,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: socoNavy,
+                                                    style: TextStyle(
+                                                      color: context.sovo.text,
+                                                      fontSize: 16,
                                                       fontWeight:
-                                                          FontWeight.w700,
+                                                          FontWeight.w600,
                                                     ),
                                                   ),
                                                 ),
@@ -5535,18 +5531,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: socoLine)),
+      decoration: BoxDecoration(
+        color: context.sovo.surface,
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.person_outline_rounded,
-                color: socoMuted,
-                size: 19,
+                color: context.sovo.text2,
+                size: 20,
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -5555,7 +5551,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     key: const ValueKey('conversation-search-sender'),
                     isExpanded: true,
                     value: searchSenderId,
-                    style: const TextStyle(color: socoText, fontSize: 12),
+                    dropdownColor: context.sovo.surface,
+                    style: TextStyle(color: context.sovo.text, fontSize: 14),
                     items: [
                       const DropdownMenuItem<String?>(
                         value: null,
@@ -5598,7 +5595,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ? 'Thời gian'
                       : '${searchDates!.start.day}/${searchDates!.start.month}'
                             ' – ${searchDates!.end.day}/${searchDates!.end.month}',
-                  style: const TextStyle(fontSize: 11),
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
               if (searchDates != null)
@@ -5617,7 +5614,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             alignment: Alignment.centerRight,
             child: Text(
               '${_filteredMessages().length} tin nhắn phù hợp',
-              style: const TextStyle(color: socoMuted, fontSize: 11),
+              style: TextStyle(color: context.sovo.text2, fontSize: 12),
             ),
           ),
           if (searchLoading) const LinearProgressIndicator(minHeight: 2),
@@ -5703,16 +5700,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final compact = constraints.maxWidth <= 760;
         final veryNarrow = constraints.maxWidth <= 360;
         final actionGap = compact ? (veryNarrow ? 2.0 : 3.0) : 6.0;
+        final c = context.sovo;
         return ColoredBox(
-          color: _wallpapers[room['wallpaper']] ?? const Color(0xFFF0F2F5),
+          // Pastel wallpapers are light-only; dark mode keeps the bg role.
+          color: c.isDark
+              ? c.bg
+              : _wallpapers[room['wallpaper']] ?? c.bg,
           child: Column(
             children: [
               Container(
                 key: const ValueKey('conversation-header'),
-                height: compact ? 58 : 74,
+                height: compact ? 64 : 74,
                 padding: EdgeInsets.only(
                   left: compact ? SocoTokens.space1 : 14,
                   right: compact ? SocoTokens.space2 : 14,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  border: Border(bottom: BorderSide(color: c.line)),
                 ),
                 child: searchingMessages
                     ? Row(
@@ -5750,10 +5755,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             IconButton(
                               tooltip: 'Quay lại',
                               style: IconButton.styleFrom(
-                                backgroundColor: socoSoftBlue,
-                                foregroundColor: socoBlue,
-                                fixedSize: const Size.square(38),
-                                minimumSize: const Size.square(38),
+                                backgroundColor: Colors.transparent,
+                                foregroundColor: c.text,
+                                fixedSize: const Size.square(SocoTokens.touch),
+                                minimumSize: const Size.square(SocoTokens.touch),
                                 padding: EdgeInsets.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: const CircleBorder(),
@@ -5819,10 +5824,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              color: socoNavy,
-                                              fontSize: compact ? 17 : 16,
-                                              height: compact ? 1.2 : null,
-                                              fontWeight: FontWeight.w800,
+                                              color: c.text,
+                                              fontSize: 16,
+                                              height: compact ? 1.3 : null,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                           Text(
@@ -5841,16 +5846,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 ?.copyWith(
                                                   fontSize: compact ? 12 : null,
                                                   height: compact ? 1.4 : null,
-                                                  fontWeight: compact
-                                                      ? FontWeight.w600
-                                                      : null,
-                                                  color:
-                                                      compact &&
-                                                          room['type'] !=
-                                                              'group' &&
-                                                          room['online'] == true
-                                                      ? const Color(0xFF16A34A)
-                                                      : null,
+                                                  fontWeight: FontWeight.w500,
+                                                  // Online is shown by the
+                                                  // avatar dot, not text colour.
+                                                  color: c.text2,
                                                 ),
                                           ),
                                         ],
@@ -5947,13 +5946,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               _pinnedPanel(),
               if (pinnedActivities.isNotEmpty)
                 Material(
-                  color: Colors.white,
+                  color: c.surface,
                   child: ListTile(
                     dense: true,
-                    leading: const Icon(
-                      Icons.push_pin_outlined,
-                      color: socoBlue,
-                    ),
+                    leading: Icon(Icons.push_pin_outlined, color: c.accent),
                     title: Text(
                       pinnedActivities.first['body']?.toString().isNotEmpty ==
                               true
@@ -6113,7 +6109,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ? null
                 : () => _jumpToPinnedMessage(message),
             style: TextButton.styleFrom(
-              foregroundColor: socoMuted,
+              foregroundColor: context.sovo.text2,
               textStyle: const TextStyle(fontSize: 12),
             ),
             icon: const Icon(Icons.push_pin_rounded, size: 13),
@@ -6213,19 +6209,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           for (final event in beforeEvents[message['id']] ?? <Json>[])
             activityMarker(event),
           if (marker)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
               child: Row(
                 children: [
-                  Expanded(child: Divider()),
+                  const Expanded(child: Divider()),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
                       'Tin nhắn chưa đọc',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
+                        color: context.sovo.text2,
                       ),
                     ),
                   ),
@@ -6333,12 +6329,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             builder: (_, visible, _) => visible
                 ? Center(
                     child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      elevation: 3,
+                      color: context.sovo.surface,
+                      shape: CircleBorder(
+                        side: BorderSide(color: context.sovo.line),
+                      ),
+                      elevation: context.sovo.isDark ? 0 : 3,
                       child: IconButton(
                         tooltip: 'Đến tin nhắn mới nhất',
-                        color: socoBlue,
+                        color: context.sovo.accent,
                         onPressed: () => unawaited(_scrollToBottom()),
                         icon: const Icon(Icons.arrow_downward_rounded),
                       ),
@@ -6373,7 +6371,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        foregroundColor: const Color(0xFF3265D7),
+        foregroundColor: context.sovo.text,
         backgroundColor: Colors.transparent,
         minimumSize: size,
         maximumSize: size,
@@ -6394,22 +6392,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: Container(
         key: ValueKey('conversation-day-divider-$label'),
         margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xE6FFFFFF),
-          border: Border.all(color: const Color(0xFFE5EAF2)),
+          color: context.sovo.surface2,
           borderRadius: BorderRadius.circular(999),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0A3C5064),
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
         ),
         child: Text(
           label,
-          style: const TextStyle(color: Color(0xFF7D8998), fontSize: 11),
+          style: TextStyle(
+            color: context.sovo.text2,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -6430,9 +6424,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: socoLine)),
+      decoration: BoxDecoration(
+        color: context.sovo.surface,
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Wrap(
         spacing: 8,
@@ -6443,13 +6437,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             relationship == 'accepted'
                 ? Icons.how_to_reg_rounded
                 : Icons.person_add_alt_1_rounded,
-            size: 17,
-            color: socoBlue,
+            size: 16,
+            color: context.sovo.accent,
           ),
           Text(
             status,
-            style: const TextStyle(
-              color: Color(0xFF536483),
+            style: TextStyle(
+              color: context.sovo.text2,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -6589,6 +6583,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  /// "✦ Đã dịch bằng AI · Xem bản gốc" under a translated incoming message.
+  /// Tapping it switches between the translation and the original.
+  Widget _translationFooter(Json message, {required bool showingOriginal}) {
+    final c = context.sovo;
+    final id = message['id'];
+    return Padding(
+      padding: const EdgeInsets.only(top: SocoTokens.space1),
+      child: Semantics(
+        button: true,
+        label: showingOriginal ? 'Xem bản dịch' : 'Xem bản gốc',
+        child: InkWell(
+          key: ValueKey('chat-translation-toggle-$id'),
+          borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
+          onTap: () => _toggleMessageTranslation(message),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 24),
+            child: ExcludeSemantics(
+              child: Text.rich(
+                TextSpan(
+                  style: TextStyle(fontSize: 12, height: 16 / 12, color: c.text2),
+                  children: [
+                    TextSpan(
+                      text: '✦ ',
+                      style: TextStyle(color: c.accent),
+                    ),
+                    TextSpan(
+                      text: showingOriginal ? 'Bản gốc' : 'Đã dịch bằng AI',
+                    ),
+                    const TextSpan(text: ' · '),
+                    TextSpan(
+                      text: showingOriginal ? 'Xem bản dịch' : 'Xem bản gốc',
+                      style: TextStyle(
+                        color: c.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _messageBubble(
     Json message, {
     bool joinsPrevious = false,
@@ -6625,10 +6665,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? ((active?['otherUsername'])?.toString() ??
               message['sender']?.toString())
         : message['sender']?.toString();
+    final c = context.sovo;
+    // Translation state lives inside the bubble ("Đã dịch · Xem bản gốc"),
+    // replacing the old metadata label and the floating translate button.
+    final showingOriginal =
+        pending == null &&
+        !showsTranslation &&
+        _hasDistinctTranslation(message) &&
+        _originalMessageIds.contains((message['id'] as num?)?.toInt());
     final metadata = [
       if (mine && !deleted && (pending != null || !joinsNext)) delivery,
       if (message['editedAt'] != null) 'Đã sửa',
-      if (showsTranslation) 'Đã dịch bằng AI',
     ].join(' · ');
     final showMetadata = metadata.isNotEmpty;
     final content = Column(
@@ -6637,11 +6684,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : CrossAxisAlignment.start,
       children: [
         if (message['forwarded'] == true)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 5, left: 5),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5, left: 5),
             child: Text(
               'Đã chuyển tiếp 1 tin nhắn',
-              style: TextStyle(color: socoMuted, fontSize: 11),
+              style: TextStyle(color: c.text2, fontSize: 12),
             ),
           ),
         if (!mine &&
@@ -6708,47 +6755,75 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     else if (deleted || rawText.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
+                          horizontal: 14,
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
+                          // Own messages: brand gradient. Incoming: bubbleIn
+                          // with a hairline in light mode.
+                          gradient: mine && !deleted ? c.bubbleOut : null,
                           color: mine && !deleted
-                              ? const Color(0xFF2563EB)
-                              : Colors.white,
-                          border: mine
                               ? null
-                              : Border.all(color: const Color(0xFFE3E9F5)),
+                              : deleted && mine
+                              ? c.surface2
+                              : c.bubbleIn,
+                          border: mine || c.isDark
+                              ? null
+                              : Border.all(color: c.line),
                           borderRadius: BorderRadius.only(
                             topLeft: Radius.circular(
-                              !mine && joinsPrevious ? 6 : 18,
+                              !mine && joinsPrevious
+                                  ? SocoTokens.radiusBubbleJoin
+                                  : SocoTokens.radiusBubble,
                             ),
                             topRight: Radius.circular(
-                              mine && joinsPrevious ? 6 : 18,
+                              mine && joinsPrevious
+                                  ? SocoTokens.radiusBubbleJoin
+                                  : SocoTokens.radiusBubble,
                             ),
                             bottomLeft: Radius.circular(
-                              !mine && joinsNext ? 6 : 18,
+                              !mine && joinsNext
+                                  ? SocoTokens.radiusBubbleJoin
+                                  : SocoTokens.radiusBubble,
                             ),
                             bottomRight: Radius.circular(
-                              mine && joinsNext ? 6 : 18,
+                              mine && joinsNext
+                                  ? SocoTokens.radiusBubbleJoin
+                                  : SocoTokens.radiusBubble,
                             ),
                           ),
                         ),
-                        child: ChatMentionText(
-                          text: deleted
-                              ? 'Tin nhắn đã được thu hồi'
-                              : showsTranslation
-                              ? translated
-                              : message['text']?.toString() ?? '',
-                          members: mentionMembers,
-                          onMemberTap: _showMentionProfile,
-                          style: TextStyle(
-                            color: mine && !deleted ? Colors.white : socoText,
-                            fontStyle: deleted
-                                ? FontStyle.italic
-                                : FontStyle.normal,
-                            fontSize: 14,
-                            height: 1.46,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ChatMentionText(
+                              text: deleted
+                                  ? 'Tin nhắn đã được thu hồi'
+                                  : showsTranslation
+                                  ? translated
+                                  : message['text']?.toString() ?? '',
+                              members: mentionMembers,
+                              onMemberTap: _showMentionProfile,
+                              style: TextStyle(
+                                color: mine && !deleted
+                                    ? Colors.white
+                                    : deleted
+                                    ? c.text2
+                                    : c.text,
+                                fontStyle: deleted
+                                    ? FontStyle.italic
+                                    : FontStyle.normal,
+                                fontSize: 16,
+                                height: 22 / 16,
+                              ),
+                            ),
+                            if (showsTranslation || showingOriginal)
+                              _translationFooter(
+                                message,
+                                showingOriginal: showingOriginal,
+                              ),
+                          ],
                         ),
                       ),
                     if (objects(message['attachments']).isNotEmpty)
@@ -7251,7 +7326,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return Container(
       key: const ValueKey('composer-menu-panel'),
       constraints: compact ? BoxConstraints(maxHeight: available * 0.4) : null,
-      color: Colors.white,
+      color: context.sovo.surface,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: GridView.count(
         shrinkWrap: true,
@@ -7282,7 +7357,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ],
           ])
             Material(
-              color: socoCanvas,
+              color: context.sovo.surface2,
               borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
               child: InkWell(
                 borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
@@ -7290,7 +7365,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    AppIcon(item.$3, color: socoBlue, size: SocoTokens.iconLg),
+                    AppIcon(
+                      item.$3,
+                      color: context.sovo.accent,
+                      size: SocoTokens.iconLg,
+                    ),
                     const SizedBox(height: SocoTokens.space1),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -7480,19 +7559,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
+    final c = context.sovo;
     return Container(
       key: const ValueKey('conversation-composer'),
       decoration: compact
           ? BoxDecoration(
-              color: Colors.white,
-              border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x0F0F172A),
-                  blurRadius: 12,
-                  offset: Offset(0, -3),
-                ),
-              ],
+              color: c.surface,
+              border: Border(top: BorderSide(color: c.line)),
             )
           : null,
       padding: EdgeInsets.fromLTRB(
@@ -7503,13 +7576,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
       child: Column(
         children: [
+          if (autoTranslate && active != null && replyingTo == null)
+            Padding(
+              key: const ValueKey('composer-auto-translate-strip'),
+              padding: const EdgeInsets.fromLTRB(
+                SocoTokens.space2,
+                0,
+                SocoTokens.space2,
+                SocoTokens.space1,
+              ),
+              child: Row(
+                children: [
+                  Text('✦ ', style: TextStyle(color: c.accent, fontSize: 12)),
+                  Expanded(
+                    child: Text(
+                      'Tự dịch tin đến sang ${languageName(targetLanguage)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.text2, fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _showTranslationSettings,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.accent,
+                      minimumSize: const Size(SocoTokens.touch, 32),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SocoTokens.space2,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('Đổi'),
+                  ),
+                ],
+              ),
+            ),
           if (replyingTo != null)
             Container(
               padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
               margin: const EdgeInsets.only(bottom: 6),
               decoration: BoxDecoration(
-                color: socoSoftBlue,
-                borderRadius: BorderRadius.circular(12),
+                color: c.surface2,
+                border: Border(left: BorderSide(color: c.accent, width: 3)),
+                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
               ),
               child: Row(
                 children: [
@@ -7518,7 +7631,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       '${tr(context, 'feed.reply')} ${_replyAuthor(replyingTo!)}: ${replyingTo!['text'] ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted, fontSize: 12),
+                      style: TextStyle(color: c.text2, fontSize: 12),
                     ),
                   ),
                   IconButton(
@@ -7581,7 +7694,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             builder: (context) {
               final disabled = uploading || conversationBlocked || !localReady;
               final actionStyle = IconButton.styleFrom(
-                foregroundColor: socoBlue,
+                foregroundColor: c.accent,
                 backgroundColor: Colors.transparent,
                 fixedSize: const Size.square(SocoTokens.touch),
                 minimumSize: const Size.square(SocoTokens.touch),
@@ -7598,7 +7711,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     IconButton(
                       key: const ValueKey('composer-plus-action'),
                       tooltip: tr(context, 'ui.moreOptions'),
-                      style: actionStyle,
+                      // Round soft-primary attach button.
+                      // These colours must win over actionStyle's.
+                      style: IconButton.styleFrom(
+                        foregroundColor: c.onPrimarySoft,
+                        backgroundColor: c.primarySoft,
+                      ).merge(actionStyle),
                       onPressed: disabled ? null : () => _showComposerMenu(),
                       icon: uploading
                           ? const SizedBox.square(
@@ -7649,7 +7767,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         minLines: 1,
                         maxLines: 5,
                         maxLength: 4000,
-                        style: const TextStyle(fontSize: 15, height: 22 / 15),
+                        cursorColor: c.accent,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 22 / 16,
+                          color: c.text,
+                        ),
                         onTap: () {
                           if (_composerMenuOpen) {
                             setState(() => _composerMenuOpen = false);
@@ -7662,7 +7785,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               : _composerHint(context),
                           counterText: '',
                           filled: true,
-                          fillColor: SocoTokens.surfaceInput,
+                          fillColor: c.surface2,
+                          hintStyle: TextStyle(color: c.text3, fontSize: 16),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: SocoTokens.space3,
@@ -7689,38 +7813,57 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
+                              SocoTokens.touch / 2,
                             ),
                             borderSide: BorderSide.none,
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
+                              SocoTokens.touch / 2,
                             ),
                             borderSide: BorderSide.none,
                           ),
+                          // 1.5px accent ring shows where typing goes.
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
+                              SocoTokens.touch / 2,
                             ),
-                            borderSide: BorderSide.none,
+                            borderSide: BorderSide(
+                              color: c.accent,
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: SocoTokens.space1),
-                    IconButton(
-                      key: const ValueKey('composer-primary-action'),
-                      tooltip: hasMessageContent ? 'Gửi tin nhắn' : 'Gửi Like',
-                      style: actionStyle,
-                      onPressed: disabled
-                          ? null
-                          : hasMessageContent
-                          ? () => _send()
-                          : () => _send(quickLike: true),
-                      icon: hasMessageContent
-                          ? const AppIcon(LucideIcons.send, size: 21)
-                          : const AppIcon(LucideIcons.thumbsUp, size: 21),
+                    // Round gradient Send; Like when the field is empty.
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: disabled ? null : c.bubbleOut,
+                        color: disabled ? c.surface2 : null,
+                      ),
+                      child: IconButton(
+                        key: const ValueKey('composer-primary-action'),
+                        tooltip: hasMessageContent
+                            ? 'Gửi tin nhắn'
+                            : 'Gửi Like',
+                        // White glyph must win over actionStyle's colour,
+                        // otherwise it vanishes on the light gradient.
+                        style: IconButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          disabledForegroundColor: c.text3,
+                        ).merge(actionStyle),
+                        onPressed: disabled
+                            ? null
+                            : hasMessageContent
+                            ? () => _send()
+                            : () => _send(quickLike: true),
+                        icon: hasMessageContent
+                            ? const AppIcon(LucideIcons.send, size: 20)
+                            : const AppIcon(LucideIcons.thumbsUp, size: 20),
+                      ),
                     ),
                   ],
                 ),
@@ -7729,6 +7872,68 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Name and topic form for a new group channel. It owns its controllers so
+/// they live until the dialog route has fully closed.
+class _CreateChannelDialog extends StatefulWidget {
+  const _CreateChannelDialog();
+
+  @override
+  State<_CreateChannelDialog> createState() => _CreateChannelDialogState();
+}
+
+class _CreateChannelDialogState extends State<_CreateChannelDialog> {
+  final name = TextEditingController();
+  final topic = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    topic.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tạo kênh hội thoại'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('channel-create-name'),
+            controller: name,
+            autofocus: true,
+            maxLength: 80,
+            decoration: const InputDecoration(labelText: 'Tên kênh'),
+          ),
+          TextField(
+            key: const ValueKey('channel-create-topic'),
+            controller: topic,
+            maxLength: 500,
+            decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (name.text.trim().isEmpty) return;
+            Navigator.pop(context, {
+              'name': name.text.trim(),
+              'description': topic.text.trim(),
+            });
+          },
+          child: const Text('Tạo kênh'),
+        ),
+      ],
     );
   }
 }

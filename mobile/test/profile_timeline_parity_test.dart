@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/widgets/profile_cover_wave_clipper.dart';
 import 'package:soco/demo.dart';
 
 Future<void> openProfile(WidgetTester tester, DemoApi api) async {
@@ -22,11 +23,11 @@ void main() {
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
-      250,
+      ProfileHeroGeometry.own.imageHeight,
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
-      const Size(180, 180),
+      const Size.square(ProfileHeroGeometry.avatarSize),
     );
     for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
@@ -86,5 +87,7 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    // Contacts starts loading invitations; let DemoApi's latency finish.
+    await tester.pump(const Duration(seconds: 1));
   });
 }

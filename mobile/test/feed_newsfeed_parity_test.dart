@@ -20,7 +20,7 @@ Future<void> openFeed(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> scrollToPostActions(WidgetTester tester) async {
-  await tester.drag(find.text('Bài viết mới'), const Offset(0, -540));
+  await tester.drag(find.byKey(const ValueKey('feed-composer-open')), const Offset(0, -540));
   await tester.pumpAndSettle();
 }
 
@@ -200,7 +200,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openFeed(tester, api);
-    await tester.tap(find.text('Tạo mới'));
+    await tester.tap(find.byKey(const ValueKey('story-create-card')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('story-text-choice')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('story-text-choice')));
@@ -217,7 +217,10 @@ void main() {
 
     expect(api.stories.first['text'], 'Tin mới từ Flutter');
     expect(api.stories.first['background'], 'teal');
-    await tester.tap(find.text('Tin mới từ Flutter').first);
+    // The tray now shows the author ("your story"), not the story text.
+    await tester.tap(
+      find.byKey(ValueKey('story-group-${api.user['username']}')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('feed-text-story-viewer')),
@@ -328,10 +331,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('feed-communities-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('feed-communities-search')),
-      findsOneWidget,
-    );
+    // Community search now goes through the shell header search.
+    expect(find.text('Cộng đồng'), findsWidgets);
     expect(find.byKey(const ValueKey('feed-composer-open')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('feed-communities-back')));
     await tester.pumpAndSettle();
@@ -404,6 +405,11 @@ void main() {
     await tester.ensureVisible(room);
     await tester.tap(room);
     await tester.pumpAndSettle();
-    expect(api.messages[2]!.last['text'], postShareUri(1).toString());
+    // Share links include the author's handle: /{author}/post/{id}.
+    final author = api.posts.firstWhere((post) => post['id'] == 1)['author'];
+    expect(
+      api.messages[2]!.last['text'],
+      postShareUri(1, username: author as String).toString(),
+    );
   });
 }
