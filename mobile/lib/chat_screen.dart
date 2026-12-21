@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/theme/soco_density.dart';
 import 'core/theme/soco_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -436,10 +437,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   String friendError = '';
   String error = '';
 
+  void _onDensityChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    densityNotifier.addListener(_onDensityChanged);
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     unawaited(_readNotes());
@@ -4531,6 +4537,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    densityNotifier.removeListener(_onDensityChanged);
     unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
     retryTimer?.cancel();
@@ -4929,7 +4936,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 onLongPress: () => _roomActions(room),
                                 child: Container(
                                   constraints: BoxConstraints(
-                                    minHeight: hasTopics ? 73 : 66,
+                                    minHeight: hasTopics
+                                        ? densityNotifier.value.rowHeight + 5
+                                        : densityNotifier.value.rowHeight - 2,
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected
@@ -4941,9 +4950,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  padding: const EdgeInsets.symmetric(
+                                  padding: EdgeInsets.symmetric(
                                     horizontal: 10,
-                                    vertical: 7,
+                                    vertical: densityNotifier.value.rowPadding,
                                   ),
                                   child: Row(
                                     crossAxisAlignment:

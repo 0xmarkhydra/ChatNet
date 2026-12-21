@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_density.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
@@ -135,6 +136,58 @@ class _AppearanceSetting extends StatelessWidget {
               ),
             );
           },
+        ),
+      ],
+    ),
+  );
+}
+
+class _DensitySetting extends StatelessWidget {
+  const _DensitySetting({super.key, required this.onChanged});
+
+  final ValueChanged<SocoDensity> onChanged;
+
+  static const _labels = {
+    SocoDensity.compact: 'profile.densityCompact',
+    SocoDensity.balanced: 'profile.densityBalanced',
+    SocoDensity.comfortable: 'profile.densityComfortable',
+  };
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr(context, 'profile.density'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _settingsInk(context),
+          ),
+        ),
+        ValueListenableBuilder<SocoDensity>(
+          valueListenable: densityNotifier,
+          builder: (context, density, _) => RadioGroup<SocoDensity>(
+            groupValue: density,
+            onChanged: (value) {
+              if (value != null) onChanged(value);
+            },
+            child: Column(
+              children: [
+                for (final entry in _labels.entries)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: RadioListTile<SocoDensity>(
+                      contentPadding: EdgeInsets.zero,
+                      value: entry.key,
+                      title: Text(tr(context, entry.value)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ],
     ),
@@ -1677,6 +1730,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _AppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
           onChanged: (value) => setAppearance(widget.api, value),
+        ),
+      if (match(tr(context, 'profile.density')))
+        _DensitySetting(
+          key: const ValueKey('profile-settings-density'),
+          onChanged: (value) => setDensity(widget.api, value),
         ),
       if (motion != null && match(tr(context, 'profile.reduceMotion')))
         _settingRow(

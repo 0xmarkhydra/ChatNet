@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_density.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
@@ -41,6 +42,7 @@ class _SocoAppState extends State<SocoApp> {
   void initState() {
     super.initState();
     unawaited(loadDarkMode(api));
+    unawaited(loadDensity(api));
     unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
   }
