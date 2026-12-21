@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 
 import '../../../api.dart';
 import '../../../theme.dart';
@@ -44,13 +45,18 @@ class ConversationDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final canvas = dark ? theme.scaffoldBackgroundColor : socoCanvas;
     final name = '${conversation['name'] ?? 'Hội thoại'}';
     final group = conversation['type'] == 'group';
     return Scaffold(
       key: const ValueKey('conversation-details-screen'),
-      backgroundColor: socoCanvas,
+      backgroundColor: canvas,
       appBar: AppBar(
-        backgroundColor: socoCanvas,
+        backgroundColor: canvas,
+        foregroundColor: dark ? scheme.onSurface : null,
         title: const Text('Thông tin hội thoại'),
       ),
       body: ListView(
@@ -76,7 +82,9 @@ class ConversationDetailsScreen extends StatelessWidget {
             Center(
               child: Text(
                 '${conversation['memberCount'] ?? 0} thành viên',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(
+                  color: dark ? scheme.onSurfaceVariant : socoMuted,
+                ),
               ),
             ),
           const SizedBox(height: 14),
@@ -109,81 +117,92 @@ class ConversationDetailsScreen extends StatelessWidget {
     IconData icon,
     String label,
     VoidCallback? onTap,
-  ) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: OutlinedButton.icon(
-        onPressed: onTap ?? () => _soon(context),
-        icon: Icon(icon, size: 18),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: socoBlue,
-          side: const BorderSide(color: socoLine),
-          backgroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: OutlinedButton.icon(
+          onPressed: onTap ?? () => _soon(context),
+          icon: Icon(icon, size: 18),
+          label: Text(label),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: dark ? scheme.secondary : socoBlue,
+            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            backgroundColor: dark ? scheme.surface : Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _group(BuildContext context, String title, List<DetailsEntry> rows) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
-            child: Text(
-              title.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: socoMuted,
-                letterSpacing: .4,
-              ),
+  Widget _group(BuildContext context, String title, List<DetailsEntry> rows) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final secondary = dark ? scheme.onSurfaceVariant : socoMuted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
+          child: Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: secondary,
+              letterSpacing: .4,
             ),
           ),
-          Material(
-            color: Colors.white,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              side: const BorderSide(color: socoLine),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < rows.length; i++) ...[
-                  if (i > 0) const Divider(height: 1),
-                  ListTile(
-                    key: ValueKey('details-${rows[i].title}'),
-                    leading: rows[i].icon == null
-                        ? null
-                        : Icon(rows[i].icon, color: socoBlue),
-                    title: Text(
-                      rows[i].title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          rows[i].value,
-                          style: const TextStyle(
-                            color: socoMuted,
-                            fontSize: 13,
-                          ),
+        ),
+        Material(
+          color: dark ? scheme.surface : Colors.white,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1),
+                ListTile(
+                  key: ValueKey('details-${rows[i].title}'),
+                  leading: rows[i].icon == null
+                      ? null
+                      : AppIcon(
+                          rows[i].icon!,
+                          size: 24,
+                          color: dark ? scheme.secondary : socoBlue,
                         ),
-                        const Icon(Icons.chevron_right, color: socoMuted),
-                      ],
+                  title: Text(
+                    rows[i].title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
                     ),
-                    onTap: rows[i].onTap ?? () => _soon(context),
                   ),
-                ],
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        rows[i].value,
+                        style: TextStyle(color: secondary, fontSize: 13),
+                      ),
+                      Icon(Icons.chevron_right, color: secondary),
+                    ],
+                  ),
+                  onTap: rows[i].onTap ?? () => _soon(context),
+                ),
               ],
-            ),
+            ],
           ),
-        ],
-      );
+        ),
+      ],
+    );
+  }
 }
