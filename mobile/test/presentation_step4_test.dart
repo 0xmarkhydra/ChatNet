@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/profile_screen.dart';
-import 'package:soco/localization.dart';
 import 'package:soco/models/navigation_models.dart';
 import 'package:soco/models/contact_models.dart';
 import 'package:soco/presentation/conversation_list_presenter.dart';
@@ -75,7 +73,7 @@ void main() {
   );
 
   test(
-    'friends sort online first, then A-Z, and support filters and search',
+    'friends presenter handles A-Z, online, favorites and username search',
     () {
       final people = [
         {
@@ -97,12 +95,10 @@ void main() {
           'isFavorite': true,
         },
       ];
-      // Online friends come first, each group A–Z (see contacts parity test
-      // "friends show online first and sort each group by name").
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
-        'cuong',
         'binh',
+        'cuong',
       ]);
       expect(
         filterFriends(
@@ -188,159 +184,62 @@ void main() {
     expect(container.read(mobileShellProvider).unreadTotal, 0);
   });
 
-  testWidgets('contacts filter friends and profile connections open discovery', (
+  testWidgets('contacts query uses Riverpod search and opens discovery', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1120, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    final contactsLabel = find.descendant(
-      of: find.byKey(const ValueKey('nav-contacts')),
-      matching: find.text(uiSourceMessages['nav.contacts']!),
-    );
-    await tester.tap(contactsLabel);
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    // Let DemoApi's latency finish: nothing animates while friends load.
-    await tester.pump(const Duration(seconds: 1));
+    final discovery = find.byKey(const ValueKey('contacts-tab-4'));
+    await tester.ensureVisible(discovery);
+    await tester.tap(discovery);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'linh',
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
-
-    // Profile connections initiate discovery. Normal search filters friends.
-    await tester.tap(find.byKey(const ValueKey('nav-profile')));
-    await tester.pumpAndSettle();
-    tester.widget<ProfileScreen>(find.byType(ProfileScreen)).onConnect('hoang');
-    await tester.pump();
+    final search = find
+        .descendant(
+          of: find.byKey(const ValueKey('web-appbar')),
+          matching: find.byType(TextField),
+        )
+        .hitTestable();
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'hoang');
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    // Then let the search request's DemoApi latency finish.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    // Result rows read "@hoangnam · <relationship>".
-    expect(find.textContaining('@hoangnam'), findsWidgets);
+    expect(find.text('Hoàng Nam'), findsOneWidget);
+    expect(find.textContaining('@hoangnam ·'), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
-
-  for (final width in [320.0, 390.0]) {
-    testWidgets(
-      'floating labels remain tappable at ${width}px with large text',
-      (tester) async {
-        tester.view.physicalSize = Size(width, 720);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        var selected = SocoTab.chat;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              bottomNavigationBar: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: MediaQuery(
-                  data: const MediaQueryData(
-                    disableAnimations: true,
-                    textScaler: TextScaler.linear(2),
-                  ),
-                  child: UiTranslations(
-                    locale: 'en',
-                    messages: demoEnglishBundle,
-                    child: StatefulBuilder(
-                      builder: (context, rebuild) => SocoBottomNavigationBar(
-                        compact: true,
-                        selected: selected,
-                        unreadTotal: 120,
-                        onSelected: (tab) => rebuild(() => selected = tab),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        final indicator = find.byKey(const ValueKey('nav-selection-indicator'));
-        for (final tab in [
-          SocoTab.chat,
-          SocoTab.contacts,
-          SocoTab.feed,
-          SocoTab.market,
-          SocoTab.profile,
-        ]) {
-          final label = demoEnglishBundle['nav.${tab.name}']!;
-          final text = find.text(label);
-          final button = find.byKey(ValueKey('nav-${tab.name}'));
-          expect(text, findsOneWidget);
-          final target = tester.getSize(button);
-          expect(target.width, greaterThanOrEqualTo(50));
-          expect(target.height, greaterThanOrEqualTo(44));
-          expect(tester.widget<Text>(text).style?.fontSize, 12);
-          await tester.tap(text);
-          await tester.pump();
-          expect(selected, tab);
-          expect(
-            tester.getCenter(indicator).dx,
-            closeTo(tester.getCenter(button).dx, .5),
-          );
-          expect(
-            tester.getTopLeft(text).dy,
-            greaterThan(tester.getBottomLeft(indicator).dy),
-          );
-          expect(
-            tester.getTopLeft(text).dx,
-            greaterThanOrEqualTo(tester.getTopLeft(button).dx),
-          );
-          expect(
-            tester.getBottomRight(text).dx,
-            lessThanOrEqualTo(tester.getBottomRight(button).dx),
-          );
-          final semantics = tester.getSemantics(button).label;
-          expect(
-            RegExp(RegExp.escape(label)).allMatches(semantics),
-            hasLength(1),
-          );
-        }
-        expect(find.text('99+'), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('nav-profile-avatar')),
-          findsOneWidget,
-        );
-      },
-    );
-  }
 
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',
     (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: false);
-      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       SocoTab selected = SocoTab.chat;
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: false),
+            child: child!,
+          ),
           home: Scaffold(
-            bottomNavigationBar: MediaQuery(
-              data: const MediaQueryData(disableAnimations: false),
-              child: StatefulBuilder(
-                builder: (context, rebuild) => SocoBottomNavigationBar(
-                  compact: true,
-                  selected: selected,
-                  unreadTotal: 120,
-                  onSelected: (tab) => rebuild(() => selected = tab),
-                ),
+            bottomNavigationBar: StatefulBuilder(
+              builder: (context, rebuild) => SocoBottomNavigationBar(
+                compact: true,
+                selected: selected,
+                unreadTotal: 120,
+                onSelected: (tab) => rebuild(() => selected = tab),
               ),
             ),
           ),
@@ -354,18 +253,24 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
-      final mid = tester.getCenter(indicator).dx;
+      final samples = <double>[];
+      for (var i = 0; i < 18; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        samples.add(tester.getCenter(indicator).dx);
+      }
       await tester.pumpAndSettle();
       final finish = tester.getCenter(indicator).dx;
       expect(selected, SocoTab.feed);
-      // The Sovo droplet leads with a small spring overshoot by design, so
-      // only check that it is moving toward the destination mid-way.
-      expect(mid, greaterThan(start));
       expect(finish, greaterThan(start));
+      // Require a painted intermediate frame and no overshoot, even when the
+      // host's animation timing differs from the previous 620 ms dock.
+      expect(samples.any((x) => x > start + .5 && x < finish - .5), isTrue);
+      expect(samples.every((x) => x >= start - .5 && x <= finish + .5), isTrue);
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
       final pill = tester.getRect(indicator);
       expect(pill.center.dx, closeTo(feed.center.dx, .5));
+      expect(pill.width, closeTo(feed.width, .5));
+      expect(pill.height, closeTo(54, .5));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

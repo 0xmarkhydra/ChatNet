@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,10 +7,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api.dart';
 import 'theme.dart';
 import 'core/theme/dark_mode.dart';
-import 'core/theme/soco_tokens.dart';
 import 'core/widgets/soco_story_ring.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
-import './core/widgets/app_icon.dart';
 
 enum SocoIconType {
   search,
@@ -338,6 +337,14 @@ class GradientText extends StatelessWidget {
   }
 }
 
+class PreviewAvatars extends InheritedWidget {
+  const PreviewAvatars({super.key, required this.images, required super.child});
+  final Map<String, String> images;
+  @override
+  bool updateShouldNotify(PreviewAvatars oldWidget) =>
+      images != oldWidget.images;
+}
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -364,25 +371,12 @@ class UserAvatar extends StatelessWidget {
   final bool showShadow;
   final AvatarStoryStatus storyStatus;
 
-  static const _initialsPalette = [
-    Color(0xFF2563EB),
-    Color(0xFF0F766E),
-    Color(0xFFC2410C),
-    Color(0xFF7C3AED),
-  ];
-
-  /// Stable per-name colour so a person keeps the same avatar colour.
-  static Color _initialsColor(String name) {
-    var hash = 0;
-    for (final unit in name.trim().toLowerCase().codeUnits) {
-      hash = (hash * 31 + unit) & 0x7fffffff;
-    }
-    return _initialsPalette[hash % _initialsPalette.length];
-  }
-
   @override
   Widget build(BuildContext context) {
-    final sovo = context.sovo;
+    final preview = context
+        .dependOnInheritedWidgetOfExactType<PreviewAvatars>()
+        ?.images;
+    final photo = preview?[username] ?? preview?[name];
     final resolvedImageUrl = avatarImageUrl(
       name: name,
       username: username,
@@ -417,15 +411,15 @@ class UserAvatar extends StatelessWidget {
                         end: Alignment.bottomRight,
                         colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
                       )
-                    : null,
-                // Solid initials colours, each ≥ 4.5:1 with white text.
-                color: group ? null : _initialsColor(name),
+                    : const LinearGradient(
+                        colors: [Color(0xFFE5F6FF), Color(0xFFEADFFF)],
+                      ),
                 shape: circular ? BoxShape.circle : BoxShape.rectangle,
                 borderRadius: circular
                     ? null
                     : BorderRadius.circular(size * .34),
-                border: Border.all(color: sovo.surface, width: 2),
-                boxShadow: showShadow && !sovo.isDark
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: showShadow
                     ? const [
                         BoxShadow(
                           color: Color(0x1A2F55B7),
@@ -435,7 +429,20 @@ class UserAvatar extends StatelessWidget {
                       ]
                     : const [],
               ),
-              child: resolvedImageUrl == null
+              child: photo != null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        circular ? size : size * .32,
+                      ),
+                      child: Image.asset(
+                        'assets/travel/$photo.jpg',
+                        fit: BoxFit.cover,
+                        cacheWidth:
+                            (size * MediaQuery.devicePixelRatioOf(context) * 2)
+                                .ceil(),
+                      ),
+                    )
+                  : resolvedImageUrl == null
                   ? group
                         ? Center(
                             child: AppIcon(
@@ -448,9 +455,11 @@ class UserAvatar extends StatelessWidget {
                             child: Text(
                               initials.isEmpty ? '?' : initials,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: group
+                                    ? const Color(0xFF7650DC)
+                                    : const Color(0xFF3556E8),
                                 fontSize: size * .32,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           )
@@ -473,9 +482,9 @@ class UserAvatar extends StatelessWidget {
                                   child: Text(
                                     initials,
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: socoBlue,
                                       fontSize: size * .32,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                 ),
@@ -483,9 +492,9 @@ class UserAvatar extends StatelessWidget {
                             child: Text(
                               initials,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: socoBlue,
                                 fontSize: size * .32,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -538,9 +547,9 @@ class UserAvatar extends StatelessWidget {
                 width: math.max(12, size * .27),
                 height: math.max(12, size * .27),
                 decoration: BoxDecoration(
-                  color: sovo.online,
+                  color: const Color(0xFF22C55E),
                   shape: BoxShape.circle,
-                  border: Border.all(color: sovo.surface, width: 2.5),
+                  border: Border.all(color: Colors.white, width: 2.5),
                 ),
               ),
             ),
@@ -577,10 +586,10 @@ class SectionHeading extends StatelessWidget {
               children: [
                 Text(
                   eyebrow,
-                  style: TextStyle(
-                    color: context.sovo.accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                  style: const TextStyle(
+                    color: socoBlue,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -625,10 +634,12 @@ class EmptyState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: context.sovo.primarySoft,
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFEFF4FF), Color(0xFFF2EEFF)],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: Icon(icon, color: context.sovo.onPrimarySoft, size: 30),
+                child: Icon(icon, color: socoBlue, size: 30),
               ),
               const SizedBox(height: 16),
               Text(

@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_motion_preference.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
 
@@ -30,10 +34,9 @@ class SocoApp extends StatefulWidget {
 }
 
 class _SocoAppState extends State<SocoApp> {
-  // Initialize Shad before MaterialApp mounts its deeply nested web builder.
-  final _shadTheme = socoShadTheme;
-  late Api api = widget.api;
   final _shell = GlobalKey<HomeShellState>();
+  late Api api = widget.api;
+  late final _motion = SocoMotionPreference(widget.api);
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
@@ -42,7 +45,14 @@ class _SocoAppState extends State<SocoApp> {
   void initState() {
     super.initState();
     unawaited(loadDarkMode(api));
+    unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
   }
 
   void _authenticated(Api next) {
@@ -64,6 +74,70 @@ class _SocoAppState extends State<SocoApp> {
     return languageCatalog.containsKey(code) ? code : 'vi';
   }
 
+  static const _storedLocaleKey = 'app.locale';
+  static String _storedBundleKey(String locale) =>
+      'app.uiBundle.$locale.$uiBundleVersion';
+
+  // Demo and QA preview data never touch device storage.
+  Future<String?> _readStored(Api client, String key) async {
+    if (client.isDemo) return null;
+    try {
+      return await client.storage.read(key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeStored(Api client, String key, String value) async {
+    if (client.isDemo) return;
+    try {
+      await client.storage.write(key: key, value: value);
+    } catch (_) {}
+  }
+
+  Map<String, String>? _decodeBundle(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return {
+        for (final entry in decoded.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Applies the last locale (and its translated bundle) saved on this
+  /// device, so the app opens in the chosen language before, or without,
+  /// a network round trip.
+  Future<void> _restoreStoredLocale(
+    Api client,
+    bool Function() isCurrent,
+  ) async {
+    final stored = await _readStored(client, _storedLocaleKey);
+    if (!isCurrent() ||
+        stored == null ||
+        stored == uiLocale ||
+        !languageCatalog.containsKey(stored)) {
+      return;
+    }
+    final bundle = stored == 'vi' || client.isDemo
+        ? null
+        : _decodeBundle(await _readStored(client, _storedBundleKey(stored)));
+    if (!isCurrent()) return;
+    setState(() {
+      uiLocale = stored;
+      messages = {
+        ...uiSourceMessages,
+        if (stored == 'en') ...demoEnglishBundle,
+        ...?bundle,
+      };
+    });
+  }
+
   Future<void> _loadLocale([String? preference]) async {
     final request = ++localeRequest;
     final client = api;
@@ -75,13 +149,24 @@ class _SocoAppState extends State<SocoApp> {
         generation == client.generation;
 
     try {
+      if (preference == null) await _restoreStoredLocale(client, isCurrent);
+      if (!isCurrent()) return;
       final prefs = preference == null
           ? object(await client.request('GET', '/api/preferences'))
           : null;
       if (!isCurrent()) return;
-      final locale = _effectiveLocale(
-        preference ?? prefs?['appLocale']?.toString() ?? 'auto',
-      );
+      var requested = preference ?? prefs?['appLocale']?.toString() ?? 'auto';
+      if (preference == null && requested.trim().toLowerCase() == 'auto') {
+        // Carry the language picked on the sign-in screen into the app
+        // when the account has no explicit language yet.
+        final signInLocale = await _readStored(client, 'auth.locale');
+        if (!isCurrent()) return;
+        if (signInLocale != null && languageCatalog.containsKey(signInLocale)) {
+          requested = signInLocale;
+        }
+      }
+      final locale = _effectiveLocale(requested);
+      unawaited(_writeStored(client, _storedLocaleKey, locale));
       final fallback = <String, String>{
         ...uiSourceMessages,
         if (locale == 'en') ...demoEnglishBundle,
@@ -103,6 +188,15 @@ class _SocoAppState extends State<SocoApp> {
       );
       if (result == null || !isCurrent()) return;
       setState(() => messages = result.messages);
+      if (result.failedBatches == 0) {
+        unawaited(
+          _writeStored(
+            client,
+            _storedBundleKey(locale),
+            jsonEncode(result.messages),
+          ),
+        );
+      }
       if (result.failedBatches > 0) {
         debugPrint(
           'UI localization: ${result.failedBatches} incomplete batches',
@@ -133,76 +227,89 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
+    MaterialApp materialApp(SocoAppearance appearance) {
+      final mode = switch (appearance) {
+        SocoAppearance.dark => ThemeMode.dark,
+        SocoAppearance.system => ThemeMode.system,
+        _ => ThemeMode.light,
+      };
+      return MaterialApp(
+        title: 'Sovo',
+        debugShowCheckedModeBanner: false,
+        theme: buildSocoTheme(),
+        darkTheme: buildSocoDarkTheme(),
+        themeMode: mode,
+        builder: (context, child) => SocoMotionScope(
+          preference: _motion,
+          child: SocoMotionMedia(
+            child: DarkModeScope(
+              legacyFilter: false,
+              child: kIsWeb && kDebugMode
+                  ? child!
+                  : ShadTheme(
+                      data: socoShadTheme,
+                      child: ShadAppBuilder(child: child),
+                    ),
+            ),
+          ),
+        ),
+        onGenerateRoute: (settings) {
+          final uri = Uri.tryParse(settings.name ?? '');
+          final topic = uri == null ? null : topicFromSharedUri(uri);
+          if (api.session == null) return null;
+          final place = uri == null ? null : placeFromSharedUri(uri);
+          if (place != null) {
+            final route = MaterialPageRoute<int>(
+              settings: settings,
+              builder: (_) => PlacePage(api: api, initialId: place),
+            );
+            final account = api.user['id'];
+            route.popped.then((id) {
+              if (id != null && mounted && api.user['id'] == account) {
+                _shell.currentState?.openFeedPost(id);
+              }
+            });
+            return route;
+          }
+          if (topic == null) return null;
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (routeContext) => FeedDiscoveryPage(
+              api: api,
+              topic: topic,
+              onOpenPost: (id) {
+                Navigator.of(routeContext).pop();
+                _shell.currentState?.openFeedPost(id);
+              },
+            ),
+          );
+        },
+        home: api.session == null
+            ? AuthScreen(
+                api: api,
+                onAuthenticated: () => _authenticated(api),
+                onDemo: () => _authenticated(DemoApi()),
+              )
+            : HomeShell(
+                key: _shell,
+                api: api,
+                onLogout: _logout,
+                onLocaleChanged: _loadLocale,
+              ),
+      );
+    }
+
     return ProviderScope(
       key: ValueKey(api),
       overrides: [apiProvider.overrideWithValue(api)],
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: darkModeNotifier,
-          builder: (context, dark, _) => _materialApp(dark),
+        child: ValueListenableBuilder<SocoAppearance>(
+          valueListenable: appearanceNotifier,
+          builder: (_, appearance, _) => materialApp(appearance),
         ),
       ),
     );
   }
-
-  // Built once per brightness; screens read colours through `context.sovo`.
-  static final _lightTheme = buildSocoTheme(Brightness.light);
-  static final _darkTheme = buildSocoTheme(Brightness.dark);
-
-  Widget _materialApp(bool dark) => MaterialApp(
-          title: 'Sovo',
-          debugShowCheckedModeBanner: false,
-          theme: _lightTheme,
-          darkTheme: _darkTheme,
-          themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-          builder: (context, child) => ShadTheme(
-            data: _shadTheme,
-            child: ShadAppBuilder(child: child),
-          ),
-          onGenerateRoute: (settings) {
-            final uri = Uri.tryParse(settings.name ?? '');
-            final topic = uri == null ? null : topicFromSharedUri(uri);
-            if (api.session == null) return null;
-            final place = uri == null ? null : placeFromSharedUri(uri);
-            if (place != null) {
-              final route = MaterialPageRoute<int>(
-                settings: settings,
-                builder: (_) => PlacePage(api: api, initialId: place),
-              );
-              final account = api.user['id'];
-              route.popped.then((id) {
-                if (id != null && mounted && api.user['id'] == account) {
-                  _shell.currentState?.openFeedPost(id);
-                }
-              });
-              return route;
-            }
-            if (topic == null) return null;
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (routeContext) => FeedDiscoveryPage(
-                api: api,
-                topic: topic,
-                onOpenPost: (id) {
-                  Navigator.of(routeContext).pop();
-                  _shell.currentState?.openFeedPost(id);
-                },
-              ),
-            );
-          },
-          home: api.session == null
-              ? AuthScreen(
-                  api: api,
-                  onAuthenticated: () => _authenticated(api),
-                  onDemo: () => _authenticated(DemoApi()),
-                )
-              : HomeShell(
-                  key: _shell,
-                  api: api,
-                  onLogout: _logout,
-                  onLocaleChanged: _loadLocale,
-                ),
-        );
 }

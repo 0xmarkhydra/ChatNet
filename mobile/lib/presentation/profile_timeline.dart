@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/widgets/app_icon.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../localization.dart';
@@ -106,7 +107,14 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       final result = objects(response);
       if (!mounted) return;
       final seen = append ? posts.map((p) => p['id']).toSet() : <Object?>{};
-      final fresh = result.where((p) => seen.add(p['id'])).toList();
+      final fresh = result.where((post) {
+        final id = post['id'];
+        if (widget.savedOnly &&
+            (id is! num || !id.isFinite || id <= 0 || id % 1 != 0)) {
+          return false;
+        }
+        return seen.add(id);
+      }).toList();
       setState(() {
         posts = append ? [...posts, ...fresh] : fresh;
         hasMore = result.length == pageSize && fresh.isNotEmpty;
@@ -149,7 +157,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     ];
     return Container(
       key: const ValueKey('profile-timeline'),
-      color: Colors.white,
+      color: Theme.of(context).brightness == Brightness.dark
+          ? Theme.of(context).scaffoldBackgroundColor
+          : Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,7 +330,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       style: OutlinedButton.styleFrom(
                         alignment: Alignment.centerLeft,
                         foregroundColor: socoMuted,
-                        side: const BorderSide(color: socoLine),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                         shape: const StadiumBorder(),
                       ),
                       child: Text(tr(context, 'feed.threadPrompt')),
@@ -328,9 +340,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   ),
                 ],
               ),
-              Wrap(
-                alignment: WrapAlignment.spaceAround,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceAround,
+                overflowAlignment: OverflowBarAlignment.center,
+                overflowSpacing: 4,
                 children: [
                   TextButton.icon(
                     onPressed: widget.onCreatePost,
@@ -384,115 +397,123 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 ),
               ),
             for (final post in visiblePosts)
-              Card(
-                key: ValueKey('profile-post-${post['id']}'),
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 10),
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  side: const BorderSide(color: socoLine),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: widget.onOpenPost == null
-                      ? null
-                      : () => widget.onOpenPost!((post['id'] as num).toInt()),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            UserAvatar(
-                              name:
-                                  post['authorDisplayName']?.toString() ??
-                                  post['author']?.toString() ??
-                                  widget.displayName,
-                              username:
-                                  post['author']?.toString() ?? widget.username,
-                              size: 38,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
+              if (widget.savedOnly && widget.onOpenPost != null)
+                _savedPostRow(post, widget.onOpenPost!)
+              else
+                Card(
+                  key: ValueKey('profile-post-${post['id']}'),
+                  elevation: 0,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  color: Theme.of(context).colorScheme.surface,
+                  shape: RoundedRectangleBorder(
+                    side: const BorderSide(color: socoLine),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: widget.onOpenPost == null
+                        ? null
+                        : () => widget.onOpenPost!((post['id'] as num).toInt()),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              UserAvatar(
+                                name:
                                     post['authorDisplayName']?.toString() ??
-                                        post['author']?.toString() ??
-                                        widget.displayName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                    post['author']?.toString() ??
+                                    widget.displayName,
+                                username:
+                                    post['author']?.toString() ??
+                                    widget.username,
+                                size: 38,
+                                fetchProfileImage: !widget.api.isDemo,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      post['authorDisplayName']?.toString() ??
+                                          post['author']?.toString() ??
+                                          widget.displayName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    displayDateTime(post['createdAt']),
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: socoMuted,
+                                    Text(
+                                      displayDateTime(post['createdAt']),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: socoMuted,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.more_horiz_rounded,
+                                color: socoMuted,
+                              ),
+                            ],
+                          ),
+                          if ((post['content']?.toString() ?? '')
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(post['content'].toString()),
+                          ],
+                          if (objects(post['attachments']).isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            _postMedia(objects(post['attachments'])),
+                          ],
+                          if (post['originalPost'] is Map &&
+                              objects(
+                                object(post['originalPost'])['attachments'],
+                              ).isNotEmpty)
+                            _postMedia(
+                              objects(
+                                object(post['originalPost'])['attachments'],
                               ),
                             ),
-                            const Icon(
-                              Icons.more_horiz_rounded,
-                              color: socoMuted,
-                            ),
-                          ],
-                        ),
-                        if ((post['content']?.toString() ?? '').isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          Text(post['content'].toString()),
-                        ],
-                        if (objects(post['attachments']).isNotEmpty) ...[
+                          const Divider(height: 1),
                           const SizedBox(height: 8),
-                          _postMedia(objects(post['attachments'])),
-                        ],
-                        if (post['originalPost'] is Map &&
-                            objects(
-                              object(post['originalPost'])['attachments'],
-                            ).isNotEmpty)
-                          _postMedia(
-                            objects(
-                              object(post['originalPost'])['attachments'],
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _metric(
+                                post['liked'] == true ||
+                                        (post['myReaction']
+                                                ?.toString()
+                                                .isNotEmpty ??
+                                            false)
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                post['likes'],
+                                color: post['liked'] == true
+                                    ? Colors.red
+                                    : socoMuted,
+                              ),
+                              _metric(
+                                Icons.mode_comment_outlined,
+                                post['commentCount'] ??
+                                    objects(post['comments']).length,
+                              ),
+                              _metric(
+                                Icons.repeat_rounded,
+                                post['repostCount'],
+                              ),
+                            ],
                           ),
-                        const SizedBox(height: 12),
-                        const Divider(height: 1),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _metric(
-                              post['liked'] == true ||
-                                      (post['myReaction']
-                                              ?.toString()
-                                              .isNotEmpty ??
-                                          false)
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              post['likes'],
-                              color: post['liked'] == true
-                                  ? Colors.red
-                                  : socoMuted,
-                            ),
-                            _metric(
-                              Icons.mode_comment_outlined,
-                              post['commentCount'] ??
-                                  objects(post['comments']).length,
-                            ),
-                            _metric(Icons.repeat_rounded, post['repostCount']),
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
           ] else if (tab == 'image' || tab == 'video') ...[
             Text(
               tab == 'image' ? 'Ảnh' : 'Video',
@@ -545,6 +566,103 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
               child: Text(loadingMore ? 'Đang tải...' : 'Tải thêm bài viết'),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _savedPostRow(Json post, ValueChanged<int> onOpenPost) {
+    final id = (post['id'] as num).toInt();
+    final content = post['content']?.toString().trim() ?? '';
+    final author =
+        post['authorDisplayName']?.toString() ??
+        post['author']?.toString() ??
+        widget.displayName;
+    final original = post['originalPost'];
+    final attachments = [
+      ...objects(post['attachments']),
+      if (original is Map) ...objects(original['attachments']),
+    ];
+    final thumbnail = attachments.firstWhere(
+      (item) =>
+          item['kind'] == 'image' &&
+          (item['url']?.toString().isNotEmpty ?? false),
+      orElse: () => const <String, dynamic>{},
+    );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final fallback = ColoredBox(
+      color: dark ? colors.surfaceContainer : socoSoftBlue,
+      child: Center(
+        child: AppIcon(
+          LucideIcons.bookmark,
+          color: dark ? colors.secondary : socoBlue,
+        ),
+      ),
+    );
+
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      color: dark ? colors.surface : Colors.white,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: dark ? colors.outlineVariant : socoLine),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('profile-post-$id'),
+        onTap: () => onOpenPost(id),
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Row(
+            children: [
+              SizedBox.square(
+                key: ValueKey('saved-post-thumbnail-$id'),
+                dimension: 54,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: thumbnail.isEmpty
+                      ? fallback
+                      : FeedAttachmentImage(
+                          attachment: thumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      content.isEmpty
+                          ? _label(context, 'discover.posts', 'Bài viết')
+                          : content,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: dark ? colors.onSurface : socoNavy,
+                      ),
+                    ),
+                    Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: dark ? colors.onSurfaceVariant : socoMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -118,6 +118,8 @@ class _FeedVideoPreviewState extends State<FeedVideoPreview> {
                 ),
               ),
             CircleAvatar(
+              key: const ValueKey('feed-video-preview-badge'),
+              radius: 22,
               backgroundColor: Colors.black54,
               child: AppIcon(
                 _failed ? LucideIcons.videoOff : LucideIcons.play,
@@ -128,11 +130,15 @@ class _FeedVideoPreviewState extends State<FeedVideoPreview> {
               Positioned(
                 right: SocoTokens.space2,
                 bottom: SocoTokens.space2,
-                child: ColoredBox(
-                  color: Colors.black54,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: SocoTokens.space1,
+                      horizontal: SocoTokens.space2,
+                      vertical: 2,
                     ),
                     child: Text(
                       videoTime(value.duration),

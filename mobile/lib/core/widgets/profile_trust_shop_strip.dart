@@ -1,8 +1,8 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../localization.dart';
 import '../../theme.dart';
-import './app_icon.dart';
 
 /// Pen's trust/shop pills. Unknown identity status is not a verification claim.
 class ProfileTrustShopStrip extends StatelessWidget {
