@@ -23,7 +23,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = DemoApi();
-    await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+    await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.byKey(const ValueKey('nav-profile')));
     await tapVisible(
@@ -53,6 +53,14 @@ void main() {
       expect(decoration.color, SocoDarkColors.surface);
       expect((decoration.border! as Border).top.color, SocoDarkColors.line);
     }
+    expect(
+      tester.widget<Text>(find.text('Cài đặt').first).style!.color,
+      SocoDarkColors.ink,
+    );
+    final logout = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('profile-logout')),
+    );
+    expect(logout.style!.backgroundColor!.resolve({}), SocoDarkColors.surface);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

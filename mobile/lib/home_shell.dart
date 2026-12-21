@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/widgets/app_icon.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
@@ -570,6 +572,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
             visible: tab == SocoTab.discover,
+            hideHeader: _chromeHidden || _mobileSearchOpen,
             interpretationRequest: _interpretationRequest,
             interpretationBottomInset: compact ? 86 : 0,
             onCategoryChanged: (category) {
@@ -620,7 +623,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
       decoration: BoxDecoration(
         color: _shellColor(
-          compact ? const Color(0xFFF5F8FF) : Colors.white,
+          compact ? socoCanvas : Colors.white,
           compact ? SocoDarkColors.canvas : SocoDarkColors.surface,
         ),
         border: compact
@@ -638,8 +641,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ? _expandedHeaderSearch()
           : Row(
               children: [
-                SocoLogo(size: compact ? 32 : 40),
-                SizedBox(width: compact ? 10 : 10),
+                if (!compact || tab != SocoTab.feed) ...[
+                  SocoLogo(size: compact ? 32 : 40),
+                  const SizedBox(width: 10),
+                ],
                 if (compact)
                   Expanded(
                     child: Text(
@@ -656,10 +661,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -.4,
-                        color: _shellColor(
-                          const Color(0xFF0F172A),
-                          SocoDarkColors.ink,
-                        ),
+                        color: _shellColor(socoNavy, SocoDarkColors.ink),
                       ),
                     ),
                   )
@@ -688,12 +690,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   Widget _inboxHeader({VoidCallback? onRestorePicker}) {
-    final titleColor = _shellColor(const Color(0xFF0F172A), SocoDarkColors.ink);
+    final titleColor = _shellColor(socoNavy, SocoDarkColors.ink);
     final controlColor = _shellColor(Colors.white, SocoDarkColors.surface);
-    final controlBorder = _shellColor(
-      const Color(0xFFE2E8F0),
-      SocoDarkColors.line,
-    );
+    final controlBorder = _shellColor(socoLine, SocoDarkColors.line);
     Widget circleButton({
       Key? key,
       required String tooltip,
@@ -708,13 +707,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           key: key,
           customBorder: const CircleBorder(),
           onTap: onPressed,
-          child: SizedBox.square(dimension: 40, child: Center(child: icon)),
+          child: SizedBox.square(dimension: 44, child: Center(child: icon)),
         ),
       ),
     );
     return Container(
       key: const ValueKey('web-appbar'),
-      color: _shellColor(const Color(0xFFF5F8FF), SocoDarkColors.canvas),
+      color: _shellColor(socoCanvas, SocoDarkColors.canvas),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: tab == SocoTab.chat && _mobileSearchOpen
           ? SizedBox(height: 48, child: _expandedHeaderSearch())
@@ -729,7 +728,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Tin nhắn',
+                          tr(context, 'nav.chat'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -741,12 +740,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         ),
                       ),
                       circleButton(
-                        key: const ValueKey('header-explore'),
-                        tooltip: tr(context, 'nav.discover'),
-                        onPressed: () => _select(SocoTab.discover.index),
-                        icon: Icon(
-                          Icons.explore_outlined,
-                          size: 20,
+                        key: const ValueKey('global-interpretation-shortcut'),
+                        tooltip: tr(context, 'calls.ambientTab'),
+                        onPressed: _openInterpretation,
+                        icon: AppIcon(
+                          LucideIcons.languages,
+                          size: 18,
                           color: _shellColor(
                             socoBlue,
                             SocoDarkColors.accentText,
@@ -927,9 +926,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         child: Material(
           color: filled ? socoBlue : Colors.white,
           shape: CircleBorder(
-            side: BorderSide(
-              color: filled ? socoBlue : const Color(0xFFE2E8F0),
-            ),
+            side: BorderSide(color: filled ? socoBlue : socoLine),
           ),
           child: InkWell(
             key: key,
@@ -948,12 +945,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ),
     );
     return [
-      circle(
-        const ValueKey('market-header-explore'),
-        tr(context, 'nav.discover'),
-        Icons.explore_outlined,
-        () => _select(SocoTab.discover.index),
-      ),
       circle(
         const ValueKey('market-header-cart'),
         'Giỏ hàng',
@@ -1222,8 +1213,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
-        final navLeft = (20 - safeInsets.left).clamp(0.0, 20.0).toDouble();
-        final navRight = (20 - safeInsets.right).clamp(0.0, 20.0).toDouble();
+        final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
+        final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
         return PopScope(
@@ -1269,7 +1260,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                 !(compact &&
                                     (tab == SocoTab.chat ||
                                         tab == SocoTab.profile ||
-                                        (tab == SocoTab.contacts &&
+                                        ((tab == SocoTab.contacts ||
+                                                tab == SocoTab.discover) &&
                                             !_mobileSearchOpen))))
                               AnimatedContainer(
                                 key: const ValueKey('mobile-header-slot'),
@@ -1337,15 +1329,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               _bottomNavigation(compact),
                           ],
                         ),
-                        if (tab != SocoTab.profile &&
-                            !(tab == SocoTab.chat && conversationOpen) &&
+                        if (!compact &&
+                            tab != SocoTab.profile &&
                             !(tab == SocoTab.discover &&
                                 _exploreInterpretationSelected))
                           Positioned(
                             right: 16,
-                            bottom: compact
-                                ? (hideBottomNav ? 144 : navBottom + 90)
-                                : 88,
+                            bottom: 88,
                             child: FloatingActionButton.small(
                               key: const ValueKey(
                                 'global-interpretation-shortcut',
@@ -1354,7 +1344,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               shape: const CircleBorder(),
                               tooltip: tr(context, 'calls.ambientTab'),
                               onPressed: _openInterpretation,
-                              child: const Icon(Icons.translate_rounded),
+                              child: const AppIcon(LucideIcons.languages),
                             ),
                           ),
                         if (compact &&

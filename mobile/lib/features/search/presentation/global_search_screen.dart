@@ -355,7 +355,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     onPressed: onTap,
     style: FilledButton.styleFrom(
       backgroundColor: socoBlue,
-      minimumSize: const Size(0, 32),
+      minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
     ),

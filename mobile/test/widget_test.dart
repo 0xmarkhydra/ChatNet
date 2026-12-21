@@ -10,7 +10,7 @@ import 'package:soco/api.dart';
 Future<void> openCompactNearby(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('nav-chat')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('header-explore')));
+  await tester.tap(find.byKey(const ValueKey('nav-discover')));
   await tester.pumpAndSettle();
   final overview = find.byKey(const ValueKey('explore-compact-all'));
   expect(overview.hitTestable(), findsOneWidget);
@@ -69,10 +69,7 @@ void main() {
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('header-explore')).hitTestable(),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('header-explore')), findsNothing);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -121,7 +118,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
     expect(search, findsNothing);
-    await tester.tap(find.byKey(const ValueKey('market-header-explore')));
+    expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('explore-compact-search')),

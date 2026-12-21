@@ -558,9 +558,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                         _scheme.surfaceContainer,
                       ),
                       foregroundColor: _callTone(socoBlue, _scheme.secondary),
-                      fixedSize: const Size(32, 32),
-                      minimumSize: const Size(32, 32),
-                      maximumSize: const Size(32, 32),
+                      fixedSize: const Size(44, 44),
+                      minimumSize: const Size(44, 44),
+                      maximumSize: const Size(44, 44),
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       shape: RoundedRectangleBorder(

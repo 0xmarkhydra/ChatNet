@@ -157,7 +157,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     ];
     return Container(
       key: const ValueKey('profile-timeline'),
-      color: widget.savedOnly && Theme.of(context).brightness == Brightness.dark
+      color: Theme.of(context).brightness == Brightness.dark
           ? Theme.of(context).scaffoldBackgroundColor
           : Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -330,7 +330,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       style: OutlinedButton.styleFrom(
                         alignment: Alignment.centerLeft,
                         foregroundColor: socoMuted,
-                        side: const BorderSide(color: socoLine),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                         shape: const StadiumBorder(),
                       ),
                       child: Text(tr(context, 'feed.threadPrompt')),
@@ -402,7 +404,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   key: ValueKey('profile-post-${post['id']}'),
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 10),
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(
                     side: const BorderSide(color: socoLine),
                     borderRadius: BorderRadius.circular(14),

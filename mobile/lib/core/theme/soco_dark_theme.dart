@@ -7,6 +7,11 @@ abstract final class SocoDarkColors {
   static const canvas = Color(0xFF080D1A);
   static const surface = Color(0xFF121B30);
   static const surfaceSoft = Color(0xFF192644);
+  static const surfaceMuted = Color(0xFF162139);
+  static const accentSoft = Color(0x701E3A8A);
+  static const violet = Color(0xFFA78BFA);
+  static const skeletonBase = surfaceSoft;
+  static const skeletonHighlight = line;
   static const line = Color(0xFF23314E);
   static const ink = Color(0xFFF4F7FC);
   static const muted = Color(0xFFA1B2CA);

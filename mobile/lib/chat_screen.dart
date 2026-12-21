@@ -429,6 +429,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool autoTranslate = true;
   String appLocale = 'auto';
   Json? friendConnection;
+  Set<String> _contactFriends = const {};
   bool friendLoading = false;
   bool friendActionBusy = false;
   String friendError = '';
@@ -937,6 +938,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (changedConversation) error = '';
       if (changedConversation) {
         friendConnection = null;
+        _contactFriends = const {};
         friendLoading = conversation['type'] == 'direct';
         friendError = '';
       }
@@ -1297,6 +1299,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ).where((item) => item['id'] == otherId).firstOrNull;
       if (!mounted || active?['id'] != conversation['id']) return;
       setState(() {
+        _contactFriends = {
+          for (final contact in objects(values[0]))
+            if (contact['status'] == 'accepted' &&
+                contact['blockedByMe'] != true &&
+                contact['blockedByOther'] != true &&
+                contact['username'] is String)
+              contact['username'] as String,
+        };
         friendConnection = accepted ?? pending;
         friendLoading = false;
         friendError = '';
@@ -3127,9 +3137,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       color: folderBadge
           ? const Color(0xFF73A5D9)
           : muted
-          ? (railBadge
-                ? const Color(0xFFBFC3C6)
-                : Theme.of(context).colorScheme.onSurfaceVariant)
+          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
           : socoBlue,
       border: railBadge
           ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
@@ -4428,7 +4436,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   _mobileInboxHeaderSlot(),
                   if (widget.onOpenStories != null &&
                       !widget.mobileChromeHidden)
-                    InboxStoriesStrip(onOpen: widget.onOpenStories!),
+                    ColoredBox(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      child: InboxStoriesStrip(onOpen: widget.onOpenStories!),
+                    ),
                 ],
                 Expanded(
                   child: MobileAvatarChannelSplit(
@@ -4511,7 +4522,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// One-column mobile inbox: the same entry view shown by the PWA.
   /// Groups open the existing channel picker; direct contacts open their chat.
   Widget _mobileConversationRail(List<Json> filtered) {
-    final secondaryLabel = Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final secondaryLabel = theme.colorScheme.onSurfaceVariant;
+    final titleColor = dark ? theme.colorScheme.onSurface : socoText;
+    final mutedColor = dark ? secondaryLabel : socoMuted;
     final compactRail = pickerGroup != null && !railExpandedTarget;
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
@@ -4545,7 +4560,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: compactRail ? const Color(0xFFF6F6F6) : Colors.white,
+          color: dark
+              ? theme.scaffoldBackgroundColor
+              : compactRail
+              ? const Color(0xFFF6F6F6)
+              : socoCanvas,
           child: Column(
             children: [
               AnimatedContainer(
@@ -4734,7 +4753,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected
-                                        ? socoSoftBlue
+                                        ? (dark
+                                              ? theme
+                                                    .colorScheme
+                                                    .surfaceContainer
+                                              : socoSoftBlue)
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -4824,7 +4847,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                         .w700
                                                                   : FontWeight
                                                                         .w600,
-                                                              color: socoText,
+                                                              color: titleColor,
                                                             ),
                                                           ),
                                                         ),
@@ -4832,22 +4855,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                           const SizedBox(
                                                             width: 4,
                                                           ),
-                                                          const Icon(
+                                                          Icon(
                                                             Icons
                                                                 .notifications_off_outlined,
                                                             size: 14,
-                                                            color: socoMuted,
+                                                            color: mutedColor,
                                                           ),
                                                         ],
                                                         if (pinned) ...[
                                                           const SizedBox(
                                                             width: 3,
                                                           ),
-                                                          const Icon(
+                                                          Icon(
                                                             Icons
                                                                 .push_pin_rounded,
                                                             size: 13,
-                                                            color: socoMuted,
+                                                            color: mutedColor,
                                                           ),
                                                         ],
                                                       ],
@@ -4875,10 +4898,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                               if (hasTopics) ...[
                                                 Row(
                                                   children: [
-                                                    const Icon(
+                                                    Icon(
                                                       Icons.tag_rounded,
                                                       size: 15,
-                                                      color: socoMuted,
+                                                      color: mutedColor,
                                                     ),
                                                     const SizedBox(width: 4),
                                                     Expanded(
@@ -4917,8 +4940,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                               raw.isNotEmpty)
                                                             TextSpan(
                                                               text: '$sender: ',
-                                                              style: const TextStyle(
-                                                                color: socoText,
+                                                              style: TextStyle(
+                                                                color:
+                                                                    titleColor,
                                                                 fontWeight:
                                                                     FontWeight
                                                                         .w600,
@@ -5019,7 +5043,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF2A58C9),
                 backgroundColor: const Color(0xFFEDF3FF),
-                minimumSize: const Size(0, 39),
+                minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -6478,6 +6502,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ContactCard(
             api: widget.api,
             username: contactUser,
+            friend: _contactFriends.contains(contactUser),
             onOpen: (name) => _showMentionProfile(
               MentionCandidate(username: contactUser, displayName: name),
             ),
@@ -6558,9 +6583,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           TextButton(
             key: ValueKey('chat-translation-toggle-${message['id']}'),
             style: TextButton.styleFrom(
-              minimumSize: const Size(44, 32),
+              minimumSize: const Size(44, 44),
               padding: const EdgeInsets.symmetric(horizontal: 5),
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               textStyle: Theme.of(context).textTheme.bodySmall,
             ),
             onPressed: () {
@@ -6574,12 +6599,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 }
               });
             },
-            child: Text(
-              tr(
-                context,
-                showsTranslation
-                    ? 'chat.actions.original'
-                    : 'chat.actions.translation',
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 28),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  tr(
+                    context,
+                    showsTranslation
+                        ? 'chat.actions.original'
+                        : 'chat.actions.translation',
+                  ),
+                ),
               ),
             ),
           ),

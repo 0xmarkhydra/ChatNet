@@ -1627,7 +1627,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       IconButton(
                         tooltip: t('calls.ambientRead'),
                         onPressed: _speaking ? null : () => _read(item),
-                        icon: const Icon(Icons.volume_up_outlined, size: 18),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                        ),
+                        icon: const AppIcon(LucideIcons.volume2, size: 18),
                       ),
                       Semantics(
                         button: true,
@@ -1979,7 +1982,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(0, 30),
+                minimumSize: const Size(44, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: _privacy,
@@ -2436,8 +2439,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                             ),
                                             icon: AppIcon(
                                               _settingsExpanded
-                                                  ? Icons.expand_less
-                                                  : Icons.expand_more,
+                                                  ? LucideIcons.chevronUp
+                                                  : LucideIcons.chevronDown,
                                               size: 18,
                                             ),
                                             label: Text(

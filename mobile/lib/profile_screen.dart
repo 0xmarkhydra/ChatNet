@@ -12,6 +12,7 @@ import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
+
 import 'package:mime/mime.dart';
 
 import 'api.dart';
@@ -67,45 +68,73 @@ class _AppearanceSetting extends StatelessWidget {
         const SizedBox(height: 8),
         ValueListenableBuilder<SocoAppearance>(
           valueListenable: appearanceNotifier,
-          builder: (context, appearance, _) => SegmentedButton<SocoAppearance>(
-            segments: [
-              ButtonSegment(
-                value: SocoAppearance.light,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.sun,
-                  text: tr(context, 'profile.appearanceLight'),
+          builder: (context, appearance, _) {
+            if (MediaQuery.sizeOf(context).width < 360 ||
+                MediaQuery.textScalerOf(context).scale(14) >= 18.2) {
+              return RadioGroup<SocoAppearance>(
+                groupValue: appearance,
+                onChanged: (value) {
+                  if (value != null) onChanged(value);
+                },
+                child: Column(
+                  children: [
+                    for (final option in const [
+                      (SocoAppearance.light, 'profile.appearanceLight'),
+                      (SocoAppearance.dark, 'profile.appearanceDark'),
+                      (SocoAppearance.system, 'profile.appearanceSystem'),
+                    ])
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        child: RadioListTile<SocoAppearance>(
+                          contentPadding: EdgeInsets.zero,
+                          value: option.$1,
+                          title: Text(tr(context, option.$2)),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }
+            return SegmentedButton<SocoAppearance>(
+              segments: [
+                ButtonSegment(
+                  value: SocoAppearance.light,
+                  label: _AppearanceLabel(
+                    icon: LucideIcons.sun,
+                    text: tr(context, 'profile.appearanceLight'),
+                  ),
+                ),
+                ButtonSegment(
+                  value: SocoAppearance.dark,
+                  label: _AppearanceLabel(
+                    icon: LucideIcons.moon,
+                    text: tr(context, 'profile.appearanceDark'),
+                  ),
+                ),
+                ButtonSegment(
+                  value: SocoAppearance.system,
+                  label: _AppearanceLabel(
+                    icon: LucideIcons.smartphone,
+                    text: tr(context, 'profile.appearanceSystem'),
+                  ),
+                ),
+              ],
+              selected: {appearance},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) => onChanged(selection.single),
+              style: SegmentedButton.styleFrom(
+                minimumSize: const Size(0, 60),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                selectedBackgroundColor: socoBlue,
+                selectedForegroundColor: Colors.white,
+                foregroundColor: _settingsInk(context),
+                side: BorderSide(color: _settingsLine(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              ButtonSegment(
-                value: SocoAppearance.dark,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.moon,
-                  text: tr(context, 'profile.appearanceDark'),
-                ),
-              ),
-              ButtonSegment(
-                value: SocoAppearance.system,
-                label: _AppearanceLabel(
-                  icon: LucideIcons.smartphone,
-                  text: tr(context, 'profile.appearanceSystem'),
-                ),
-              ),
-            ],
-            selected: {appearance},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) => onChanged(selection.single),
-            style: SegmentedButton.styleFrom(
-              minimumSize: const Size(0, 60),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-              selectedBackgroundColor: socoBlue,
-              selectedForegroundColor: Colors.white,
-              foregroundColor: _settingsInk(context),
-              side: BorderSide(color: _settingsLine(context)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
+            );
+          },
         ),
       ],
     ),
@@ -634,8 +663,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
+  void _openPassport() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TravelPassportSummaryScreen(api: widget.api),
+      ),
+    );
+  }
+
   Widget _buildProfileTabs(BuildContext context) => Material(
-    color: Colors.white,
+    color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
@@ -663,11 +700,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           minimumSize: const Size(0, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           backgroundColor: _profileTab == tab.$1
-                              ? socoSoftBlue
+                              ? (_settingsUseOled(context)
+                                    ? SocoDarkColors.surfaceSoft
+                                    : socoSoftBlue)
                               : Colors.transparent,
                           foregroundColor: _profileTab == tab.$1
-                              ? socoBlue
-                              : socoNavy,
+                              ? (_settingsUseOled(context)
+                                    ? SocoDarkColors.accentText
+                                    : socoBlue)
+                              : _settingsInk(context),
                           shape: const StadiumBorder(),
                           textStyle: const TextStyle(
                             fontSize: 14,
@@ -726,10 +767,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .toList();
     if (section == 'overview') {
       final dark = Theme.of(context).brightness == Brightness.dark;
+      final inline =
+          MediaQuery.sizeOf(context).width <= 760 &&
+          (coverUrl == null || coverUrl.isEmpty);
       final solidBar = dark ? SocoDarkColors.surface : Colors.white;
       final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
       return ColoredBox(
-        color: Colors.white,
+        color: dark ? SocoDarkColors.canvas : Colors.white,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
@@ -811,8 +855,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 label: Text(tr(context, 'profile.editProfile')),
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size(0, 44),
-                                  backgroundColor: socoLine,
-                                  foregroundColor: socoNavy,
+                                  backgroundColor: dark
+                                      ? SocoDarkColors.surfaceSoft
+                                      : socoLine,
+                                  foregroundColor: _settingsInk(context),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
@@ -843,6 +889,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                       ),
+                      if (inline && username.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            child: Material(
+                              clipBehavior: Clip.antiAlias,
+                              borderRadius: BorderRadius.circular(18),
+                              child: Ink(
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [socoBlue, socoViolet],
+                                  ),
+                                ),
+                                child: ListTile(
+                                  key: const ValueKey('profile-passport-open'),
+                                  onTap: _openPassport,
+                                  leading: const AppIcon(
+                                    LucideIcons.globe,
+                                    color: Colors.white,
+                                  ),
+                                  title: Text(
+                                    tr(context, 'profile.travelPassport'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  trailing: const AppIcon(
+                                    LucideIcons.chevronRight,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       SliverToBoxAdapter(
                         child: SizedBox(
                           key: _profileTabsKey,
@@ -899,7 +984,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     key: const ValueKey('profile-appearance-topbar'),
                     duration: const Duration(milliseconds: 120),
                     height: 48,
-                    color: _coverHeaderSolid || widget.headerSearch != null
+                    color:
+                        inline ||
+                            _coverHeaderSolid ||
+                            widget.headerSearch != null
                         ? solidBar
                         : Colors.transparent,
                     child: widget.headerSearch != null
@@ -909,11 +997,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           )
                         : Row(
                             children: [
-                              const Spacer(),
+                              if (inline)
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 18),
+                                    child: Text(
+                                      '@$username',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: solidIcon,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                const Spacer(),
                               IconButton(
                                 tooltip: tr(context, 'profile.qr'),
                                 onPressed: _showQr,
-                                color: _coverHeaderSolid
+                                color: inline || _coverHeaderSolid
                                     ? solidIcon
                                     : Colors.white,
                                 style: IconButton.styleFrom(
@@ -929,7 +1034,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   key: const ValueKey('header-search-open'),
                                   tooltip: tr(context, 'common.search'),
                                   onPressed: widget.onSearchRequested,
-                                  color: _coverHeaderSolid
+                                  color: inline || _coverHeaderSolid
                                       ? solidIcon
                                       : Colors.white,
                                   style: IconButton.styleFrom(
@@ -944,13 +1049,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 key: const ValueKey('profile-settings-open'),
                                 tooltip: tr(context, 'profile.settings'),
                                 onPressed: () => _changeSection('settings'),
-                                color: _coverHeaderSolid
+                                color: inline || _coverHeaderSolid
                                     ? solidIcon
                                     : Colors.white,
                                 style: IconButton.styleFrom(
                                   backgroundColor: Colors.transparent,
                                 ),
-                                icon: const Icon(Icons.more_horiz, size: 26),
+                                icon: const AppIcon(
+                                  LucideIcons.settings,
+                                  size: 22,
+                                ),
                               ),
                             ],
                           ),
@@ -1004,11 +1112,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         ? 'Người dùng đã chặn'
                                         : section == 'saved'
                                         ? 'Bài viết đã lưu'
-                                        : 'Cài đặt',
-                                    style: const TextStyle(
+                                        : tr(context, 'common.settings'),
+                                    style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w800,
-                                      color: socoNavy,
+                                      color: _settingsInk(context),
                                     ),
                                   ),
                                 ),
@@ -1116,20 +1224,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
+                          Text(
                             'Quyền riêng tư tài khoản',
                             style: TextStyle(
-                              color: socoNavy,
+                              color: _settingsInk(context),
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 3),
-                          const Text(
+                          Text(
                             'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
                             'Thiết lập lưu trên máy chủ.',
                             style: TextStyle(
-                              color: Color(0xFF758274),
+                              color: _settingsMuted(context),
                               fontSize: 12,
                             ),
                           ),
@@ -1223,10 +1331,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFE11D48),
-                          backgroundColor: Colors.white,
+                          foregroundColor: _settingsUseOled(context)
+                              ? SocoDarkColors.reactionLike
+                              : const Color(0xFFE11D48),
+                          backgroundColor: _settingsSurface(context),
                           minimumSize: const Size.fromHeight(52),
-                          side: const BorderSide(color: Color(0xFFFECDD3)),
+                          side: BorderSide(
+                            color: _settingsUseOled(context)
+                                ? _settingsLine(context)
+                                : const Color(0xFFFECDD3),
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
@@ -1393,11 +1507,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           icon: LucideIcons.map,
           color: socoBlue,
           title: tr(context, 'profile.travelPassport'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => TravelPassportSummaryScreen(api: widget.api),
-            ),
-          ),
+          onTap: _openPassport,
         ),
       if (match('Định danh KYC'))
         _settingRow(
@@ -1726,8 +1836,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFF465676),
+            style: TextStyle(
+              color: _settingsMuted(context),
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -1753,7 +1863,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               counterText: counter ? null : '',
               prefixIcon: Icon(icon, size: 20, color: socoMuted),
               helperText: helper,
-              helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+              helperStyle: TextStyle(
+                color: _settingsMuted(context),
+                fontSize: 11,
+              ),
             ),
           ),
         ],
@@ -1765,8 +1878,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
     decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: const Color(0xFFEDF1F7)),
+      color: _settingsSurface(context),
+      border: Border.all(color: _settingsLine(context)),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Material(
@@ -1776,8 +1889,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: socoNavy,
+            style: TextStyle(
+              color: _settingsInk(context),
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),

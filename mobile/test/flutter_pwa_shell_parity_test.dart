@@ -17,9 +17,9 @@ void main() {
     await tester.pumpAndSettle();
 
     const headerControls = {
-      'chat': 'header-explore',
+      'chat': 'global-interpretation-shortcut',
       'contacts': 'contacts-search-open',
-      'discover': 'explore-market',
+      'discover': 'explore-map',
       'feed': 'header-search-open',
       'profile': 'profile-settings-open',
     };
@@ -32,6 +32,17 @@ void main() {
       final dock = find.byKey(const ValueKey('bottom-navigation'));
       expect(control, findsOneWidget, reason: 'usable ${entry.key} header');
       expect(dock, findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('nav-capsule'))),
+        const Size(358, 64),
+      );
+      expect(find.byKey(const ValueKey('header-explore')), findsNothing);
+      expect(
+        find
+            .byKey(const ValueKey('global-interpretation-shortcut'))
+            .hitTestable(),
+        entry.key == 'chat' ? findsOneWidget : findsNothing,
+      );
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
       expect(
@@ -43,7 +54,22 @@ void main() {
         // These pages own their headers; the shell must not add a duplicate.
         expect(header, findsNothing, reason: entry.key);
       } else if (entry.key == 'discover') {
-        // Khám phá draws its own compact header with the market entry.
+        // The market belongs to the overview, not the header.
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('explore-compact-all')),
+            matching: find.byKey(const ValueKey('explore-market')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('explore-saved')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('explore-communities')).hitTestable(),
+          findsOneWidget,
+        );
         expect(find.byKey(const ValueKey('explore-back')), findsNothing);
       } else {
         expect(header, findsOneWidget, reason: entry.key);
@@ -57,10 +83,7 @@ void main() {
       find.byKey(const ValueKey('explore-market')).hitTestable(),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('market-header-explore')).hitTestable(),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
     for (var step = 0; step < 3; step++) {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
@@ -179,7 +202,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-explore')));
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
     await tester.pumpAndSettle();
 
     tester.binding.platformDispatcher.accessibilityFeaturesTestValue =

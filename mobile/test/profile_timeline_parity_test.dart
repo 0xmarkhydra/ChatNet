@@ -20,13 +20,17 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
     expect(
-      tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
-      272,
+      find.byKey(const ValueKey('profile-passport-open')).hitTestable(),
+      findsOneWidget,
     );
     expect(
-      tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
-      const Size(104, 104),
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-owner-identity-card')),
+        matching: find.byKey(const ValueKey('profile-avatar-wrap')),
+      ),
+      findsOneWidget,
     );
     for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);

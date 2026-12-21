@@ -55,7 +55,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   int reactionRevision = 0;
   Timer? timer;
   Timer? referenceTimer;
-  Timer? referenceExpiryTimer;
+  Timer? expiryTimer;
+  bool expired = false;
+
+  DateTime? _expiry(Json item) => widget.highlightMode
+      ? null
+      : DateTime.tryParse(item['expiresAt']?.toString() ?? '');
+  bool _expired(Json item) =>
+      _expiry(item)?.isAfter(widget.replyNow()) == false;
+
   bool checkingReference = false;
   VideoPlayerController? video;
   bool muted = true;
@@ -106,6 +114,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   bool get hasAudio =>
       isVideo && media['hasAudio'] != false && story['hasAudio'] != false;
   bool get stopped =>
+      expired ||
       paused ||
       holding ||
       dragging ||
@@ -166,6 +175,11 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       });
     WidgetsBinding.instance.addObserver(this);
     replyFocus.addListener(_playback);
+    if (!widget.referenceMode) {
+      while (index + 1 < widget.stories.length && _expired(story)) {
+        index++;
+      }
+    }
     _start();
     _replyChanges = _replyState.changes.stream.listen((_) {
       if (!mounted || !_replyState.current || sendingReply || closing) return;
@@ -175,13 +189,6 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       referenceTimer = Timer.periodic(
         const Duration(seconds: 30),
         (_) => unawaited(_validateReference()),
-      );
-      final expiry = DateTime.tryParse(story['expiresAt']?.toString() ?? '');
-      referenceExpiryTimer = Timer(
-        expiry?.difference(DateTime.now()) ?? Duration.zero,
-        () {
-          if (mounted) _closeReference();
-        },
       );
     }
   }
@@ -208,13 +215,16 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       );
 
   void _preload() {
+    if (expired) return;
     final previous = _groupTarget(-1);
     final candidates = {
       ...widget.stories
           .skip(index + 1)
+          .where((item) => !_expired(item))
           .take(2)
           .map((item) => item['attachment']),
-      if (previous != null) widget.stories[previous]['attachment'],
+      if (previous != null && !_expired(widget.stories[previous]))
+        widget.stories[previous]['attachment'],
     };
     for (final attachment in candidates) {
       if (attachment is! Map || attachment['kind'] != 'image') continue;
@@ -285,6 +295,24 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     if (old != null) {
       old.removeListener(_videoProgress);
       unawaited(old.dispose());
+    }
+    expiryTimer?.cancel();
+    final expiry = _expiry(story);
+    expired = _expired(story) || (widget.referenceMode && expiry == null);
+    if (expired) {
+      mediaReady = false;
+      return;
+    }
+    if (expiry != null) {
+      expiryTimer = Timer(expiry.difference(widget.replyNow()), () {
+        if (!mounted || closing) return;
+        setState(() {
+          expired = true;
+          revision++;
+        });
+        replyFocus.unfocus();
+        _playback();
+      });
     }
     emoji = _reactions[id] ?? '';
     error = '';
@@ -446,11 +474,17 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   }
 
   int? _groupTarget(int delta) {
-    final target = delta > 0 ? groupEnd : groupStart - 1;
+    var target = delta > 0 ? groupEnd : groupStart - 1;
+    while (target >= 0 &&
+        target < widget.stories.length &&
+        _expired(widget.stories[target])) {
+      target += delta.sign;
+    }
     if (target < 0 || target >= widget.stories.length) return null;
     var start = target;
     if (delta < 0) {
       while (start > 0 &&
+          !_expired(widget.stories[start - 1]) &&
           widget.stories[start - 1]['author'] ==
               widget.stories[target]['author']) {
         start--;
@@ -576,7 +610,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       return;
     }
     replyFocus.unfocus();
-    final next = index + delta;
+    var next = index + delta;
+    while (next >= 0 &&
+        next < widget.stories.length &&
+        _expired(widget.stories[next])) {
+      next += delta.sign;
+    }
     if (next >= widget.stories.length) {
       _close();
       return;
@@ -856,7 +895,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     reactionTimer?.cancel();
     noticeTimer?.cancel();
     referenceTimer?.cancel();
-    referenceExpiryTimer?.cancel();
+    expiryTimer?.cancel();
     motion.dispose();
     canvasMotion.dispose();
     progress.dispose();
@@ -1642,43 +1681,113 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   }
 
   @override
-  Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: const Color(0xff0b1120),
-    child: SafeArea(
-      child: Column(
-        children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [_canvas(), _floatingEffects()],
-            ),
-          ),
-          if (!widget.highlightMode)
-            SizedBox(
-              height:
-                  122 +
-                  (MediaQuery.textScalerOf(context).scale(SocoTokens.body) -
-                              SocoTokens.body)
-                          .clamp(0.0, 48.0) *
-                      2,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: IgnorePointer(
-                  ignoring: holding || dragging || settling,
-                  child: AnimatedOpacity(
-                    opacity: holding || dragging || settling ? 0 : 1,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : SocoTokens.motionFast,
-                    child: _interaction(),
+  Widget build(BuildContext context) => expired
+      ? Dialog.fullscreen(
+          backgroundColor: const Color(0xff0b1222),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Container(
+                  key: const ValueKey('story-expired'),
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppIcon(
+                        LucideIcons.clock,
+                        size: 32,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(context, 'group.invites.expired'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleLarge?.copyWith(color: Colors.white),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        tr(context, 'story.replyUnavailable'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                      const SizedBox(height: 16),
+                      if (story['author'] case final String author
+                          when author.isNotEmpty)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(44, 44),
+                          ),
+                          onPressed: () {
+                            _close();
+                            widget.onProfile(author);
+                          },
+                          icon: const AppIcon(LucideIcons.userRound),
+                          label: Text('@$author'),
+                        ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(44, 44),
+                        ),
+                        onPressed: _close,
+                        child: Text(tr(context, 'common.close')),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-        ],
-      ),
-    ),
-  );
+          ),
+        )
+      : Dialog.fullscreen(
+          backgroundColor: const Color(0xff0b1120),
+          child: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [_canvas(), _floatingEffects()],
+                  ),
+                ),
+                if (!widget.highlightMode)
+                  SizedBox(
+                    height:
+                        122 +
+                        (MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(SocoTokens.body) -
+                                    SocoTokens.body)
+                                .clamp(0.0, 48.0) *
+                            2,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: IgnorePointer(
+                        ignoring: holding || dragging || settling,
+                        child: AnimatedOpacity(
+                          opacity: holding || dragging || settling ? 0 : 1,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : SocoTokens.motionFast,
+                          child: _interaction(),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
 }
 
 class _StoryReactionButton extends StatefulWidget {

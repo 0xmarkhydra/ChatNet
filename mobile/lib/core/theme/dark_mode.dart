@@ -7,13 +7,10 @@ import '../../api.dart';
 enum SocoAppearance { light, dark, system }
 
 final ValueNotifier<SocoAppearance> appearanceNotifier =
-    ValueNotifier<SocoAppearance>(SocoAppearance.light);
+    ValueNotifier<SocoAppearance>(SocoAppearance.dark);
 
-/// App-wide dark appearance actually painted right now. The light UI is
-/// repainted through an invert + 180° hue-rotate matrix (brand blues stay
-/// blue), and photos are passed through the same matrix once more via
-/// [DarkImageGuard] so they keep their natural colours.
-final ValueNotifier<bool> darkModeNotifier = ValueNotifier<bool>(false);
+/// Resolved appearance, including system brightness changes.
+final ValueNotifier<bool> darkModeNotifier = ValueNotifier<bool>(true);
 
 const _storageKey = 'soco.theme.dark';
 
@@ -41,12 +38,12 @@ Future<void> loadDarkMode(Api api) async {
   try {
     final stored = await api.storage.read(key: _storageKey);
     _applyAppearance(switch (stored) {
-      '1' => SocoAppearance.dark,
+      '0' => SocoAppearance.light,
       'system' => SocoAppearance.system,
-      _ => SocoAppearance.light,
+      _ => SocoAppearance.dark,
     });
   } catch (_) {
-    /* The theme falls back to light without local storage. */
+    _applyAppearance(SocoAppearance.dark);
   }
 }
 

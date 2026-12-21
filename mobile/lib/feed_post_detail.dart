@@ -7,6 +7,7 @@ import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'package:file_picker/file_picker.dart';
@@ -881,15 +882,27 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                             if (content.trim().isNotEmpty)
                               PopupMenuItem(
                                 value: 'translate',
-                                child: Text(
-                                  tr(
-                                    context,
-                                    _commentTranslations.containsKey(
-                                          comment['id'],
-                                        )
-                                        ? 'feed.commentOriginal'
-                                        : 'feed.translateComment',
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const AppIcon(
+                                      LucideIcons.languages,
+                                      size: SocoTokens.iconMd,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        tr(
+                                          context,
+                                          _commentTranslations.containsKey(
+                                                comment['id'],
+                                              )
+                                              ? 'feed.commentOriginal'
+                                              : 'feed.translateComment',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             if (mine) ...[
@@ -935,13 +948,22 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ),
                       ),
                     if (_commentTranslating.contains(comment['id']))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      for (final width in [0.9, 0.6])
+                        FractionallySizedBox(
+                          widthFactor: width,
+                          child: Container(
+                            margin: const EdgeInsets.only(top: 6),
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: dark
+                                  ? SocoDarkColors.skeletonHighlight
+                                  : socoLine,
+                              borderRadius: BorderRadius.circular(
+                                SocoTokens.radiusSm,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
                     if (_commentTranslations[comment['id']]
                         case final translated?)
                       Container(
@@ -949,10 +971,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           'post-comment-translation-${comment['id']}',
                         ),
                         margin: const EdgeInsets.only(top: 6),
-                        padding: const EdgeInsets.only(left: 8),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
+                          color: dark
+                              ? SocoDarkColors.accentSoft.withAlpha(0x40)
+                              : SocoTokens.accentSoft,
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(10),
+                          ),
                           border: Border(
-                            left: BorderSide(color: accent, width: 2),
+                            left: BorderSide(color: accent, width: 3),
                           ),
                         ),
                         child: Text(
@@ -1713,10 +1741,10 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(
           alpha: .4,
         ),
-        minimumSize: const Size(32, 36),
+        minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
+        visualDensity: VisualDensity.standard,
       ),
       icon: AppIcon(icon, size: 18),
     );

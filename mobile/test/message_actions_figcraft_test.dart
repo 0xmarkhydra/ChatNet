@@ -269,10 +269,11 @@ void main() {
                 widget is ColorFiltered && widget.colorFilter == darkModeFilter,
           ),
         );
-        expect(filters, dark ? findsOneWidget : findsNothing);
-        final filter = dark
-            ? tester.widget<ColorFiltered>(filters).colorFilter
-            : null;
+        expect(filters, findsNothing);
+        expect(
+          Theme.of(tester.element(sheet)).brightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
         final surface = tester
             .widget<Material>(
               find.ancestor(of: sheet, matching: find.byType(Material)).first,
@@ -308,7 +309,7 @@ void main() {
           final foreground = span.style!.color!;
           expect(
             await tester.runAsync(
-              () => renderedContrast(foreground, surface!, filter),
+              () => renderedContrast(foreground, surface!, null),
             ),
             greaterThanOrEqualTo(4.5),
             reason: '$label on the visible sheet (dark=$dark)',
@@ -353,10 +354,11 @@ void main() {
             (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
           ),
         );
-        expect(filters, dark ? findsOneWidget : findsNothing);
-        final filter = dark
-            ? tester.widget<ColorFiltered>(filters).colorFilter
-            : null;
+        expect(filters, findsNothing);
+        expect(
+          Theme.of(tester.element(input)).brightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
 
         Future<void> readable(
           Color foreground,
@@ -364,7 +366,7 @@ void main() {
           String label,
         ) async {
           final ratio = await tester.runAsync(
-            () => renderedContrast(foreground, background, filter),
+            () => renderedContrast(foreground, background, null),
           );
           expect(
             ratio,
