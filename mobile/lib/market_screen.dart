@@ -455,8 +455,10 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Widget _buildProductsView() {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final line = dark ? SocoDarkColors.line : socoLine;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final line = dark ? colors.outlineVariant : socoLine;
     final items = _filteredProducts;
     return ListView(
       key: const ValueKey('market-products-list'),
@@ -474,14 +476,14 @@ class _MarketScreenState extends State<MarketScreen> {
                 fontSize: 13.5,
                 color: dark ? SocoDarkColors.muted : socoMuted,
               ),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
-                color: socoMuted,
+                color: dark ? colors.onSurfaceVariant : socoMuted,
               ),
               isDense: true,
               filled: true,
-              fillColor: dark ? SocoDarkColors.surface : Colors.white,
+              fillColor: dark ? colors.surface : Colors.white,
               contentPadding: const EdgeInsets.symmetric(vertical: 8),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
@@ -508,17 +510,19 @@ class _MarketScreenState extends State<MarketScreen> {
                       showCheckmark: false,
                       selected: selectedCategory == cat,
                       onSelected: (_) => setState(() => selectedCategory = cat),
-                      selectedColor: socoBlue,
+                      selectedColor: dark ? colors.primary : socoBlue,
                       labelStyle: TextStyle(
                         color: selectedCategory == cat
-                            ? Colors.white
-                            : socoText,
+                            ? (dark ? colors.onPrimary : Colors.white)
+                            : (dark ? colors.onSurface : socoText),
                         fontWeight: FontWeight.w700,
                         fontSize: 12,
                       ),
-                      backgroundColor: Colors.white,
+                      backgroundColor: dark ? colors.surface : Colors.white,
                       side: BorderSide(
-                        color: selectedCategory == cat ? socoBlue : socoLine,
+                        color: selectedCategory == cat
+                            ? (dark ? colors.primary : socoBlue)
+                            : line,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
@@ -535,10 +539,10 @@ class _MarketScreenState extends State<MarketScreen> {
           child: Text(
             tr(context, 'market.productsHeading'),
             key: const ValueKey('market-products-heading'),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: socoText,
+              color: dark ? colors.onSurface : socoText,
             ),
           ),
         ),
@@ -1594,15 +1598,21 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final accent = dark ? colors.secondary : socoBlue;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
     final imageIndex = ((product['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
+        key: ValueKey("market-card-surface-${product['id']}"),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: dark ? colors.surface : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: socoLine),
+          border: Border.all(color: dark ? colors.outlineVariant : socoLine),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -1613,22 +1623,25 @@ class _ProductCard extends StatelessWidget {
                 Container(
                   height: 132,
                   width: double.infinity,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
-                    ),
+                  decoration: BoxDecoration(
+                    color: dark ? colors.surfaceContainer : null,
+                    gradient: dark
+                        ? null
+                        : const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
+                          ),
                   ),
                   child: showSamplePhoto
                       ? Image.asset(
                           'assets/market-$imageIndex.png',
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Center(
+                          errorBuilder: (_, _, _) => Center(
                             child: Icon(
                               Icons.shopping_bag_outlined,
                               size: 36,
-                              color: socoBlue,
+                              color: accent,
                             ),
                           ),
                         )
@@ -1638,10 +1651,7 @@ class _ProductCard extends StatelessWidget {
                             child: Text(
                               tr(context, 'market.photoUnavailable'),
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: socoMuted,
-                                fontSize: 12,
-                              ),
+                              style: TextStyle(color: muted, fontSize: 12),
                             ),
                           ),
                         ),
@@ -1658,14 +1668,14 @@ class _ProductCard extends StatelessWidget {
                       child: Container(
                         width: 30,
                         height: 30,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
+                        decoration: BoxDecoration(
+                          color: dark ? colors.surface : Colors.white,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.add_shopping_cart_rounded,
                           size: 16,
-                          color: socoBlue,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -1683,8 +1693,8 @@ class _ProductCard extends StatelessWidget {
                       formattedPrice,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: socoBlue,
+                      style: TextStyle(
+                        color: accent,
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
                       ),
@@ -1694,10 +1704,10 @@ class _ProductCard extends StatelessWidget {
                       product['title']?.toString() ?? '',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 12.5,
-                        color: socoText,
+                        color: dark ? colors.onSurface : socoText,
                       ),
                     ),
                     const Spacer(),
@@ -1715,10 +1725,7 @@ class _ProductCard extends StatelessWidget {
                                 'Shop #${product['sellerId']}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: socoMuted,
-                            ),
+                            style: TextStyle(fontSize: 11, color: muted),
                           ),
                         ),
                       ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/market_screen.dart';
 
@@ -56,6 +57,48 @@ class _RetryMarketFixture extends _MarketBrowseFixture {
 }
 
 void main() {
+  for (final dark in [false, true]) {
+    testWidgets('DM-06 catalog preserves its surfaces (dark=$dark)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _MarketBrowseFixture();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: 'en',
+          messages: const {},
+          child: MaterialApp(
+            theme: dark ? buildSocoDarkTheme() : ThemeData.light(),
+            home: Scaffold(body: MarketScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('market-card-surface-81'));
+      final surface =
+          tester.widget<Container>(card).decoration! as BoxDecoration;
+      expect(surface.color, dark ? SocoDarkColors.surface : Colors.white);
+      if (dark) {
+        expect((surface.border! as Border).top.color, SocoDarkColors.line);
+        final text = tester.widget<Text>(
+          find.descendant(of: card, matching: find.text('Sổ tay')),
+        );
+        expect(text.style!.color, SocoDarkColors.ink);
+        final price = tester.widget<Text>(
+          find.descendant(of: card, matching: find.textContaining('32')),
+        );
+        expect(price.style!.color, SocoDarkColors.accentText);
+      }
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('Product photo unavailable'), findsOneWidget);
+      expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (locale, heading, retry, stock) in [
     (
       'en',
