@@ -16,3 +16,4 @@ desktop/.vite/
 
 # Local product planning; do not commit the consolidated roadmap.
 /SOVO_PRODUCT_ROADMAP.md
+.tmp/
