@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +91,50 @@ class _SharedApi extends DemoApi {
   }
 }
 
+class _PagedSharedApi extends DemoApi {
+  _PagedSharedApi({this.failFirstAppend = false});
+
+  final bool failFirstAppend;
+  final requests = <Uri>[];
+  final arrival = Completer<void>();
+  int appendAttempts = 0;
+
+  static Json _message(int id, String name) => {
+    'id': id,
+    'attachments': [
+      {'kind': 'file', 'name': name, 'url': 'https://fixture.invalid/$id.pdf'},
+    ],
+  };
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    expect(method, 'GET');
+    expect(uri.path, '/api/conversations/22/shared');
+    expect(uri.queryParameters['channelId'], '7');
+    requests.add(uri);
+    if (uri.queryParameters['kind'] != 'files') return {'items': <Json>[]};
+    final first = _message(100, 'Current fixture.pdf');
+    final before = uri.queryParameters['before'];
+    if (before == null) {
+      return {
+        'items': [first],
+        'nextBefore': 100,
+      };
+    }
+    expect(before, '100');
+    appendAttempts++;
+    if (failFirstAppend && appendAttempts == 1) {
+      throw StateError('fixture-only raw diagnostic');
+    }
+    if (!failFirstAppend) await arrival.future;
+    return {
+      'items': [first, _message(99, 'Older fixture.pdf')],
+      'nextBefore': 100,
+    };
+  }
+}
+
 Future<void> _tapSharedTab(WidgetTester tester, String kind) async {
   final tab = find.byKey(ValueKey('chat-shared-tab-$kind'));
   await tester.ensureVisible(tab);
@@ -123,8 +169,12 @@ void _expectGrid(WidgetTester tester) {
   );
 }
 
-Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
-  tester.view.physicalSize = const Size(320, 420);
+Future<void> _openLinks(
+  WidgetTester tester,
+  DemoApi api, {
+  double height = 420,
+}) async {
+  tester.view.physicalSize = Size(320, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final dispatcher = tester.binding.platformDispatcher;
@@ -150,6 +200,83 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('MSG-008 loads older shared files once and deduplicates', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi();
+    addTearDown(api.dispose);
+    await _openLinks(tester, api, height: 568);
+    await _tapSharedTab(tester, 'files');
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(next).onPressed, isNull);
+    await tester.tap(next, warnIfMissed: false);
+    expect(api.appendAttempts, 1);
+
+    api.arrival.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(find.text('Older fixture.pdf'), findsOneWidget);
+    expect(next, findsNothing);
+    await _tapSharedTab(tester, 'audio');
+    await _tapSharedTab(tester, 'files');
+    expect(
+      api.requests.where((uri) => uri.queryParameters['kind'] == 'files'),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('MSG-008 keeps loaded files when older paging needs retry', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi(failFirstAppend: true);
+    addTearDown(api.dispose);
+    await _openLinks(tester, api, height: 568);
+    await _tapSharedTab(tester, 'files');
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(find.text('fixture-only raw diagnostic'), findsNothing);
+    expect(
+      find.descendant(of: next, matching: find.text('Thử lại')),
+      findsOneWidget,
+    );
+
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(api.appendAttempts, 2);
+    expect(find.text('Older fixture.pdf'), findsOneWidget);
+    expect(next, findsNothing);
+  });
+
+  testWidgets('MSG-008 scrolls the paging button into view at 320x420', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi(failFirstAppend: true);
+    addTearDown(api.dispose);
+    await _openLinks(tester, api);
+    await _tapSharedTab(tester, 'files');
+
+    final page = find.byKey(const ValueKey('chat-shared-page-files'));
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    await tester.scrollUntilVisible(
+      next,
+      36,
+      scrollable: find.descendant(of: page, matching: find.byType(Scrollable)),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(api.appendAttempts, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final dark in [false, true]) {
     testWidgets('DM-12 preview status keeps the intended palette: dark=$dark', (
       tester,
