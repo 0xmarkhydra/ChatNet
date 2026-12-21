@@ -20,9 +20,7 @@ class MarketProductImage extends StatelessWidget {
     const placeholder = ColoredBox(
       key: ValueKey('market-image-placeholder'),
       color: socoSoftBlue,
-      child: Center(
-        child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
-      ),
+      child: Center(child: AppIcon(LucideIcons.shoppingBag, color: socoBlue)),
     );
     final raw = product['imageUrl'];
     if (raw is! String) return placeholder;

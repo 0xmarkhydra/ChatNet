@@ -1636,7 +1636,10 @@ class _ProductCard extends StatelessWidget {
                               'Shop #${product['sellerId']}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: socoMuted),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: socoMuted,
+                          ),
                         ),
                       ),
                     ],
@@ -1848,7 +1851,8 @@ class MarketProductDetailScreen extends StatelessWidget {
                                     (product['sellerId'] as num?)?.toInt() ?? 0,
                                 products: allProducts
                                     .where(
-                                      (p) => p['sellerId'] == product['sellerId'],
+                                      (p) =>
+                                          p['sellerId'] == product['sellerId'],
                                     )
                                     .toList(),
                                 onChatSeller: onChatSeller,
