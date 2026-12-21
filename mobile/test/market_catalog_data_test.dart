@@ -57,6 +57,49 @@ class _RetryMarketFixture extends _MarketBrowseFixture {
 }
 
 void main() {
+  testWidgets('DM-06 seller OLED uses real catalog data without demo claims', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      UiTranslations(
+        locale: 'en',
+        messages: const {},
+        child: MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(body: MarketScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sổ tay'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem trang'));
+    await tester.pumpAndSettle();
+    final shop = find.byKey(const ValueKey('market-shop-canvas'));
+    expect(
+      tester.widget<Scaffold>(shop).backgroundColor,
+      SocoDarkColors.canvas,
+    );
+    final panel = find.byKey(const ValueKey('market-shop-seller-panel'));
+    final decoration =
+        tester.widget<Container>(panel).decoration! as BoxDecoration;
+    expect(decoration.color, SocoDarkColors.surface);
+    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(find.text('Theo dõi shop'), findsNothing);
+    expect(find.textContaining('4,9'), findsNothing);
+    expect(find.text('Product photo unavailable'), findsOneWidget);
+    Navigator.of(tester.element(shop)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-detail-canvas')), findsOneWidget);
+    expect(api.calls.every((c) => c.$1 == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('DM-06 opens a read-only OLED product detail', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

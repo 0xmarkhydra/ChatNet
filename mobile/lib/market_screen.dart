@@ -2140,38 +2140,45 @@ class MarketShopScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final surface = dark ? colors.surface : Colors.white;
+    final ink = dark ? colors.onSurface : socoText;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
+    final line = dark ? colors.outlineVariant : socoLine;
+    final active = dark ? colors.primary : socoBlue;
     final demo = api.isDemo;
     Widget stat(String value, String label) => Expanded(
       child: Column(
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w900,
-              color: socoText,
+              color: ink,
             ),
           ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 11, color: socoMuted)),
+          Text(label, style: TextStyle(fontSize: 11, color: muted)),
         ],
       ),
     );
     return Scaffold(
-      backgroundColor: socoCanvas,
-      appBar: AppBar(
-        title: const Text('Gian hàng'),
-        backgroundColor: Colors.white,
-      ),
+      key: const ValueKey('market-shop-canvas'),
+      backgroundColor: dark ? theme.scaffoldBackgroundColor : socoCanvas,
+      appBar: AppBar(title: const Text('Gian hàng'), backgroundColor: surface),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
+            key: const ValueKey('market-shop-seller-panel'),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: socoLine),
+              border: Border.all(color: line),
             ),
             child: Column(
               children: [
@@ -2190,20 +2197,17 @@ class MarketShopScreen extends StatelessWidget {
                         children: [
                           Text(
                             sellerName,
-                            style: const TextStyle(
-                              color: socoText,
+                            style: TextStyle(
+                              color: ink,
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           if (demo) ...[
                             const SizedBox(height: 2),
-                            const Text(
+                            Text(
                               '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
-                              style: TextStyle(
-                                color: socoMuted,
-                                fontSize: 11.5,
-                              ),
+                              style: TextStyle(color: muted, fontSize: 11.5),
                             ),
                           ],
                         ],
@@ -2269,16 +2273,18 @@ class MarketShopScreen extends StatelessWidget {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: i == 0 ? socoBlue : Colors.white,
+                        color: i == 0 ? active : surface,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: i == 0 ? socoBlue : socoLine),
+                        border: Border.all(color: i == 0 ? active : line),
                       ),
                       child: Text(
                         label,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: i == 0 ? Colors.white : socoMuted,
+                          color: i == 0
+                              ? (dark ? colors.onPrimary : Colors.white)
+                              : muted,
                         ),
                       ),
                     ),
@@ -2290,8 +2296,8 @@ class MarketShopScreen extends StatelessWidget {
               header: true,
               child: Text(
                 tr(context, 'market.productsHeading'),
-                style: const TextStyle(
-                  color: socoText,
+                style: TextStyle(
+                  color: ink,
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
