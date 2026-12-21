@@ -192,6 +192,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _saveDraftSoon() {
     _captureDraft();
+    if (messageController.text.trim().isNotEmpty) _notifyTyping();
     draftTimer?.cancel();
     if (!localReady || widget.api.isDemo) return;
     draftTimer = Timer(const Duration(milliseconds: 350), () {
@@ -445,7 +446,51 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   String error = '';
   late final ChatLockStore _chatLockStore;
   final Set<int> _selectedMessageIds = {};
-  final List<String> _typingNames = const [];
+  final Map<int, ({String name, Timer timer})> _typingSenders = {};
+  DateTime? _lastTypingSent;
+
+  List<String> get _typingNames =>
+      _typingSenders.values.map((entry) => entry.name).toList();
+
+  void _recordTypingEvent(Json event) {
+    final activeId = (active?['id'] as num?)?.toInt();
+    final eventRoomId = (event['conversationId'] as num?)?.toInt();
+    final senderId = (event['senderId'] as num?)?.toInt();
+    if (activeId == null ||
+        eventRoomId != activeId ||
+        senderId == null ||
+        senderId == widget.api.user['id']) {
+      return;
+    }
+    final name = event['displayName']?.toString().trim();
+    if (name == null || name.isEmpty) return;
+    _typingSenders[senderId]?.timer.cancel();
+    _typingSenders[senderId] = (
+      name: name,
+      timer: Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        setState(() => _typingSenders.remove(senderId));
+      }),
+    );
+    setState(() {});
+  }
+
+  void _notifyTyping() {
+    if (widget.api.isDemo) return;
+    final roomId = (active?['id'] as num?)?.toInt();
+    if (roomId == null) return;
+    final now = DateTime.now();
+    if (_lastTypingSent != null &&
+        now.difference(_lastTypingSent!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastTypingSent = now;
+    unawaited(
+      widget.api
+          .request('POST', '/api/conversations/$roomId/typing')
+          .catchError((Object _) {}),
+    );
+  }
 
   void _onChatLockChanged() {
     if (mounted) setState(() {});
@@ -728,6 +773,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _queueRealtime(Json event) {
     if (!mounted) return;
     final type = event['type'];
+    if (type == 'conversation.typing') {
+      _recordTypingEvent(event);
+      return;
+    }
     if (type == 'reconnect') unawaited(_drainOutbox());
     if (![
       'reconnect',
@@ -4760,6 +4809,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     densityNotifier.removeListener(_onDensityChanged);
     _chatLockStore.state.removeListener(_onChatLockChanged);
     _chatLockStore.dispose();
+    for (final entry in _typingSenders.values) {
+      entry.timer.cancel();
+    }
+    _typingSenders.clear();
     unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
     retryTimer?.cancel();

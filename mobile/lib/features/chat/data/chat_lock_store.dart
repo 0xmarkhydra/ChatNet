@@ -126,7 +126,22 @@ class ChatLockStore {
     }
   }
 
-  Future<void> setPin(String pin) async {
+  Future<void> setPin(
+    String pin, {
+    String password = '',
+    String currentPin = '',
+  }) async {
+    if (!api.isDemo && (password.isNotEmpty || currentPin.isNotEmpty)) {
+      try {
+        await api.request('PUT', '/api/chat-lock/pin', {
+          'pin': pin,
+          if (password.isNotEmpty) 'password': password,
+          if (currentPin.isNotEmpty) 'currentPin': currentPin,
+        });
+      } catch (_) {
+        /* Fall back to local lock when server route is unreachable. */
+      }
+    }
     final salt = _randomSalt();
     _salt = salt;
     _digest = digestPin(salt, pin);
@@ -174,6 +189,9 @@ class ChatLockStore {
 
   void lockNow() {
     if (!state.value.hasPin) return;
+    if (!api.isDemo) {
+      api.request('POST', '/api/chat-lock/lock').catchError((Object _) {});
+    }
     state.value = ChatLockState(
       hasPin: true,
       unlocked: false,
@@ -184,6 +202,16 @@ class ChatLockStore {
   }
 
   Future<void> toggleRoomLock(int roomId, bool lock) async {
+    if (!api.isDemo) {
+      try {
+        await api.request(
+          lock ? 'PUT' : 'DELETE',
+          '/api/conversations/$roomId/lock',
+        );
+      } catch (_) {
+        /* Keep local lock state synchronized when offline. */
+      }
+    }
     final next = Set<int>.from(state.value.lockedRoomIds);
     if (lock) {
       next.add(roomId);
