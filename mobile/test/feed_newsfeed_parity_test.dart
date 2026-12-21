@@ -68,6 +68,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-timeline-canvas')), findsOneWidget);
+    final options = find.byKey(ValueKey('feed-post-options-$quoteId'));
+    await tester.ensureVisible(options);
+    await tester.tap(options.hitTestable());
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('feed-post-options-sheet'));
+    expect(sheet, findsOneWidget);
+    final wrapper = find.ancestor(
+      of: sheet,
+      matching: find.byType(BottomSheet),
+    );
+    expect(
+      tester.widget<BottomSheet>(wrapper).backgroundColor,
+      SocoDarkColors.surface,
+    );
+    final text = find
+        .descendant(of: sheet, matching: find.byType(ListTile))
+        .first;
+    final row = tester.widget<ListTile>(text);
+    expect((row.title! as Text).style!.color, SocoDarkColors.ink);
+    expect((row.leading! as AppIcon).color, SocoDarkColors.ink);
+    Navigator.of(tester.element(sheet)).pop();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
     final preview = find.byKey(ValueKey('feed-original-post-$quoteId'));
     for (final action in ['options', 'send', 'save']) {
       final button = tester.widget<IconButton>(

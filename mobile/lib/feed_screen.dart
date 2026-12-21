@@ -1174,12 +1174,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Future<void> _showPostOptions(Json post) async {
     final mine = post['author'] == widget.api.user['username'];
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: dark ? colors.surface : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
@@ -1190,18 +1193,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           String label, {
           bool danger = false,
         }) {
+          final ink = danger
+              ? (dark ? colors.error : const Color(0xFFD23D55))
+              : (dark ? colors.onSurface : socoNavy);
           return ListTile(
-            leading: Icon(
-              icon,
-              size: 22,
-              color: danger ? const Color(0xFFD23D55) : socoNavy,
-            ),
+            leading: AppIcon(icon, size: 22, color: ink),
             title: Text(
               label,
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: danger ? const Color(0xFFD23D55) : socoNavy,
+                color: ink,
               ),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1214,19 +1216,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
 
         return Padding(
+          key: const ValueKey('feed-post-options-sheet'),
           padding: const EdgeInsets.only(bottom: 15),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 2, 20, 13),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 13),
                 child: Text(
-                  'Tùy chọn bài viết',
+                  tr(sheetContext, 'feed.postOptions'),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: socoNavy,
+                    color: dark ? colors.onSurface : socoNavy,
                   ),
                 ),
               ),
