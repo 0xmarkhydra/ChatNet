@@ -9,6 +9,7 @@ import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/soco_skeleton.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
@@ -2097,30 +2098,19 @@ class _CommentTranslationSkeleton extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) {
-    final bar = dark ? const Color(0x3360A5FA) : const Color(0xFFD6E2FA);
-    Widget line(double widthFactor) => FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: widthFactor,
-      child: Container(
-        height: 10,
-        decoration: BoxDecoration(
-          color: bar,
-          borderRadius: BorderRadius.circular(5),
-        ),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 6),
+    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+    decoration: _commentTranslationDecoration(dark),
+    child: const SocoSkeleton(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SocoSkeletonBar(widthFactor: .9),
+          SizedBox(height: 6),
+          SocoSkeletonBar(widthFactor: .6),
+        ],
       ),
-    );
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: _commentTranslationDecoration(dark),
-      child: Semantics(
-        label: tr(context, 'common.loading'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [line(.9), const SizedBox(height: 6), line(.6)],
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
 
@@ -442,7 +443,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     return Scaffold(
       appBar: _header(),
       body: loading
-          ? const Center(child: CircularProgressIndicator())
+          ? SocoSkeleton.list(key: const ValueKey('group-invites-loading'))
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
