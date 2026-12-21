@@ -1355,7 +1355,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               shape: const CircleBorder(),
                               tooltip: tr(context, 'calls.ambientTab'),
                               onPressed: _openInterpretation,
-                              child: const Icon(Icons.translate_rounded),
+                              child: const AppIcon(LucideIcons.languages),
                             ),
                           ),
                         if (compact &&

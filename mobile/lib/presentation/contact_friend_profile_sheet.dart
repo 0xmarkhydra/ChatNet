@@ -63,10 +63,10 @@ class ContactFriendProfileSheet extends StatelessWidget {
       onPressed: onTap,
       style: IconButton.styleFrom(
         fixedSize: const Size(44, 44),
-        backgroundColor: icon == Icons.chat_bubble_outline_rounded
+        backgroundColor: icon == LucideIcons.messageCircle
             ? tone(socoBlue, scheme.primary)
             : tone(const Color(0xFFEDF2FF), scheme.surfaceContainer),
-        foregroundColor: icon == Icons.chat_bubble_outline_rounded
+        foregroundColor: icon == LucideIcons.messageCircle
             ? tone(Colors.white, scheme.onPrimary)
             : tone(socoBlue, scheme.secondary),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
@@ -131,7 +131,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    icon: const Icon(Icons.close_rounded, size: 19),
+                    icon: const AppIcon(LucideIcons.x, size: 19),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -205,13 +205,13 @@ class ContactFriendProfileSheet extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             actionButton(
-                              icon: Icons.chat_bubble_outline_rounded,
+                              icon: LucideIcons.messageCircle,
                               tooltip: 'Nhắn tin',
                               onTap: onMessage,
                             ),
                             const SizedBox(width: 12),
                             actionButton(
-                              icon: Icons.call_outlined,
+                              icon: LucideIcons.phone,
                               tooltip: 'Gọi thoại',
                               onTap: blocked
                                   ? null
@@ -326,29 +326,25 @@ class ContactFriendProfileSheet extends StatelessWidget {
                         const SizedBox(height: 9),
                         _info(
                           context,
-                          Icons.person_outline,
+                          LucideIcons.user,
                           '@${person['username'] ?? ''}',
                         ),
                         if (person['mutualGroups'] is num) ...[
                           const SizedBox(height: 9),
                           _info(
                             context,
-                            Icons.people_outline,
+                            LucideIcons.users,
                             '${person['mutualGroups']} nhóm chung',
                           ),
                         ],
                         if (note.isNotEmpty) ...[
                           const SizedBox(height: 9),
-                          _info(context, Icons.favorite_border, note),
+                          _info(context, LucideIcons.heart, note),
                         ],
                         const SizedBox(height: 9),
                         InkWell(
                           onTap: onViewProfile,
-                          child: _info(
-                            context,
-                            Icons.person_outline,
-                            'Xem hồ sơ',
-                          ),
+                          child: _info(context, LucideIcons.user, 'Xem hồ sơ'),
                         ),
                       ],
                     ),
@@ -368,8 +364,8 @@ class ContactFriendProfileSheet extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Icon(
-                              Icons.more_horiz,
+                            AppIcon(
+                              LucideIcons.ellipsis,
                               size: 20,
                               color: tone(
                                 const Color(0xFF697EA4),

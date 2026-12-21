@@ -276,7 +276,7 @@ class _StickerPickerState extends State<_StickerPicker> {
                 child: TextField(
                   onChanged: (value) => setState(() => query = value.trim()),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: AppIcon(LucideIcons.search),
                     hintText: 'Tìm sticker...',
                   ),
                 ),
@@ -432,11 +432,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.gif_box_outlined,
-                          size: 56,
-                          color: socoMuted,
-                        ),
+                        AppIcon(LucideIcons.image, size: 56, color: socoMuted),
                         SizedBox(height: 12),
                         Text(
                           'Chưa cấu hình API key GIPHY.',
@@ -468,7 +464,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                   controller: query,
                   onChanged: (_) => _search(),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: AppIcon(LucideIcons.search),
                     hintText: 'Tìm GIF hoặc sticker...',
                   ),
                 ),
@@ -494,7 +490,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                       fit: BoxFit.contain,
                       semanticLabel: items[i]['title'],
                       errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
+                          const AppIcon(LucideIcons.imageOff),
                     ),
                   ),
                 ),
@@ -709,12 +705,12 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       seconds: seconds,
       failure: failure,
       statusIcon: Icon(
-        recording ? Icons.mic : Icons.graphic_eq,
+        recording ? LucideIcons.mic : LucideIcons.audioLines,
         size: 48,
         color: recording ? Colors.red : socoBlue,
       ),
-      startIcon: const Icon(Icons.mic),
-      stopIcon: const Icon(Icons.stop),
+      startIcon: const AppIcon(LucideIcons.mic),
+      stopIcon: const AppIcon(LucideIcons.circleStop),
       onStart: _start,
       onStop: _stop,
       onPreview: _preview,

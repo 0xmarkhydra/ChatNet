@@ -710,7 +710,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       trailing: IconButton(
                         tooltip:
                             '${t('common.clear')} · ${_historyTimestamp(item)}',
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const AppIcon(LucideIcons.trash2),
                         onPressed: () async {
                           final key = _storageKey;
                           if (key == null) return;
@@ -872,7 +872,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           IconButton(
                             tooltip: t('common.close'),
                             onPressed: () => Navigator.pop(sheetContext),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const AppIcon(LucideIcons.x),
                           ),
                         ],
                       ),
@@ -885,8 +885,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             setSheetState(() => query = value),
                         decoration: InputDecoration(
                           hintText: t('common.search'),
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
+                          prefixIcon: const AppIcon(
+                            LucideIcons.search,
                             size: 20,
                           ),
                           isDense: true,
@@ -971,8 +971,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                       ),
                                     ),
                                     trailing: selected
-                                        ? Icon(
-                                            Icons.check_rounded,
+                                        ? AppIcon(
+                                            LucideIcons.check,
                                             color: colors.primary,
                                           )
                                         : null,
@@ -1099,8 +1099,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         ),
                       ),
                     ),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
+                    AppIcon(
+                      LucideIcons.chevronDown,
                       size: 16,
                       color: colors.onSurfaceVariant,
                     ),
@@ -1302,16 +1302,21 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         if (_speaking)
           action(
             t('calls.ambientStopRead'),
-            Icons.stop_rounded,
+            LucideIcons.circleStop,
             _stopPlayback,
             outlined: true,
           )
         else if (_connecting)
-          action(t('common.cancel'), Icons.stop_rounded, _stop, outlined: true)
+          action(
+            t('common.cancel'),
+            LucideIcons.circleStop,
+            _stop,
+            outlined: true,
+          )
         else if (_active)
           action(
             t('calls.ambientStop'),
-            Icons.stop_rounded,
+            LucideIcons.circleStop,
             _stop,
             destructive: true,
           )
@@ -1321,7 +1326,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               Expanded(
                 child: action(
                   t('calls.ambientYou'),
-                  Icons.mic_rounded,
+                  LucideIcons.mic,
                   enabled ? () => _start(true) : null,
                 ),
               ),
@@ -1329,7 +1334,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               Expanded(
                 child: action(
                   t('calls.ambientOther'),
-                  Icons.mic_none,
+                  LucideIcons.mic,
                   enabled ? () => _start(false) : null,
                   outlined: true,
                 ),
@@ -1339,7 +1344,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         else
           action(
             t(_auto ? 'calls.ambientAutoStart' : 'calls.ambientStart'),
-            Icons.mic_rounded,
+            LucideIcons.mic,
             enabled ? () => _start(false) : null,
           ),
         if (showClear && _segments.any((item) => item.unknown)) ...[
@@ -1353,7 +1358,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         if (showClear)
           TextButton.icon(
             onPressed: _segments.isEmpty ? null : _clear,
-            icon: const Icon(Icons.delete_outline),
+            icon: const AppIcon(LucideIcons.trash2),
             label: Text(t('calls.ambientClear')),
           ),
       ],
@@ -1475,7 +1480,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           visualDensity: VisualDensity.standard,
                         ),
                         onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close),
+                        icon: const AppIcon(LucideIcons.x),
                       ),
                     ],
                   ),
@@ -1527,8 +1532,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             color: item.self ? colors.primary : colors.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(11),
           ),
-          child: Icon(
-            Icons.translate_rounded,
+          child: AppIcon(
+            LucideIcons.languages,
             size: 17,
             color: item.self ? colors.onPrimary : colors.onSurfaceVariant,
           ),
@@ -1587,8 +1592,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      Icon(
-                        Icons.arrow_forward,
+                      AppIcon(
+                        LucideIcons.arrowRight,
                         size: 12,
                         color: colors.onSurfaceVariant,
                       ),
@@ -1638,12 +1643,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         onPressed: () => Clipboard.setData(
                           ClipboardData(text: item.translation!),
                         ),
-                        icon: const Icon(Icons.copy_outlined, size: 17),
+                        icon: const AppIcon(LucideIcons.copy, size: 17),
                       ),
                       IconButton(
                         tooltip: t('calls.ambientRead'),
                         onPressed: _speaking ? null : () => _read(item),
-                        icon: const Icon(Icons.volume_up_outlined, size: 18),
+                        icon: const AppIcon(LucideIcons.volume2, size: 18),
                       ),
                       Semantics(
                         button: true,
@@ -1769,7 +1774,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               });
               _savePrefs();
             },
-      icon: Icon(wide ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded),
+      icon: Icon(wide ? LucideIcons.arrowUpDown : LucideIcons.arrowLeftRight),
     );
     return _panel(
       Column(
@@ -1787,13 +1792,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               builder: (context, constraints) {
                 final choices = <Widget>[
                   for (final entry in const [
-                    ('auto', 'calls.ambientAuto', Icons.graphic_eq_rounded),
+                    ('auto', 'calls.ambientAuto', LucideIcons.audioLines),
                     (
                       'conversation',
                       'calls.ambientManual',
-                      Icons.forum_outlined,
+                      LucideIcons.messagesSquare,
                     ),
-                    ('listen', 'calls.ambientListen', Icons.headphones_rounded),
+                    ('listen', 'calls.ambientListen', LucideIcons.headphones),
                   ])
                     Semantics(
                       selected: _mode == entry.$1,
@@ -1846,7 +1851,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                       ),
                                     ),
                                     if (_mode == entry.$1)
-                                      const Icon(Icons.check_rounded, size: 16),
+                                      const AppIcon(
+                                        LucideIcons.check,
+                                        size: 16,
+                                      ),
                                   ],
                                 )
                               : Column(
@@ -1999,7 +2007,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: _privacy,
-              icon: const Icon(Icons.verified_user_outlined, size: 15),
+              icon: const AppIcon(LucideIcons.shieldCheck, size: 15),
               label: Text(
                 t('calls.dataTransparency'),
                 style: const TextStyle(fontSize: 12),
@@ -2043,7 +2051,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           ),
                         ),
                         child: AppIcon(
-                          Icons.translate_rounded,
+                          LucideIcons.languages,
                           key: const ValueKey(
                             'interpretation-transcript-empty-icon',
                           ),
@@ -2139,7 +2147,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         children: [
           Row(
             children: [
-              Icon(Icons.subtitles_outlined, size: 19, color: colors.primary),
+              AppIcon(LucideIcons.captions, size: 19, color: colors.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2164,7 +2172,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 onPressed: _segments.isEmpty && _partial.isEmpty
                     ? null
                     : _clear,
-                icon: const Icon(Icons.delete_outline, size: 19),
+                icon: const AppIcon(LucideIcons.trash2, size: 19),
               ),
             ],
           ),
@@ -2268,22 +2276,22 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           Row(
             children: [
               tool(
-                Icons.flip_camera_android_outlined,
+                LucideIcons.switchCamera,
                 t('calls.ambientFace'),
                 _mode != 'listen' ? () => _full(true) : null,
               ),
               tool(
-                Icons.volume_up_outlined,
+                LucideIcons.volume2,
                 t('calls.ambientRead'),
                 last == null || _speaking ? null : () => _read(last),
               ),
               tool(
-                Icons.share_outlined,
+                LucideIcons.share2,
                 t('common.download'),
                 last == null ? null : _export,
               ),
               tool(
-                Icons.save_outlined,
+                LucideIcons.save,
                 t('common.save'),
                 last == null || _active || _connecting || _storageKey == null
                     ? null
@@ -2325,8 +2333,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                   color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(15),
                 ),
-                child: Icon(
-                  Icons.graphic_eq_rounded,
+                child: AppIcon(
+                  LucideIcons.audioLines,
                   color: colors.onPrimaryContainer,
                   size: 24,
                 ),
@@ -2366,7 +2374,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                   ),
                 ),
                 onPressed: _storageKey == null ? null : _showHistory,
-                icon: const Icon(Icons.history_rounded),
+                icon: const AppIcon(LucideIcons.history),
               ),
               IconButton(
                 tooltip: t('calls.ambientFullscreen'),
@@ -2379,7 +2387,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                   ),
                 ),
                 onPressed: () => _full(false),
-                icon: const Icon(Icons.fullscreen_rounded),
+                icon: const AppIcon(LucideIcons.maximize),
               ),
             ],
           ),
@@ -2452,8 +2460,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                             ),
                                             icon: AppIcon(
                                               _settingsExpanded
-                                                  ? Icons.expand_less
-                                                  : Icons.expand_more,
+                                                  ? LucideIcons.chevronUp
+                                                  : LucideIcons.chevronDown,
                                               size: 18,
                                             ),
                                             label: Text(

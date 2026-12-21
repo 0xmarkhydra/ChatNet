@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/presentation/contact_friend_profile_sheet.dart';
 
@@ -75,7 +76,7 @@ void main() {
       ),
     );
     expect(find.text('Bạn đã chặn người này'), findsOneWidget);
-    final call = find.widgetWithIcon(IconButton, Icons.call_outlined);
+    final call = find.widgetWithIcon(IconButton, LucideIcons.phone);
     expect(tester.widget<IconButton>(call).onPressed, isNull);
     expect(
       tester.getSize(find.byKey(const ValueKey('friend-profile-dialog'))).width,

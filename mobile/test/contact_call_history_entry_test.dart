@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/presentation/contact_friend_profile_sheet.dart';
 
@@ -62,7 +63,7 @@ void main() {
     addTearDown(tester.view.reset);
     await _pump(tester, onCallHistory: () {});
     await tester.pumpAndSettle();
-    final close = find.widgetWithIcon(IconButton, Icons.close_rounded);
+    final close = find.widgetWithIcon(IconButton, LucideIcons.x);
     expect(tester.getSize(close).shortestSide, greaterThanOrEqualTo(44));
     for (final label in ['Đặt biệt danh', 'Báo cáo', 'Ghi chú riêng']) {
       final option = find.widgetWithText(TextButton, label);
