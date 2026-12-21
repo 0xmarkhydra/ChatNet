@@ -2670,6 +2670,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
     final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
@@ -2682,7 +2683,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
     final engagementStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 5),
-      foregroundColor: socoMuted,
+      foregroundColor: muted,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
       textStyle: const TextStyle(
@@ -2742,9 +2743,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               ])
                           .map((name) => '# $name')
                           .join('  '),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: socoMuted,
+                        color: muted,
                       ),
                     ),
                   ),
@@ -2753,29 +2754,29 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
                       'Cộng đồng · ${post['communityName']}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: socoMuted,
+                        color: muted,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 if (post['repostKind'] == 'quick')
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
                     child: Row(
                       children: [
                         AppIcon(
                           LucideIcons.repeat2,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: muted,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
                           'Đã đăng lại',
                           style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
+                            color: muted,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -2813,9 +2814,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     IconButton(
                       key: ValueKey('feed-post-options-${post['id']}'),
                       tooltip: tr(context, 'feed.postOptions'),
-                      icon: const AppIcon(
+                      icon: AppIcon(
                         LucideIcons.ellipsis,
-                        color: socoMuted,
+                        color: muted,
                         size: SocoTokens.iconSm,
                       ),
                       style: IconButton.styleFrom(
@@ -3023,7 +3024,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               selected: liked || post['myReaction'] != null,
                               color: liked || post['myReaction'] != null
                                   ? SocoTokens.reactionLike
-                                  : socoMuted,
+                                  : muted,
                             ),
                             label: Text(likes > 0 ? _compactCount(likes) : ''),
                           ),
@@ -3062,7 +3063,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       key: ValueKey('feed-post-send-${post['id']}'),
                       tooltip: tr(context, 'feed.share'),
                       onPressed: () => _postAction(post, 'share'),
-                      icon: const AppIcon(LucideIcons.send, color: socoMuted),
+                      icon: AppIcon(LucideIcons.send, color: muted),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         minimumSize: const Size(
@@ -3085,7 +3086,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       icon: AppIcon(
                         LucideIcons.bookmark,
                         selected: post['saved'] == true,
-                        color: socoMuted,
+                        color: muted,
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
