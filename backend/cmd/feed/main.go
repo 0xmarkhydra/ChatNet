@@ -70,6 +70,7 @@ type post struct {
 	OriginalPost      *repostPreview      `json:"originalPost,omitempty"`
 	RepostCount       int                 `json:"repostCount"`
 	MyRepostID        int64               `json:"myRepostId,omitempty"`
+	ThreadParts       []threadPart        `json:"threadParts,omitempty"`
 }
 
 type story struct {
@@ -142,6 +143,7 @@ func main() {
 	mux.Handle("GET /api/feed/moderation/reports", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listModerationReports)))
 	mux.Handle("PATCH /api/feed/moderation/reports/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reviewModerationReport)))
 	mux.Handle("POST /api/posts/{id}/repost", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createRepost)))
+	mux.Handle("POST /api/posts/{id}/thread-parts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addThreadPart)))
 	mux.Handle("DELETE /api/posts/{id}/repost", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.removeRepost)))
 	mux.Handle("POST /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.create)))
 	mux.Handle("GET /api/feed/mentions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostMentions)))
@@ -296,6 +298,10 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
+			return
+		}
+		if err := s.attachThreadParts(r.Context(), &p); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
 			return
 		}
 		posts = append(posts, p)
