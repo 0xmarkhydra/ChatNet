@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/features/market/presentation/market_screen.dart';
 import 'package:soco/features/market/presentation/widgets/market_product_image.dart';
 
@@ -115,11 +116,13 @@ void main() {
     );
     final image = tester.widget<Image>(find.byType(Image));
     expect((image.image as NetworkImage).url, url);
+    expect(image.frameBuilder, DarkImageGuard.frame);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('market-image-placeholder')),
       findsOneWidget,
     );
+    expect(find.byType(DarkImageGuard), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -284,9 +284,15 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  /// Icon centres follow the Liquid Nav spec: 62px margins on a 358px capsule.
+  // Grow the label strip without moving the icon or the selection bubble.
+  static double floatingHeight(BuildContext context) {
+    final scaled = MediaQuery.textScalerOf(context).scale(12);
+    return _capsuleTop + _capsuleHeight + (scaled - 12).clamp(0.0, 8.0);
+  }
+
+  // Leave space for the curved ends and distribute the rest across all tabs.
   static List<double> _centres(double width) {
-    final margin = width * 62 / 358;
+    final margin = width * .135;
     final step = (width - 2 * margin) / (_destinations.length - 1);
     return [for (var i = 0; i < _destinations.length; i++) margin + step * i];
   }
@@ -294,6 +300,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
   Widget _buildFloatingBar(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final colors = _navColors(context);
+    final height = floatingHeight(context);
     final index = _destinations.indexWhere((item) => item.tab == selected);
     Duration ms(int value) =>
         reducedMotion ? Duration.zero : Duration(milliseconds: value);
@@ -303,7 +310,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 358),
         child: SizedBox(
           key: const ValueKey('bottom-navigation'),
-          height: 74,
+          height: height,
           child: RepaintBoundary(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -355,7 +362,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                             left: centres[i] - step / 2,
                             width: step,
                             top: _capsuleTop,
-                            height: _capsuleHeight,
+                            height: height - _capsuleTop,
                             child: Semantics(
                               button: true,
                               selected: i == index,
@@ -446,7 +453,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
           softWrap: false,
           style: TextStyle(
             fontSize: 12,
-            height: 1.2,
+            height: 1.25,
             fontWeight: FontWeight.w600,
             color: active ? colors.active : colors.inactive,
           ),
@@ -704,7 +711,7 @@ class _LiquidNavPainter extends CustomPainter {
       path.lineTo(x, _top + y);
     }
     for (var i = n; i >= 0; i--) {
-      path.lineTo(xAt(i), _top + _height - cap(xAt(i)));
+      path.lineTo(xAt(i), size.height - cap(xAt(i)));
     }
     path.close();
     return path;
@@ -728,7 +735,7 @@ class _LiquidNavPainter extends CustomPainter {
     );
     canvas.drawPath(path, Paint()..blendMode = BlendMode.clear);
     canvas.restore();
-    final bounds = Rect.fromLTWH(0, _top, w, _height);
+    final bounds = Rect.fromLTWH(0, _top, w, size.height - _top);
     canvas.drawPath(
       path,
       Paint()

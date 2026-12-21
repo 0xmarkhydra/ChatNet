@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/profile_screen.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/models/navigation_models.dart';
 import 'package:soco/models/contact_models.dart';
@@ -74,7 +75,7 @@ void main() {
   );
 
   test(
-    'friends presenter handles A-Z, online, favorites and username search',
+    'friends sort online first, then A-Z, and support filters and search',
     () {
       final people = [
         {
@@ -187,7 +188,7 @@ void main() {
     expect(container.read(mobileShellProvider).unreadTotal, 0);
   });
 
-  testWidgets('contacts query uses Riverpod search and opens discovery', (
+  testWidgets('contacts filter friends and profile connections open discovery', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -202,20 +203,26 @@ void main() {
     );
     await tester.tap(contactsLabel);
     await tester.pumpAndSettle();
+    // Let DemoApi's latency finish: nothing animates while friends load.
     await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    // On phones, discovery is in the "Các mục danh bạ" menu and searches via
-    // the shared header search.
-    await tester.tap(find.byTooltip('Các mục danh bạ'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Khám phá'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('header-search-open')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('shell-global-search')),
-      'hoang',
+      'linh',
     );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+
+    // Profile connections initiate discovery. Normal search filters friends.
+    await tester.tap(find.byKey(const ValueKey('nav-profile')));
+    await tester.pumpAndSettle();
+    tester.widget<ProfileScreen>(find.byType(ProfileScreen)).onConnect('hoang');
+    await tester.pump();
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
@@ -277,6 +284,10 @@ void main() {
           final text = find.text(label);
           final button = find.byKey(ValueKey('nav-${tab.name}'));
           expect(text, findsOneWidget);
+          final target = tester.getSize(button);
+          expect(target.width, greaterThanOrEqualTo(50));
+          expect(target.height, greaterThanOrEqualTo(44));
+          expect(tester.widget<Text>(text).style?.fontSize, 12);
           await tester.tap(text);
           await tester.pump();
           expect(selected, tab);
@@ -314,22 +325,22 @@ void main() {
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',
     (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       SocoTab selected = SocoTab.chat;
       await tester.pumpWidget(
         MaterialApp(
-          // This test checks the glide itself, so undo the suite-wide
-          // reduced-motion setting.
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: false),
-            child: child!,
-          ),
           home: Scaffold(
-            bottomNavigationBar: StatefulBuilder(
-              builder: (context, rebuild) => SocoBottomNavigationBar(
-                compact: true,
-                selected: selected,
-                unreadTotal: 120,
-                onSelected: (tab) => rebuild(() => selected = tab),
+            bottomNavigationBar: MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: StatefulBuilder(
+                builder: (context, rebuild) => SocoBottomNavigationBar(
+                  compact: true,
+                  selected: selected,
+                  unreadTotal: 120,
+                  onSelected: (tab) => rebuild(() => selected = tab),
+                ),
               ),
             ),
           ),

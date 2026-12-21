@@ -1082,8 +1082,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
         const chromeCurve = Curves.easeInOutCubic;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
-        final navLeft = (20 - safeInsets.left).clamp(0.0, 20.0).toDouble();
-        final navRight = (20 - safeInsets.right).clamp(0.0, 20.0).toDouble();
+        final navHeight = SocoBottomNavigationBar.floatingHeight(context);
+        final gutter = constraints.maxWidth < 360 ? 10.0 : 20.0;
+        final navLeft = (gutter - safeInsets.left).clamp(0.0, gutter).toDouble();
+        final navRight = (gutter - safeInsets.right).clamp(0.0, gutter).toDouble();
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
         return Scaffold(
@@ -1192,14 +1194,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           bottom: navBottom,
                           left: navLeft,
                           right: navRight,
-                          height: 74,
+                          height: navHeight,
                           child: IgnorePointer(
                             ignoring: _chromeHidden,
                             child: AnimatedSlide(
                               duration: chromeDuration,
                               curve: chromeCurve,
                               offset: _chromeHidden
-                                  ? Offset(0, 1 + (navBottom + 24) / 74)
+                                  ? Offset(0, 1 + (navBottom + 24) / navHeight)
                                   : Offset.zero,
                               child: AnimatedOpacity(
                                 duration: chromeDuration,
