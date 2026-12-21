@@ -834,6 +834,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'calls.history.emptyConversation':
         'Chưa có cuộc gọi nào trong hội thoại này.',
     'calls.history.callNow': 'Gọi thoại ngay',
+    'story.expired.title': 'Tin này đã hết hạn',
+    'story.expired.body':
+        'Tin 24h của {name} không còn hiển thị. Ảnh/video đã hết hạn không được phát lại trong trình xem.',
+    'story.expired.bodyNoName':
+        'Tin 24h này không còn hiển thị. Ảnh/video đã hết hạn không được phát lại trong trình xem.',
+    'story.expired.close': 'Đóng',
     'calls.history.openFailed': 'Không mở được lịch sử cuộc gọi.',
     'chat.voicePlaybackProgress': 'Tiến độ phát tin nhắn thoại',
     'chat.mentionSuggestions': 'Nhắc tên',
@@ -1196,6 +1202,12 @@ const _localControlMessages = <String, Map<String, String>>{
         'No calls with {name} yet. History appears here after the first call.',
     'calls.history.emptyConversation': 'No calls in this conversation yet.',
     'calls.history.callNow': 'Start voice call',
+    'story.expired.title': 'This story has expired',
+    'story.expired.body':
+        "{name}'s 24-hour story is no longer shown. Expired photos and videos can't be replayed.",
+    'story.expired.bodyNoName':
+        "This 24-hour story is no longer shown. Expired photos and videos can't be replayed.",
+    'story.expired.close': 'Close',
     'calls.history.openFailed': 'Could not open call history.',
     'chat.voicePlaybackProgress': 'Voice message progress',
     'chat.mentionSuggestions': 'Mention suggestions',
@@ -1524,6 +1536,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'calls.history.emptyWith': '还没有与 {name} 的通话。第一次通话后，记录会显示在这里。',
     'calls.history.emptyConversation': '此对话中还没有通话。',
     'calls.history.callNow': '立即语音通话',
+    'story.expired.title': '此动态已过期',
+    'story.expired.body': '{name} 的 24 小时动态已不再显示。过期的照片和视频无法重新播放。',
+    'story.expired.bodyNoName': '此 24 小时动态已不再显示。过期的照片和视频无法重新播放。',
+    'story.expired.close': '关闭',
     'calls.history.openFailed': '无法打开通话记录。',
     'chat.voicePlaybackProgress': '语音消息播放进度',
     'chat.mentionSuggestions': '提及建议',
@@ -1855,6 +1871,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'calls.history.emptyWith': '{name} さんとの通話はまだありません。最初の通話の後にここに履歴が表示されます。',
     'calls.history.emptyConversation': 'この会話にはまだ通話がありません。',
     'calls.history.callNow': '今すぐ音声通話',
+    'story.expired.title': 'このストーリーは期限切れです',
+    'story.expired.body': '{name} さんの24時間ストーリーは表示されなくなりました。期限切れの写真や動画は再生できません。',
+    'story.expired.bodyNoName': 'この24時間ストーリーは表示されなくなりました。期限切れの写真や動画は再生できません。',
+    'story.expired.close': '閉じる',
     'calls.history.openFailed': '通話履歴を開けませんでした。',
     'chat.voicePlaybackProgress': '音声メッセージの再生位置',
     'chat.mentionSuggestions': 'メンション候補',
@@ -2187,6 +2207,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'calls.history.emptyWith': '{name}님과의 통화가 아직 없습니다. 첫 통화 후 여기에 기록이 표시됩니다.',
     'calls.history.emptyConversation': '이 대화에는 아직 통화가 없습니다.',
     'calls.history.callNow': '지금 음성 통화',
+    'story.expired.title': '이 스토리는 만료되었습니다',
+    'story.expired.body':
+        '{name}님의 24시간 스토리는 더 이상 표시되지 않습니다. 만료된 사진과 동영상은 다시 재생할 수 없습니다.',
+    'story.expired.bodyNoName':
+        '이 24시간 스토리는 더 이상 표시되지 않습니다. 만료된 사진과 동영상은 다시 재생할 수 없습니다.',
+    'story.expired.close': '닫기',
     'calls.history.openFailed': '통화 기록을 열 수 없습니다.',
     'chat.voicePlaybackProgress': '음성 메시지 재생 진행률',
     'chat.mentionSuggestions': '멘션 추천',

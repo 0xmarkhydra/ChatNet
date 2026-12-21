@@ -7,6 +7,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../models/story_reply_reference.dart';
+import 'expired_story_page.dart';
 import 'story_reply_preview_scope.dart';
 
 /// Messenger-style 9:16 reference above the independent message bubble.
@@ -162,6 +163,13 @@ class StoryReplyCard extends StatelessWidget {
                 excludeSemantics: true,
                 child: InkWell(
                   key: ValueKey('story-reply-thumbnail-$storyId'),
+                  // UP-08: an expired story opens the expired card, never
+                  // its media or a reply box.
+                  onTap: busy
+                      ? null
+                      : () => unawaited(
+                          showExpiredStory(context, authorName: author),
+                        ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Padding(
