@@ -641,7 +641,12 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
               return InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: snapshot.hasError
-                    ? () => setState(() => _items = _load())
+                    ? () {
+                        final next = _load();
+                        setState(() {
+                          _items = next;
+                        });
+                      }
                     : widget.onOpen,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 70),

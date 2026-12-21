@@ -7,6 +7,18 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/group_tools.dart';
 import 'package:soco/media_viewer.dart';
+import 'package:soco/presentation/chat_information_sheet.dart';
+
+class _RetrySharedPreviewApi extends DemoApi {
+  final calls = <(String, String)>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    calls.add((method, path));
+    if (calls.length == 1) throw StateError('fixture preview unavailable');
+    return {'items': <Json>[]};
+  }
+}
 
 class _SharedApi extends DemoApi {
   final requests = <Uri>[];
@@ -137,6 +149,63 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('DM-12 shared-media preview retries once and stays open', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _RetrySharedPreviewApi();
+    addTearDown(api.dispose);
+    ChatInfoAction? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                chosen = await showChatInformationSheet(
+                  context,
+                  api: api,
+                  conversation: {
+                    'id': 22,
+                    'name': 'Fixture team',
+                    'type': 'group',
+                  },
+                  channelId: 7,
+                  isDemo: true,
+                );
+              },
+              child: const Text('Open fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open fixture'));
+    await tester.pumpAndSettle();
+    final preview = find.byKey(const ValueKey('chat-info-shared-preview'));
+    final retry = find.descendant(
+      of: preview,
+      matching: find.textContaining('tải được ảnh xem trước'),
+    );
+    expect(retry, findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(preview, findsOneWidget);
+    expect(retry, findsNothing);
+    expect(chosen, isNull);
+    const request = (
+      'GET',
+      '/api/conversations/22/shared?kind=media&limit=24&channelId=7',
+    );
+    expect(api.calls, [request, request]);
+  });
+
   testWidgets('DM-12 search filters loaded files without extra requests', (
     tester,
   ) async {
