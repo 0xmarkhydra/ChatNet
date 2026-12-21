@@ -5979,7 +5979,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               Expanded(
                 child: ColoredBox(
                   color: Colors.transparent,
-                  child: !searchingMessages &&
+                  child:
+                      !searchingMessages &&
                           visibleMessages.isEmpty &&
                           activityEvents.isEmpty &&
                           _historyStatus != _HistoryStatus.ready

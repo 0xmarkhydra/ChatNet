@@ -82,14 +82,22 @@ class _DelayedSendApi extends DemoApi {
 }
 
 void main() {
+  Future<void> openHistory(WidgetTester tester, _WarmHistoryApi api) async {
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+  }
+
   const retryKey = ValueKey('chat-history-retry');
 
-  testWidgets('failed history retries once and keeps the draft', (tester) async {
+  testWidgets('failed history retries once and keeps the draft', (
+    tester,
+  ) async {
     final api = _WarmHistoryApi()..failRead = 1;
     api.preferences['autoTranslate'] = false;
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
-    await tester.pumpAndSettle();
+    await openHistory(tester, api);
     expect(find.text('Bắt đầu trò chuyện'), findsNothing);
     expect(find.text('Không tải được tin nhắn'), findsOneWidget);
     final input = find.byKey(const ValueKey('composer-message-input'));
@@ -116,9 +124,7 @@ void main() {
     final api = _WarmHistoryApi();
     api.preferences['autoTranslate'] = false;
     api.messages[2]!.clear();
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
-    await tester.pumpAndSettle();
+    await openHistory(tester, api);
     expect(api.historyReads, 1);
     expect(find.text('Bắt đầu trò chuyện'), findsOneWidget);
     expect(find.byKey(retryKey), findsNothing);
@@ -135,13 +141,11 @@ void main() {
     for (final message in api.messages[2]!) {
       message.remove('firstUnreadMessageId');
     }
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
-    await tester.pumpAndSettle();
+    await openHistory(tester, api);
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     api.secondLoad.complete();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     expect(api.historyReads, 2);
     expect(find.text(api.messages[2]!.last['text'].toString()), findsOneWidget);
