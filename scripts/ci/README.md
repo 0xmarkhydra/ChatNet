@@ -29,6 +29,10 @@ node scripts/ci/security-scan.mjs --all              # full-repo secret baseline
 node scripts/source-size-check.mjs origin/main HEAD
 ```
 
+## Pre-push hook
+
+SOCCO-226. `git config core.hooksPath .githooks` once per clone turns on a gate of about a second before each push: `git diff --check`, the secret scan on added lines and the client/backend API path check, all against the merge base with `origin/main` (`PRE_PUSH_TARGET` changes it). Tests, the size gate and dependency audits stay in the runner and CI. `git push --no-verify` skips the hook on purpose.
+
 ## Toolchain image
 
 `scripts/ci/Dockerfile` combines Node 24, Go 1.23, PostgreSQL 16, Redis, Flutter 3.50.0 and Playwright 1.64.1. It copies only tools between image stages, never the checkout. Base images must be pinned by digest; omitted references default to `scratch` so they cannot fall back to a mutable tag. The base image pins below resolve the recipe's tags to official linux/amd64 manifests on 2026-12-18, and the Flutter commit is the 3.50.0 tag on 2026-12-20; they are not a security approval.

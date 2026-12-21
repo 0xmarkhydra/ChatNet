@@ -1,0 +1,3 @@
+#!/bin/sh
+# SOCCO-226: fast gate before a push. Enable with: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/scripts/ci/pre-push.mjs" "$@"
