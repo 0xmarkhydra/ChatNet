@@ -223,7 +223,40 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
             width: constraints.maxWidth * .85,
-            child: tile(index, BoxFit.cover),
+            // TH-01: each slide of the peeking carousel shows "1/2".
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                tile(index, BoxFit.cover),
+                PositionedDirectional(
+                  top: SocoTokens.space2,
+                  end: SocoTokens.space2,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Container(
+                        key: ValueKey('feed-media-counter-$index'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC0F172A),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${index + 1}/${items.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
