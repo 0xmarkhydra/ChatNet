@@ -4,6 +4,10 @@ import 'package:soco/api.dart';
 import 'package:soco/market_screen.dart';
 
 class _MarketApi extends Api {
+  _MarketApi({this.first = const {}});
+
+  final Json first;
+
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method != 'GET') throw StateError('Unexpected mutation: $path');
@@ -17,6 +21,7 @@ class _MarketApi extends Api {
               'sellerName': 'Seller',
               'priceAmount': 100000,
               'priceUnit': 'VND',
+              if (i == 1) ...first,
             },
         ],
       };
@@ -29,6 +34,46 @@ class _MarketApi extends Api {
 }
 
 void main() {
+  testWidgets('Market product price and cart remain usable at 320 px', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 844);
+    addTearDown(tester.view.reset);
+    final api = _MarketApi(
+      first: {
+        'title': 'Espresso Mini coffee machine with a very long title',
+        'priceAmount': 1234567890123,
+      },
+    );
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(body: MarketScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final cart = find.byKey(const ValueKey('market-card-cart-1'));
+    const fullPrice = '1.234.567.890.123đ';
+    final price = find.text(fullPrice);
+    expect(tester.widget<Text>(price).maxLines, isNull);
+    expect(tester.getSize(cart).width, greaterThanOrEqualTo(44));
+    expect(tester.getSize(cart).height, greaterThanOrEqualTo(44));
+    await tester.ensureVisible(price);
+    await tester.pumpAndSettle();
+    await tester.tap(price);
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketProductDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Market keeps two columns on mobile and expands on desktop', (
     tester,
   ) async {
@@ -36,7 +81,9 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: MarketScreen(api: _MarketApi()))),
+      MaterialApp(
+        home: Scaffold(body: MarketScreen(api: _MarketApi())),
+      ),
     );
     await tester.pumpAndSettle();
 
