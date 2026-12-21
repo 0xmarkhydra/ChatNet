@@ -644,7 +644,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     ),
                   ),
                   if (primary)
-                    IconButton.filledTonal(
+                    IconButton.outlined(
+                      style: IconButton.styleFrom(
+                        backgroundColor: panel,
+                        side: BorderSide(color: line),
+                      ),
                       constraints: const BoxConstraints.tightFor(
                         width: 44,
                         height: 44,
