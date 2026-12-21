@@ -16,7 +16,46 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+  await settleDemo(tester);
+}
+
+/// flutter_test_config turns motion off, so nothing animates while DemoApi's
+/// simulated 160ms latency runs and pumpAndSettle can return before the data
+/// arrives. Let the latency elapse, then settle.
+Future<void> settleDemo(WidgetTester tester) async {
   await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pumpAndSettle();
+}
+
+/// Phone contacts show only "Bạn bè" (0) and "Lời mời" (2) as segments; the
+/// other subpages (1 Nhóm chat, 3 Cuộc gọi, 4 Khám phá, 5 Dịch AI) live in the
+/// "Các mục danh bạ" menu, and a subpage's back button returns to friends.
+const contactSections = [
+  'Bạn bè',
+  'Nhóm chat',
+  'Lời mời',
+  'Cuộc gọi',
+  'Khám phá',
+  'Dịch AI',
+];
+
+Future<void> openContactSection(WidgetTester tester, int index) async {
+  if (index == 0 || index == 2) {
+    final segment = find.byKey(ValueKey('contacts-tab-$index'));
+    if (segment.evaluate().isEmpty) {
+      await tester.tap(find.byTooltip('Quay lại').first);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(segment);
+  } else {
+    await tester.tap(find.byTooltip('Các mục danh bạ'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(PopupMenuItem<int>, contactSections[index]),
+    );
+  }
+  await settleDemo(tester);
 }
 
 class PresenceDemo extends DemoApi {
@@ -48,7 +87,15 @@ class _DelayedInvites extends DemoApi {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) {
     if (method == 'GET' && path == '/api/friends') friendReads++;
-    if (delay && method == 'GET' && path == '/api/friends/requests') {
+    // The shell's notification store also reads invitations (at startup and
+    // on every tab switch, before Contacts mounts); only count Contacts' reads.
+    final fromNotifications = StackTrace.current.toString().contains(
+      'NotificationStore',
+    );
+    if (delay &&
+        !fromNotifications &&
+        method == 'GET' &&
+        path == '/api/friends/requests') {
       reads++;
       if (reads == 1) return first.future;
     }
@@ -68,14 +115,20 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(SocoApp(api: api));
       await tester.pumpAndSettle();
-      // Do not intercept the shell notification store's startup request.
+      // From here, hold Contacts' first invitation read (not the shell's).
       api.delay = true;
       Finder key(String name) => find.byKey(ValueKey(name));
       await tester.tap(key('nav-contacts'));
-      await tester.pumpAndSettle();
       final result = empty
           ? find.textContaining('Bạn chưa có bạn bè.')
           : key('friend-row-2');
+      // Friends arrive after three sequential DemoApi requests (friends,
+      // suggestions, contact metadata); nothing animates meanwhile, so step
+      // time until they render. The first invitation read stays pending.
+      for (var i = 0; i < 20 && result.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
       expect(result, findsOneWidget);
       expect(api.reads, 1);
       final friendReads = api.friendReads;
@@ -321,11 +374,14 @@ void main() {
   ) async {
     await openContacts(tester, DemoApi());
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
+    final invitations = find.byKey(const ValueKey('contacts-tab-2'));
     final row = find.byKey(const ValueKey('friend-row-2'));
-    final add = find.byKey(const ValueKey('friends-add-button'));
     expect(tester.getSize(tab).height, lessThanOrEqualTo(36));
-    expect(tester.getSize(row).height, lessThanOrEqualTo(56));
-    expect(tester.getSize(add).height, lessThanOrEqualTo(32));
+    expect(tester.getSize(invitations).height, lessThanOrEqualTo(36));
+    // Phone rows: 48px avatar + 8px vertical padding.
+    expect(tester.getSize(row).height, lessThanOrEqualTo(64));
+    // Adding friends goes through the "Lời mời" segment on phones.
+    expect(find.byKey(const ValueKey('friends-add-button')), findsNothing);
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('header-search-open')));
     await tester.pumpAndSettle();
@@ -395,10 +451,7 @@ void main() {
       'Dịch AI cuộc gọi',
     ];
     for (var tab = 0; tab < 6; tab++) {
-      final target = find.byKey(ValueKey('contacts-tab-$tab'));
-      await tester.ensureVisible(target);
-      await tester.tap(target);
-      await tester.pumpAndSettle();
+      await openContactSection(tester, tab);
       for (final header in headers) {
         // Discovery intentionally retains its invitation section heading.
         if (tab == 4 && header == 'Lời mời kết bạn') continue;
@@ -436,8 +489,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-1')));
-    await tester.pumpAndSettle();
+    await openContactSection(tester, 1);
     final voice = find.byKey(const ValueKey('contact-group-call-1-audio'));
     final video = find.byKey(const ValueKey('contact-group-call-1-video'));
     expect(find.textContaining('Nhóm của bạn ·'), findsOneWidget);
@@ -451,12 +503,19 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    for (var tab = 0; tab < 6; tab++) {
-      expect(find.byKey(ValueKey('contacts-tab-$tab')), findsOneWidget);
-    }
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-5')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-5')));
+    // Phone: two segments, and the other four subpages in the sections menu.
+    expect(find.byKey(const ValueKey('contacts-tab-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-tab-2')), findsOneWidget);
+    await tester.tap(find.byTooltip('Các mục danh bạ'));
     await tester.pumpAndSettle();
+    for (final index in const [1, 3, 4, 5]) {
+      expect(
+        find.widgetWithText(PopupMenuItem<int>, contactSections[index]),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Dịch AI'));
+    await settleDemo(tester);
     expect(
       find.byKey(const ValueKey('call-translation-screen')),
       findsOneWidget,
@@ -547,7 +606,10 @@ void main() {
     await tester.tap(find.text('Ghim'));
     await tester.pumpAndSettle();
     expect(api.contactMetadata[2]?['favorite'], isTrue);
-    await tester.tap(find.text('Yêu thích'));
+    // The A–Z / online / favourites filter is part of the wide layout.
+    tester.view.physicalSize = const Size(1280, 900);
+    await settleDemo(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Yêu thích'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
@@ -557,8 +619,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.text('Kết bạn mới'));
-    await tester.pumpAndSettle();
+    await openContactSection(tester, 2);
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
       findsOneWidget,
@@ -581,9 +642,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.pumpAndSettle();
+    await openContactSection(tester, 4);
     expect(
       find.byKey(const ValueKey('contacts-discovery-stats')),
       findsOneWidget,
@@ -611,23 +670,21 @@ void main() {
     await tester.enterText(search, 'không có ai');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
-    final groups = find.byKey(const ValueKey('contacts-tab-1'));
-    await tester.ensureVisible(groups);
-    await tester.tap(groups);
-    await tester.pumpAndSettle();
+    // While searching, the header is the search field but the segments stay;
+    // switching subpage closes and resets the search.
+    await openContactSection(tester, 2);
     expect(search, findsNothing);
-    expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);
     expect(
-      find.byKey(const ValueKey('contacts-groups-screen')),
+      find.byKey(const ValueKey('friend-invitation-screen')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('header-search-open')));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
-    await tester.enterText(search, 'không có nhóm nào');
+    await tester.enterText(search, 'không có lời mời nào');
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('contacts-groups-screen')),
+      find.byKey(const ValueKey('friend-invitation-screen')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
@@ -639,9 +696,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.pumpAndSettle();
+    await openContactSection(tester, 3);
     expect(find.byKey(const ValueKey('calls-statistics')), findsOneWidget);
     expect(find.text('Cuộc gọi tháng này'), findsOneWidget);
     expect(find.text('Thời lượng cuộc gọi gần nhất'), findsOneWidget);
@@ -663,9 +718,7 @@ void main() {
 
   testWidgets('tapping a call opens a centered PWA popup', (tester) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.pumpAndSettle();
+    await openContactSection(tester, 3);
     final row = find
         .byWidgetPredicate(
           (widget) =>

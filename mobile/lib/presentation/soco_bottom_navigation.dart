@@ -53,17 +53,18 @@ class SocoBottomNavigationBar extends StatelessWidget {
     if (compact) return _buildFloatingBar(context);
     final index = selected.index;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final c = context.sovo;
     return Container(
       key: const ValueKey('bottom-navigation'),
       height: compact ? 69 : 74,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFEFEFF),
-        border: Border(top: BorderSide(color: socoLine)),
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.line)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x0B223E74),
+            color: c.isDark ? Colors.transparent : const Color(0x0B223E74),
             blurRadius: 12,
-            offset: Offset(0, -2),
+            offset: const Offset(0, -2),
           ),
         ],
       ),
@@ -121,7 +122,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                         height: compact ? 63 : 68,
                         margin: const EdgeInsets.symmetric(horizontal: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE7EEFF),
+                          color: c.primarySoft,
                           borderRadius: BorderRadius.circular(18),
                         ),
                       ),
@@ -153,8 +154,8 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     IconTheme(
                                       data: IconThemeData(
                                         color: selected == item.tab
-                                            ? socoBlue
-                                            : const Color(0xFF8893A9),
+                                            ? c.accent
+                                            : c.text2,
                                         size: 25,
                                       ),
                                       child: item.tab == SocoTab.profile
@@ -178,9 +179,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                           ),
                                           alignment: Alignment.center,
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEA4759),
+                                            color: c.badge,
                                             border: Border.all(
-                                              color: Colors.white,
+                                              color: c.surface,
                                               width: 2,
                                             ),
                                             borderRadius: BorderRadius.circular(
@@ -213,13 +214,13 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: compact ? 10 : 11,
+                                    fontSize: 12,
                                     height: 1.1,
                                     color: selected == item.tab
-                                        ? socoBlue
-                                        : socoMuted,
+                                        ? c.accent
+                                        : c.text2,
                                     fontWeight: selected == item.tab
-                                        ? FontWeight.w800
+                                        ? FontWeight.w700
                                         : FontWeight.w600,
                                   ),
                                 ),
@@ -268,6 +269,20 @@ class SocoBottomNavigationBar extends StatelessWidget {
   static const double _capsuleHeight = 60;
   static const double _bubble = 48;
   static const Color _inactiveIcon = Color(0xFF3F4E6E);
+  static const Color _inactiveIconDark = Color(0xFFC3CBDD);
+
+  /// Same geometry in both modes; only the frame, icon and label colours
+  /// follow the theme (frame #1C2438, icons #C3CBDD, selected label accent).
+  static ({Color inactive, Color active, bool dark}) _navColors(
+    BuildContext context,
+  ) {
+    final c = context.sovo;
+    return (
+      inactive: c.isDark ? _inactiveIconDark : _inactiveIcon,
+      active: c.accent,
+      dark: c.isDark,
+    );
+  }
 
   // Grow the label strip without moving the icon or the selection bubble.
   static double floatingHeight(BuildContext context) {
@@ -284,6 +299,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
 
   Widget _buildFloatingBar(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final colors = _navColors(context);
     final height = floatingHeight(context);
     final index = _destinations.indexWhere((item) => item.tab == selected);
     Duration ms(int value) =>
@@ -337,6 +353,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               lead: lead,
                               tail: tail,
                               show: index >= 0,
+                              dark: colors.dark,
                             ),
                           ),
                         ),
@@ -369,6 +386,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                             active: false,
                                             badge: i != index,
                                             keyed: i != index,
+                                            colors: colors,
                                           ),
                                         ),
                                       ),
@@ -377,6 +395,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                       child: _dockLabel(
                                         tr(context, _destinations[i].label),
                                         i == index,
+                                        colors,
                                       ),
                                     ),
                                   ],
@@ -399,6 +418,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     active: true,
                                     badge: true,
                                     keyed: true,
+                                    colors: colors,
                                   ),
                                 ),
                               ),
@@ -417,7 +437,12 @@ class SocoBottomNavigationBar extends StatelessWidget {
   }
 
   // Keep the label below the moving drop. The button already announces it.
-  Widget _dockLabel(String label, bool active) => ExcludeSemantics(
+  // Label is 12px (was 11) to meet the type floor; it still fits the slot.
+  Widget _dockLabel(
+    String label,
+    bool active,
+    ({Color inactive, Color active, bool dark}) colors,
+  ) => ExcludeSemantics(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(1, 1, 1, 3),
       child: FittedBox(
@@ -430,7 +455,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
             fontSize: 12,
             height: 1.25,
             fontWeight: FontWeight.w600,
-            color: active ? socoBlue : _inactiveIcon,
+            color: active ? colors.active : colors.inactive,
           ),
         ),
       ),
@@ -442,12 +467,15 @@ class SocoBottomNavigationBar extends StatelessWidget {
     required bool active,
     required bool badge,
     required bool keyed,
+    required ({Color inactive, Color active, bool dark}) colors,
   }) {
-    if (tab == SocoTab.profile) return _navAvatar(active: active, keyed: keyed);
+    if (tab == SocoTab.profile) {
+      return _navAvatar(active: active, keyed: keyed, colors: colors);
+    }
     final icon = SocoNavIcon(
       tab: tab,
       size: 23,
-      color: active ? Colors.white : _inactiveIcon,
+      color: active ? Colors.white : colors.inactive,
     );
     if (!badge || tab != SocoTab.chat || unreadTotal <= 0) return icon;
     return Stack(
@@ -462,11 +490,18 @@ class SocoBottomNavigationBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFFEE416A),
+              color: colors.dark
+                  ? SovoColors.dark.badge
+                  : SovoColors.light.badge,
               borderRadius: BorderRadius.circular(8),
               border: active
                   ? null
-                  : Border.all(color: Colors.white, width: 1.5),
+                  : Border.all(
+                      color: colors.dark
+                          ? SovoColors.dark.surface2
+                          : Colors.white,
+                      width: 1.5,
+                    ),
             ),
             child: Text(
               unreadTotal > 99 ? '99+' : '$unreadTotal',
@@ -484,13 +519,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
   }
 
   /// The account tab shows the user's own avatar, like other social apps.
-  Widget _navAvatar({required bool active, required bool keyed}) {
+  Widget _navAvatar({
+    required bool active,
+    required bool keyed,
+    required ({Color inactive, Color active, bool dark}) colors,
+  }) {
     final name = displayName.trim().isNotEmpty ? displayName : username;
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: active ? Colors.white : const Color(0x663F4E6E),
+          color: active ? Colors.white : colors.inactive.withValues(alpha: .4),
           width: active ? 2 : 1.5,
         ),
       ),
@@ -593,11 +632,15 @@ class _LiquidNavPainter extends CustomPainter {
     required this.lead,
     required this.tail,
     required this.show,
+    this.dark = false,
   });
 
   final double lead;
   final double tail;
   final bool show;
+
+  /// Dark mode paints the same frame in #1C2438 with softer glass highlights.
+  final bool dark;
 
   static const _top = SocoBottomNavigationBar._capsuleTop;
   static const _height = SocoBottomNavigationBar._capsuleHeight;
@@ -696,10 +739,12 @@ class _LiquidNavPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xF4FFFFFF), Color(0xF0FFFFFF)],
+          colors: dark
+              ? const [Color(0xF41C2438), Color(0xF01C2438)]
+              : const [Color(0xF4FFFFFF), Color(0xF0FFFFFF)],
         ).createShader(bounds),
     );
     canvas.save();
@@ -710,17 +755,19 @@ class _LiquidNavPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 9
-        ..color = const Color(0x66FFFFFF)
+        ..color = dark ? const Color(0x14FFFFFF) : const Color(0x66FFFFFF)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
     // Specular sheen over the upper half.
     canvas.drawRect(
       Rect.fromLTWH(0, _top, w, _height * .5),
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x4DFFFFFF), Color(0x00FFFFFF)],
+          colors: dark
+              ? const [Color(0x0FFFFFFF), Color(0x00FFFFFF)]
+              : const [Color(0x4DFFFFFF), Color(0x00FFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height * .5)),
     );
     if (show) {
@@ -734,7 +781,12 @@ class _LiquidNavPainter extends CustomPainter {
           ..shader =
               RadialGradient(
                 colors: [
-                  Color.fromRGBO(255, 255, 255, .26 + .26 * pull),
+                  Color.fromRGBO(
+                    255,
+                    255,
+                    255,
+                    (dark ? .06 : .26) + (dark ? .08 : .26) * pull,
+                  ),
                   const Color(0x00FFFFFF),
                 ],
               ).createShader(
@@ -748,10 +800,12 @@ class _LiquidNavPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xE6FFFFFF), Color(0x40FFFFFF), Color(0xB3FFFFFF)],
+          colors: dark
+              ? const [Color(0x40FFFFFF), Color(0x10FFFFFF), Color(0x26FFFFFF)]
+              : const [Color(0xE6FFFFFF), Color(0x40FFFFFF), Color(0xB3FFFFFF)],
         ).createShader(bounds),
     );
     if (!show) return;
@@ -812,7 +866,10 @@ class _LiquidNavPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LiquidNavPainter old) =>
-      old.lead != lead || old.tail != tail || old.show != show;
+      old.lead != lead ||
+      old.tail != tail ||
+      old.show != show ||
+      old.dark != dark;
 }
 
 class _NavClipper extends CustomClipper<Path> {

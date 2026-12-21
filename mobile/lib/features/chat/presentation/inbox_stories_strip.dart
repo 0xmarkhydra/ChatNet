@@ -63,14 +63,16 @@ class InboxStoriesStrip extends ConsumerWidget {
         children: [
           child,
           const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: socoText,
+          Builder(
+            builder: (context) => Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: context.sovo.text2,
+              ),
             ),
           ),
         ],

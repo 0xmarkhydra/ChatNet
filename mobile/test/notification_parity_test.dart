@@ -189,16 +189,16 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
-    await tester.pumpAndSettle();
+    // The bell lives in the chat header (the start tab), not on contacts.
     final badge = find.byKey(const ValueKey('header-notification-badge'));
     expect(
       find.descendant(of: badge, matching: find.text('3')),
       findsOneWidget,
     );
-    await tester.tap(find.byTooltip('Thông báo'));
+    await tester.tap(find.byKey(const ValueKey('header-notifications')));
     await tester.pumpAndSettle();
-    expect(find.text('3 thông báo chưa đọc'), findsOneWidget);
+    // The unread count now lives on the "Chưa đọc" filter chip.
+    expect(find.text('Chưa đọc 3'), findsOneWidget);
 
     expect(find.byKey(const ValueKey('notification-chat:2')), findsOneWidget);
     expect(find.byKey(const ValueKey('notification-friend:5')), findsOneWidget);
@@ -226,13 +226,20 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    // The bell lives in the chat header (the start tab), not on contacts.
+    await tester.tap(find.byKey(const ValueKey('header-notifications')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thông báo'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('notification-filter-mentions')),
+    // The filter chips scroll sideways; "mentions" starts off-screen.
+    final mentions = find.byKey(const ValueKey('notification-filter-mentions'));
+    // Scope to the chip row: the inbox stories strip behind the sheet is also
+    // a horizontal Scrollable, and it comes first in the tree.
+    final chipRow = find.ancestor(
+      of: find.byKey(const ValueKey('notification-filter-all')),
+      matching: find.byType(Scrollable),
     );
+    await tester.scrollUntilVisible(mentions, 120, scrollable: chipRow.first);
+    await tester.pumpAndSettle();
+    await tester.tap(mentions);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('notification-mention:60')));
@@ -242,6 +249,7 @@ void main() {
       find.byKey(const PageStorageKey('post-detail-content')),
       findsOneWidget,
     );
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('friend invitation can be accepted without stale fake toggles', (
@@ -253,9 +261,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thông báo'));
+    // The bell lives in the chat header (the start tab), not on contacts.
+    await tester.tap(find.byKey(const ValueKey('header-notifications')));
     await tester.pumpAndSettle();
 
     final accept = find.byKey(const ValueKey('notification-accept-5'));
@@ -263,7 +270,7 @@ void main() {
     await tester.tap(accept);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('notification-friend:5')), findsNothing);
-    expect(find.text('2 thông báo chưa đọc'), findsOneWidget);
+    expect(find.text('Chưa đọc 2'), findsOneWidget);
     expect(
       api.friends.any(
         (friend) => friend['id'] == 5 && friend['status'] == 'accepted',
@@ -271,5 +278,6 @@ void main() {
       isTrue,
     );
     expect(find.text('Tin nhắn mới'), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
   });
 }

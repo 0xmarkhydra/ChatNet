@@ -153,6 +153,8 @@ void main() {
         ),
         findsOneWidget,
       );
+      // Let DemoApi's simulated latency (contact suggestions) finish.
+      await tester.pump(const Duration(seconds: 1));
     },
   );
 }

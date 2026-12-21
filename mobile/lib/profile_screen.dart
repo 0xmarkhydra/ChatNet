@@ -689,6 +689,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           fetchProfileImage: !widget.api.isDemo,
                           coverUrl: coverUrl,
                           avatarUrl: avatarUrl,
+                          onAvatarTap: saving
+                              ? null
+                              : () => _updateImage('avatar'),
                           bio: profile?['bio']?.toString() ?? '',
                           city: profile?['city']?.toString() ?? '',
                           friendCount:

@@ -80,11 +80,15 @@ void main() {
         );
         expect(buttons, findsWidgets, reason: destination);
         for (final button in tester.widgetList<IconButton>(buttons)) {
-          expect(
-            button.style,
-            same(MobilePageHeader.actionStyle),
-            reason: destination,
-          );
+          // Chat's quick-create is the one filled primary action; every
+          // other header action shares the neutral style.
+          if (button.key != const ValueKey('quick-create')) {
+            expect(
+              button.style,
+              same(MobilePageHeader.actionStyle),
+              reason: destination,
+            );
+          }
           expect(
             tester.getSize(find.byWidget(button)),
             const Size.square(44),

@@ -18,6 +18,7 @@ import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart' show MobileSearchAction;
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
@@ -778,6 +779,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
             actions: [
+              // Subpages (groups, calls, discovery, AI) have no search pill, so
+              // keep the shared header search reachable from their header.
+              if (!primary && widget.onSearchRequested != null)
+                MobileSearchAction(
+                  key: const ValueKey('header-search-open'),
+                  style: MobilePageHeader.actionStyle,
+                  onPressed: widget.onSearchRequested!,
+                ),
               PopupMenuButton<int>(
                 tooltip: tr(context, 'contacts.sections'),
                 offset: const Offset(0, 46),

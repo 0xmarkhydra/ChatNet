@@ -114,7 +114,7 @@ void main() {
       expect(
         (tester.widget<DecoratedBox>(passwordFrame).decoration as BoxDecoration)
             .border,
-        Border.all(color: const Color(0xff3b82f6), width: 1.5),
+        Border.all(color: SovoColors.light.accent, width: 1.5),
       );
       expectMatchingFields();
       expect(tester.widget<TextField>(password).obscureText, isTrue);

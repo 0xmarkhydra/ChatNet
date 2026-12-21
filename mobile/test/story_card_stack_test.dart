@@ -10,6 +10,12 @@ void main() {
       var builds = 0;
       await tester.pumpWidget(
         MaterialApp(
+          // Reduced motion (on for all tests) skips the card scale this
+          // test checks, so turn it off here.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: false),
+            child: child!,
+          ),
           home: Center(
             child: SizedBox(
               width: 300,

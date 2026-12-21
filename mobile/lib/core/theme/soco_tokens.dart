@@ -16,7 +16,17 @@ abstract final class SocoTokens {
       space5 = 20,
       space6 = 24,
       space8 = 32;
-  static const double radiusSm = 8, radiusMd = 12, radiusLg = 16, radiusXl = 22;
+  static const double radiusSm = 8,
+      radiusMd = 12,
+      radiusLg = 16,
+      radiusXl = 22,
+      radius2xl = 28,
+      radiusBubble = 18,
+      radiusBubbleJoin = 6;
+
+  /// Bottom inset that keeps the floating droplet tab bar (74 tall plus its
+  /// margin) from covering the last item of a list. Add the safe-area inset.
+  static const double bottomNavClearance = 100;
   static const double iconSm = 16, iconMd = 20, iconLg = 24;
   static const double controlMd = 40, touch = 44;
   static const reactionLike = Color(0xFFEE416A);
