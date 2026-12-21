@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:soco/feed_post_detail.dart';
 import 'package:soco/features/feed/presentation/feed_thread_composer.dart';
+import 'package:soco/state/app_providers.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_thread_parts.dart';
 
 /// Fails the first thread-part write, then behaves like the demo server.
@@ -205,6 +208,36 @@ void main() {
     addTearDown(tester.view.reset);
     expect(await _openComposer(tester, DemoApi()), isNull);
     expect(find.byKey(const ValueKey('feed-thread-composer')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TH-04 post detail shows the whole self-thread', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi();
+    final root = api.posts.first;
+    root['threadParts'] = [
+      {'id': 901, 'position': 2, 'content': 'Phần tiếp theo của chuỗi'},
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          home: FeedPostDetail(
+            api: api,
+            initialPost: {...root},
+            onUpdate: (_) {},
+            onShare: (_) async {},
+            onPostAction: (_, _) async {},
+            onCommentAction: (_, _, _) async => null,
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('Phần tiếp theo của chuỗi'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
