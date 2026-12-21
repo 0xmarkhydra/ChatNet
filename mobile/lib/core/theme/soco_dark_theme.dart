@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'soco_accent_palette.dart';
 import 'soco_tokens.dart';
 
 /// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
@@ -28,11 +29,13 @@ abstract final class SocoDarkColors {
 
 /// Real dark Material theme for migrated surfaces. Do not nest it inside the
 /// legacy color filter: routes using fixed light colors migrate separately.
-ThemeData buildSocoDarkTheme() {
-  const scheme = ColorScheme.dark(
-    primary: SocoDarkColors.primary,
+ThemeData buildSocoDarkTheme({
+  SocoAccentPalette accent = SocoAccentPalette.indigo,
+}) {
+  final scheme = ColorScheme.dark(
+    primary: accent.primary,
     onPrimary: SocoDarkColors.onPrimary,
-    secondary: SocoDarkColors.accentText,
+    secondary: accent.accentTextDark,
     onSecondary: SocoDarkColors.canvas,
     tertiary: SocoDarkColors.greenText,
     onTertiary: SocoDarkColors.canvas,
@@ -63,12 +66,12 @@ ThemeData buildSocoDarkTheme() {
       showDragHandle: true,
     ),
     dividerTheme: const DividerThemeData(color: SocoDarkColors.line),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: SocoDarkColors.surfaceSoft,
-      hintStyle: TextStyle(color: SocoDarkColors.muted),
+      hintStyle: const TextStyle(color: SocoDarkColors.muted),
       focusedBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: SocoDarkColors.accentText, width: 2),
+        borderSide: BorderSide(color: accent.accentTextDark, width: 2),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -80,7 +83,7 @@ ThemeData buildSocoDarkTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: SocoDarkColors.accentText,
+        foregroundColor: accent.accentTextDark,
         minimumSize: const Size.square(SocoTokens.touch),
       ),
     ),

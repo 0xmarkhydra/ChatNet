@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/soco_skeleton.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -4794,7 +4795,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 child:
                     (loading && conversations.isEmpty) ||
                         (folderFiltered && _folderLoading && visible.isEmpty)
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const SocoInboxSkeletonList()
                     : error.isNotEmpty && conversations.isEmpty
                     ? EmptyState(
                         icon: Icons.cloud_off_outlined,

@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import 'core/theme/soco_accent_palette.dart';
+
 const socoBlue = Color(0xFF2563EB);
 const socoViolet = Color(0xFF7C3AED);
 const socoOrange = Color(0xFFFF9F0E);
@@ -33,16 +35,18 @@ const socoStoryRingGradient = SweepGradient(
   ],
 );
 
-ThemeData buildSocoTheme() {
+ThemeData buildSocoTheme({
+  SocoAccentPalette accent = SocoAccentPalette.indigo,
+}) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: socoBlue,
+    seedColor: accent.primary,
     brightness: Brightness.light,
     surface: Colors.white,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme.copyWith(
-      primary: socoBlue,
+      primary: accent.primary,
       secondary: socoViolet,
       tertiary: socoOrange,
       surface: Colors.white,
@@ -97,7 +101,7 @@ ThemeData buildSocoTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: socoBlue,
+        backgroundColor: accent.primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
@@ -106,7 +110,7 @@ ThemeData buildSocoTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: socoBlue,
+        foregroundColor: accent.primary,
         minimumSize: const Size(48, 46),
         side: const BorderSide(color: Color(0xFFDCE5FB)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -114,9 +118,9 @@ ThemeData buildSocoTheme() {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: socoBlue,
-        backgroundColor: socoSoftBlue,
-        minimumSize: const Size.square(42),
+        foregroundColor: accent.primary,
+        backgroundColor: accent.softLight,
+        minimumSize: const Size.square(44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),

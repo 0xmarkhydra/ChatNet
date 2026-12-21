@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_accent_palette.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_motion_preference.dart';
@@ -43,6 +44,7 @@ class _SocoAppState extends State<SocoApp> {
     super.initState();
     unawaited(loadDarkMode(api));
     unawaited(loadDensity(api));
+    unawaited(loadAccentPalette(api));
     unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
   }
@@ -225,7 +227,10 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
-    MaterialApp materialApp(SocoAppearance appearance) {
+    MaterialApp materialApp(
+      SocoAppearance appearance,
+      SocoAccentPalette accent,
+    ) {
       final mode = switch (appearance) {
         SocoAppearance.dark => ThemeMode.dark,
         SocoAppearance.system => ThemeMode.system,
@@ -234,8 +239,8 @@ class _SocoAppState extends State<SocoApp> {
       return MaterialApp(
         title: 'Sovo',
         debugShowCheckedModeBanner: false,
-        theme: buildSocoTheme(),
-        darkTheme: buildSocoDarkTheme(),
+        theme: buildSocoTheme(accent: accent),
+        darkTheme: buildSocoDarkTheme(accent: accent),
         themeMode: mode,
         builder: (context, child) => SocoMotionScope(
           preference: _motion,
@@ -273,7 +278,11 @@ class _SocoAppState extends State<SocoApp> {
         locale: uiLocale,
         child: ValueListenableBuilder<SocoAppearance>(
           valueListenable: appearanceNotifier,
-          builder: (_, appearance, _) => materialApp(appearance),
+          builder: (_, appearance, _) =>
+              ValueListenableBuilder<SocoAccentPalette>(
+                valueListenable: accentPaletteNotifier,
+                builder: (_, accent, _) => materialApp(appearance, accent),
+              ),
         ),
       ),
     );

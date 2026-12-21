@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_density.dart';
+import 'core/theme/soco_accent_palette.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
@@ -23,6 +24,7 @@ import 'profile_qr.dart';
 import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/settings/presentation/accent_palette_screen.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
 import 'core/widgets/app_icon.dart';
 import 'theme.dart';
@@ -1730,6 +1732,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _AppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
           onChanged: (value) => setAppearance(widget.api, value),
+        ),
+      if (match(tr(context, 'settings.accent.title')))
+        ValueListenableBuilder<SocoAccentPalette>(
+          valueListenable: accentPaletteNotifier,
+          builder: (context, palette, _) => _settingRow(
+            key: const ValueKey('profile-settings-accent'),
+            icon: LucideIcons.palette,
+            color: palette.primary,
+            title: tr(context, 'settings.accent.title'),
+            subtitle: tr(context, palette.labelKey),
+            trailing: _valueTrailing(palette.contrastLabel),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AccentPaletteScreen(api: widget.api),
+              ),
+            ),
+          ),
         ),
       if (match(tr(context, 'profile.density')))
         _DensitySetting(

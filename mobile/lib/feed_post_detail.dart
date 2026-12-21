@@ -10,6 +10,7 @@ import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/soco_skeleton.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
@@ -959,22 +960,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ),
                       ),
                     if (_commentTranslating.contains((comment['id'], content)))
-                      for (final width in [0.9, 0.6])
-                        FractionallySizedBox(
-                          widthFactor: width,
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 6),
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? SocoDarkColors.skeletonHighlight
-                                  : socoLine,
-                              borderRadius: BorderRadius.circular(
-                                SocoTokens.radiusSm,
-                              ),
-                            ),
-                          ),
-                        ),
+                      const SocoCommentTranslationSkeleton(),
                     if (translated != null)
                       Container(
                         key: ValueKey(
