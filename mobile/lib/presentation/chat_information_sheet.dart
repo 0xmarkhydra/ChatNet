@@ -66,6 +66,10 @@ Future<ChatInfoAction?> showChatInformationSheet(
       child: child,
     ),
     pageBuilder: (sheetContext, _, _) {
+      final theme = Theme.of(sheetContext);
+      final scheme = theme.colorScheme;
+      final dark = theme.brightness == Brightness.dark;
+      final panelColor = dark ? scheme.surface : Colors.white;
       final group = conversation['type'] == 'group';
       final channel = group && channelId != 0;
       final name = channel
@@ -97,11 +101,11 @@ Future<ChatInfoAction?> showChatInformationSheet(
         String text, {
         bool danger = false,
       }) {
-        final color = danger
-            ? const Color(0xFFB54B5C)
-            : const Color(0xFF344B6B);
+        final color = dark
+            ? (danger ? scheme.error : scheme.onSurface)
+            : (danger ? const Color(0xFFB54B5C) : const Color(0xFF344B6B));
         return Material(
-          color: Colors.white,
+          color: panelColor,
           borderRadius: BorderRadius.circular(9),
           child: InkWell(
             borderRadius: BorderRadius.circular(9),
@@ -124,10 +128,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                   ),
                   const SizedBox(width: 9),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 16,
-                    color: Color(0xFFA8B3C6),
+                    color: dark
+                        ? scheme.onSurfaceVariant
+                        : const Color(0xFFA8B3C6),
                   ),
                 ],
               ),
@@ -139,7 +145,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
       Widget section(String heading, List<Widget> rows) => Container(
         padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: socoCanvas,
+          color: dark ? scheme.surfaceContainerHigh : socoCanvas,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -149,10 +155,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
               padding: const EdgeInsets.fromLTRB(9, 5, 9, 6),
               child: Text(
                 heading,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF536B90),
+                  color: dark
+                      ? scheme.onSurfaceVariant
+                      : const Color(0xFF536B90),
                 ),
               ),
             ),
@@ -170,7 +178,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
             height: double.infinity,
             child: Material(
               key: const ValueKey('chat-info-panel'),
-              color: Colors.white,
+              color: panelColor,
               elevation: 12,
               child: SafeArea(
                 child: ListView(
@@ -183,8 +191,10 @@ Future<ChatInfoAction?> showChatInformationSheet(
                           Expanded(
                             child: Text(
                               title,
-                              style: const TextStyle(
-                                color: Color(0xFF1A2D4B),
+                              style: TextStyle(
+                                color: dark
+                                    ? scheme.onSurface
+                                    : const Color(0xFF1A2D4B),
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 height: 1.4,
@@ -202,8 +212,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               padding: EdgeInsets.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.standard,
-                              backgroundColor: const Color(0xFFF0F4FD),
-                              foregroundColor: const Color(0xFF536B90),
+                              backgroundColor: dark
+                                  ? scheme.surfaceContainerHigh
+                                  : const Color(0xFFF0F4FD),
+                              foregroundColor: dark
+                                  ? scheme.onSurface
+                                  : const Color(0xFF536B90),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(9),
                               ),
@@ -244,10 +258,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                   right: -4,
                                   bottom: -4,
                                   child: Material(
-                                    color: const Color(0xFFEBF2FF),
-                                    shape: const CircleBorder(
+                                    color: dark
+                                        ? scheme.surfaceContainerHigh
+                                        : const Color(0xFFEBF2FF),
+                                    shape: CircleBorder(
                                       side: BorderSide(
-                                        color: Colors.white,
+                                        color: panelColor,
                                         width: 2,
                                       ),
                                     ),
@@ -264,10 +280,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                             ),
                                       onPressed: () =>
                                           choose(ChatInfoAction.editPhoto),
-                                      icon: const Icon(
+                                      icon: Icon(
                                         Icons.camera_alt_outlined,
                                         size: 17,
-                                        color: Color(0xFF416FC8),
+                                        color: dark
+                                            ? scheme.secondary
+                                            : const Color(0xFF416FC8),
                                       ),
                                       constraints:
                                           const BoxConstraints.tightFor(
@@ -287,19 +305,25 @@ Future<ChatInfoAction?> showChatInformationSheet(
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF243654),
+                            color: dark
+                                ? scheme.onSurface
+                                : const Color(0xFF243654),
                           ),
                         ),
                         const SizedBox(height: 7),
                         Text(
                           secondary,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF36A47A),
+                            color: dark
+                                ? (conversation['online'] == true && !group
+                                      ? scheme.tertiary
+                                      : scheme.onSurfaceVariant)
+                                : const Color(0xFF36A47A),
                           ),
                         ),
                       ],
@@ -342,7 +366,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
                       Material(
-                        color: Colors.white,
+                        color: panelColor,
                         borderRadius: BorderRadius.circular(9),
                         child: ListTile(
                           key: const ValueKey('chat-info-details'),
@@ -549,23 +573,29 @@ Future<ChatInfoAction?> showChatInformationSheet(
                         vertical: 16,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF3FF),
+                        color: dark
+                            ? scheme.surfaceContainerHigh
+                            : const Color(0xFFEFF3FF),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Row(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
                             Icons.verified_user_outlined,
                             size: 19,
-                            color: Color(0xFF5576CF),
+                            color: dark
+                                ? scheme.secondary
+                                : const Color(0xFF5576CF),
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'Nội dung được hiển thị theo quyền truy cập hội thoại của bạn.',
                               style: TextStyle(
-                                color: Color(0xFF607499),
+                                color: dark
+                                    ? scheme.onSurfaceVariant
+                                    : const Color(0xFF607499),
                                 fontSize: 11,
                                 height: 1.6,
                               ),
