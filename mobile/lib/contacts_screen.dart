@@ -4,6 +4,7 @@ import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'core/widgets/app_icon.dart';
 
 import 'state/app_providers.dart';
 import 'presentation/friend_list_presenter.dart';
@@ -1212,97 +1213,111 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   );
 
   Widget _connectionQrPanel() {
+    final mutedInk = _inviteTone(socoMuted, SocoDarkColors.muted);
+    final accent = _inviteTone(socoBlue, SocoDarkColors.accentText);
     final username = widget.api.user['username']?.toString() ?? '';
     final url = username.isEmpty
         ? ''
         : '${Api.siteUrl}/?connect=${Uri.encodeQueryComponent(username)}';
-    return _section('Mã QR của tôi', [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Text(
-          'Chia sẻ mã QR cá nhân để bạn bè dễ dàng kết nối.',
-          style: TextStyle(fontSize: 12, color: socoMuted),
-        ),
-      ),
-      Center(
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7F9FC),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: url.isEmpty
-              ? const Text('Chưa có liên kết kết bạn.')
-              : QrImageView(
-                  key: const ValueKey('contacts-own-qr'),
-                  data: url,
-                  size: 180,
-                  errorCorrectionLevel: QrErrorCorrectLevel.M,
-                  backgroundColor: Colors.white,
-                ),
-        ),
-      ),
-      const Padding(
-        padding: EdgeInsets.all(8),
-        child: Center(
+    return _section(
+      'Mã QR của tôi',
+      [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: Text(
-            'Mã QR kết bạn của bạn',
-            style: TextStyle(fontSize: 11, color: socoMuted),
+            'Chia sẻ mã QR cá nhân để bạn bè dễ dàng kết nối.',
+            style: TextStyle(fontSize: 12, color: mutedInk),
           ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const ValueKey('contacts-copy-qr-link'),
-                onPressed: url.isEmpty
-                    ? null
-                    : () async {
-                        try {
-                          await Clipboard.setData(ClipboardData(text: url));
-                          _show('Đã sao chép liên kết kết bạn.');
-                        } catch (_) {
-                          _show('Không thể sao chép liên kết.');
-                        }
-                      },
-                icon: const Icon(Icons.copy_outlined, size: 16),
-                label: const Text(
-                  'Sao chép link',
-                  style: TextStyle(fontSize: 11),
+        Center(
+          child: Container(
+            key: const ValueKey('contacts-own-qr-mat'),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _inviteTone(
+                const Color(0xFFF7F9FC),
+                url.isEmpty ? SocoDarkColors.surfaceSoft : Colors.white,
+              ),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: url.isEmpty
+                ? const Text('Chưa có liên kết kết bạn.')
+                : QrImageView(
+                    key: const ValueKey('contacts-own-qr'),
+                    data: url,
+                    size: 180,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
+                    backgroundColor: Colors.white,
+                  ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Center(
+            child: Text(
+              'Mã QR kết bạn của bạn',
+              style: TextStyle(fontSize: 11, color: mutedInk),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('contacts-copy-qr-link'),
+                  onPressed: url.isEmpty
+                      ? null
+                      : () async {
+                          try {
+                            await Clipboard.setData(ClipboardData(text: url));
+                            _show('Đã sao chép liên kết kết bạn.');
+                          } catch (_) {
+                            _show('Không thể sao chép liên kết.');
+                          }
+                        },
+                  icon: const Icon(Icons.copy_outlined, size: 16),
+                  label: const Text(
+                    'Sao chép link',
+                    style: TextStyle(fontSize: 11),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('invitations-scan-qr'),
-                onPressed: widget.onScanQr,
-                icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
-                label: const Text('Quét mã QR', style: TextStyle(fontSize: 11)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  key: const ValueKey('invitations-scan-qr'),
+                  onPressed: widget.onScanQr,
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
+                  label: Text(
+                    tr(context, 'contacts.scanQr'),
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      const Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Row(
-          children: [
-            Icon(Icons.shield_outlined, color: socoBlue, size: 20),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'An toàn khi kết nối: bạn quyết định ai có thể gửi yêu cầu.',
-                style: TextStyle(fontSize: 11, color: socoMuted),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Row(
+            children: [
+              AppIcon(Icons.shield_outlined, color: accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'An toàn khi kết nối: bạn quyết định ai có thể gửi yêu cầu.',
+                  style: TextStyle(fontSize: 11, color: mutedInk),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ]);
+      ],
+      surfaceKey: const ValueKey('contacts-own-qr-section'),
+      oled: _invitesOled,
+    );
   }
 
   void _openPersonProfile(Json person) => Navigator.push(
@@ -2153,23 +2168,31 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
-  Widget _section(String title, List<Widget> children) {
+  Widget _section(
+    String title,
+    List<Widget> children, {
+    Key? surfaceKey,
+    bool oled = false,
+  }) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 980),
         child: Container(
+          key: surfaceKey,
           margin: const EdgeInsets.fromLTRB(11, 0, 11, 14),
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: socoLine),
+            color: oled ? SocoDarkColors.surface : Colors.white,
+            border: Border.all(color: oled ? SocoDarkColors.line : socoLine),
             borderRadius: BorderRadius.circular(19),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0D243572),
-                blurRadius: 24,
-                offset: Offset(0, 7),
-              ),
-            ],
+            boxShadow: oled
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0D243572),
+                      blurRadius: 24,
+                      offset: Offset(0, 7),
+                    ),
+                  ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2178,8 +2201,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 padding: const EdgeInsets.fromLTRB(17, 15, 17, 11),
                 child: Text(
                   title,
-                  style: const TextStyle(
-                    color: Color(0xFF1A2948),
+                  style: TextStyle(
+                    color: oled ? SocoDarkColors.ink : const Color(0xFF1A2948),
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),

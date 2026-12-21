@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -91,6 +92,23 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('contacts-own-qr')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('invitation-qr')));
+      await tester.pumpAndSettle();
+      final qr = find.byKey(const ValueKey('contacts-own-qr'));
+      expect(qr, findsOneWidget);
+      expect(tester.widget<QrImageView>(qr).backgroundColor, Colors.white);
+      final shell = tester.widget<Container>(
+        find.byKey(const ValueKey('contacts-own-qr-section')),
+      );
+      expect(
+        (shell.decoration! as BoxDecoration).color,
+        SocoDarkColors.surface,
+      );
+      final mat = tester.widget<Container>(
+        find.byKey(const ValueKey('contacts-own-qr-mat')),
+      );
+      expect((mat.decoration! as BoxDecoration).color, Colors.white);
+      expect(mat.padding, const EdgeInsets.all(10));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

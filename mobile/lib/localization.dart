@@ -545,6 +545,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'contacts.scanQr': 'Quét mã QR',
     'chat.voiceRecord.title': 'Tin nhắn thoại',
     'chat.voiceRecord.consent': 'Tối đa 2 phút · Chỉ tải lên khi xác nhận',
     'chat.voiceRecord.start': 'Bắt đầu ghi âm',
@@ -886,6 +887,7 @@ const _localControlMessages = <String, Map<String, String>>{
         'Không làm mới được bảng tin. Đang hiện bài đã tải trước đó.',
   },
   'en': {
+    'contacts.scanQr': 'Scan QR code',
     'chat.voiceRecord.title': 'Voice message',
     'chat.voiceRecord.consent':
         'Up to 2 minutes · Uploaded only after you confirm',
@@ -1235,6 +1237,7 @@ const _localControlMessages = <String, Map<String, String>>{
         'Could not refresh the feed. Showing the posts loaded earlier.',
   },
   'zh': {
+    'contacts.scanQr': '扫描二维码',
     'chat.voiceRecord.title': '语音消息',
     'chat.voiceRecord.consent': '最长 2 分钟 · 仅在确认后上传',
     'chat.voiceRecord.start': '开始录音',
@@ -1551,6 +1554,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'feed.refreshFailed': '无法刷新动态，正在显示之前加载的帖子。',
   },
   'ja': {
+    'contacts.scanQr': 'QRコードを読み取る',
     'chat.voiceRecord.title': '音声メッセージ',
     'chat.voiceRecord.consent': '最大2分 · 確認後にのみアップロードします',
     'chat.voiceRecord.start': '録音を開始',
@@ -1871,6 +1875,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'feed.refreshFailed': 'フィードを更新できませんでした。以前に読み込んだ投稿を表示しています。',
   },
   'ko': {
+    'contacts.scanQr': 'QR 코드 스캔',
     'chat.voiceRecord.title': '음성 메시지',
     'chat.voiceRecord.consent': '최대 2분 · 확인한 뒤에만 업로드합니다',
     'chat.voiceRecord.start': '녹음 시작',
