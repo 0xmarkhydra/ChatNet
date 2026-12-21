@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
@@ -1715,7 +1716,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       tooltip: t('calls.ambientSwap'),
       style: IconButton.styleFrom(
         backgroundColor: colors.surfaceContainerLow,
-        foregroundColor: colors.primary,
+        foregroundColor: colors.brightness == Brightness.dark
+            ? colors.secondary
+            : colors.primary,
         fixedSize: const Size(40, 40),
         minimumSize: const Size(40, 40),
         padding: EdgeInsets.zero,
@@ -1985,6 +1988,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     double minBodyHeight = 120,
   }) {
     final colors = Theme.of(context).colorScheme;
+    final accent = colors.brightness == Brightness.dark
+        ? colors.secondary
+        : colors.primary;
     final body = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: ColoredBox(
@@ -2006,10 +2012,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             color: colors.primary.withValues(alpha: .14),
                           ),
                         ),
-                        child: Icon(
+                        child: AppIcon(
                           Icons.translate_rounded,
+                          key: const ValueKey(
+                            'interpretation-transcript-empty-icon',
+                          ),
                           size: wide ? 46 : 28,
-                          color: colors.primary,
+                          color: accent,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -2059,7 +2068,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           Text(
                             t('calls.listening'),
                             style: TextStyle(
-                              color: colors.primary,
+                              color: accent,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),

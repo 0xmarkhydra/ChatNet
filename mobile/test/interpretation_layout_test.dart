@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
@@ -74,6 +76,42 @@ Future<_NoInterpretationNetwork> _mountSavedInterpretation(
 void main() {
   // Interpreter preferences persist on the device; start each case clean.
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets(
+    'DM-09 swap and transcript indicators use a readable OLED accent',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _NoInterpretationNetwork();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final swap = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'Đổi ngôn ngữ',
+        ),
+      );
+      expect(
+        swap.style?.foregroundColor?.resolve({}),
+        SocoDarkColors.accentText,
+      );
+      final emptyIcon = tester.widget<AppIcon>(
+        find.byKey(const ValueKey('interpretation-transcript-empty-icon')),
+      );
+      expect(emptyIcon.color, SocoDarkColors.accentText);
+      final fg = SocoDarkColors.accentText.computeLuminance();
+      final bg = SocoDarkColors.surface.computeLuminance();
+      expect(fg + .05, greaterThanOrEqualTo(4.5 * (bg + .05)));
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final size in [
     const Size(320, 490),
