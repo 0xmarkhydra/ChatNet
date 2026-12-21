@@ -66,6 +66,13 @@ void main() {
       const ValueKey('post-comment-translation-71'),
     );
     expect(translation, findsOneWidget);
+    // UP-03: 3px blue left edge on a tinted panel.
+    final panel = tester.widget<Container>(translation);
+    final decoration = panel.decoration! as BoxDecoration;
+    final border = decoration.border! as Border;
+    expect(border.left.width, 3);
+    expect(border.left.color, const Color(0xFF2563EB));
+    expect(decoration.color, const Color(0xFFEDF3FF));
     expect(find.text('Xin chào mọi người'), findsOneWidget);
     expect(api.translateBodies.single['text'], 'Xin chào mọi người');
 

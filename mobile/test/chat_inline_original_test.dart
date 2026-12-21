@@ -28,6 +28,19 @@ void main() {
     expect(translated, findsOneWidget);
     final showOriginal = find.widgetWithText(TextButton, 'Xem bản gốc');
     expect(showOriginal.hitTestable(), findsOneWidget);
+    // UP-02: 44px touch height around a 28px visual pill.
+    expect(tester.getSize(showOriginal).height, greaterThanOrEqualTo(44));
+    final pill = find.descendant(
+      of: showOriginal,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'chat-translation-pill-',
+            ),
+      ),
+    );
+    expect(tester.getSize(pill).height, 28);
     await tester.tap(showOriginal);
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);

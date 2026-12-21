@@ -935,12 +935,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ),
                       ),
                     if (_commentTranslating.contains(comment['id']))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      _CommentTranslationSkeleton(
+                        key: ValueKey(
+                          'post-comment-translation-skeleton-${comment['id']}',
                         ),
+                        dark: dark,
                       ),
                     if (_commentTranslations[comment['id']]
                         case final translated?)
@@ -949,12 +948,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           'post-comment-translation-${comment['id']}',
                         ),
                         margin: const EdgeInsets.only(top: 6),
-                        padding: const EdgeInsets.only(left: 8),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(color: accent, width: 2),
-                          ),
-                        ),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                        decoration: _commentTranslationDecoration(dark),
                         child: Text(
                           translated,
                           style: TextStyle(
@@ -2077,6 +2072,53 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// UP-03: translated comment surface, 3px blue edge with a tinted panel.
+BoxDecoration _commentTranslationDecoration(bool dark) => BoxDecoration(
+  color: dark ? const Color(0x401E3A8A) : const Color(0xFFEDF3FF),
+  border: Border(
+    left: BorderSide(
+      color: dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+      width: 3,
+    ),
+  ),
+  borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
+);
+
+/// Two placeholder lines shown while a comment translation loads.
+class _CommentTranslationSkeleton extends StatelessWidget {
+  const _CommentTranslationSkeleton({super.key, required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = dark ? const Color(0x3360A5FA) : const Color(0xFFD6E2FA);
+    Widget line(double widthFactor) => FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: widthFactor,
+      child: Container(
+        height: 10,
+        decoration: BoxDecoration(
+          color: bar,
+          borderRadius: BorderRadius.circular(5),
+        ),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: _commentTranslationDecoration(dark),
+      child: Semantics(
+        label: tr(context, 'common.loading'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [line(.9), const SizedBox(height: 6), line(.6)],
         ),
       ),
     );

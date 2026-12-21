@@ -6557,11 +6557,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 _originalMessageIds.contains((message['id'] as num).toInt())))
           TextButton(
             key: ValueKey('chat-translation-toggle-${message['id']}'),
+            // UP-02: a 28px visual pill inside the 44px touch target.
             style: TextButton.styleFrom(
-              minimumSize: const Size(44, 32),
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              visualDensity: VisualDensity.compact,
-              textStyle: Theme.of(context).textTheme.bodySmall,
+              minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              foregroundColor: showsTranslation
+                  ? socoBlue
+                  : const Color(0xFF111B33),
             ),
             onPressed: () {
               final id = (message['id'] as num).toInt();
@@ -6574,12 +6580,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 }
               });
             },
-            child: Text(
-              tr(
-                context,
-                showsTranslation
-                    ? 'chat.actions.original'
-                    : 'chat.actions.translation',
+            child: Container(
+              key: ValueKey('chat-translation-pill-${message['id']}'),
+              height: 28,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: showsTranslation
+                    ? const Color(0xFFEDF3FF)
+                    : const Color(0xFFF1F4F9),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                tr(
+                  context,
+                  showsTranslation
+                      ? 'chat.actions.original'
+                      : 'chat.actions.translation',
+                ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
