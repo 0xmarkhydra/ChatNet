@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/soco_tokens.dart';
+import '../theme/sovo_colors.dart';
+
 /// A compact, independently scrollable filter strip shared by the mobile
 /// inbox, contacts directory and Explore. It is placed outside the body scroll.
 class MobileSubtabBar extends StatefulWidget {
@@ -88,78 +91,74 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: Container(
-        height: 38,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(19),
-          border: Border.all(color: const Color(0xFFF0F1F3)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 3,
-              offset: Offset(0, 1),
-            ),
-          ],
+    final c = context.sovo;
+    // Filter chips: 34 tall; selected = primarySoft, others = line outline.
+    return SizedBox(
+      height: 46,
+      width: double.infinity,
+      child: SingleChildScrollView(
+        key: widget.scrollKey,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: SocoTokens.space4,
+          vertical: 6,
         ),
-        padding: const EdgeInsets.all(3),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          key: widget.scrollKey,
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < widget.labels.length; i++)
-                Semantics(
-                  key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
-                  selected: i == widget.selectedIndex,
-                  button: true,
-                  child: InkWell(
-                    key: widget.tabKeys[i],
-                    borderRadius: BorderRadius.circular(15),
-                    onTap: () => widget.onSelected(i),
-                    onLongPress: widget.longPressActions[i],
-                    child: AnimatedContainer(
-                      duration: duration,
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < widget.labels.length; i++) ...[
+              if (i > 0) const SizedBox(width: SocoTokens.space2),
+              Semantics(
+                key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
+                selected: i == widget.selectedIndex,
+                button: true,
+                child: InkWell(
+                  key: widget.tabKeys[i],
+                  borderRadius: BorderRadius.circular(17),
+                  onTap: () => widget.onSelected(i),
+                  onLongPress: widget.longPressActions[i],
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SocoTokens.space3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == widget.selectedIndex
+                          ? c.primarySoft
+                          : Colors.transparent,
+                      border: Border.all(
                         color: i == widget.selectedIndex
-                            ? const Color(0xFFE8F0F7)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(15),
+                            ? c.primarySoft
+                            : c.line,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.labels[i],
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: i == widget.selectedIndex
-                                  ? const Color(0xFF397FB8)
-                                  : const Color(0xFF74787D),
-                              fontWeight: i == widget.selectedIndex
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                            ),
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.labels[i],
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: i == widget.selectedIndex
+                                ? c.onPrimarySoft
+                                : c.text2,
+                            fontWeight: FontWeight.w600,
                           ),
-                          if (widget.badges[i] != null) ...[
-                            const SizedBox(width: 5),
-                            SizedBox(height: 18, child: widget.badges[i]!),
-                          ],
+                        ),
+                        if (widget.badges[i] != null) ...[
+                          const SizedBox(width: 6),
+                          SizedBox(height: 18, child: widget.badges[i]!),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

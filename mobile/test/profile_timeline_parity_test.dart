@@ -88,5 +88,7 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    // Contacts starts loading invitations; let DemoApi's latency finish.
+    await tester.pump(const Duration(seconds: 1));
   });
 }

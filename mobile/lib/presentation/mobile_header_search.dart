@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/soco_tokens.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -19,34 +20,36 @@ class MobileSearchAction extends StatelessWidget {
   final ButtonStyle? style;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tr(context, back ? 'common.close' : 'common.search'),
-    onPressed: onPressed,
-    style:
-        style ??
-        IconButton.styleFrom(
-          foregroundColor: socoBlue,
-          backgroundColor: Colors.transparent,
-          hoverColor: socoSoftBlue,
-          minimumSize: const Size.square(42),
-          maximumSize: const Size.square(42),
-          padding: EdgeInsets.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) {
+    final c = context.sovo;
+    return IconButton(
+      tooltip: tr(context, back ? 'common.close' : 'common.search'),
+      onPressed: onPressed,
+      style:
+          style ??
+          IconButton.styleFrom(
+            foregroundColor: c.text,
+            backgroundColor: Colors.transparent,
+            hoverColor: c.surface2,
+            minimumSize: const Size.square(SocoTokens.touch),
+            maximumSize: const Size.square(SocoTokens.touch),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const CircleBorder(),
           ),
-        ),
-    icon: back
-        ? Icon(Icons.arrow_back_rounded, size: style == null ? 22 : 20)
-        : SocoIcon(
-            SocoIconType.search,
-            size: style == null ? 24 : 20,
-            strokeWidth: 2,
-          ),
-  );
+      icon: back
+          ? Icon(Icons.arrow_back_rounded, size: style == null ? 22 : 20)
+          : SocoIcon(
+              SocoIconType.search,
+              size: style == null ? 24 : 20,
+              strokeWidth: 2,
+            ),
+    );
+  }
 }
 
-/// Same PWA-style input dimensions, icon family and colors everywhere.
+/// Search pill used by every header: surface2 fill, text3 placeholder and a
+/// 1.5px accent ring on focus.
 class MobileHeaderSearchField extends StatelessWidget {
   const MobileHeaderSearchField({
     super.key,

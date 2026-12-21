@@ -48,6 +48,9 @@ void main() {
     // Demo preferences finish on the fake clock, even without another frame.
     await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
+    // Let DemoApi's simulated 160ms latency finish so no timer is pending.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('thread shows total comment count and heart reaction', (

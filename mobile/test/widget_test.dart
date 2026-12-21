@@ -125,7 +125,8 @@ void main() {
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
     expect(
       tester.getSize(find.byKey(const ValueKey('channel-search-open'))),
-      const Size(42, 42),
+      // The Sovo theme gives every round icon action the 44px touch target.
+      const Size(44, 44),
     );
     await tester.tap(find.byKey(const ValueKey('channel-search-open')));
     await tester.pumpAndSettle();

@@ -206,10 +206,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                       );
                     }
                     markFailed(url);
-                    return const SizedBox(
+                    return SizedBox(
                       height: 120,
                       child: Center(
-                        child: AppIcon(LucideIcons.imageOff, color: socoMuted),
+                        child: AppIcon(
+                          LucideIcons.imageOff,
+                          color: context.sovo.text2,
+                        ),
                       ),
                     );
                   },
@@ -223,7 +226,8 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                   height: 200,
                   width: double.infinity,
                   child: ColoredBox(
-                    color: socoNavy,
+                    // Video placeholder stays dark in both modes.
+                    color: Color(0xFF0F172A),
                     child: Center(
                       child: AppIcon(
                         LucideIcons.play,
@@ -598,13 +602,13 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
     final style = TextStyle(
       fontSize: widget.fontSize,
       height: 1.4,
-      color: widget.colored ? Colors.white : socoText,
+      color: widget.colored ? Colors.white : context.sovo.text,
       fontWeight: widget.colored ? FontWeight.w700 : FontWeight.normal,
     );
     final linkStyle = TextStyle(
       fontSize: widget.linkFontSize,
       fontWeight: FontWeight.w500,
-      color: widget.colored ? Colors.white70 : socoMuted,
+      color: widget.colored ? Colors.white70 : context.sovo.text2,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

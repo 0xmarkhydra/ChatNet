@@ -139,9 +139,9 @@ class _FeedScreenState extends _FeedScreenBase
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: socoLine),
+        color: context.sovo.surface,
+        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+        border: Border.all(color: context.sovo.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,25 +154,25 @@ class _FeedScreenState extends _FeedScreenBase
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: _openCommunities,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Cộng đồng',
                   style: TextStyle(
-                    color: socoNavy,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
+                    color: context.sovo.text,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 20,
                   ),
                 ),
               ),
               Text(
                 '${visible.length} cộng đồng',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
             ],
           ),
-          const Text(
+          Text(
             'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
-            style: TextStyle(fontSize: 13, color: socoMuted),
+            style: TextStyle(fontSize: 14, color: context.sovo.text2),
           ),
           const SizedBox(height: 10),
           if (loadingCommunities) const LinearProgressIndicator(),
@@ -418,9 +418,11 @@ class _FeedScreenState extends _FeedScreenBase
       useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.sovo.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SocoTokens.radius2xl),
+        ),
       ),
       builder: (sheetContext) {
         Widget option(
@@ -433,14 +435,14 @@ class _FeedScreenState extends _FeedScreenBase
             leading: Icon(
               icon,
               size: 22,
-              color: danger ? const Color(0xFFD23D55) : socoNavy,
+              color: danger ? context.sovo.badge : context.sovo.text,
             ),
             title: Text(
               label,
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: danger ? const Color(0xFFD23D55) : socoNavy,
+                color: danger ? context.sovo.badge : context.sovo.text,
               ),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -458,14 +460,14 @@ class _FeedScreenState extends _FeedScreenBase
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 2, 20, 13),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
                 child: Text(
                   'Tùy chọn bài viết',
                   style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: socoNavy,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: context.sovo.text,
                   ),
                 ),
               ),
@@ -900,7 +902,7 @@ class _FeedScreenState extends _FeedScreenBase
                       'Gắn thẻ bạn bè',
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -1190,7 +1192,7 @@ class _FeedScreenState extends _FeedScreenBase
             }) => Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Material(
-                color: active ? colors.primaryContainer : Colors.white,
+                color: active ? colors.primaryContainer : context.sovo.surface,
                 shape: StadiumBorder(
                   side: BorderSide(
                     color: active ? colors.primary : colors.outlineVariant,
@@ -1257,7 +1259,7 @@ class _FeedScreenState extends _FeedScreenBase
             return PopScope(
               canPop: enabled,
               child: Scaffold(
-                backgroundColor: socoCanvas,
+                backgroundColor: context.sovo.bg,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
                   centerTitle: false,
@@ -1650,7 +1652,7 @@ class _FeedScreenState extends _FeedScreenBase
                       ),
                       const Divider(height: 1),
                       ColoredBox(
-                        color: Colors.white,
+                        color: context.sovo.surface,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -1692,9 +1694,9 @@ class _FeedScreenState extends _FeedScreenBase
     final enabled = !posting && !uploading;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: socoLine)),
+      decoration: BoxDecoration(
+        color: context.sovo.surface,
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Row(
         children: [
@@ -1724,10 +1726,7 @@ class _FeedScreenState extends _FeedScreenBase
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: socoMuted,
-                      fontSize: SocoTokens.body,
-                    ),
+                    style: TextStyle(color: context.sovo.text3, fontSize: 15),
                   ),
                 ),
               ),
@@ -1820,7 +1819,7 @@ class _FeedScreenState extends _FeedScreenBase
       });
     }
     return ColoredBox(
-      color: socoCanvas,
+      color: context.sovo.bg,
       child: RefreshIndicator(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
@@ -1924,7 +1923,7 @@ class _FeedScreenState extends _FeedScreenBase
                 if (!showingSaved)
                   PinnedHeaderSliver(
                     child: ColoredBox(
-                      color: socoCanvas,
+                      color: context.sovo.bg,
                       child: _feedWidth(
                         MobileSubtabBar(
                           labels: [
@@ -2074,7 +2073,10 @@ class _FeedScreenState extends _FeedScreenBase
                     ),
                   ),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 30)),
+              // Clear the floating tab bar so it never covers the last post.
+              const SliverToBoxAdapter(
+                child: SizedBox(height: SocoTokens.bottomNavClearance),
+              ),
             ],
           ),
         ),
@@ -2101,23 +2103,25 @@ class _FeedScreenState extends _FeedScreenBase
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
     final engagementStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 5),
-      foregroundColor: socoMuted,
+      foregroundColor: context.sovo.text2,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
-      textStyle: const TextStyle(
-        fontSize: SocoTokens.label,
-        fontWeight: FontWeight.w400,
-      ),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
     );
+    // Post card: surface, hairline border, 22 radius, 12 gutters.
     return Container(
       key: ValueKey('feed-post-${post['id']}'),
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      margin: const EdgeInsets.fromLTRB(
+        SocoTokens.space3,
+        SocoTokens.space2,
+        SocoTokens.space3,
+        SocoTokens.space1,
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(color: Theme.of(context).dividerColor),
-        ),
+        color: context.sovo.surface,
+        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+        border: Border.all(color: context.sovo.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -2159,30 +2163,30 @@ class _FeedScreenState extends _FeedScreenBase
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
                       'Cộng đồng · ${post['communityName']}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: socoMuted,
+                        color: context.sovo.text2,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 if (post['repostKind'] == 'quick')
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
                     child: Row(
                       children: [
                         AppIcon(
                           LucideIcons.repeat2,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
                           'Đã đăng lại',
                           style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
-                            fontWeight: FontWeight.w700,
+                            color: context.sovo.text2,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -2219,10 +2223,10 @@ class _FeedScreenState extends _FeedScreenBase
                     IconButton(
                       key: ValueKey('feed-post-options-${post['id']}'),
                       tooltip: tr(context, 'feed.postOptions'),
-                      icon: const AppIcon(
+                      icon: AppIcon(
                         LucideIcons.ellipsis,
-                        color: socoMuted,
-                        size: SocoTokens.iconSm,
+                        color: context.sovo.text2,
+                        size: SocoTokens.iconMd,
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
@@ -2309,9 +2313,9 @@ class _FeedScreenState extends _FeedScreenBase
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          border: Border.all(color: socoLine),
+                          border: Border.all(color: context.sovo.line),
                           borderRadius: BorderRadius.circular(13),
-                          color: const Color(0xFFF8FAFE),
+                          color: context.sovo.surface2,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2324,7 +2328,7 @@ class _FeedScreenState extends _FeedScreenBase
                                   ? original['authorDisplayName'].toString()
                                   : original['author']?.toString() ?? '',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 5),
@@ -2423,8 +2427,8 @@ class _FeedScreenState extends _FeedScreenBase
                               LucideIcons.heart,
                               selected: liked || post['myReaction'] != null,
                               color: liked || post['myReaction'] != null
-                                  ? SocoTokens.reactionLike
-                                  : socoMuted,
+                                  ? context.sovo.like
+                                  : context.sovo.text2,
                             ),
                             label: Text(likes > 0 ? _compactCount(likes) : ''),
                           ),
@@ -2463,7 +2467,7 @@ class _FeedScreenState extends _FeedScreenBase
                       key: ValueKey('feed-post-send-${post['id']}'),
                       tooltip: tr(context, 'feed.share'),
                       onPressed: () => _postAction(post, 'share'),
-                      icon: const AppIcon(LucideIcons.send, color: socoMuted),
+                      icon: AppIcon(LucideIcons.send, color: context.sovo.text2),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         minimumSize: const Size(
@@ -2486,7 +2490,7 @@ class _FeedScreenState extends _FeedScreenBase
                       icon: AppIcon(
                         LucideIcons.bookmark,
                         selected: post['saved'] == true,
-                        color: socoMuted,
+                        color: context.sovo.text2,
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,

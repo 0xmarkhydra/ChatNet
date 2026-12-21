@@ -213,10 +213,10 @@ class ComposerPanelTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+    // Wrap, not Row: with the 12px+ type scale and large text the three
+    // chips no longer fit one line on a 320–390px phone.
     child: Wrap(
-      spacing: 8,
       runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final tab in const [
           ('emoji', 'Emoji'),
@@ -435,7 +435,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                         AppIcon(
                           LucideIcons.imagePlay,
                           size: 56,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
                         SizedBox(height: 12),
                         Text(
@@ -500,11 +500,11 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                 ),
               ),
             ],
-            const Padding(
-              padding: EdgeInsets.all(8),
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
-                style: TextStyle(fontSize: 11, color: socoMuted),
+                style: TextStyle(fontSize: 12, color: context.sovo.text2),
               ),
             ),
           ],

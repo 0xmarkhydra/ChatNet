@@ -258,62 +258,76 @@ class _SocoAppState extends State<SocoApp> {
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: MaterialApp(
-          title: 'Sovo',
-          debugShowCheckedModeBanner: false,
-          theme: buildSocoTheme(),
-          builder: (context, child) => DarkModeScope(
-            child: ShadTheme(
-              data: _shadTheme,
-              child: ShadAppBuilder(child: child),
-            ),
-          ),
-          onGenerateRoute: (settings) {
-            final uri = Uri.tryParse(settings.name ?? '');
-            final topic = uri == null ? null : topicFromSharedUri(uri);
-            if (api.session == null) return null;
-            final place = uri == null ? null : placeFromSharedUri(uri);
-            if (place != null) {
-              final route = MaterialPageRoute<int>(
-                settings: settings,
-                builder: (_) => PlacePage(api: api, initialId: place),
-              );
-              final account = api.user['id'];
-              route.popped.then((id) {
-                if (id != null && mounted && api.user['id'] == account) {
-                  _shell.currentState?.openFeedPost(id);
-                }
-              });
-              return route;
-            }
-            if (topic == null) return null;
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (routeContext) => FeedDiscoveryPage(
-                api: api,
-                topic: topic,
-                onOpenPost: (id) {
-                  Navigator.of(routeContext).pop();
-                  _shell.currentState?.openFeedPost(id);
-                },
-              ),
-            );
-          },
-          home: api.session == null
-              ? AuthScreen(
-                  api: api,
-                  reauthenticationRequired: _reauthenticationRequired,
-                  onAuthenticated: () => _authenticated(api),
-                  onDemo: () => _authenticated(DemoApi()),
-                )
-              : HomeShell(
-                  key: _shell,
-                  api: api,
-                  onLogout: _logout,
-                  onLocaleChanged: _loadLocale,
-                ),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: darkModeNotifier,
+          builder: (context, dark, _) => _materialApp(dark),
         ),
       ),
     );
   }
+
+  // Built once per brightness; screens read colours through `context.sovo`.
+  static final _lightTheme = buildSocoTheme(Brightness.light);
+  static final _darkTheme = buildSocoTheme(Brightness.dark);
+
+  Widget _materialApp(bool dark) => MaterialApp(
+    title: 'Sovo',
+    debugShowCheckedModeBanner: false,
+    theme: _lightTheme,
+    darkTheme: _darkTheme,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    builder: (context, child) => ShadTheme(
+      data: _shadTheme,
+      child: ShadAppBuilder(child: child),
+    ),
+    onGenerateRoute: (settings) {
+      final uri = Uri.tryParse(settings.name ?? '');
+      final topic = uri == null ? null : topicFromSharedUri(uri);
+      if (api.session == null) return null;
+      final place = uri == null ? null : placeFromSharedUri(uri);
+      if (place != null) {
+        final route = MaterialPageRoute<int>(
+          settings: settings,
+          builder: (_) => PlacePage(api: api, initialId: place),
+        );
+        final account = api.user['id'];
+        route.popped.then((id) {
+          if (id != null && mounted && api.user['id'] == account) {
+            _shell.currentState?.openFeedPost(id);
+          }
+        });
+        return route;
+      }
+      if (topic == null) return null;
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (routeContext) => FeedDiscoveryPage(
+          api: api,
+          topic: topic,
+          onOpenPost: (id) {
+            Navigator.of(routeContext).pop();
+            _shell.currentState?.openFeedPost(id);
+          },
+        ),
+      );
+    },
+    // Sign-in and the FigCraft shell still use light colours written
+    // in place, so dark mode keeps repainting them through
+    // [LegacyDarkScope] until their colours move to `context.sovo`.
+    home: LegacyDarkScope(
+      child: api.session == null
+          ? AuthScreen(
+              api: api,
+              reauthenticationRequired: _reauthenticationRequired,
+              onAuthenticated: () => _authenticated(api),
+              onDemo: () => _authenticated(DemoApi()),
+            )
+          : HomeShell(
+              key: _shell,
+              api: api,
+              onLogout: _logout,
+              onLocaleChanged: _loadLocale,
+            ),
+    ),
+  );
 }

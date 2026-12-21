@@ -67,14 +67,18 @@ class InboxStoriesStrip extends ConsumerWidget {
         children: [
           child,
           const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: socoText,
+          Builder(
+            builder: (context) => Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              // FigCraft story tray keeps its 10px label so the ring and
+              // name fit the fixed tray height; the colour follows Sovo.
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: context.sovo.text2,
+              ),
             ),
           ),
         ],

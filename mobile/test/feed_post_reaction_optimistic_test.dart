@@ -110,6 +110,8 @@ void main() {
       expect(icon().selected, isFalse);
       expect(api.toggles, 1);
       expect(api.reads, 1);
+      // Let the post re-read finish DemoApi's simulated latency.
+      await tester.pump(const Duration(seconds: 1));
     },
   );
 }

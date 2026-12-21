@@ -94,9 +94,10 @@ void main() {
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
     expect(tester.getSize(strip).height, 46);
-    expect(tester.getSize(all).height, 30);
-    expect(tester.getSize(unread).height, 30);
-    expect(tester.getSize(group).height, 30);
+    // Filter chips are 34px tall in the Sovo refresh.
+    expect(tester.getSize(all).height, 34);
+    expect(tester.getSize(unread).height, 34);
+    expect(tester.getSize(group).height, 34);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -139,8 +140,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
     expect(tester.getSize(filters).height, 46);
-    await tester.tap(key('chat-folder-groups'));
-    await tester.pumpAndSettle();
+    // Sovo chips are wider, so "Nhóm" starts past the 390px edge of the
+    // horizontally scrolling strip: scroll it into view, then tap.
+    await tap(tester, 'chat-folder-groups');
     expect(tester.getSize(filters).height, 46);
     expect(tester.takeException(), isNull);
   });

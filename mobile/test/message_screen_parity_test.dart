@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/api.dart';
 import 'package:soco/presentation/channel_list_presenter.dart';
@@ -26,7 +27,14 @@ class _FriendReadApi extends DemoApi {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'GET' && path == '/api/friends') friendReads++;
-    if (method == 'GET' && path == '/api/friends/requests') requestReads++;
+    // The shell's notification badge also polls friend requests on its own
+    // schedule; only count the reads the conversation screen (and its
+    // part files) makes.
+    if (method == 'GET' &&
+        path == '/api/friends/requests' &&
+        StackTrace.current.toString().contains('chat_screen')) {
+      requestReads++;
+    }
     return super.request(method, path, body);
   }
 }
@@ -192,6 +200,8 @@ void main() {
     expect(api.friendReads, friendReads);
     expect(api.requestReads, requestReads);
     expect(tester.takeException(), isNull);
+    // Let the demo API's delayed pin refresh finish before teardown.
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -407,6 +417,7 @@ void main() {
         of: identity,
         matching: find.byType(ConversationAvatarView),
       );
+      // 44px back target, then the avatar right after it.
       expect(
         tester.getTopLeft(avatar).dx - tester.getTopLeft(header).dx,
         lessThanOrEqualTo(50),
@@ -430,6 +441,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('chat-info-panel')), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // The info panel loads shared media through the delayed demo API.
+      await tester.pump(const Duration(seconds: 1));
     },
   );
 
@@ -877,6 +890,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('👍'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // Let the demo API's delayed background refresh finish before teardown.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
     },

@@ -60,8 +60,17 @@ class RetryDemoApi extends RealtimeDemoApi {
   }
 }
 
+/// Like [testWidgets], but lets DemoApi's simulated 160ms latency finish
+/// before the test ends, so background refreshes don't leave timers pending.
+void testMobile(String description, WidgetTesterCallback callback) {
+  testWidgets(description, (tester) async {
+    await callback(tester);
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
 void main() {
-  testWidgets('group inbox lists all topics on one ellipsized line', (
+  testMobile('group inbox lists all topics on one ellipsized line', (
     tester,
   ) async {
     final api = DemoApi();
@@ -82,7 +91,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  testMobile(
     'a new group opens a normal chat until its owner creates a topic',
     (tester) async {
       final api = DemoApi();
@@ -106,6 +115,7 @@ void main() {
       expect(find.text('Thảo luận chung'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
       await tester.pumpAndSettle();
+      // The info sheet's list builds lazily; scroll to the group section.
       final create = find.text('Tạo kênh');
       // The information panel builds its lower sections lazily.
       await tester.scrollUntilVisible(
@@ -125,7 +135,11 @@ void main() {
         find.byKey(const ValueKey('channel-create-name')),
         'Công việc',
       );
+      await tester.pump();
       await tester.tap(find.text('Tạo kênh').last);
+      await tester.pumpAndSettle();
+      // The new channel list reloads through DemoApi's simulated latency.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(
         api.channels[id]!.where((item) => item['id'] != 0).single['name'],
@@ -143,7 +157,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testMobile(
     'realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat',
     (tester) async {
       final api = RealtimeDemoApi()..preferences['autoTranslate'] = false;
@@ -190,7 +204,7 @@ void main() {
     },
   );
 
-  testWidgets('drafts stay isolated between direct chats and group channels', (
+  testMobile('drafts stay isolated between direct chats and group channels', (
     tester,
   ) async {
     final api = DemoApi()..preferences['autoTranslate'] = false;
@@ -234,7 +248,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
+  testMobile(
     'ambiguous offline send retries with the same client ID without duplicating',
     (tester) async {
       final api = RetryDemoApi()..preferences['autoTranslate'] = false;
@@ -276,7 +290,7 @@ void main() {
     },
   );
 
-  testWidgets('unread total covers chats outside the first conversation page', (
+  testMobile('unread total covers chats outside the first conversation page', (
     tester,
   ) async {
     final api = DemoApi();
@@ -290,16 +304,13 @@ void main() {
       });
     }
     await openMobile(tester, api);
-    final tab = find.byKey(const ValueKey('nav-chat'));
-    expect(
-      find.descendant(of: tab, matching: find.text('99+')),
-      findsOneWidget,
-    );
+    // The active tab's badge rides on the droplet bubble, not the tab cell.
+    expect(find.text('99+'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
 
-  testWidgets('loads older history beyond the initial 200 messages', (
+  testMobile('loads older history beyond the initial 200 messages', (
     tester,
   ) async {
     final api = DemoApi()..preferences['autoTranslate'] = false;
@@ -329,7 +340,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('expanded inbox badges align at the row center and right edge', (
+  testMobile('expanded inbox badges align at the row center and right edge', (
     tester,
   ) async {
     final api = DemoApi();
@@ -361,7 +372,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
   });
 
-  testWidgets(
+  testMobile(
     'collapsed avatar rail keeps unread badges inside compact viewport',
     (tester) async {
       final api = DemoApi();
@@ -408,7 +419,7 @@ void main() {
     },
   );
 
-  testWidgets('mobile tabs initialize on first visit and retain their state', (
+  testMobile('mobile tabs initialize on first visit and retain their state', (
     tester,
   ) async {
     await openMobile(tester, DemoApi());
@@ -440,7 +451,7 @@ void main() {
     );
   });
 
-  testWidgets('chat searches sender text without leaving the conversation', (
+  testMobile('chat searches sender text without leaving the conversation', (
     tester,
   ) async {
     final api = DemoApi();
@@ -496,7 +507,7 @@ void main() {
     );
   });
 
-  testWidgets('long press can pin and forward a direct message', (
+  testMobile('long press can pin and forward a direct message', (
     tester,
   ) async {
     final api = DemoApi();
@@ -517,6 +528,9 @@ void main() {
     await tester.tap(action('Ghim / Bỏ ghim tin nhắn'));
     // DemoApi's pins read can outlast the sheet's closing animation.
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    // Pins reload through DemoApi's simulated latency.
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
     expect(find.byKey(const ValueKey('pinned-message-20')), findsOneWidget);
@@ -542,7 +556,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets(
+  testMobile(
     'PWA mobile keeps avatar rail and channel picker on one sliding seam',
     (tester) async {
       final dispatcher = tester.binding.platformDispatcher;
@@ -647,7 +661,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testMobile(
     'switching groups retracts the previous picker and reveals the next',
     (tester) async {
       final dispatcher = tester.binding.platformDispatcher;
@@ -707,7 +721,7 @@ void main() {
     },
   );
 
-  testWidgets('group channel keeps its own message content and navigation', (
+  testMobile('group channel keeps its own message content and navigation', (
     tester,
   ) async {
     final api = DemoApi();
@@ -732,7 +746,7 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
-  testWidgets('group composer ports React mention suggestions to Dart', (
+  testMobile('group composer ports React mention suggestions to Dart', (
     tester,
   ) async {
     final api = DemoApi();
@@ -770,7 +784,7 @@ void main() {
     expect(find.text('Nhắn tin'), findsNWidgets(2));
   });
 
-  testWidgets('older groups remain reachable beyond the first PWA page', (
+  testMobile('older groups remain reachable beyond the first PWA page', (
     tester,
   ) async {
     final api = DemoApi();
@@ -810,7 +824,7 @@ void main() {
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
   });
 
-  testWidgets('muting groups preserves @mention notifications like PWA', (
+  testMobile('muting groups preserves @mention notifications like PWA', (
     tester,
   ) async {
     final api = DemoApi();
@@ -838,14 +852,20 @@ void main() {
     expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
   });
 
-  testWidgets('friends plus opens incoming friend invitations', (tester) async {
+  testMobile('friends plus opens incoming friend invitations', (tester) async {
     final api = DemoApi();
     await openMobile(tester, api);
+    // "Thêm bạn" is the wide web app bar action; on phones the contacts "+"
+    // starts a chat and invitations are the "Lời mời" segment (next test).
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     // Phones open invitations from the "Lời mời" segment; the header's
     // person-plus action starts a chat instead.
     await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
@@ -855,7 +875,7 @@ void main() {
     expect(find.text('Chấp nhận'), findsWidgets);
   });
 
-  testWidgets(
+  testMobile(
     'friend invitations have incoming sent and QR subpages like PWA',
     (tester) async {
       final api = DemoApi();
@@ -881,7 +901,7 @@ void main() {
     },
   );
 
-  testWidgets('profile subpage saves bio city and server privacy', (
+  testMobile('profile subpage saves bio city and server privacy', (
     tester,
   ) async {
     final api = DemoApi();
@@ -907,6 +927,7 @@ void main() {
     await tester.tap(privacyToggle.hitTestable());
     await tester.pumpAndSettle();
     expect(api.privacy['searchableByUsername'], false);
+    // Back from privacy returns to Settings, and back again to the overview.
     final back = find.byKey(const ValueKey('profile-back'));
     await tester.ensureVisible(back);
     await tester.pumpAndSettle();
@@ -940,7 +961,7 @@ void main() {
     expect(api.profile['city'], 'Hà Nội');
   });
 
-  testWidgets('feed story opens fullscreen native viewer and returns to feed', (
+  testMobile('feed story opens fullscreen native viewer and returns to feed', (
     tester,
   ) async {
     final api = DemoApi();
@@ -972,7 +993,7 @@ void main() {
     expect(() => postShareUri(0), throwsArgumentError);
   });
 
-  testWidgets(
+  testMobile(
     'new main Feed post details retain actions and comment composer',
     (tester) async {
       final api = DemoApi();
@@ -1035,7 +1056,7 @@ void main() {
     },
   );
 
-  testWidgets('post author opens visitor only after post detail closes', (
+  testMobile('post author opens visitor only after post detail closes', (
     tester,
   ) async {
     final api = DemoApi();
@@ -1069,7 +1090,7 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
 
-  testWidgets('comment author opens visitor, then messages the right user', (
+  testMobile('comment author opens visitor, then messages the right user', (
     tester,
   ) async {
     final api = DemoApi();
@@ -1106,7 +1127,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('visitor timeline can open full native post details', (
+  testMobile('visitor timeline can open full native post details', (
     tester,
   ) async {
     final api = DemoApi();
@@ -1139,7 +1160,7 @@ void main() {
     );
   });
 
-  testWidgets('contacts includes usable call history', (tester) async {
+  testMobile('contacts includes usable call history', (tester) async {
     final api = DemoApi();
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
