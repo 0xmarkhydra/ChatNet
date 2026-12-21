@@ -184,6 +184,8 @@ const screenMessagesVi = <String, String>{
   'ui.attachFile': 'Đính kèm tệp',
   'ui.back': 'Quay lại',
   'ui.add': 'Thêm',
+  'chat.historyFailed': 'Không tải được tin nhắn',
+  'chat.historyHint': 'Hãy thử tải lại lịch sử trò chuyện.',
   'ui.retry': 'Thử lại',
   'ui.delete': 'Xóa',
   'ui.share': 'Chia sẻ',

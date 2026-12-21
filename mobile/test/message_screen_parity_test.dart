@@ -52,12 +52,14 @@ class _SlowPreferencesApi extends DemoApi {
 
 class _WarmHistoryApi extends DemoApi {
   final secondLoad = Completer<void>();
+  int? failRead;
   int historyReads = 0;
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'GET' && path.startsWith('/api/conversations/2/messages?')) {
       historyReads++;
       if (historyReads == 2) await secondLoad.future;
+      if (historyReads == failRead) throw const ApiError('offline', 503);
     }
     return super.request(method, path, body);
   }
@@ -99,6 +101,78 @@ class _ChannelRenameRecordingApi extends DemoApi {
 }
 
 void main() {
+  Future<void> openHistory(WidgetTester tester, _WarmHistoryApi api) async {
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+  }
+
+  const retryKey = ValueKey('chat-history-retry');
+
+  testWidgets('failed history retries once and keeps the draft', (
+    tester,
+  ) async {
+    final api = _WarmHistoryApi()..failRead = 1;
+    api.preferences['autoTranslate'] = false;
+    await openHistory(tester, api);
+    expect(find.text('Bắt đầu trò chuyện'), findsNothing);
+    expect(find.text('Không tải được tin nhắn'), findsOneWidget);
+    final input = find.byKey(const ValueKey('composer-message-input'));
+    await tester.enterText(input, 'Draft');
+    final retry = find.byKey(retryKey);
+    await tester.tap(retry);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(api.historyReads, 2);
+    expect(retry, findsNothing);
+    expect(find.text('Bắt đầu trò chuyện'), findsNothing);
+    api.secondLoad.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(api.messages[2]!.last['text'].toString()), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller!.text, 'Draft');
+    expect(retry, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('successful empty history invites the first message', (
+    tester,
+  ) async {
+    final api = _WarmHistoryApi();
+    api.preferences['autoTranslate'] = false;
+    api.messages[2]!.clear();
+    await openHistory(tester, api);
+    expect(api.historyReads, 1);
+    expect(find.text('Bắt đầu trò chuyện'), findsOneWidget);
+    expect(find.byKey(retryKey), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('failed revalidation keeps cached messages visible', (
+    tester,
+  ) async {
+    final api = _WarmHistoryApi()..failRead = 2;
+    api.preferences['autoTranslate'] = false;
+    api.rooms.firstWhere((room) => room['id'] == 2)['unreadCount'] = 0;
+    for (final message in api.messages[2]!) {
+      message.remove('firstUnreadMessageId');
+    }
+    await openHistory(tester, api);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    api.secondLoad.complete();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+    expect(api.historyReads, 2);
+    expect(find.text(api.messages[2]!.last['text'].toString()), findsOneWidget);
+    expect(find.byKey(retryKey), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('reopening a direct chat reuses the friend snapshot', (
     tester,
   ) async {

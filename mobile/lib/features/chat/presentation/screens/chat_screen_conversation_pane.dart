@@ -330,8 +330,12 @@ extension _ChatConversationPane on _ChatScreenState {
               Expanded(
                 child: ColoredBox(
                   color: Colors.transparent,
-                  child: loading && visibleMessages.isEmpty
-                      ? const Center(child: CircularProgressIndicator())
+                  child:
+                      !searchingMessages &&
+                          visibleMessages.isEmpty &&
+                          activityEvents.isEmpty &&
+                          _historyStatus != _HistoryStatus.ready
+                      ? _historyFeedback()
                       : visibleMessages.isEmpty && activityEvents.isEmpty
                       ? LayoutBuilder(
                           builder: (context, constraints) =>
@@ -388,6 +392,34 @@ extension _ChatConversationPane on _ChatScreenState {
           ),
         );
       },
+    );
+  }
+
+  /// Spinner while history loads; a retry when it failed, so a failed load
+  /// never reads as an empty conversation.
+  Widget _historyFeedback() {
+    if (_historyStatus == _HistoryStatus.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Center(
+      child: SingleChildScrollView(
+        child: EmptyState(
+          icon: LucideIcons.cloudOff,
+          title: tr(context, 'chat.historyFailed'),
+          description: tr(context, 'chat.historyHint'),
+          action: FilledButton(
+            key: const ValueKey('chat-history-retry'),
+            onPressed: () {
+              final room = active;
+              if (room == null || _historyStatus != _HistoryStatus.failed) {
+                return;
+              }
+              unawaited(_loadMessages(room, channelId: selectedChannelId));
+            },
+            child: Text(tr(context, 'ui.retry')),
+          ),
+        ),
+      ),
     );
   }
 }

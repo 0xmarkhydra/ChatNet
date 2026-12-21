@@ -58,6 +58,8 @@ abstract class _ChatScreenBase extends ConsumerState<ChatScreen> {
   set historyCacheRevision(int value);
   int get _inboxUnread;
   set _inboxUnread(int value);
+  _HistoryStatus get _historyStatus;
+  set _historyStatus(_HistoryStatus value);
   bool get initialTimelinePending;
   set initialTimelinePending(bool value);
   DateTime? get lastGroupPrefetch;

@@ -182,6 +182,8 @@ const screenMessagesEn = <String, String>{
   'ui.attachFile': 'Attach file',
   'ui.back': 'Back',
   'ui.add': 'Add',
+  'chat.historyFailed': 'Couldn’t load messages',
+  'chat.historyHint': 'Try loading this conversation again.',
   'ui.retry': 'Try again',
   'ui.delete': 'Delete',
   'ui.share': 'Share',

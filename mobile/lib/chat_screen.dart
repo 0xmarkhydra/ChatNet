@@ -84,6 +84,8 @@ part 'features/chat/presentation/screens/chat_screen_message_rendering.dart';
 part 'features/chat/presentation/screens/chat_screen_drafts.dart';
 part 'features/chat/presentation/screens/chat_screen_navigation.dart';
 
+enum _HistoryStatus { loading, ready, failed }
+
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
     super.key,
@@ -225,6 +227,8 @@ class _ChatScreenState extends _ChatScreenBase
   }
 
   @override
+  @override
+  _HistoryStatus _historyStatus = _HistoryStatus.loading;
   bool initialTimelinePending = true;
   @override
   int? unreadMessageId;
@@ -1167,6 +1171,7 @@ class _ChatScreenState extends _ChatScreenBase
       if (active?['id'] == roomId) {
         setState(() {
           messages = [];
+          _historyStatus = _HistoryStatus.ready;
           pinnedMessages = [];
           _resetPinPresentation();
           replyingTo = null;

@@ -171,6 +171,8 @@ const screenMessagesZh = <String, String>{
   'ui.attachFile': '附加文件',
   'ui.back': '返回',
   'ui.add': '添加',
+  'chat.historyFailed': '消息加载失败',
+  'chat.historyHint': '请重新加载聊天记录。',
   'ui.retry': '重试',
   'ui.delete': '删除',
   'ui.share': '分享',

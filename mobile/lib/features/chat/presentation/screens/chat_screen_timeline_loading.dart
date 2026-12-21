@@ -122,6 +122,7 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
           _pinJumpAnchor = null;
           _pinJumpRevision++;
           _pinJumpLoading = false;
+          _historyStatus = _HistoryStatus.loading;
           initialTimelinePending = true;
         });
       }
@@ -284,8 +285,7 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
         searchLoading = false;
       }
       gapLoading = false;
-      loading = messages.isEmpty;
-      if (changedConversation) error = '';
+      _historyStatus = _HistoryStatus.loading;
       if (changedConversation) {
         friendConnection = null;
         friendLoading = conversation['type'] == 'direct';
@@ -337,6 +337,7 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
               failure: null,
             );
       if (result.failure != null) throw result.failure!;
+      if (result.data == null) throw const FormatException();
       final recent = objects(result.data)
         ..sort((a, b) => (a['id'] as num).compareTo(b['id'] as num));
       if (!current()) return;
@@ -416,8 +417,7 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
         targetLanguage = target;
         autoTranslate = shouldAutoTranslate;
         appLocale = locale;
-        loading = false;
-        error = '';
+        _historyStatus = _HistoryStatus.ready;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!current()) return;
@@ -437,10 +437,9 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
         await _translateHistoryInBatches(data, target, current);
       }
     } catch (value) {
-      if (current()) {
+      if (current() && _historyStatus == _HistoryStatus.loading) {
         setState(() {
-          error = value.toString();
-          loading = false;
+          _historyStatus = _HistoryStatus.failed;
           // Preserve this room's cached messages on a transient failure.
           // Never retain a timeline after an authorization or membership failure.
           if (value is ApiError && [401, 403, 404].contains(value.status)) {
