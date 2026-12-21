@@ -67,6 +67,49 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.fling(
+        key('explore-compact-all'),
+        const Offset(-220, 0),
+        1000,
+      );
+      await settleNav(tester);
+      final scroll = key('explore-horizontal-tabs');
+      final strip = tester.widget<Container>(
+        find.ancestor(of: scroll, matching: find.byType(Container)).first,
+      );
+      expect(
+        (strip.decoration! as BoxDecoration).color,
+        SocoDarkColors.surface,
+      );
+      final selected = key('explore-tab-people');
+      final pill = tester.widget<AnimatedContainer>(
+        find.descendant(of: selected, matching: find.byType(AnimatedContainer)),
+      );
+      expect(
+        (pill.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      final title = tester.widget<Text>(
+        find.descendant(of: selected, matching: find.byType(Text)),
+      );
+      expect(title.style!.color, SocoDarkColors.accentText);
+      final contrast =
+          (SocoDarkColors.accentText.computeLuminance() + .05) /
+          (SocoDarkColors.surfaceSoft.computeLuminance() + .05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+      await tap(tester, 'explore-tab-posts');
+      final chosen = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: key('explore-tab-posts'),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      expect(
+        (chosen.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      await tap(tester, 'explore-tab-all');
+
       final input = key('explore-compact-search');
       expect(
         tester.widget<TextField>(input).decoration!.fillColor,
@@ -119,6 +162,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildSocoDarkTheme(),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -139,6 +183,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('test-strip'));
+    final legacy = tester.widget<Container>(
+      find
+          .ancestor(
+            of: key('test-strip-scroll'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect((legacy.decoration! as BoxDecoration).color, Colors.white);
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);

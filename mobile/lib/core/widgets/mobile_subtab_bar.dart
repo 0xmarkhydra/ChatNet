@@ -12,6 +12,7 @@ class MobileSubtabBar extends StatefulWidget {
     this.badges = const {},
     this.longPressActions = const {},
     this.scrollKey,
+    this.useDarkPalette = false,
   }) : assert(labels.length == tabKeys.length);
 
   final List<String> labels;
@@ -21,6 +22,9 @@ class MobileSubtabBar extends StatefulWidget {
   final Map<int, Widget> badges;
   final Map<int, VoidCallback> longPressActions;
   final Key? scrollKey;
+
+  /// Opt in only where the surrounding screen uses the native dark palette.
+  final bool useDarkPalette;
 
   /// Match the inbox swipe threshold; a slow drag or a boundary swipe is a no-op.
   static void selectAdjacent({
@@ -85,6 +89,16 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
   @override
   Widget build(BuildContext context) {
     _anchors.removeWhere((key, _) => !widget.tabKeys.contains(key));
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = widget.useDarkPalette && theme.brightness == Brightness.dark;
+    final background = dark ? scheme.surface : Colors.white;
+    final line = dark ? scheme.outlineVariant : const Color(0xFFF0F1F3);
+    final selectedFill = dark
+        ? scheme.surfaceContainerHigh
+        : const Color(0xFFE8F0F7);
+    final selectedInk = dark ? scheme.secondary : const Color(0xFF397FB8);
+    final ink = dark ? scheme.onSurfaceVariant : const Color(0xFF74787D);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
@@ -94,9 +108,9 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
         height: 38,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: background,
           borderRadius: BorderRadius.circular(19),
-          border: Border.all(color: const Color(0xFFF0F1F3)),
+          border: Border.all(color: line),
           boxShadow: const [
             BoxShadow(
               color: Color(0x14000000),
@@ -130,7 +144,7 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: i == widget.selectedIndex
-                            ? const Color(0xFFE8F0F7)
+                            ? selectedFill
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(15),
                       ),
@@ -142,8 +156,8 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                             style: TextStyle(
                               fontSize: 14,
                               color: i == widget.selectedIndex
-                                  ? const Color(0xFF397FB8)
-                                  : const Color(0xFF74787D),
+                                  ? selectedInk
+                                  : ink,
                               fontWeight: i == widget.selectedIndex
                                   ? FontWeight.w700
                                   : FontWeight.w600,

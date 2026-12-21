@@ -332,9 +332,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _tabs() {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return ColoredBox(
-        color: Colors.white,
+        color: _exploreTone(Colors.white, SocoDarkColors.canvas),
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
+          useDarkPalette: _exploreOled,
           scrollKey: const ValueKey('explore-horizontal-tabs'),
           labels: titles,
           tabKeys: [
