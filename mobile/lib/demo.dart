@@ -1388,6 +1388,17 @@ class DemoApi extends Api {
         return posts;
       }
       final p = posts.firstWhere((p) => '${p['id']}' == parts[2]);
+      if (parts.length == 4 && parts[3] == 'thread-parts' && method == 'POST') {
+        final thread = [...objects(p['threadParts'])];
+        thread.add({
+          'id': ++serial,
+          'position': data['position'],
+          'content': data['content'],
+          'createdAt': DateTime.now().toIso8601String(),
+        });
+        p['threadParts'] = thread;
+        return {...p};
+      }
       if (parts.length == 3) {
         if (method == 'GET') return {...p};
         if (method == 'DELETE') {

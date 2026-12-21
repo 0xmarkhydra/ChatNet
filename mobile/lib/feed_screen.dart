@@ -15,7 +15,9 @@ import 'api.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/feed/presentation/feed_thread_composer.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'public_post_location.dart';
@@ -1775,6 +1777,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
+  /// TH-05: a self-thread is written in its own screen and lands on top of
+  /// the feed once every part is saved.
+  Future<void> _openThreadComposer() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => FeedThreadComposer(
+        api: widget.api,
+        onPosted: (post) {
+          if (mounted) setState(() => posts = [post, ...posts]);
+        },
+      ),
+    ),
+  );
+
   Future<void> _openComposer() async {
     if (!mounted) return;
     var confirming = false;
@@ -2459,7 +2475,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          IconButton(
+            key: const ValueKey('feed-thread-composer-open'),
+            tooltip: tr(context, 'feed.thread.open'),
+            onPressed: enabled ? _openThreadComposer : null,
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(SocoTokens.touch),
+            ),
+            icon: AppIcon(
+              LucideIcons.listPlus,
+              size: SocoTokens.iconSm,
+              color: dark ? colors.onSurfaceVariant : socoMuted,
+            ),
+          ),
+          const SizedBox(width: 4),
           FilledButton(
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
@@ -2966,6 +2995,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ),
                 ],
+                FeedThreadParts(
+                  post: post,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
                 const SizedBox(height: 2),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
