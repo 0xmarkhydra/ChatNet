@@ -71,12 +71,14 @@ export type Conversation = {
 
 export type RealtimeEvent = {
   categoryId?: number | null
-  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'friend.updated' | 'group.activity' | 'feed.notification.updated'
+  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'conversation.typing' | 'friend.updated' | 'group.activity' | 'feed.notification.updated'
   conversationId: number
   message?: Message
   conversation?: Conversation
   readerId?: number
   lastReadMessageId?: number
+  senderId?: number
+  displayName?: string
 }
 
 export type GroupMember = {
