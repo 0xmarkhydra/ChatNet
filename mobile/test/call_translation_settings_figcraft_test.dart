@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/call_translation_settings_screen.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/localization.dart';
 
@@ -35,6 +36,7 @@ Future<void> _mount(
   Map<String, String> values = const {},
   VoidCallback? onBack,
   String locale = 'vi',
+  ThemeData? theme,
 }) async {
   FlutterSecureStorage.setMockInitialValues({...values});
   addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -49,6 +51,7 @@ Future<void> _mount(
   }
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       builder: (_, child) =>
           UiTranslations(messages: const {}, locale: locale, child: child!),
       home: Scaffold(
@@ -81,6 +84,37 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('CL-08 call settings use OLED colors without enabling audio', (
+    tester,
+  ) async {
+    final api = _CallPreferencesApi();
+    addTearDown(api.dispose);
+    await _mount(
+      tester,
+      api,
+      const Size(390, 844),
+      theme: buildSocoDarkTheme(),
+    );
+    final auto = tester.widget<SwitchListTile>(_field('auto'));
+    expect(auto.value, isFalse);
+    final card = tester.widget<Card>(
+      find.ancestor(of: _field('auto'), matching: find.byType(Card)).first,
+    );
+    expect(card.color, SocoDarkColors.surface);
+    final dropdown = _dropdown(tester, 'language');
+    expect(dropdown.style!.color, SocoDarkColors.ink);
+    expect(dropdown.dropdownColor, SocoDarkColors.surface);
+    expect(
+      (SocoDarkColors.ink.computeLuminance() + .05) /
+          (SocoDarkColors.surface.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+    const storage = FlutterSecureStorage();
+    expect(await storage.read(key: _auto), isNull);
+    expect(api.calls, [('GET', '/api/calls/translation/languages')]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('CL-08 shows the saved language when the catalog is offline', (
     tester,
   ) async {

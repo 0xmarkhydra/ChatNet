@@ -117,6 +117,12 @@ class _CallTranslationSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final cardColor = dark ? scheme.surface : Colors.white;
+    final ink = dark ? scheme.onSurface : socoNavy;
+    final secondary = dark ? scheme.onSurfaceVariant : socoMuted;
     String copy(String key) => tr(context, 'calls.settings.$key');
     Widget field(String title, Widget child, {String? hint}) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -125,8 +131,8 @@ class _CallTranslationSettingsScreenState
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: socoNavy,
+            style: TextStyle(
+              color: ink,
               fontWeight: FontWeight.w800,
               fontSize: 12,
             ),
@@ -138,7 +144,7 @@ class _CallTranslationSettingsScreenState
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 hint,
-                style: const TextStyle(fontSize: 12, color: socoMuted),
+                style: TextStyle(fontSize: 12, color: secondary),
               ),
             ),
         ],
@@ -150,7 +156,7 @@ class _CallTranslationSettingsScreenState
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 28),
       children: [
         Card(
-          color: Colors.white,
+          color: cardColor,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -158,16 +164,16 @@ class _CallTranslationSettingsScreenState
               children: [
                 Text(
                   copy('title'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
-                    color: socoNavy,
+                    color: ink,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   copy('intro'),
-                  style: const TextStyle(fontSize: 12, color: socoMuted),
+                  style: TextStyle(fontSize: 12, color: secondary),
                 ),
                 const SizedBox(height: 12),
                 SwitchListTile(
@@ -196,7 +202,7 @@ class _CallTranslationSettingsScreenState
                         ),
                         child: Text(
                           copy('detect'),
-                          style: const TextStyle(color: socoMuted),
+                          style: TextStyle(color: secondary),
                         ),
                       ),
                     );
@@ -217,7 +223,8 @@ class _CallTranslationSettingsScreenState
                           ),
                           border: OutlineInputBorder(),
                         ),
-                        style: const TextStyle(fontSize: 12, color: socoNavy),
+                        style: TextStyle(fontSize: 12, color: ink),
+                        dropdownColor: dark ? scheme.surface : null,
                         items: [
                           for (final code in languages)
                             DropdownMenuItem<String>(
@@ -275,7 +282,8 @@ class _CallTranslationSettingsScreenState
                       ),
                       border: OutlineInputBorder(),
                     ),
-                    style: const TextStyle(fontSize: 12, color: socoNavy),
+                    style: TextStyle(fontSize: 12, color: ink),
+                    dropdownColor: dark ? scheme.surface : null,
                     items: [
                       DropdownMenuItem(
                         value: 'both',
@@ -304,7 +312,7 @@ class _CallTranslationSettingsScreenState
                     ),
                     child: Text(
                       copy('voiceUnavailable'),
-                      style: const TextStyle(color: socoMuted),
+                      style: TextStyle(color: secondary),
                     ),
                   ),
                 ),
@@ -315,8 +323,10 @@ class _CallTranslationSettingsScreenState
                   children: [
                     TextButton(
                       style: TextButton.styleFrom(
-                        backgroundColor: const Color(0xFFF2F4F8),
-                        foregroundColor: socoMuted,
+                        backgroundColor: dark
+                            ? scheme.surfaceContainerHigh
+                            : const Color(0xFFF2F4F8),
+                        foregroundColor: secondary,
                         minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
@@ -329,8 +339,8 @@ class _CallTranslationSettingsScreenState
                     FilledButton.icon(
                       key: const ValueKey('call-translation-save'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: socoBlue,
-                        foregroundColor: Colors.white,
+                        backgroundColor: dark ? scheme.primary : socoBlue,
+                        foregroundColor: dark ? scheme.onPrimary : Colors.white,
                         minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
@@ -346,7 +356,7 @@ class _CallTranslationSettingsScreenState
                 if (feedbackKey.isNotEmpty)
                   Text(
                     tr(context, feedbackKey),
-                    style: const TextStyle(color: socoMuted, fontSize: 12),
+                    style: TextStyle(color: secondary, fontSize: 12),
                   ),
               ],
             ),
@@ -354,7 +364,7 @@ class _CallTranslationSettingsScreenState
         ),
         const SizedBox(height: 12),
         Card(
-          color: Colors.white,
+          color: cardColor,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -362,15 +372,12 @@ class _CallTranslationSettingsScreenState
               children: [
                 Text(
                   copy('preview'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: socoNavy,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: ink),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   copy('previewHint'),
-                  style: const TextStyle(color: socoMuted, fontSize: 12),
+                  style: TextStyle(color: secondary, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
                 Container(
@@ -438,9 +445,13 @@ class _CallTranslationSettingsScreenState
         ),
         const SizedBox(height: 8),
         Card(
-          color: Colors.white,
+          color: cardColor,
           child: ListTile(
-            leading: const Icon(Icons.shield_outlined, color: socoBlue),
+            leading: AppIcon(
+              Icons.shield_outlined,
+              size: 24,
+              color: dark ? scheme.secondary : socoBlue,
+            ),
             title: Text(copy('privacyTitle')),
             subtitle: Text(copy('privacyBody')),
           ),
