@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/profile_screen.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/models/navigation_models.dart';
 import 'package:soco/models/contact_models.dart';
@@ -74,7 +75,7 @@ void main() {
   );
 
   test(
-    'friends presenter handles A-Z, online, favorites and username search',
+    'friends sort online first, then A-Z, and support filters and search',
     () {
       final people = [
         {
@@ -98,8 +99,8 @@ void main() {
       ];
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
-        'binh',
         'cuong',
+        'binh',
       ]);
       expect(
         filterFriends(
@@ -185,7 +186,7 @@ void main() {
     expect(container.read(mobileShellProvider).unreadTotal, 0);
   });
 
-  testWidgets('contacts query uses Riverpod search and opens discovery', (
+  testWidgets('contacts filter friends and profile connections open discovery', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -200,14 +201,30 @@ void main() {
     );
     await tester.tap(contactsLabel);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'hoang');
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'linh',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+
+    // Profile connections initiate discovery. Normal search filters friends.
+    await tester.tap(find.byKey(const ValueKey('nav-profile')));
+    await tester.pumpAndSettle();
+    tester.widget<ProfileScreen>(find.byType(ProfileScreen)).onConnect('hoang');
+    await tester.pump();
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    expect(find.text('@hoangnam'), findsWidgets);
+    expect(find.textContaining('@hoangnam'), findsWidgets);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
@@ -299,16 +316,22 @@ void main() {
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',
     (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       SocoTab selected = SocoTab.chat;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            bottomNavigationBar: StatefulBuilder(
-              builder: (context, rebuild) => SocoBottomNavigationBar(
-                compact: true,
-                selected: selected,
-                unreadTotal: 120,
-                onSelected: (tab) => rebuild(() => selected = tab),
+            bottomNavigationBar: MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: StatefulBuilder(
+                builder: (context, rebuild) => SocoBottomNavigationBar(
+                  compact: true,
+                  selected: selected,
+                  unreadTotal: 120,
+                  onSelected: (tab) => rebuild(() => selected = tab),
+                ),
               ),
             ),
           ),
