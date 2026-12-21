@@ -10,6 +10,42 @@ import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// UP-07/PL-02: opens one conversation's call history as a full page with
+/// the Sovo page header, from chat information or a contact profile.
+Future<void> openConversationCallHistory(
+  BuildContext context, {
+  required Api api,
+  required Json conversation,
+}) async {
+  final conversationId = (conversation['id'] as num?)?.toInt();
+  if (conversationId == null) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (routeContext) => Scaffold(
+        body: SafeArea(
+          child: CallHistoryScreen(
+            api: api,
+            conversationId: conversationId,
+            conversationTitle: conversation['name']?.toString(),
+            onBack: () => Navigator.of(routeContext).pop(),
+            onStartCall: () {
+              Navigator.of(routeContext).pop();
+              if (!context.mounted) return;
+              showCallSurface(
+                context,
+                api: api,
+                conversation: conversation,
+                video: false,
+              );
+            },
+            onOpenConversation: (_) => Navigator.of(routeContext).pop(),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Call history lives in Contacts, as it does in the mobile PWA.
 class CallHistoryScreen extends ConsumerStatefulWidget {
   const CallHistoryScreen({

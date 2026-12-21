@@ -4269,33 +4269,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       case ChatInfoAction.translation:
         await _showTranslationSettings();
       case ChatInfoAction.callHistory:
-        final conversationId = (room['id'] as num?)?.toInt();
-        if (conversationId != null) {
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(
-              builder: (routeContext) => Scaffold(
-                body: SafeArea(
-                  child: CallHistoryScreen(
-                    api: widget.api,
-                    conversationId: conversationId,
-                    conversationTitle: room['name']?.toString(),
-                    onBack: () => Navigator.of(routeContext).pop(),
-                    onStartCall: () {
-                      Navigator.of(routeContext).pop();
-                      showCallSurface(
-                        context,
-                        api: widget.api,
-                        conversation: room,
-                        video: false,
-                      );
-                    },
-                    onOpenConversation: (_) => Navigator.of(routeContext).pop(),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
+        await openConversationCallHistory(
+          context,
+          api: widget.api,
+          conversation: room,
+        );
       case ChatInfoAction.editPhoto:
         if (canEditPhoto && roomId != null) {
           await _editConversationPhoto(room, channelId, channel);

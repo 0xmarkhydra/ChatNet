@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../call_surface.dart';
 import '../core/widgets/app_icon.dart';
+import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -20,6 +21,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
     required this.onUnfriend,
     required this.onBlock,
     required this.onReport,
+    this.onCallHistory,
   });
 
   final Json person;
@@ -31,6 +33,9 @@ class ContactFriendProfileSheet extends StatelessWidget {
   final Future<void> Function() onUnfriend;
   final Future<void> Function() onBlock;
   final Future<void> Function() onReport;
+
+  /// PL-02: opens this contact's call history.
+  final VoidCallback? onCallHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -262,6 +267,61 @@ class ContactFriendProfileSheet extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (onCallHistory case final open?) ...[
+                          Material(
+                            color: tone(
+                              const Color(0xFFEDF3FF),
+                              scheme.surfaceContainer,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              key: const ValueKey('contact-call-history'),
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: open,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 52,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      AppIcon(
+                                        LucideIcons.phone,
+                                        size: 18,
+                                        color: tone(
+                                          const Color(0xFF1E398A),
+                                          scheme.secondary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          tr(context, 'chat.callHistory'),
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: tone(
+                                              const Color(0xFF1E398A),
+                                              scheme.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      AppIcon(
+                                        LucideIcons.chevronRight,
+                                        size: 16,
+                                        color: tone(socoBlue, scheme.secondary),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 9),
                         _info(
                           context,
@@ -344,6 +404,11 @@ class ContactFriendProfileSheet extends StatelessWidget {
                                     ? 'Bỏ chặn'
                                     : 'Chặn',
                                 onTap: onBlock,
+                              ),
+                            if (onCallHistory case final open?)
+                              option(
+                                title: tr(context, 'chat.callHistory'),
+                                onTap: open,
                               ),
                             option(title: 'Báo cáo', onTap: onReport),
                             option(title: 'Hủy kết bạn', onTap: onUnfriend),

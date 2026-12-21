@@ -528,6 +528,27 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           Navigator.pop(sheetContext);
           await _reportFriend(person);
         },
+        onCallHistory: () async {
+          Navigator.pop(sheetContext);
+          try {
+            final room = object(
+              await widget.api.request('POST', '/api/conversations/direct', {
+                'username': person['username'],
+              }),
+            );
+            if (!mounted) return;
+            await openConversationCallHistory(
+              context,
+              api: widget.api,
+              conversation: {
+                ...room,
+                if (room['name'] == null) 'name': person['displayName'],
+              },
+            );
+          } catch (_) {
+            if (mounted) _show(tr(context, 'calls.history.openFailed'));
+          }
+        },
       ),
     );
   }
