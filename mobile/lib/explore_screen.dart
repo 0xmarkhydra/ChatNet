@@ -346,20 +346,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
+    final surface = _exploreTone(Colors.white, SocoDarkColors.surface);
+    final border = _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line);
+    final selectedFill = _exploreTone(purple, SocoDarkColors.primary);
+    final neutralInk = _exploreTone(
+      const Color(0xFF19233C),
+      SocoDarkColors.ink,
+    );
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 8, 0, 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE3E3F0))),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x0A18274B),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(bottom: BorderSide(color: border)),
+        boxShadow: _exploreOled
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0A18274B),
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+              ],
       ),
       child: SizedBox(
         height: 44,
@@ -385,10 +394,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
-                    color: selected ? purple : Colors.white,
-                    border: Border.all(
-                      color: selected ? purple : const Color(0xFFE3E3F0),
-                    ),
+                    color: selected ? selectedFill : surface,
+                    border: Border.all(color: selected ? selectedFill : border),
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: Text(
@@ -396,7 +403,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : const Color(0xFF19233C),
+                      color: selected ? Colors.white : neutralInk,
                     ),
                   ),
                 ),

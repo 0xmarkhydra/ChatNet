@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
 
@@ -64,6 +65,54 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('DM-03 wide Explore tabs keep readable colors and navigation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(880, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSocoDarkTheme(),
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const ValueKey('explore-fixed-tabs'));
+    final pane = tester.widget<Container>(strip).decoration! as BoxDecoration;
+    expect(pane.color, SocoDarkColors.surface);
+    expect((pane.border! as Border).bottom.color, SocoDarkColors.line);
+    final all = find.byKey(const ValueKey('explore-tab-all'));
+    final people = find.byKey(const ValueKey('explore-tab-people'));
+    Color? fill(Finder tab) =>
+        (tester
+                    .widget<AnimatedContainer>(
+                      find.descendant(
+                        of: tab,
+                        matching: find.byType(AnimatedContainer),
+                      ),
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color;
+    expect(fill(all), SocoDarkColors.primary);
+    expect(fill(people), SocoDarkColors.surface);
+    final initialY = tester.getTopLeft(strip).dy;
+    await tester.tap(people);
+    await tester.pumpAndSettle();
+    expect(fill(people), SocoDarkColors.primary);
+    expect(fill(all), SocoDarkColors.surface);
+    expect(find.byKey(const ValueKey('explore-scroll-people')), findsOneWidget);
+    expect(tester.getTopLeft(strip).dy, initialY);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Explore categories stay above an independently scrolling body', (
