@@ -875,6 +875,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           _applyUpdatedPost(updated);
           await _load();
         },
+        onReact: (emoji) => _like(_latestReactionPost(post), emoji: emoji),
+        onToggleSave: () => _postAction(_latestReactionPost(post), 'save'),
       ),
     );
   }
