@@ -107,6 +107,9 @@ var feedCreateReceiptsSQL string
 //go:embed migrations/028_travel_passport.sql
 var travelPassportSQL string
 
+//go:embed migrations/029_chat_lock.sql
+var chatLockSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -219,6 +222,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelPassportSQL); err != nil {
 		return fmt.Errorf("apply travel passport migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, chatLockSQL); err != nil {
+		return fmt.Errorf("apply chat lock migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
