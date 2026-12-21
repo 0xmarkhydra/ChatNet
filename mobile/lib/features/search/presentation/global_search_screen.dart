@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/market_screen.dart' show MarketProductDetailScreen;
 
 import '../../../api.dart';
 import '../../../localization.dart';
@@ -141,9 +142,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (mounted) _openRoom(room);
     } catch (value) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(value.toString())));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(value.toString())));
     }
   }
 
@@ -428,12 +428,23 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   );
 
   Widget _productRow(Json p) {
+    final id = p['id'];
     final amount = p['priceAmount'];
     final price = amount is num
         ? formatMarketPrice(amount.toInt(), '${p['priceUnit'] ?? 'VND'}')
         : '';
     return _row(
-      key: ValueKey('search-product-${p['id']}'),
+      key: ValueKey('search-product-$id'),
+      onTap: id is int && id > 0
+          ? () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => MarketProductDetailScreen.readOnly(
+                  api: widget.api,
+                  product: p,
+                ),
+              ),
+            )
+          : null,
       leading: const Icon(Icons.storefront_outlined, color: socoViolet),
       title: '${p['title']}',
       subtitle: [

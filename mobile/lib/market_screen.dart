@@ -1810,14 +1810,25 @@ class MarketProductDetailScreen extends StatelessWidget {
     required this.onAddToCart,
     required this.onBuyNow,
     required this.onChatSeller,
-  });
+  }) : readOnly = false;
+
+  const MarketProductDetailScreen.readOnly({
+    super.key,
+    required this.api,
+    required this.product,
+  }) : allProducts = const [],
+       onAddToCart = null,
+       onBuyNow = null,
+       onChatSeller = null,
+       readOnly = true;
 
   final Api api;
   final Json product;
   final List<Json> allProducts;
-  final VoidCallback onAddToCart;
-  final VoidCallback onBuyNow;
-  final VoidCallback onChatSeller;
+  final VoidCallback? onAddToCart;
+  final VoidCallback? onBuyNow;
+  final VoidCallback? onChatSeller;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -2016,32 +2027,34 @@ class MarketProductDetailScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => MarketShopScreen(
-                              api: api,
-                              sellerName: sellerName,
-                              sellerUsername: sellerUsername,
-                              sellerId:
-                                  (product['sellerId'] as num?)?.toInt() ?? 0,
-                              products: allProducts
-                                  .where(
-                                    (p) => p['sellerId'] == product['sellerId'],
-                                  )
-                                  .toList(),
-                              onChatSeller: onChatSeller,
+                      if (!readOnly)
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MarketShopScreen(
+                                api: api,
+                                sellerName: sellerName,
+                                sellerUsername: sellerUsername,
+                                sellerId:
+                                    (product['sellerId'] as num?)?.toInt() ?? 0,
+                                products: allProducts
+                                    .where(
+                                      (p) =>
+                                          p['sellerId'] == product['sellerId'],
+                                    )
+                                    .toList(),
+                                onChatSeller: onChatSeller,
+                              ),
                             ),
                           ),
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text(
+                            'Xem trang',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: const Text(
-                          'Xem trang',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -2066,55 +2079,59 @@ class MarketProductDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: dark ? colors.surfaceContainer : socoSoftBlue,
-                    borderRadius: BorderRadius.circular(12),
+                if (!readOnly) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: dark ? colors.surfaceContainer : socoSoftBlue,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Tự động dịch tin nhắn khi trao đổi và thương lượng với người bán.',
+                      style: TextStyle(color: accent, fontSize: 12),
+                    ),
                   ),
-                  child: Text(
-                    'Tự động dịch tin nhắn khi trao đổi và thương lượng với người bán.',
-                    style: TextStyle(color: accent, fontSize: 12),
-                  ),
-                ),
+                ],
               ],
             ),
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          key: const ValueKey('market-detail-actions-surface'),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          decoration: BoxDecoration(
-            color: surface,
-            border: Border(top: BorderSide(color: line)),
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                key: const ValueKey('detail-add-cart'),
-                tooltip: 'Thêm vào giỏ',
-                onPressed: onAddToCart,
-                icon: const Icon(Icons.add_shopping_cart_rounded),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: onChatSeller,
-                child: const Text('Nhắn shop'),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  onPressed: onBuyNow,
-                  child: const Text('Đặt mua ngay'),
+      bottomNavigationBar: readOnly
+          ? null
+          : SafeArea(
+              child: Container(
+                key: const ValueKey('market-detail-actions-surface'),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                decoration: BoxDecoration(
+                  color: surface,
+                  border: Border(top: BorderSide(color: line)),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const ValueKey('detail-add-cart'),
+                      tooltip: 'Thêm vào giỏ',
+                      onPressed: onAddToCart,
+                      icon: const Icon(Icons.add_shopping_cart_rounded),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: onChatSeller,
+                      child: const Text('Nhắn shop'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: onBuyNow,
+                        child: const Text('Đặt mua ngay'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }
@@ -2239,8 +2256,8 @@ class MarketShopScreen extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
-                            onPressed: () =>
-                                ScaffoldMessenger.of(context).showSnackBar(
+                            onPressed: () => ScaffoldMessenger.of(context)
+                                .showSnackBar(
                                   const SnackBar(
                                     content: Text('Tính năng đang phát triển'),
                                   ),
