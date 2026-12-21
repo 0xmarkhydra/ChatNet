@@ -51,6 +51,8 @@ import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+enum _HistoryStatus { loading, ready, failed }
+
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
     super.key,
@@ -247,6 +249,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  _HistoryStatus _historyStatus = _HistoryStatus.loading;
   bool initialTimelinePending = true;
   int? unreadMessageId;
   int? _pinJumpAnchor;
@@ -804,6 +807,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           _pinJumpAnchor = null;
           _pinJumpRevision++;
           _pinJumpLoading = false;
+          _historyStatus = _HistoryStatus.loading;
           initialTimelinePending = true;
         });
       }
@@ -964,8 +968,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         searchLoading = false;
       }
       gapLoading = false;
-      loading = messages.isEmpty;
-      if (changedConversation) error = '';
+      _historyStatus = _HistoryStatus.loading;
       if (changedConversation) {
         friendConnection = null;
         friendLoading = conversation['type'] == 'direct';
@@ -1017,6 +1020,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               failure: null,
             );
       if (result.failure != null) throw result.failure!;
+      if (result.data == null) throw const FormatException();
       final recent = objects(result.data)
         ..sort((a, b) => (a['id'] as num).compareTo(b['id'] as num));
       if (!current()) return;
@@ -1096,8 +1100,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         targetLanguage = target;
         autoTranslate = shouldAutoTranslate;
         appLocale = locale;
-        loading = false;
-        error = '';
+        _historyStatus = _HistoryStatus.ready;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!current()) return;
@@ -1117,10 +1120,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _translateHistoryInBatches(data, target, current);
       }
     } catch (value) {
-      if (current()) {
+      if (current() && _historyStatus == _HistoryStatus.loading) {
         setState(() {
-          error = value.toString();
-          loading = false;
+          _historyStatus = _HistoryStatus.failed;
           // Preserve this room's cached messages on a transient failure.
           // Never retain a timeline after an authorization or membership failure.
           if (value is ApiError && [401, 403, 404].contains(value.status)) {
@@ -4059,6 +4061,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (active?['id'] == roomId) {
         setState(() {
           messages = [];
+          _historyStatus = _HistoryStatus.ready;
           pinnedMessages = [];
           _resetPinPresentation();
           replyingTo = null;
@@ -5637,6 +5640,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  Widget _historyFeedback() {
+    if (_historyStatus == _HistoryStatus.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Center(
+      child: SingleChildScrollView(
+        child: EmptyState(
+          icon: LucideIcons.cloudOff,
+          title: tr(context, 'chat.historyFailed'),
+          description: tr(context, 'chat.historyHint'),
+          action: FilledButton(
+            key: const ValueKey('chat-history-retry'),
+            onPressed: () {
+              final room = active;
+              if (room == null || _historyStatus != _HistoryStatus.failed) {
+                return;
+              }
+              unawaited(_loadMessages(room, channelId: selectedChannelId));
+            },
+            child: Text(tr(context, 'ui.retry')),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _conversationPane() {
     final room = active!;
     final visibleMessages = _timelineRows(_filteredMessages());
@@ -5950,8 +5979,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               Expanded(
                 child: ColoredBox(
                   color: Colors.transparent,
-                  child: loading && visibleMessages.isEmpty
-                      ? const Center(child: CircularProgressIndicator())
+                  child: !searchingMessages &&
+                          visibleMessages.isEmpty &&
+                          activityEvents.isEmpty &&
+                          _historyStatus != _HistoryStatus.ready
+                      ? _historyFeedback()
                       : visibleMessages.isEmpty && activityEvents.isEmpty
                       ? EmptyState(
                           icon: searchingMessages
