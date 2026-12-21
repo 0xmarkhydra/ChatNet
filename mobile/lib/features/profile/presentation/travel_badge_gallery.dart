@@ -4,6 +4,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
+import 'travel_badge_detail_screen.dart';
+import 'travel_badge_models.dart';
 
 class TravelBadgeGallery extends StatefulWidget {
   const TravelBadgeGallery({
@@ -44,9 +46,18 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
 
   void _detail(String id) {
     final earned = widget.earned.contains(id);
+    final meta = travelBadgeCatalog[id];
+    setState(() => _selected = id);
+    if (meta != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TravelBadgeDetailScreen(meta: meta, earned: earned),
+        ),
+      );
+      return;
+    }
     final label = _label(id);
     final status = _state(id);
-    setState(() => _selected = id);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(

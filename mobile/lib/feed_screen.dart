@@ -15,6 +15,7 @@ import 'api.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/feed/presentation/events_screen.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -2600,7 +2601,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const ValueKey('feed-open-events'),
+            tooltip: tr(context, 'events.title'),
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(SocoTokens.touch),
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SocialEventsScreen(api: widget.api),
+              ),
+            ),
+            icon: const AppIcon(LucideIcons.calendar, size: 18),
+          ),
+          const SizedBox(width: 4),
           FilledButton(
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,

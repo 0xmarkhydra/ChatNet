@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
@@ -924,6 +925,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
             trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: openMarket,
           ),
+        ListTile(
+          key: const ValueKey('explore-shortcut-saved-places'),
+          contentPadding: EdgeInsets.zero,
+          leading: const AppIcon(LucideIcons.bookmark, color: purple),
+          title: Text(tr(context, 'places.title')),
+          trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SavedPlacesScreen(api: widget.api),
+            ),
+          ),
+        ),
       ],
     ),
   );

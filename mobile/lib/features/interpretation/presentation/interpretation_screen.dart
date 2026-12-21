@@ -14,6 +14,7 @@ import '../data/interpretation_speech.dart';
 import '../data/ambient_live.dart';
 import '../data/interpretation_languages.dart';
 import '../data/interpretation_preview.dart';
+import 'phrasebook_screen.dart';
 
 const _languages = interpretationLanguages;
 
@@ -1977,21 +1978,42 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               ),
             ),
           const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(44, 44),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: _privacy,
+                icon: const Icon(Icons.verified_user_outlined, size: 15),
+                label: Text(
+                  t('calls.dataTransparency'),
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
-              onPressed: _privacy,
-              icon: const Icon(Icons.verified_user_outlined, size: 15),
-              label: Text(
-                t('calls.dataTransparency'),
-                style: const TextStyle(fontSize: 12),
+              TextButton.icon(
+                key: const ValueKey('interpretation-open-phrasebook'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PhrasebookScreen(api: widget.api),
+                  ),
+                ),
+                icon: const AppIcon(LucideIcons.bookOpen, size: 15),
+                label: Text(
+                  t('phrasebook.title'),
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
