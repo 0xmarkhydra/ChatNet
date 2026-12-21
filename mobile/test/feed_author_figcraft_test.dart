@@ -1,13 +1,101 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_post_media.dart';
 import 'package:soco/feed_post_detail.dart';
 import 'package:soco/feed_visitor_profile.dart';
+import 'package:soco/localization.dart';
+import 'package:soco/theme.dart';
 import 'package:soco/widgets.dart';
 
+class _DisplayTranslationFixture extends DemoApi {
+  int translations = 0;
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method != 'POST' || path != '/api/translate') {
+      throw StateError('Unexpected fixture request');
+    }
+    translations++;
+    return {'translatedText': 'Translated fixture'};
+  }
+}
+
 void main() {
+  testWidgets(
+    'DM-04 post body and translation toggle preserve theme contrast',
+    (tester) async {
+      final api = _DisplayTranslationFixture();
+      addTearDown(api.dispose);
+      final cache = <(String, String), Future<String>>{};
+      var opens = 0;
+      Future<void> render({required bool dark, required bool colored}) async {
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: 'en',
+            messages: demoEnglishBundle,
+            child: MaterialApp(
+              theme: dark ? buildSocoDarkTheme() : ThemeData.light(),
+              home: Scaffold(
+                body: TranslatedPostText(
+                  text: 'Original fixture',
+                  api: api,
+                  cache: cache,
+                  target: 'en',
+                  onOpen: () => opens++,
+                  colored: colored,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Finder body(String value) => find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            (widget.textSpan?.toPlainText().startsWith(value) ?? false),
+      );
+      await render(dark: true, colored: false);
+      expect(
+        tester.widget<Text>(body('Translated fixture')).style!.color,
+        SocoDarkColors.ink,
+      );
+      final showOriginal = find.text('See original');
+      expect(
+        tester.widget<Text>(showOriginal).style!.color,
+        SocoDarkColors.muted,
+      );
+      await tester.tap(showOriginal);
+      await tester.pumpAndSettle();
+      expect(body('Original fixture'), findsOneWidget);
+      await tester.tap(find.text('See translation'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getTopLeft(body('Translated fixture')) + const Offset(4, 6),
+      );
+      expect(opens, 1);
+      await render(dark: false, colored: false);
+      expect(
+        tester.widget<Text>(body('Translated fixture')).style!.color,
+        socoText,
+      );
+      expect(tester.widget<Text>(showOriginal).style!.color, socoMuted);
+      await render(dark: true, colored: true);
+      expect(
+        tester.widget<Text>(body('Translated fixture')).style!.color,
+        Colors.white,
+      );
+      expect(tester.widget<Text>(showOriginal).style!.color, Colors.white70);
+      expect(api.translations, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('FD-01b stacked metadata survives large text on narrow width', (
     tester,
   ) async {
