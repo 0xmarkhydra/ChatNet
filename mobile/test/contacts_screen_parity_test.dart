@@ -71,6 +71,37 @@ class _IsolatedInvitesApi extends DemoApi {
 }
 
 void main() {
+  testWidgets('friends scroll hides and restores the header and dock', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    addTearDown(api.dispose);
+    for (var i = 0; i < 40; i++) {
+      api.friends.add({
+        ...api.friends.first,
+        'id': 1000 + i,
+        'name': 'Zed $i',
+        'displayName': 'Zed $i',
+        'username': 'zed$i',
+        'online': false,
+      });
+    }
+    await openContacts(tester, api);
+    final list = find.byKey(const ValueKey('contacts-friends-scroll'));
+    final header = find.byKey(const ValueKey('contacts-compact-header'));
+    final dock = find.byKey(const ValueKey('nav-contacts')).hitTestable();
+    expect(header, findsOneWidget);
+    expect(dock, findsOneWidget);
+    await tester.drag(list, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    expect(header, findsNothing);
+    expect(dock, findsNothing);
+    await tester.drag(list, const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(header, findsOneWidget);
+    expect(dock, findsOneWidget);
+  });
+
   testWidgets('Contacts stay usable when invitations need a retry', (
     tester,
   ) async {

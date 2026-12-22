@@ -260,7 +260,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       delta: delta,
       isUserDrag: isUserDrag,
       isDirectWheel: isDirectFeedWheel,
-      isChat: tab == SocoTab.chat,
+      isChat: tab == SocoTab.chat || tab == SocoTab.contacts,
       hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
       source: source,
     )) {
@@ -277,11 +277,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
   // A genuine reverse finger drag or upward wheel/trackpad event can occur
   // while the inbox is clamped at an edge, producing no scroll notification.
   // Reveal both bars together without changing the list's scroll position.
-  void _revealMobileChatChrome() {
+  void _revealMobileChrome() {
     if (!_hideChromeOnScroll ||
         !mounted ||
-        tab != SocoTab.chat ||
-        conversationOpen) {
+        (tab != SocoTab.contacts && (tab != SocoTab.chat || conversationOpen))) {
       return;
     }
     if (_scrollChrome.reveal()) setState(() {});
@@ -685,7 +684,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 _onMobileScroll(notification, source: source);
               }
             },
-            onMobileReverseScroll: _revealMobileChatChrome,
+            onMobileReverseScroll: _revealMobileChrome,
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
           ),
@@ -698,6 +697,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.contacts ? search : '',
             visible: tab == SocoTab.contacts,
+            mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
+            onMobileReverseScroll: _revealMobileChrome,
             onOpenConversation: _openChat,
             onAddFriend: _createChat,
             onCreateGroup: _createChat,
