@@ -17,7 +17,7 @@ void main() {
     await tester.pumpAndSettle();
 
     const headerControls = {
-      'chat': 'global-interpretation-shortcut',
+      'chat': 'header-notifications',
       'contacts': 'contacts-search-open',
       'discover': 'explore-map',
       'feed': 'header-search-open',
@@ -41,7 +41,8 @@ void main() {
         find
             .byKey(const ValueKey('global-interpretation-shortcut'))
             .hitTestable(),
-        entry.key == 'chat' ? findsOneWidget : findsNothing,
+        // The floating interpreter button sits over every tab but Profile.
+        entry.key == 'profile' ? findsNothing : findsOneWidget,
       );
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);

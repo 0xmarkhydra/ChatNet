@@ -10,6 +10,7 @@ import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
+import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
@@ -53,6 +54,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
+  // Where the user left the floating interpretation button (null = default).
+  Offset? _shortcutPosition;
   int _interpretationRequest = 0;
   bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
@@ -934,20 +937,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           ),
                         ),
                       ),
-                      circleButton(
-                        key: const ValueKey('global-interpretation-shortcut'),
-                        tooltip: tr(context, 'calls.ambientTab'),
-                        onPressed: _openInterpretation,
-                        icon: AppIcon(
-                          LucideIcons.languages,
-                          size: 18,
-                          color: _shellColor(
-                            socoBlue,
-                            SocoDarkColors.accentText,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+                      // Live interpretation is the draggable floating button
+                      // (InterpretationShortcut), not a header action.
                       circleButton(
                         key: const ValueKey('header-notifications'),
                         tooltip: 'Thông báo',
@@ -1544,6 +1535,27 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               tooltip: tr(context, 'calls.ambientTab'),
                               onPressed: _openInterpretation,
                               child: const AppIcon(LucideIcons.languages),
+                            ),
+                          ),
+                        // Draggable live-interpretation button on phones. It
+                        // settles on a side edge, slides away while the user
+                        // scrolls down to read, and stays off Profile and open
+                        // chats so it never covers a conversation.
+                        if (compact &&
+                            tab != SocoTab.profile &&
+                            !(tab == SocoTab.chat && conversationOpen) &&
+                            !(tab == SocoTab.discover &&
+                                _exploreInterpretationSelected))
+                          Positioned.fill(
+                            child: InterpretationShortcut(
+                              topInset: headerHeight,
+                              bottomInset: navBottom + 74 + 4,
+                              position: _shortcutPosition,
+                              onMoved: (point) =>
+                                  setState(() => _shortcutPosition = point),
+                              onPressed: _openInterpretation,
+                              tooltip: tr(context, 'calls.ambientTab'),
+                              tucked: _chromeHidden && !_mobileSearchOpen,
                             ),
                           ),
                         if (compact &&
