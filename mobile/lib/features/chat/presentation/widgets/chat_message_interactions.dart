@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_motion_preference.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -242,7 +245,12 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
   @override
   Widget build(BuildContext context) {
     if (widget.names.isEmpty) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
+    final reduced =
+        MediaQuery.disableAnimationsOf(context) ||
+        (SocoMotionScope.maybeOf(context)?.value ?? false);
+    final accent = dark ? SocoDarkColors.accentText : colors.primary;
     final label = widget.names.length == 1
         ? tr(
             context,
@@ -262,11 +270,13 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
-                border: Border.all(color: colors.outlineVariant),
+                border: Border.all(
+                  color: accent.withValues(alpha: dark ? 0.5 : 0.35),
+                ),
               ),
               child: AnimatedBuilder(
                 animation: _controller,
@@ -274,8 +284,8 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var i = 0; i < 3; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
-                      _dot(i, colors.onSurfaceVariant),
+                      if (i > 0) const SizedBox(width: 5),
+                      _dot(i, accent, reduced: reduced),
                     ],
                   ],
                 ),
@@ -289,8 +299,8 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: SocoTokens.caption,
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
+                  color: accent,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -300,15 +310,20 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
     );
   }
 
-  Widget _dot(int index, Color color) {
-    final phase = (_controller.value + index * 0.25) % 1.0;
-    final alpha = 0.35 + (phase < 0.5 ? phase * 1.3 : (1.0 - phase) * 1.3);
-    return Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: alpha.clamp(0.35, 1.0)),
-        shape: BoxShape.circle,
+  Widget _dot(int index, Color color, {required bool reduced}) {
+    final phase = (_controller.value * 2 * math.pi) - (index * 0.9);
+    final wave = (math.sin(phase) + 1) / 2;
+    final alpha = (0.35 + wave * 0.65).clamp(0.35, 1.0);
+    final dy = reduced ? 0.0 : -wave * 3.5;
+    return Transform.translate(
+      offset: Offset(0, dy),
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: alpha),
+          shape: BoxShape.circle,
+        ),
       ),
     );
   }

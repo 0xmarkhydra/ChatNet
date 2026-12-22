@@ -206,11 +206,11 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
 
     if (items.length == 1) {
-      return Align(
-        alignment: Alignment.centerLeft,
+      return SizedBox(
+        width: double.infinity,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 440),
-          child: tile(0, BoxFit.contain),
+          constraints: const BoxConstraints(maxHeight: 380),
+          child: tile(0, BoxFit.cover),
         ),
       );
     }

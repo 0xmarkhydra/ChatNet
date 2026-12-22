@@ -8064,10 +8064,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 children: [
                   IconButton(
                     key: const ValueKey('composer-plus-action'),
-                    tooltip: 'Tùy chọn khác',
+                    tooltip: _composerMenuOpen ? 'Đóng' : 'Tùy chọn khác',
                     style: actionStyle.copyWith(
                       backgroundColor: compact
-                          ? const WidgetStatePropertyAll(socoSoftBlue)
+                          ? WidgetStatePropertyAll(
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? SocoDarkColors.surfaceSoft
+                                  : socoSoftBlue,
+                            )
+                          : null,
+                      foregroundColor: compact
+                          ? WidgetStatePropertyAll(
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? SocoDarkColors.accentText
+                                  : socoBlue,
+                            )
                           : null,
                     ),
                     onPressed: disabled ? null : () => _showComposerMenu(),
@@ -8077,8 +8088,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : AnimatedRotation(
-                            turns: 0,
-                            duration: duration,
+                            turns: _composerMenuOpen ? 0.125 : 0,
+                            duration: duration == Duration.zero
+                                ? Duration.zero
+                                : SocoTokens.motionNormal,
                             curve: Curves.easeOutCubic,
                             child: const AppIcon(LucideIcons.plus, size: 24),
                           ),

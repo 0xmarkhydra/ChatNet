@@ -175,69 +175,75 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Widget _filters() {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 44,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final key in [
-              'feed.forYouTab',
-              'feed.followingTab',
-              'feed.postCompose.friends',
-              'travel.filter',
-            ])
-              Semantics(
-                selected: _filter == key,
-                button: true,
-                child: InkWell(
-                  key: ValueKey('filter-$key'),
-                  onTap: () {
-                    if (_filter == key) return;
-                    final previous = _connections;
-                    final wasFriends = _friendsOnly;
-                    setState(() => _filter = key);
-                    if (previous != _connections ||
-                        wasFriends != _friendsOnly) {
-                      setState(() {
-                        posts = [];
-                        morePosts = false;
-                        loading = true;
-                        loadingMore = false;
-                      });
-                      _load();
-                    }
-                  },
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: _filter == key
-                              ? socoBlue
-                              : scheme.outlineVariant,
-                          width: _filter == key ? 2 : 1,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SizedBox(
+        height: 44,
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final key in [
+                'feed.forYouTab',
+                'feed.followingTab',
+                'feed.postCompose.friends',
+                'travel.filter',
+              ])
+                Semantics(
+                  selected: _filter == key,
+                  button: true,
+                  child: InkWell(
+                    key: ValueKey('filter-$key'),
+                    onTap: () {
+                      if (_filter == key) return;
+                      final previous = _connections;
+                      final wasFriends = _friendsOnly;
+                      setState(() => _filter = key);
+                      if (previous != _connections ||
+                          wasFriends != _friendsOnly) {
+                        setState(() {
+                          posts = [];
+                          morePosts = false;
+                          loading = true;
+                          loadingMore = false;
+                        });
+                        _load();
+                      }
+                    },
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _filter == key
+                                ? socoBlue
+                                : Colors.transparent,
+                            width: _filter == key ? 2 : 0,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Text(
-                      tr(context, key),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: _filter == key
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: _filter == key
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
+                      child: Text(
+                        tr(context, key),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: _filter == key
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: _filter == key
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
