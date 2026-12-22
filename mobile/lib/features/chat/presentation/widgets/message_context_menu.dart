@@ -59,13 +59,14 @@ Future<String?> showMessageContextMenu(
   required Widget preview,
   required Offset position,
   required bool canCopy,
+  bool canSave = false,
   String? selectedReaction,
   String? translationAction,
   required bool isPinned,
   bool mine = false,
 }) {
-  final reply = tr(context, 'feed.reply');
-  final copy = tr(context, 'common.copy');
+  final reply = tr(context, 'chat.actions.reply');
+  final copy = tr(context, 'chat.actions.copy');
   final localizations = MaterialLocalizations.of(context);
   final more = localizations.moreButtonTooltip;
   HapticFeedback.selectionClick();
@@ -356,6 +357,14 @@ Future<String?> showMessageContextMenu(
                                                 'forward',
                                               ),
                                               separator(),
+                                              if (canSave) ...[
+                                                action(
+                                                  tr(context, 'chat.saveText'),
+                                                  LucideIcons.bookmark,
+                                                  'save',
+                                                ),
+                                                separator(),
+                                              ],
                                               action(
                                                 labels[isPinned
                                                     ? 'unpin'
@@ -367,16 +376,20 @@ Future<String?> showMessageContextMenu(
                                                 if (canCopy) ...[
                                                   separator(),
                                                   action(
-                                                    tr(context, 'common.edit'),
+                                                    tr(
+                                                      context,
+                                                      'chat.actions.edit',
+                                                    ),
                                                     LucideIcons.pencil,
                                                     'edit',
                                                   ),
                                                 ],
                                                 separator(),
                                                 action(
-                                                  locale == 'vi'
-                                                      ? 'Thu hồi'
-                                                      : 'Unsend',
+                                                  tr(
+                                                    context,
+                                                    'chat.actions.recall',
+                                                  ),
                                                   LucideIcons.trash2,
                                                   'recall',
                                                   destructive: true,
