@@ -270,5 +270,15 @@ export default {
   "feed.storyReplyFailed": "Couldn't prepare the story reply. Try again.",
   "feed.storyReplyEncrypted": "This conversation requires encryption. Send from Chat when your device is ready.",
   "feed.storyReplyQueueFailed": "Couldn't save the reply to the queue. Your draft is still here.",
-  "feed.storyReplyQueued": "Reply queued for delivery."
+  "feed.storyReplyQueued": "Reply queued for delivery.",
+  "feed.events.title": "Events",
+  "feed.events.titlePlaceholder": "Event title",
+  "feed.events.locationPlaceholder": "Location",
+  "feed.events.create": "Create",
+  "feed.events.loading": "Loading events...",
+  "feed.events.empty": "No events yet.",
+  "feed.events.counts": "{going} going · {interested} interested",
+  "feed.events.rsvp.going": "Going",
+  "feed.events.rsvp.interested": "Interested",
+  "feed.events.rsvp.declined": "Not going"
 } as const

@@ -14,12 +14,14 @@ export type SavedPlace = {
   createdAt: string;
 };
 
-export function listSavedPlaces(request: ApiRequest, category?: PlaceCategory): Promise<SavedPlace[]> {
+export async function listSavedPlaces(request: ApiRequest, category?: PlaceCategory): Promise<SavedPlace[]> {
   const query = category ? `?category=${encodeURIComponent(category)}` : "";
-  return request(`/api/places/saved${query}`, { cache: "no-store" });
+  const res = await request(`/api/places/saved${query}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SavedPlace[];
 }
 
-export function savePlace(
+export async function savePlace(
   request: ApiRequest,
   body: {
     placeKey?: string;
@@ -31,9 +33,16 @@ export function savePlace(
     lng?: number;
   },
 ): Promise<SavedPlace> {
-  return request("/api/places/saved", { method: "POST", body });
+  const res = await request("/api/places/saved", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SavedPlace;
 }
 
-export function deleteSavedPlace(request: ApiRequest, id: number): Promise<void> {
-  return request(`/api/places/saved/${id}`, { method: "DELETE" });
+export async function deleteSavedPlace(request: ApiRequest, id: number): Promise<void> {
+  const res = await request(`/api/places/saved/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }

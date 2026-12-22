@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { Plus, Search, Pin, RefreshCw, Images, Users, Languages, MoreHorizontal, X, UserPlus, Check, SmilePlus, LoaderCircle, Ban, Hash, CornerUpLeft, Forward, ShieldAlert } from "lucide-react";
+import { Plus, Search, Pin, RefreshCw, Images, Users, Languages, MoreHorizontal, X, UserPlus, Check, SmilePlus, LoaderCircle, Ban, Hash, CornerUpLeft, Forward, ShieldAlert, Lock } from "lucide-react";
 import UiIcon from "../../../shared/ui/UiIcon";
 import UserAvatar from "../../../shared/ui/UserAvatar";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
@@ -61,6 +61,10 @@ import PinnedItemsPanel from "./PinnedItemsPanel";
 import type { ChatSectionProps as ChatViewProps } from "./ChatSectionProps";
 import { useChatDragSurface } from "../hooks/useChatDragSurface";
 import { useChatSectionPanels } from "../hooks/useChatSectionPanels";
+import { useChatTyping } from "../hooks/useChatTyping";
+import TypingIndicator from "./TypingIndicator";
+import ChatLockDialog from "./ChatLockDialog";
+import { getChatLockStatus, setChatLockPin, unlockChatLock } from "../api/chatLock";
 import { useMessageLongPress } from "../hooks/useMessageLongPress";
 import useSlidingPill from "../../../shared/ui/useSlidingPill";
 
@@ -248,6 +252,47 @@ export default function ChatSection({
   const { apiFetch } = useApi()
   const { setNotice } = useNotice()
   const { session } = useSession()
+  const { typingNames, notifyTyping } = useChatTyping(apiFetch, activeConversationId)
+  const [chatLockOpen, setChatLockOpen] = useState(false)
+  const [chatLockMode, setChatLockMode] = useState<"setup" | "unlock">("unlock")
+  const [chatLockError, setChatLockError] = useState("")
+  const [chatLockBusy, setChatLockBusy] = useState(false)
+
+  useEffect(() => {
+    if (activeConversationId && messageText.trim()) notifyTyping()
+  }, [activeConversationId, messageText, notifyTyping])
+
+  const openChatLockDialog = useCallback(async () => {
+    setChatLockError("")
+    try {
+      const status = await getChatLockStatus(apiFetch)
+      setChatLockMode(status.enabled ? "unlock" : "setup")
+    } catch {
+      setChatLockMode("unlock")
+    }
+    setChatLockOpen(true)
+  }, [apiFetch])
+
+  const handleChatLockSubmit = useCallback(async (payload: { pin: string; password?: string }) => {
+    setChatLockBusy(true)
+    setChatLockError("")
+    try {
+      const res = chatLockMode === "setup"
+        ? await setChatLockPin(apiFetch, payload)
+        : await unlockChatLock(apiFetch, payload.pin)
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        setChatLockError(body?.error || `HTTP ${res.status}`)
+        return
+      }
+      setChatLockOpen(false)
+      void refreshConversations()
+    } catch (error) {
+      setChatLockError(error instanceof Error ? error.message : "Request failed")
+    } finally {
+      setChatLockBusy(false)
+    }
+  }, [apiFetch, chatLockMode, refreshConversations])
 
   const {
     beginConversationLongPress, beginMessageLongPress, cancelConversationLongPress,
@@ -310,9 +355,21 @@ export default function ChatSection({
     : conversationCategories.selected === null ? conversationLoadingMore : conversationCategories.loading;
   const railLoadMore = () => conversationListSearch.active ? conversationListSearch.loadMore()
     : conversationCategories.selected === null ? loadMoreConversations() : conversationCategories.load(true);
-  const railCategoryControls = <ConversationRailControls
-    filter={chatListFilter} onFilterChange={setChatListFilter}
-    categories={conversationCategories} search={conversationListSearch} mode="category" />;
+  const railCategoryControls = <div className="flex items-center gap-ui-1">
+    <div className="min-w-0 flex-1">
+      <ConversationRailControls
+        filter={chatListFilter} onFilterChange={setChatListFilter}
+        categories={conversationCategories} search={conversationListSearch} mode="category" />
+    </div>
+    <button
+      type="button"
+      aria-label={trUi("chat.lock.openButton")}
+      onClick={() => void openChatLockDialog()}
+      className="inline-flex size-control-md shrink-0 items-center justify-center rounded-ui-md border border-border bg-card text-muted-foreground hover:text-primary"
+    >
+      <Lock className="size-icon-sm" aria-hidden="true" />
+    </button>
+  </div>;
   const [groupPhotoBusy, setGroupPhotoBusy] = useState(false);
   const [railListOpen, setRailListOpen] = useState(false);
   const railSelectedLocally = useRef<number | null>(null);
@@ -1066,6 +1123,8 @@ export default function ChatSection({
                       )}
                     </div>
                   ) : (mlsPilotMode === 'e2ee' || mlsPilotMode === 'pending') ? null : (
+                  <>
+                  <TypingIndicator names={typingNames} />
                   <MessageComposer
                 key={`${activeConversationId}:${selectedChannelId}`}
                 activeConversation={activeConversation}
@@ -1093,10 +1152,19 @@ export default function ChatSection({
                 setNotice={setNotice}
                 setReplyingTo={setReplyingTo}
               />
+                  </>
 
                   )}
                 </>
               )}
+              <ChatLockDialog
+                open={chatLockOpen}
+                mode={chatLockMode}
+                error={chatLockError}
+                busy={chatLockBusy}
+                onSubmit={handleChatLockSubmit}
+                onClose={() => setChatLockOpen(false)}
+              />
             </section>
             {activeConversation && conversationDetailsOpen && (
               <ConversationDetailsPanel

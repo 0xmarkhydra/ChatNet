@@ -9,6 +9,7 @@ import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
 import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
+import SavedPlacesPanel from './SavedPlacesPanel'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
@@ -16,13 +17,14 @@ import '../styles/explore-page.css'
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
-type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
+type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'saved' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
   { id: 'recent', title: 'discover.recent' },
+  { id: 'saved', title: 'discover.savedPlaces.title' },
   { id: 'interpretation', title: 'calls.ambientTab' },
 ]
 
@@ -207,6 +209,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
           title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
+        {tab === 'saved' && <SavedPlacesPanel request={props.request} />}
         {tab === 'people' && people}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}
       </div>

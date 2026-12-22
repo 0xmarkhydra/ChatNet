@@ -5,6 +5,7 @@ import type { FriendConnection, FriendSearchResult } from '../../contacts'
 import { SearchField } from '../../../shared/ui/search-field'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
+import SocialEventsPanel from './SocialEventsPanel'
 
 type Props = {
   username: string
@@ -114,6 +115,7 @@ export default function SocialFeedSidebar({
         </div>
       </section>
       {communityCard}
+      <SocialEventsPanel request={request} />
     </aside>
   )
 }

@@ -16,11 +16,13 @@ export type SocialEvent = {
   createdAt: string;
 };
 
-export function listSocialEvents(request: ApiRequest): Promise<SocialEvent[]> {
-  return request("/api/feed/events", { cache: "no-store" });
+export async function listSocialEvents(request: ApiRequest): Promise<SocialEvent[]> {
+  const res = await request("/api/feed/events", { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SocialEvent[];
 }
 
-export function createSocialEvent(
+export async function createSocialEvent(
   request: ApiRequest,
   body: {
     title: string;
@@ -30,13 +32,25 @@ export function createSocialEvent(
     conversationId?: number;
   },
 ): Promise<SocialEvent> {
-  return request("/api/feed/events", { method: "POST", body });
+  const res = await request("/api/feed/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SocialEvent;
 }
 
-export function rsvpSocialEvent(
+export async function rsvpSocialEvent(
   request: ApiRequest,
   eventId: number,
   status: EventRSVPStatus,
 ): Promise<{ eventId: number; status: EventRSVPStatus }> {
-  return request(`/api/feed/events/${eventId}/rsvp`, { method: "POST", body: { status } });
+  const res = await request(`/api/feed/events/${eventId}/rsvp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as { eventId: number; status: EventRSVPStatus };
 }

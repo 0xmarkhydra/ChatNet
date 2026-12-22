@@ -311,4 +311,5 @@ export default {
   "chat.lock.cancel": "Hủy",
   "chat.lock.save": "Lưu PIN",
   "chat.lock.unlock": "Mở khóa",
+  "chat.lock.openButton": "Trò chuyện đã khóa",
 } as const
