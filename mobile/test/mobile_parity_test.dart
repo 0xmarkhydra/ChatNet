@@ -597,6 +597,12 @@ void main() {
       expect(railVisibleWidth(), closeTo(72, 1));
       expect(tester.getSize(channel).width, closeTo(318, 1));
       expect(tester.getSize(rail).width, closeTo(390, 1));
+      double railTextOpacity(int id) => tester
+          .widget<AnimatedOpacity>(find.byKey(ValueKey('rail-text-$id')))
+          .opacity;
+      // No clipped room names or previews peek out beside the picker.
+      expect(railTextOpacity(1), 0);
+      expect(railTextOpacity(2), 0);
       expect(tester.getSize(groupRow), expandedRowSize);
       expect(tester.element(groupRow), same(expandedRowElement));
       expect(tester.getSize(directRow), directSize);
@@ -614,6 +620,7 @@ void main() {
       expect(tester.getSize(groupRow), expandedRowSize);
       await tester.pumpAndSettle();
       expect(railVisibleWidth(), closeTo(390, 1));
+      expect(railTextOpacity(1), 1);
       expect(find.byKey(const ValueKey('topic-group-back')), findsNothing);
       expect(find.byKey(const ValueKey('topic-group-menu')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-header-slot')), findsOneWidget);
