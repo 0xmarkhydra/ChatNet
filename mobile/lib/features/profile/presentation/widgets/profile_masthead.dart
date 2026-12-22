@@ -90,9 +90,86 @@ class ProfileMasthead extends StatelessWidget {
                     clipper: const ProfileCoverWaveClipper(geometry: geometry),
                     child: DecoratedBox(
                       key: const ValueKey('profile-cover'),
-                      decoration: const BoxDecoration(gradient: socoGradient),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: dark
+                              ? const [
+                                  Color(0xFF0B1224),
+                                  Color(0xFF162447),
+                                  Color(0xFF2E1E5C),
+                                ]
+                              : const [
+                                  Color(0xFF0F2046),
+                                  Color(0xFF1D3B78),
+                                  Color(0xFF3B2675),
+                                ],
+                          stops: const [0.0, 0.55, 1.0],
+                        ),
+                      ),
                       child: coverUrl == null || coverUrl!.isEmpty
-                          ? null
+                          ? Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Positioned(
+                                  right: -44,
+                                  top: -54,
+                                  child: Container(
+                                    width: 190,
+                                    height: 190,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Color(0x2E38BDF8),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: -30,
+                                  bottom: -55,
+                                  child: Container(
+                                    width: 170,
+                                    height: 170,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Color(0x30A78BFA),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: -12,
+                                  top: -22,
+                                  child: Container(
+                                    width: 210,
+                                    height: 210,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.08,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 18,
+                                  top: 8,
+                                  child: Container(
+                                    width: 150,
+                                    height: 150,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.05,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
                           : FeedAttachmentImage(
                               attachment: {'url': coverUrl!},
                               fit: BoxFit.cover,

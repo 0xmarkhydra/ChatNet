@@ -780,33 +780,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         widget.onSearchScopeChanged?.call();
                         setState(() => _profileTab = tab.$1);
                       },
-                      child: Container(
-                        height: 46,
+                      child: Stack(
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
+                        children: [
+                          Text(
+                            tr(context, tab.$2),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: _profileTab == tab.$1
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
                               color: _profileTab == tab.$1
-                                  ? activeColor
-                                  : Colors.transparent,
-                              width: _profileTab == tab.$1 ? 2 : 0,
+                                  ? colors.onSurface
+                                  : colors.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                        child: Text(
-                          tr(context, tab.$2),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: _profileTab == tab.$1
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: _profileTab == tab.$1
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
+                          if (_profileTab == tab.$1)
+                            Positioned(
+                              bottom: 0,
+                              child: Container(
+                                width: 42,
+                                height: 2.5,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(2),
+                                  gradient: dark
+                                      ? const LinearGradient(
+                                          colors: [
+                                            Color(0xFF38BDF8),
+                                            Color(0xFF6366F1),
+                                          ],
+                                        )
+                                      : null,
+                                  color: dark ? null : activeColor,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
