@@ -6248,7 +6248,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             activityMarker(event),
           if (marker)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
+              padding: EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
                   Expanded(child: Divider()),
