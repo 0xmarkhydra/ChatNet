@@ -255,11 +255,24 @@ void main() {
         tester.getSize(unavailable).height,
         lessThan(tester.getSize(allowed).height),
       );
-      expect(tester.widget<InkWell>(unavailable).onTap, isNull);
       expect(tester.takeException(), isNull);
       await tester.tap(allowed);
       await tester.pumpAndSettle();
       expect(opened, [7]);
+      // UP-08: an unavailable story opens the expired card, never the story.
+      await tester.tap(unavailable);
+      await tester.pumpAndSettle();
+      expect(opened, [7]);
+      expect(find.byKey(const ValueKey('expired-story-card')), findsOneWidget);
+      expect(find.text('Tin này đã hết hạn'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      final close = find.byKey(const ValueKey('expired-story-close'));
+      await tester.ensureVisible(close);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(close).height, greaterThanOrEqualTo(44));
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('expired-story-card')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

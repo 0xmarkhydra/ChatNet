@@ -8,6 +8,7 @@ import '../../../localization.dart';
 import '../../travel/presentation/travel_hub_screen.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/travel_badge_level.dart';
+import 'screens/travel_badges_screen.dart';
 import 'travel_badge_gallery.dart';
 import 'widgets/travel_passport_theme_sheet.dart';
 
@@ -889,7 +890,12 @@ class _TravelPassportSummaryScreenState
                 ),
               ),
               TextButton(
-                onPressed: () => setState(() => _showBadges = true),
+                key: const ValueKey('travel-summary-badges'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TravelBadgesScreen(api: widget.api),
+                  ),
+                ),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   minimumSize: const Size(0, 36),

@@ -88,6 +88,7 @@ flutter:
     - assets/market-5.png
     - assets/market-6.png
     - assets/market-detail-hero.png
+    - assets/travel_badges/
 
 
   # The following line ensures that the Material Icons font is

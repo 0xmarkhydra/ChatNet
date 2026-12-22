@@ -4843,102 +4843,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       case ChatInfoAction.translation:
         await _showTranslationSettings();
       case ChatInfoAction.callHistory:
-        final conversationId = (room['id'] as num?)?.toInt();
-        if (conversationId != null) {
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(
-              builder: (routeContext) {
-                final theme = Theme.of(routeContext);
-                final colors = theme.colorScheme;
-                final dark = theme.brightness == Brightness.dark;
-                final roomName = room['name']?.toString().trim() ?? '';
-                return Scaffold(
-                  backgroundColor: theme.scaffoldBackgroundColor,
-                  body: SafeArea(
-                    child: Column(
-                      children: [
-                        Container(
-                          key: const ValueKey('call-history-sovo-header'),
-                          constraints: const BoxConstraints(minHeight: 56),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: SocoTokens.space2,
-                            vertical: SocoTokens.space1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surface,
-                            border: Border(
-                              bottom: BorderSide(color: colors.outlineVariant),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                tooltip: tr(routeContext, 'common.back'),
-                                onPressed: () =>
-                                    Navigator.of(routeContext).maybePop(),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: dark
-                                      ? colors.surfaceContainer
-                                      : theme.scaffoldBackgroundColor,
-                                  foregroundColor: colors.onSurface,
-                                  minimumSize: const Size.square(
-                                    SocoTokens.touch,
-                                  ),
-                                  shape: const CircleBorder(),
-                                ),
-                                icon: const AppIcon(
-                                  LucideIcons.arrowLeft,
-                                  size: 18,
-                                ),
-                              ),
-                              const SizedBox(width: SocoTokens.space2),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      tr(routeContext, 'chat.callHistory'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: SocoTokens.subtitle,
-                                        fontWeight: FontWeight.w800,
-                                        color: colors.onSurface,
-                                      ),
-                                    ),
-                                    if (roomName.isNotEmpty)
-                                      Text(
-                                        roomName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: SocoTokens.caption,
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: CallHistoryScreen(
-                            api: widget.api,
-                            conversationId: conversationId,
-                            onOpenConversation: (_) =>
-                                Navigator.of(routeContext).pop(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          );
-        }
+        await openConversationCallHistory(
+          context,
+          api: widget.api,
+          conversation: room,
+        );
       case ChatInfoAction.editPhoto:
         if (canEditPhoto && roomId != null) {
           await _editConversationPhoto(room, channelId, channel);
@@ -6318,14 +6227,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               Container(
                 key: const ValueKey('conversation-header'),
                 constraints: BoxConstraints(minHeight: compact ? 58 : 74),
-                decoration: BoxDecoration(
-                  color: dark ? SocoDarkColors.surface : null,
-                  border: dark
-                      ? const Border(
+                decoration: context.sovo.isDark
+                    ? const BoxDecoration(
+                        color: SocoDarkColors.surface,
+                        border: Border(
                           bottom: BorderSide(color: SocoDarkColors.line),
-                        )
-                      : null,
-                ),
+                        ),
+                      )
+                    : null,
                 padding: EdgeInsets.only(
                   left: compact ? SocoTokens.space1 : 14,
                   right: compact ? SocoTokens.space2 : 14,
@@ -6398,9 +6307,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       child: AppIcon(
                                         LucideIcons.chevronLeft,
                                         size: 24,
-                                        color: dark
-                                            ? colors.onSurface
-                                            : socoBlue,
+                                        color: _tone(socoBlue, (c) => c.text),
                                       ),
                                     ),
                                   ),
@@ -8130,8 +8037,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       unawaited(_runComposerAction(action));
     }
 
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
     return Container(
       key: const ValueKey('composer-menu-panel'),
       color: _tone(Colors.white, (c) => c.surface),
@@ -8207,7 +8112,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: SocoTokens.caption,
-                              color: colors.onSurface,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                         ),

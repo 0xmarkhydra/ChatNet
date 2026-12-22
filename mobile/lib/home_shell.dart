@@ -911,6 +911,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? _expandedHeaderSearch()
         : null,
     actions: [
+      IconButton(
+        key: const ValueKey('header-interpretation'),
+        tooltip: tr(context, 'calls.ambientTab'),
+        onPressed: _openInterpretation,
+        icon: const AppIcon(LucideIcons.languages, size: 20),
+      ),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),

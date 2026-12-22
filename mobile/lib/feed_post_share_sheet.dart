@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
-import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_tokens.dart';
 import 'feed_post_links.dart';
+import 'localization.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Native counterpart to the PWA share/repost dialog. Only server-confirmed
 /// writes update the feed; failed writes preserve the quote draft.
@@ -16,11 +18,19 @@ class FeedPostShareSheet extends StatefulWidget {
     required this.api,
     required this.post,
     required this.onRepostChanged,
+    this.onReact,
+    this.onToggleSave,
   });
 
   final Api api;
   final Json post;
   final Future<void> Function(Json updated) onRepostChanged;
+
+  /// TH-06: the six-emoji tray reacts through the feed's own reaction flow.
+  final Future<void> Function(String emoji)? onReact;
+
+  /// TH-06: the Save tile uses the feed's save action.
+  final Future<void> Function()? onToggleSave;
 
   @override
   State<FeedPostShareSheet> createState() => _FeedPostShareSheetState();
@@ -52,6 +62,49 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         ? original['author']
         : widget.post['author'];
     return postShareUri(target, username: author is String ? author : null);
+  }
+
+  static const reactionEmojis = ['❤️', '👍', '😂', '😮', '😢', '😡'];
+
+  /// Recent rooms for the one-tap "send via Sovo Chat" strip.
+  List<Json> recent = [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.post['visibility'] != 'private') _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final items = objects(
+        await widget.api.request('GET', '/api/conversations?limit=100'),
+      );
+      if (mounted) setState(() => recent = items.take(4).toList());
+    } catch (_) {
+      /* The strip stays empty; "Find a conversation" still works. */
+    }
+  }
+
+  int _reactionCount(String emoji) {
+    for (final item in objects(widget.post['reactions'])) {
+      if (item['emoji'] == emoji) return (item['count'] as num?)?.toInt() ?? 0;
+    }
+    return 0;
+  }
+
+  Future<void> _react(String emoji) async {
+    final react = widget.onReact;
+    if (react == null || busy) return;
+    Navigator.of(context).pop();
+    await react(emoji);
+  }
+
+  Future<void> _toggleSave() async {
+    final save = widget.onToggleSave;
+    if (save == null || busy) return;
+    Navigator.of(context).pop();
+    await save();
   }
 
   @override
@@ -182,9 +235,6 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     final text = quoteController.text.trim();
     final count = text.runes.length;
     final matches = searchController.text.trim().toLowerCase();
@@ -194,47 +244,6 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               (room['name']?.toString() ?? '').toLowerCase().contains(matches),
         )
         .toList();
-    Widget choice(
-      String key,
-      IconData icon,
-      String title,
-      VoidCallback onTap, {
-      String? subtitle,
-    }) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        tileColor: dark ? SocoDarkColors.surfaceSoft : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: dark ? SocoDarkColors.line : socoLine),
-        ),
-        key: ValueKey(key),
-        enabled: !busy,
-        leading: CircleAvatar(
-          backgroundColor: dark ? SocoDarkColors.accentSoft : socoSoftBlue,
-          child: Icon(icon, color: dark ? SocoDarkColors.accentText : socoBlue),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-            color: colors.onSurface,
-          ),
-        ),
-        subtitle: subtitle == null
-            ? null
-            : Text(
-                subtitle,
-                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-              ),
-        trailing: AppIcon(
-          LucideIcons.chevronRight,
-          color: dark ? SocoDarkColors.muted : socoMuted,
-        ),
-        onTap: busy ? null : onTap,
-      ),
-    );
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -262,7 +271,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                     switch (view) {
                       'quote' => 'Đăng lại kèm lời',
                       'chat' => 'Gửi qua chat',
-                      _ => 'Đăng lại (Repost)',
+                      _ => tr(context, 'feed.shareSheet.title'),
                     },
                     style: const TextStyle(
                       fontSize: 19,
@@ -278,41 +287,41 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               ],
             ),
             if (view == 'options') ...[
-              if (repostable) ...[
-                choice(
-                  'feed-repost-quick',
-                  Icons.repeat_rounded,
-                  myRepostId == null ? 'Đăng lại ngay' : 'Bỏ đăng lại',
-                  () => _repost(myRepostId == null ? 'quick' : 'undo'),
-                  subtitle: 'Chia sẻ lên bảng tin của bạn (có thể ẩn đi)',
-                ),
-                choice(
-                  'feed-repost-quote',
-                  Icons.format_quote_rounded,
-                  'Đăng lại kèm lời',
-                  () => setState(() => view = 'quote'),
-                  subtitle: 'Thêm vài lời hoặc ý kiến của bạn khi đăng lại',
-                ),
+              if (widget.onReact != null &&
+                  widget.post['repostKind'] != 'quick') ...[
+                _reactionTray(context),
+                const SizedBox(height: 10),
               ],
-              if (widget.post['visibility'] != 'private')
-                choice(
-                  'feed-share-to-chat',
-                  Icons.chat_bubble_outline_rounded,
-                  'Gửi qua chat',
-                  _openChatPicker,
-                ),
-              choice(
-                'feed-share-copy-link',
-                Icons.link_rounded,
-                'Sao chép liên kết',
-                _copyLink,
-              ),
-              choice(
-                'feed-share-native',
-                Icons.ios_share_rounded,
-                'Chia sẻ qua ứng dụng khác',
-                _nativeShare,
-              ),
+              if (repostable)
+                _card([
+                  _actionRow(
+                    key: 'feed-repost-quick',
+                    icon: LucideIcons.repeat2,
+                    tint: const Color(0xFFEEF4FF),
+                    title: tr(
+                      context,
+                      myRepostId == null
+                          ? 'feed.shareSheet.quickRepost'
+                          : 'feed.shareSheet.undoRepost',
+                    ),
+                    subtitle: tr(context, 'feed.shareSheet.quickRepostHint'),
+                    onTap: () => _repost(myRepostId == null ? 'quick' : 'undo'),
+                  ),
+                  _actionRow(
+                    key: 'feed-repost-quote',
+                    icon: LucideIcons.quote,
+                    tint: const Color(0xFFF4F3FF),
+                    title: tr(context, 'feed.shareSheet.quote'),
+                    subtitle: tr(context, 'feed.shareSheet.quoteHint'),
+                    onTap: () => setState(() => view = 'quote'),
+                  ),
+                ]),
+              if (widget.post['visibility'] != 'private') ...[
+                const SizedBox(height: 10),
+                _chatCard(context),
+              ],
+              const SizedBox(height: 10),
+              _utilityTiles(context),
             ] else if (view == 'quote') ...[
               TextField(
                 key: const ValueKey('feed-repost-quote-input'),
@@ -390,6 +399,336 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _card(List<Widget> children) => Container(
+    decoration: BoxDecoration(
+      color: _surface(context),
+      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+    ),
+    child: Column(children: children),
+  );
+
+  Color _surface(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? Theme.of(context).colorScheme.surfaceContainer
+      : const Color(0xFFF7FAFD);
+
+  Widget _actionRow({
+    required String key,
+    required IconData icon,
+    required Color tint,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      key: ValueKey(key),
+      onTap: busy ? null : onTap,
+      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: dark
+                      ? Theme.of(context).colorScheme.surfaceContainerHigh
+                      : tint,
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
+                ),
+                child: AppIcon(icon, size: 16, color: socoBlue),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppIcon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _reactionTray(BuildContext context) {
+    final mine = widget.post['myReaction']?.toString();
+    return Container(
+      key: const ValueKey('feed-share-reactions'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: _surface(context),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (final emoji in reactionEmojis)
+            Semantics(
+              button: true,
+              selected: mine == emoji,
+              label: '${tr(context, 'feed.like')} $emoji',
+              child: InkResponse(
+                key: ValueKey('feed-share-react-$emoji'),
+                onTap: busy ? null : () => _react(emoji),
+                radius: 26,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 46,
+                    minHeight: 56,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: mine == emoji
+                              ? const Color(0xFFFFF1F4)
+                              : Colors.transparent,
+                        ),
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 20),
+                        ),
+                      ),
+                      if (_reactionCount(emoji) > 0)
+                        Text(
+                          '${_reactionCount(emoji)}',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: mine == emoji
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: mine == emoji
+                                ? SocoTokens.reactionLike
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chatCard(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(15, 4, 8, 10),
+    decoration: BoxDecoration(
+      color: _surface(context),
+      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr(context, 'feed.shareSheet.chatTitle'),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('feed-share-to-chat'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                foregroundColor: socoBlue,
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: busy ? null : _openChatPicker,
+              child: Text(tr(context, 'feed.shareSheet.findChat')),
+            ),
+          ],
+        ),
+        if (recent.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final room in recent) _recentRoom(room),
+                _recentTile(
+                  key: 'feed-share-recent-more',
+                  label: tr(context, 'feed.shareSheet.more'),
+                  avatar: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEEF4FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const AppIcon(
+                      LucideIcons.send,
+                      size: 16,
+                      color: socoBlue,
+                    ),
+                  ),
+                  onTap: _openChatPicker,
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _recentRoom(Json room) {
+    final name = room['name']?.toString() ?? '';
+    return _recentTile(
+      key: 'feed-share-recent-${room['id']}',
+      label: name,
+      avatar: UserAvatar(
+        name: name,
+        size: 44,
+        group: room['type'] == 'group',
+        showShadow: false,
+        fetchProfileImage: !widget.api.isDemo,
+      ),
+      onTap: () => _sendChat(room),
+    );
+  }
+
+  Widget _recentTile({
+    required String key,
+    required String label,
+    required Widget avatar,
+    required VoidCallback onTap,
+  }) => InkWell(
+    key: ValueKey(key),
+    onTap: busy ? null : onTap,
+    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+    child: SizedBox(
+      width: 64,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            avatar,
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 10.5),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _utilityTiles(BuildContext context) {
+    final saved = widget.post['saved'] == true;
+    Widget tile(String key, IconData icon, String label, VoidCallback onTap) =>
+        Expanded(
+          child: Material(
+            color: _surface(context),
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            child: InkWell(
+              key: ValueKey(key),
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+              onTap: busy ? null : onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AppIcon(
+                        icon,
+                        size: 16,
+                        selected: icon == LucideIcons.bookmark && saved,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        if (widget.onToggleSave != null) ...[
+          tile(
+            'feed-share-save',
+            LucideIcons.bookmark,
+            tr(context, saved ? 'feed.unsavePost' : 'feed.savePost'),
+            _toggleSave,
+          ),
+          const SizedBox(width: 8),
+        ],
+        tile(
+          'feed-share-copy-link',
+          LucideIcons.link,
+          tr(context, 'feed.shareSheet.copyLink'),
+          _copyLink,
+        ),
+        const SizedBox(width: 8),
+        tile(
+          'feed-share-native',
+          LucideIcons.share2,
+          tr(context, 'feed.shareSheet.shareOther'),
+          _nativeShare,
+        ),
+      ],
     );
   }
 }
