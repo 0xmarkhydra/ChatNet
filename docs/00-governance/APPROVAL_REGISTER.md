@@ -1,11 +1,11 @@
 ---
 document_id: GOV-APPR-001
 title: Sổ duyệt tài liệu ChatNet
-version: 1.0.1
+version: 1.0.2
 status: Draft
 owner: Engineering Governance
 baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+last_updated: 2026-12-20
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -33,6 +33,14 @@ Các mục dưới đây không được duyệt ngầm theo tài liệu chứa 
 | Quyết định mở TBD-01…05 | [SRS mục 8.1](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd) | Chốt hoặc giữ mở, kèm owner |
 | Lý do gốc của ADR-0002 và ADR-0004 | [ADR-0002](../09-decisions/0002-sse-realtime-delivery.md), [ADR-0004](../09-decisions/0004-multi-process-backend-container.md) | Architect điền mục Phương án |
 | Quyết định mở vận hành OPS-OPEN-01…05 | [Bảo trì và ngừng sử dụng](../08-operations/MAINTENANCE_AND_RETIREMENT.md#7-nội-dung-chưa-có-và-quyết-định-mở) | Chốt owner và số đo |
+
+### Quyết định phạm vi SOVO Mobile
+
+| Phạm vi | Người duyệt | Ngày | Quyết định |
+|---|---|---|---|
+| Thiết kế SOVO Mobile | Chủ sản phẩm, xác nhận trong phiên làm việc | 2026-12-20 | Approved cho thiết kế trước. Phát hành trên store và các quyết định ngoài thiết kế giữ mở để chủ sản phẩm chốt sau. |
+
+Quyết định này ghi nhận phạm vi thiết kế. Phase 1 vẫn là Web và PWA.
 
 ## 3. Bản ghi duyệt
 
@@ -112,6 +120,8 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.0.0 | Documentation Workstream | | | |
 
 ## Lịch sử thay đổi
+
+- 1.0.2 (2026-12-20) — Ghi nhận quyết định phạm vi thiết kế SOVO Mobile.
 
 - 1.0.1 (2026-11-19) — Bổ sung chỉ mục còn thiếu và theo dõi phiên bản mới mà không đổi trạng thái duyệt.
 
