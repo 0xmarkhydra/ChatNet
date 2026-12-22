@@ -7769,60 +7769,82 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       key: const ValueKey('composer-menu-panel'),
       color: _tone(Colors.white, (c) => c.surface),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        childAspectRatio: 1.35,
-        mainAxisSpacing: SocoTokens.space2,
-        crossAxisSpacing: SocoTokens.space2,
-        children: [
-          for (final item in <(String, String, IconData)>[
-            ('media', 'Ảnh / video', LucideIcons.images),
-            ('file', 'Tệp', LucideIcons.paperclip),
-            ('voice', 'Ghi âm', LucideIcons.mic),
-            ('@tab:emoji', 'Emoji', LucideIcons.smile),
-            ('sticker', 'Sticker', LucideIcons.sticker),
-            ('gif', 'GIF', LucideIcons.imagePlay),
-            ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
-            ('contact', tr(context, 'chat.contactCard'), LucideIcons.userRound),
-            ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
-            if (room['type'] == 'group') ...[
-              ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
-              ('note', 'Ghi chú nhóm', LucideIcons.fileText),
-              ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
-            ],
-          ])
-            Material(
-              color: _tone(socoCanvas, (c) => c.surface2),
-              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                onTap: () => onPick(item.$1),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      item.$3,
-                      color: _tone(socoBlue, (c) => c.accent),
-                      size: SocoTokens.iconLg,
-                    ),
-                    const SizedBox(height: SocoTokens.space1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        item.$2,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: SocoTokens.caption),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Tiles keep their usual shape, but grow with larger text so the
+          // two-line labels never clip (Emoji, voice etc. live only here).
+          final cellWidth = (constraints.maxWidth - SocoTokens.space2 * 2) / 3;
+          final labelHeight =
+              MediaQuery.textScalerOf(context).scale(SocoTokens.caption) *
+              1.35 *
+              2;
+          final needed =
+              SocoTokens.iconLg + SocoTokens.space1 + labelHeight + 12;
+          final extent = needed > cellWidth / 1.35 ? needed : cellWidth / 1.35;
+          return GridView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisExtent: extent,
+              mainAxisSpacing: SocoTokens.space2,
+              crossAxisSpacing: SocoTokens.space2,
             ),
-        ],
+            children: [
+              for (final item in <(String, String, IconData)>[
+                ('media', 'Ảnh / video', LucideIcons.images),
+                ('file', 'Tệp', LucideIcons.paperclip),
+                ('voice', 'Ghi âm', LucideIcons.mic),
+                ('@tab:emoji', 'Emoji', LucideIcons.smile),
+                ('sticker', 'Sticker', LucideIcons.sticker),
+                ('gif', 'GIF', LucideIcons.imagePlay),
+                ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
+                (
+                  'contact',
+                  tr(context, 'chat.contactCard'),
+                  LucideIcons.userRound,
+                ),
+                ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
+                if (room['type'] == 'group') ...[
+                  ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
+                  ('note', 'Ghi chú nhóm', LucideIcons.fileText),
+                  ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
+                ],
+              ])
+                Material(
+                  color: _tone(socoCanvas, (c) => c.surface2),
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                    onTap: () => onPick(item.$1),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIcon(
+                          item.$3,
+                          color: _tone(socoBlue, (c) => c.accent),
+                          size: SocoTokens.iconLg,
+                        ),
+                        const SizedBox(height: SocoTokens.space1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            item.$2,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: SocoTokens.caption,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
