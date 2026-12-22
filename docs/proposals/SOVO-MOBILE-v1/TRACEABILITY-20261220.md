@@ -268,3 +268,19 @@ Master chọn làm bảng tin Threads trước huy hiệu du lịch.
 - API: `POST /api/posts/{id}/thread-parts` với `{position, content}`; chỉ tác giả, không áp dụng cho bài đăng lại; gửi lại đúng phần đã lưu trả 200, sai thứ tự trả 409. Bài trả về có `threadParts`.
 - Đánh số 040 để không trùng 029–039 đã có trên `main`. Khi đưa nhánh vào `main` cần gộp danh sách embed trong `internal/database/migrate.go`.
 - Kiểm tra: `go test -p 1 ./...` với PostgreSQL 16 tạm thời, tất cả đạt (gồm test tích hợp mới).
+
+## Trang 07b — Huy hiệu du lịch (22/12/2026)
+
+Master chọn làm theo 6 mẫu thiết kế (Khởi hành, Xuyên Việt, Đông Á, 10 Quốc gia, Ẩm thực, Toàn cầu).
+
+| Mã | Trạng thái | Ghi chú |
+|---|---|---|
+| BD-00 | Xong (bản đầu) | 6 huy hiệu ghép lớp đế + biểu tượng (ảnh 256px nén, tổng khoảng 180 KB), hào quang, sao, ánh holo. Huy hiệu chưa mở chuyển xám và ẩn lớp hiệu ứng. Chuyển động chỉ chạy ở thẻ ghim và màn chi tiết, tắt khi máy bật giảm chuyển động. Chưa có nghiêng máy 3D. |
+| BG-01 | Xong | Màn Huy hiệu: thẻ ghim, cấp độ và thanh XP, lọc Tất cả / Đã mở / Đang cày / Hiếm, lưới 3 cột (2 cột khi máy hẹp). Mở từ màn Travel Passport. Chưa đổi thành 4 tab Việt Nam / Thế giới / Huy hiệu / Dấu mộc. |
+| BG-02 | Một phần | Chi tiết: huy hiệu lớn, độ hiếm, XP, ngày mở, tiêu chí và nút ghim / bỏ ghim. Không làm bảng "5 lớp hoạt họa" (công cụ thiết kế) và nút "Chia sẻ lên Threads". |
+| BG-03 | Chưa làm | Màn chúc mừng lên cấp. |
+| COMP-01 | Xong | Thẻ đã mở, đang ghim, đang cày (thanh tiến độ), chưa mở, sắp ra mắt; khung xương khi tải. |
+| COMP-02 | Một phần | Độ hiếm và thanh XP có trong màn Huy hiệu. Chưa gắn huy hiệu lên hồ sơ và bảng tin. |
+| Backend | Xong | `badgeProgress`, `level`, `pinnedBadge` trong API hộ chiếu; `PUT /api/feed/travel/me/pinned-badge`; migration 041 thêm cột `pinned_badge`. Trường `badges` cũ giữ nguyên. Tiến độ tính từ check-in đã xác minh, không lưu trạng thái mở khóa. |
+
+Luật đạt: Khởi hành = check-in đầu tiên; Xuyên Việt = 10 tỉnh; Đông Á = 3 trong CN, HK, JP, KP, KR, MN, MO, TW; 10 Quốc gia = 10 nước; Toàn cầu = 25 nước (theo 3 màn thiết kế; ma trận LAYERS-02 ghi "5 châu lục"); Ẩm thực chờ Master duyệt luật. Cấp độ: XP theo độ hiếm (100 / 250 / 500 / 1000), mốc 500 / 1200 / 2000 / 3000 / 5000. Với 6 huy hiệu, tối đa 2.600 XP (Lv.3 Vàng); Lv.4–5 cần thêm huy hiệu trong bộ 12.
