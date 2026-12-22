@@ -4,6 +4,27 @@ import 'package:soco/models/contact_models.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
 void main() {
+  test('active friends precede recent, older and unknown offline times', () {
+    final people = <Map<String, dynamic>>[
+      {'username': 'amy'},
+      {'username': 'bob', 'offlineSince': 100},
+      {'username': 'zoe', 'online': true},
+      {'username': 'dan', 'offlineSince': 200},
+      {'username': 'cam', 'offlineSince': 200},
+      {'username': 'eve', 'blockedByMe': true, 'offlineSince': 300},
+    ];
+    expect(filterFriends(people).map((p) => p['username']), [
+      'zoe',
+      'cam',
+      'dan',
+      'bob',
+      'amy',
+      'eve',
+    ]);
+    people.first['online'] = true;
+    expect(filterFriends(people).first, same(people.first));
+  });
+
   final now = DateTime.utc(2026, 12, 17);
   final epoch = now.millisecondsSinceEpoch ~/ 1000;
   String label(Map<String, dynamic> person, [String locale = 'vi']) =>
