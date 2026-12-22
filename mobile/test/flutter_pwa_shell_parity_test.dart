@@ -157,7 +157,7 @@ void main() {
 
     final categoryStrip = find.byKey(const ValueKey('explore-fixed-tabs'));
     expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
-    expect(categoryStrip, findsNothing);
+    expect(categoryStrip.hitTestable(), findsOneWidget);
 
     tester.view.physicalSize = const Size(880, 760);
     await tester.pumpAndSettle();
@@ -215,7 +215,10 @@ void main() {
 
     final scroller = find.byKey(const ValueKey('explore-compact-all'));
     expect(find.byKey(const ValueKey('explore-back')), findsNothing);
-    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('explore-fixed-tabs')).hitTestable(),
+      findsOneWidget,
+    );
 
     final footer = find.byKey(const ValueKey('bottom-navigation'));
     final visibleFooterTop = tester.getTopLeft(footer).dy;
@@ -253,7 +256,10 @@ void main() {
       0,
     );
     expect(find.byKey(const ValueKey('explore-back')), findsNothing);
-    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('explore-fixed-tabs')).hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
     final reverse = await tester.startGesture(tester.getCenter(scroller));
     await reverse.moveBy(const Offset(0, 24));
