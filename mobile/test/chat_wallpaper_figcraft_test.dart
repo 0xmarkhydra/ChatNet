@@ -7,6 +7,8 @@ import 'package:soco/demo.dart';
 import 'package:soco/features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'package:soco/presentation/chat_information_sheet.dart';
 
+import 'support/light_theme.dart';
+
 class _WallpaperApi extends DemoApi {
   final writes = <(String, Json?)>[];
   bool reject = false;
@@ -130,6 +132,7 @@ void main() {
             tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
           );
         }
+        useLightTheme();
         final api = _WallpaperApi()..stories.clear();
         await tester.pumpWidget(SocoApp(api: api));
         await tester.pumpAndSettle();

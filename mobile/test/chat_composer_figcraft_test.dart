@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 
+import 'support/light_theme.dart';
+
 void main() {
   for (final width in [390.0, 320.0]) {
     testWidgets('CH-02a composer keeps actions and sends at $width px', (
@@ -16,6 +18,7 @@ void main() {
         disableAnimations: width == 320,
       );
       addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      useLightTheme();
       final api = DemoApi();
       // Exercise composer transitions without unrelated repeating story rings.
       api.stories.clear();

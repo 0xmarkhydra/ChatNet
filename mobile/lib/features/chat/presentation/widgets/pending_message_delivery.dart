@@ -24,7 +24,14 @@ class PendingMessageDelivery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final color = failed ? SocoTokens.danger : socoMuted;
+    final danger = context.sovo.isDark
+        ? Theme.of(context).colorScheme.error
+        : SocoTokens.danger;
+    final color = failed
+        ? danger
+        : context.sovo.isDark
+        ? context.sovo.text2
+        : socoMuted;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -55,7 +62,7 @@ class PendingMessageDelivery extends StatelessWidget {
             icon: const AppIcon(LucideIcons.refreshCw, size: 14),
             label: Text(retryLabel),
             style: TextButton.styleFrom(
-              foregroundColor: SocoTokens.danger,
+              foregroundColor: danger,
               minimumSize: const Size(44, 44),
               padding: const EdgeInsets.symmetric(horizontal: 8),
             ),

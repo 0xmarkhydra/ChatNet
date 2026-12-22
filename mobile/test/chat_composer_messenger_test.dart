@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/chat_gesture_harness.dart';
+import 'support/light_theme.dart';
 
 const _input = ValueKey('composer-message-input');
 const _plus = ValueKey('composer-plus-action');
@@ -14,10 +15,8 @@ void main() {
   testWidgets('composer is a slim borderless pill on the chat background', (
     tester,
   ) async {
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    useLightTheme();
     final api = RecordingApi();
-    api.preferences['theme'] = 'dark';
     await openChat(tester, api);
 
     final bar = tester.widget<Container>(
