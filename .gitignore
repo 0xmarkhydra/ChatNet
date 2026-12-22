@@ -25,3 +25,4 @@ desktop/.vite/
 /backend/gateway
 /backend/translate
 /backend/seed
+.tmp/
