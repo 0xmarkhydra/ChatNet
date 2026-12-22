@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/mobile_page_header.dart';
 
 void main() {
   for (final width in [320.0, 740.0, 1024.0]) {
@@ -63,13 +64,19 @@ void main() {
       for (final (destination, action, height) in [
         ('nav-chat', 'header-notifications', 170.0),
         ('nav-contacts', 'contacts-search-open', null),
-        ('nav-feed', 'feed-communities-toggle', 68.0),
-        ('nav-profile', 'profile-settings-open', null),
-        ('nav-discover', 'explore-compact-search', null),
-        ('explore-market', 'market-header-cart', 68.0),
+        ('nav-feed', 'feed-communities-toggle', 112.0),
+        ('nav-profile', 'profile-settings-open', 60.0),
+        ('nav-travel', 'journey-header-card', 60.0),
+        ('nav-discover', 'explore-compact-search', 112.0),
+        ('explore-market', 'market-header-cart', 60.0),
       ]) {
         await tester.tap(key(destination).hitTestable());
         await tester.pumpAndSettle();
+        expect(
+          find.byType(MobilePageHeader),
+          findsOneWidget,
+          reason: destination,
+        );
         final header = key('web-appbar');
         if (height != null) {
           expect(header, findsOneWidget, reason: destination);

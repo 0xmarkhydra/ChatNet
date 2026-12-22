@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/mobile_page_header.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
@@ -198,48 +200,64 @@ class _JourneyPageState extends State<JourneyPage> {
       5: 'notes',
       8: 'invitations',
     }[index];
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        backgroundColor: colors.surface,
-        foregroundColor: colors.onSurface,
-        leading: secondary ? BackButton(onPressed: () => go(0)) : null,
-        title: Text(
-          t(secondary ? _tabs[index].$1 : 'Journey'),
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0,
-            height: 1.2,
+    final actions = <Widget>[
+      if (tripTab)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          child: FilledButton.icon(
+            onPressed: () => createTrip(context),
+            icon: const Icon(Icons.add, size: 17),
+            label: Text(t('CreateTripShort')),
           ),
         ),
-        actions: [
-          if (tripTab)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: FilledButton.icon(
-                onPressed: () => createTrip(context),
-                icon: const Icon(Icons.add, size: 17),
-                label: Text(t('CreateTripShort')),
+      if (!tripTab)
+        IconButton(
+          key: const ValueKey('journey-header-card'),
+          tooltip: t('Card'),
+          onPressed: () => go(9),
+          icon: const AppIcon(LucideIcons.bookOpen),
+        ),
+      if (!tripTab && widget.onCheckIn != null)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          child: FilledButton.icon(
+            onPressed: widget.onCheckIn,
+            icon: const AppIcon(LucideIcons.mapPinPlus, size: 18),
+            label: Text(t('CheckIn')),
+          ),
+        ),
+    ];
+    final leading = secondary ? BackButton(onPressed: () => go(0)) : null;
+    final title = t(secondary ? _tabs[index].$1 : 'Journey');
+    return Scaffold(
+      appBar: MediaQuery.sizeOf(context).width <= 760
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(MobilePageHeader.height),
+              child: SafeArea(
+                bottom: false,
+                child: MobilePageHeader(
+                  title: title,
+                  leading: leading,
+                  actions: actions,
+                ),
               ),
-            ),
-          if (!tripTab)
-            IconButton(
-              tooltip: t('Card'),
-              onPressed: () => go(9),
-              icon: const AppIcon(LucideIcons.bookOpen),
-            ),
-          if (!tripTab && widget.onCheckIn != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: FilledButton.icon(
-                onPressed: widget.onCheckIn,
-                icon: const AppIcon(LucideIcons.mapPinPlus, size: 18),
-                label: Text(t('CheckIn')),
+            )
+          : AppBar(
+              titleSpacing: 12,
+              backgroundColor: colors.surface,
+              foregroundColor: colors.onSurface,
+              leading: leading,
+              title: Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0,
+                  height: 1.2,
+                ),
               ),
+              actions: actions,
             ),
-        ],
-      ),
       body: SafeArea(
         top: false,
         child: Column(

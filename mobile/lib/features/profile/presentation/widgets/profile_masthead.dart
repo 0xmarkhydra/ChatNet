@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/mobile_page_header.dart';
+
 import '../../../../theme.dart';
 import '../../../feed/presentation/widgets/feed_attachment_image.dart';
 import '../../../../widgets.dart';
@@ -78,7 +80,7 @@ class ProfileMasthead extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (inline)
-            const SizedBox(height: 52)
+            const SizedBox(height: MobilePageHeader.height + 4)
           else
             SizedBox(
               height: geometry.height,
