@@ -110,6 +110,9 @@ var travelPassportSQL string
 //go:embed migrations/040_post_thread_parts.sql
 var postThreadPartsSQL string
 
+//go:embed migrations/041_travel_pinned_badge.sql
+var travelPinnedBadgeSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -225,6 +228,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, postThreadPartsSQL); err != nil {
 		return fmt.Errorf("apply post thread parts migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPinnedBadgeSQL); err != nil {
+		return fmt.Errorf("apply travel pinned badge migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
