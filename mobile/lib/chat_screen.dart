@@ -7600,56 +7600,82 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       key: const ValueKey('composer-menu-panel'),
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        childAspectRatio: 1.35,
-        mainAxisSpacing: SocoTokens.space2,
-        crossAxisSpacing: SocoTokens.space2,
-        children: [
-          for (final item in <(String, String, IconData)>[
-            ('media', 'Ảnh / video', LucideIcons.images),
-            ('file', 'Tệp', LucideIcons.paperclip),
-            ('voice', 'Ghi âm', LucideIcons.mic),
-            ('@tab:emoji', 'Emoji', LucideIcons.smile),
-            ('sticker', 'Sticker', LucideIcons.sticker),
-            ('gif', 'GIF', LucideIcons.imagePlay),
-            ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
-            ('contact', tr(context, 'chat.contactCard'), LucideIcons.userRound),
-            ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
-            if (room['type'] == 'group') ...[
-              ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
-              ('note', 'Ghi chú nhóm', LucideIcons.fileText),
-              ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
-            ],
-          ])
-            Material(
-              color: socoCanvas,
-              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                onTap: () => onPick(item.$1),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(item.$3, color: socoBlue, size: SocoTokens.iconLg),
-                    const SizedBox(height: SocoTokens.space1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        item.$2,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: SocoTokens.caption),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Tiles keep their usual shape, but grow with larger text so the
+          // two-line labels never clip (Emoji, voice etc. live only here).
+          final cellWidth = (constraints.maxWidth - SocoTokens.space2 * 2) / 3;
+          final labelHeight =
+              MediaQuery.textScalerOf(context).scale(SocoTokens.caption) *
+              1.35 *
+              2;
+          final needed =
+              SocoTokens.iconLg + SocoTokens.space1 + labelHeight + 12;
+          final extent = needed > cellWidth / 1.35 ? needed : cellWidth / 1.35;
+          return GridView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisExtent: extent,
+              mainAxisSpacing: SocoTokens.space2,
+              crossAxisSpacing: SocoTokens.space2,
             ),
-        ],
+            children: [
+              for (final item in <(String, String, IconData)>[
+                ('media', 'Ảnh / video', LucideIcons.images),
+                ('file', 'Tệp', LucideIcons.paperclip),
+                ('voice', 'Ghi âm', LucideIcons.mic),
+                ('@tab:emoji', 'Emoji', LucideIcons.smile),
+                ('sticker', 'Sticker', LucideIcons.sticker),
+                ('gif', 'GIF', LucideIcons.imagePlay),
+                ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
+                (
+                  'contact',
+                  tr(context, 'chat.contactCard'),
+                  LucideIcons.userRound,
+                ),
+                ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
+                if (room['type'] == 'group') ...[
+                  ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
+                  ('note', 'Ghi chú nhóm', LucideIcons.fileText),
+                  ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
+                ],
+              ])
+                Material(
+                  color: socoCanvas,
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                    onTap: () => onPick(item.$1),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIcon(
+                          item.$3,
+                          color: socoBlue,
+                          size: SocoTokens.iconLg,
+                        ),
+                        const SizedBox(height: SocoTokens.space1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            item.$2,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: SocoTokens.caption,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -7802,21 +7828,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _ => 'Nhắn tin',
   };
 
-  String _emojiTooltip() => switch (_composerLocale()) {
-    'zh' => '表情符号',
-    'ja' => '絵文字',
-    'ko' => '이모지',
-    _ => 'Emoji',
-  };
-
-  String _voiceTooltip() => switch (_composerLocale()) {
-    'en' => 'Voice message',
-    'zh' => '语音消息',
-    'ja' => '音声メッセージ',
-    'ko' => '음성 메시지',
-    _ => 'Tin nhắn thoại',
-  };
-
   Future<void> _recordVoice() => _addGeneratedMedia(
     'voice.wav',
     'audio/wav',
@@ -7939,13 +7950,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ListenableBuilder(
             listenable: messageFocus,
             builder: (context, _) {
-              final typing =
-                  compact &&
-                  (messageController.text.isNotEmpty ||
-                      (messageFocus.hasFocus &&
-                          (MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                              _keyboardVisible)));
-              final actionsShown = !typing;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -7961,36 +7965,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 visualDensity: VisualDensity.standard,
                 shape: const CircleBorder(),
               );
-              final quickActions = !actionsShown
-                  ? const SizedBox.shrink()
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: const ValueKey('composer-quick-media'),
-                          tooltip: 'Đính kèm ảnh hoặc video',
-                          style: actionStyle,
-                          onPressed: disabled
-                              ? null
-                              : () => _pickAttachment(mediaOnly: true),
-                          icon: const AppIcon(LucideIcons.images, size: 21),
-                        ),
-                        IconButton(
-                          key: ValueKey('composer-file-action'),
-                          tooltip: tr(context, 'ui.attachFile'),
-                          style: actionStyle,
-                          onPressed: disabled ? null : _pickAttachment,
-                          icon: const AppIcon(LucideIcons.paperclip, size: 21),
-                        ),
-                        IconButton(
-                          key: const ValueKey('composer-voice-action'),
-                          tooltip: _voiceTooltip(),
-                          style: actionStyle,
-                          onPressed: disabled ? null : _recordVoice,
-                          icon: const AppIcon(LucideIcons.mic, size: 21),
-                        ),
-                      ],
-                    );
+              // Media, file, voice and emoji all live in the + menu, so the
+              // bar keeps only +, the text field and send.
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -8015,15 +7991,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             child: const AppIcon(LucideIcons.plus, size: 24),
                           ),
                   ),
-                  if (duration == Duration.zero)
-                    quickActions
-                  else
-                    AnimatedSize(
-                      duration: duration,
-                      curve: Curves.easeInOutCubic,
-                      alignment: Alignment.centerLeft,
-                      child: quickActions,
-                    ),
                   const SizedBox(width: SocoTokens.space1),
                   Expanded(
                     child: TextField(
@@ -8056,19 +8023,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: SocoTokens.space3,
                           vertical: compact ? 15 : 11,
-                        ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: SocoTokens.touch,
-                          height: SocoTokens.touch,
-                        ),
-                        suffixIcon: IconButton(
-                          key: const ValueKey('composer-emoji-action'),
-                          tooltip: _emojiTooltip(),
-                          style: actionStyle,
-                          onPressed: disabled
-                              ? null
-                              : () => _showComposerMenu(emojiOnly: true),
-                          icon: const AppIcon(LucideIcons.smile, size: 21),
                         ),
                         border: inputBorder(),
                         enabledBorder: inputBorder(),
