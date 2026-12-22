@@ -10,15 +10,12 @@ type TypingDetail = {
 
 /** Listens for SSE typing events in the active room and throttles outgoing signals. */
 export function useChatTyping(request: ApiRequest, conversationId: number | null) {
-  const [senders, setSenders] = useState<Record<number, string>>({});
+  const [typing, setTyping] = useState<{ conversationId: number | null; names: Record<number, string> }>({ conversationId: null, names: {} });
   const timers = useRef<Map<number, number>>(new Map());
   const lastSentRef = useRef(0);
 
   useEffect(() => {
     const activeTimers = timers.current;
-    setSenders({});
-    activeTimers.forEach((id) => window.clearTimeout(id));
-    activeTimers.clear();
     if (!conversationId) return;
 
     const handler = (event: Event) => {
@@ -28,14 +25,17 @@ export function useChatTyping(request: ApiRequest, conversationId: number | null
       if (!name) return;
       const prev = activeTimers.get(detail.senderId);
       if (prev) window.clearTimeout(prev);
-      setSenders((curr) => ({ ...curr, [detail.senderId]: name }));
+      setTyping((curr) => ({
+        conversationId,
+        names: { ...(curr.conversationId === conversationId ? curr.names : {}), [detail.senderId]: name },
+      }));
       const timeoutId = window.setTimeout(() => {
         activeTimers.delete(detail.senderId);
-        setSenders((curr) => {
-          if (!(detail.senderId in curr)) return curr;
-          const next = { ...curr };
-          delete next[detail.senderId];
-          return next;
+        setTyping((curr) => {
+          if (curr.conversationId !== conversationId) return curr;
+          const names = { ...curr.names };
+          delete names[detail.senderId];
+          return { conversationId, names };
         });
       }, 4000);
       activeTimers.set(detail.senderId, timeoutId);
@@ -46,6 +46,8 @@ export function useChatTyping(request: ApiRequest, conversationId: number | null
       window.removeEventListener("chatnet:conversation-typing", handler);
       activeTimers.forEach((id) => window.clearTimeout(id));
       activeTimers.clear();
+      // Expiry timers are gone, so names left here would never be removed.
+      setTyping({ conversationId: null, names: {} });
     };
   }, [conversationId]);
 
@@ -57,5 +59,5 @@ export function useChatTyping(request: ApiRequest, conversationId: number | null
     void sendTypingIndicator(request, conversationId).catch(() => {});
   }, [request, conversationId]);
 
-  return { typingNames: Object.values(senders), notifyTyping };
+  return { typingNames: typing.conversationId === conversationId ? Object.values(typing.names) : [], notifyTyping };
 }

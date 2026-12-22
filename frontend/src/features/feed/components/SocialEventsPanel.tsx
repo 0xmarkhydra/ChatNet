@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Calendar, MapPin, Plus } from "lucide-react";
 import { useUiTranslation, type UiCopyKey } from "../../../shared/i18n/locale";
 import type { ApiRequest } from "../../../shared/types/api";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import {
   createSocialEvent,
   listSocialEvents,
@@ -20,27 +21,30 @@ type Props = { request: ApiRequest };
 
 export default function SocialEventsPanel({ request }: Props) {
   const t = useUiTranslation();
+  const requestRef = useLatest(request);
   const [events, setEvents] = useState<SocialEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await listSocialEvents(request);
-      setEvents(Array.isArray(data) ? data : []);
-    } catch {
-      setEvents([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [request]);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let current = true;
+    const show = (items: SocialEvent[]) => {
+      if (!current) return;
+      setEvents(items);
+      setLoading(false);
+    };
+    void listSocialEvents(requestRef.current).then(
+      (data) => show(Array.isArray(data) ? data : []),
+      () => show([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [requestRef, refresh]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -67,7 +71,7 @@ export default function SocialEventsPanel({ request }: Props) {
   async function handleRsvp(eventId: number, status: EventRSVPStatus) {
     try {
       await rsvpSocialEvent(request, eventId, status);
-      void load();
+      setRefresh((value) => value + 1);
     } catch {
       /* Ignore failed RSVP toggle. */
     }

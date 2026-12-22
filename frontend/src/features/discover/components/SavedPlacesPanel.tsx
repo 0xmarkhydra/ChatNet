@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useUiTranslation, type UiCopyKey } from "../../../shared/i18n/locale";
 import type { ApiRequest } from "../../../shared/types/api";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import {
   deleteSavedPlace,
   listSavedPlaces,
@@ -25,29 +26,31 @@ type Props = { request: ApiRequest };
 
 export default function SavedPlacesPanel({ request }: Props) {
   const t = useUiTranslation();
+  const requestRef = useLatest(request);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [category, setCategory] = useState<PlaceCategory | "all">("all");
-  const [loading, setLoading] = useState(true);
+  const [loadedCategory, setLoadedCategory] = useState<PlaceCategory | "all" | null>(null);
+  const loading = loadedCategory !== category;
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [formCategory, setFormCategory] = useState<PlaceCategory>("food");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await listSavedPlaces(request, category === "all" ? undefined : category);
-      setPlaces(Array.isArray(data) ? data : []);
-    } catch {
-      setPlaces([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [request, category]);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    let current = true;
+    const show = (items: SavedPlace[]) => {
+      if (!current) return;
+      setPlaces(items);
+      setLoadedCategory(category);
+    };
+    void listSavedPlaces(requestRef.current, category === "all" ? undefined : category).then(
+      (data) => show(Array.isArray(data) ? data : []),
+      () => show([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [requestRef, category]);
 
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
