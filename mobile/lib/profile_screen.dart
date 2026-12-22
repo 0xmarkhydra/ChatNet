@@ -944,21 +944,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 horizontal: 16,
                                 vertical: 6,
                               ),
-                              child: Material(
-                                clipBehavior: Clip.antiAlias,
-                                borderRadius: BorderRadius.circular(18),
-                                child: Ink(
-                                  decoration: const BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [socoBlue, socoViolet],
-                                    ),
-                                  ),
-                                  child: TravelPassportCard(
-                                    key: ValueKey(username),
-                                    api: widget.api,
-                                    onOpen: _openPassport,
-                                  ),
-                                ),
+                              child: TravelPassportCard(
+                                key: ValueKey(username),
+                                api: widget.api,
+                                onOpen: _openPassport,
                               ),
                             ),
                           ),
