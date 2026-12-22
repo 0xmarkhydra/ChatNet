@@ -6,12 +6,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../public_post_location.dart';
 import 'journey_page.dart';
+import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
+part 'travel_trip_editor.dart';
 part 'travel_trip_views.dart';
 
 const _base = '/api/feed/travel';
@@ -186,8 +189,11 @@ class _TravelListState extends State<_TravelList> {
   String? cursor;
   bool busy = true, failed = false, writing = false, offline = false;
   int revision = 0;
-  _TripFilter tripFilter = _TripFilter.all;
+  _TripFilter? tripFilter;
   void filterTrips(_TripFilter value) => setState(() => tripFilter = value);
+  final stageDayKeys = <String, GlobalKey>{};
+  bool showPastStages = false;
+  void _setStageState(VoidCallback update) => setState(update);
   late final int epoch = widget.api.generation;
   String? get _cacheKey => widget.api.chatStateStorageKey == null
       ? null
@@ -278,11 +284,14 @@ class _TravelListState extends State<_TravelList> {
     }
   }
 
-  Future<void> _remove(String path) async {
+  Future<void> _remove(
+    String path, [
+    String titleKey = 'profile.travelRemove',
+  ]) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr(ctx, 'profile.travelRemove')),
+        title: Text(tr(ctx, titleKey)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -311,22 +320,34 @@ class _TravelListState extends State<_TravelList> {
     if (!mounted || !_current) return;
     final draft = <String, dynamic>{...?initial};
     draft['id'] ??= _id();
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => _TravelEditor(
-          api: widget.api,
-          kind: kind,
-          initial: draft,
-          trip: widget.trip,
-          shared: widget.shared,
-          draftKey: draftKey,
-          save: (body) async {
-            final id = _enc(draft['id']);
-            return _write('PUT', '${widget.writePath}/$id', body);
-          },
-        ),
-      ),
+    final editor = _TravelEditor(
+      api: widget.api,
+      kind: kind,
+      initial: draft,
+      trip: widget.trip,
+      shared: widget.shared,
+      draftKey: draftKey,
+      save: (body) async {
+        final id = _enc(draft['id']);
+        return _write('PUT', '${widget.writePath}/$id', body);
+      },
     );
+    final ok = kind == 'stages' && !widget.shared
+        ? await showModalBottomSheet<bool>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            clipBehavior: Clip.antiAlias,
+            backgroundColor: context.sovo.surface,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            builder: (_) =>
+                FractionallySizedBox(heightFactor: .92, child: editor),
+          )
+        : await Navigator.of(context).push<bool>(
+            MaterialPageRoute(builder: (_) => editor),
+          );
     if (ok == true && _current) await _load();
   }
 
@@ -625,14 +646,29 @@ class _TravelListState extends State<_TravelList> {
                                       ? null
                                       : () => _remove(
                                           '${widget.writePath}/${_enc(kind == 'members' ? row['username'] : row['id'])}',
+                                          switch (kind) {
+                                            'members' => 'profile.travelRevoke',
+                                            'trips' =>
+                                              'profile.travelTripDelete',
+                                            'stages' =>
+                                              'profile.travelStopDelete',
+                                            'collections' =>
+                                              'profile.travelCollectionDelete',
+                                            'items' =>
+                                              'profile.travelItemDelete',
+                                            _ => 'profile.travelRemove',
+                                          },
                                         ),
                                   child: Text(
-                                    tr(
-                                      context,
-                                      kind == 'members'
-                                          ? 'profile.travelRevoke'
-                                          : 'profile.travelRemove',
-                                    ),
+                                    tr(context, switch (kind) {
+                                      'members' => 'profile.travelRevoke',
+                                      'trips' => 'profile.travelTripDelete',
+                                      'stages' => 'profile.travelStopDelete',
+                                      'collections' =>
+                                        'profile.travelCollectionDelete',
+                                      'items' => 'profile.travelItemDelete',
+                                      _ => 'profile.travelRemove',
+                                    }),
                                   ),
                                 ),
                               if (kind == 'invitations' &&
@@ -721,8 +757,16 @@ class _TravelEditorState extends State<_TravelEditor> {
   void _updateTripState(VoidCallback update) => setState(update);
   bool busy = false, failed = false, submitted = false;
   List<Json> places = [], posts = [];
+  final placeSearch = TextEditingController();
+  String placeQuery = '';
   late final int epoch = widget.api.generation;
   bool get current => mounted && epoch == widget.api.generation;
+
+  @override
+  void dispose() {
+    placeSearch.dispose();
+    super.dispose();
+  }
   @override
   void initState() {
     super.initState();
@@ -731,8 +775,13 @@ class _TravelEditorState extends State<_TravelEditor> {
       draft['startDate'] ??= _today();
       draft['endDate'] ??= _today();
     }
-    if (['notes', 'stages'].contains(widget.kind))
-      draft['day'] ??= widget.trip?['startDate'] ?? _today();
+    if (['notes', 'stages'].contains(widget.kind)) {
+      final range = _tripDays(widget.trip);
+      final today = _utcToday();
+      draft['day'] ??= range.contains(today)
+          ? today
+          : widget.trip?['startDate'] ?? _today();
+    }
     if (widget.kind == 'recaps') {
       draft['visibility'] ??= 'private';
       submitted = draft['submittedBody'] is Map;
@@ -999,6 +1048,7 @@ class _TravelEditorState extends State<_TravelEditor> {
   Widget build(BuildContext context) {
     final kind = widget.kind;
     if (kind == 'trips') return _buildTripEditor();
+    if (kind == 'stages' && !widget.shared) return _buildStageEditor();
     return Scaffold(
       appBar: AppBar(
         title: Text(
