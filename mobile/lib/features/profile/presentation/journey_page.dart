@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/mobile_page_header.dart';
+import '../../../core/widgets/mobile_subtab_bar.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
@@ -103,7 +104,7 @@ class _JourneyPageState extends State<JourneyPage> {
       index = i;
     });
     final anchor = keys[i].currentContext;
-    if (anchor != null) {
+    if (anchor != null && MediaQuery.sizeOf(context).width > 760) {
       Scrollable.ensureVisible(
         anchor,
         alignment: 0.5,
@@ -286,58 +287,69 @@ class _JourneyPageState extends State<JourneyPage> {
                 ),
               ),
             if (!secondary)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  border: Border(
-                    bottom: BorderSide(color: colors.outlineVariant),
+              if (MediaQuery.sizeOf(context).width <= 760)
+                MobileSubtabBar(
+                  key: const ValueKey('journey-tabs'),
+                  labels: [for (final i in primary) t(_tabs[i].$1)],
+                  tabKeys: [
+                    for (final i in primary) ValueKey('journey-tab-$i'),
+                  ],
+                  selectedIndex: query.isEmpty ? primary.indexOf(index) : -1,
+                  onSelected: (i) => go(primary[i]),
+                )
+              else
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border(
+                      bottom: BorderSide(color: colors.outlineVariant),
+                    ),
                   ),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final i in primary)
-                          Semantics(
-                            selected: index == i && query.isEmpty,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    width: 3,
-                                    color: index == i && query.isEmpty
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final i in primary)
+                            Semantics(
+                              selected: index == i && query.isEmpty,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      width: 3,
+                                      color: index == i && query.isEmpty
+                                          ? colors.primary
+                                          : Colors.transparent,
+                                    ),
+                                  ),
+                                ),
+                                child: TextButton(
+                                  key: keys[i],
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(64, 44),
+                                    shape: const RoundedRectangleBorder(),
+                                    backgroundColor: index == i && query.isEmpty
+                                        ? colors.surfaceContainerHighest
+                                        : null,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    foregroundColor: index == i && query.isEmpty
                                         ? colors.primary
-                                        : Colors.transparent,
+                                        : colors.onSurfaceVariant,
                                   ),
+                                  onPressed: () => go(i),
+                                  child: Text(t(_tabs[i].$1)),
                                 ),
-                              ),
-                              child: TextButton(
-                                key: keys[i],
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(64, 44),
-                                  shape: const RoundedRectangleBorder(),
-                                  backgroundColor: index == i && query.isEmpty
-                                      ? colors.surfaceContainerHighest
-                                      : null,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  foregroundColor: index == i && query.isEmpty
-                                      ? colors.primary
-                                      : colors.onSurfaceVariant,
-                                ),
-                                onPressed: () => go(i),
-                                child: Text(t(_tabs[i].$1)),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             Expanded(
               child: tripTab
                   ? widget.tripsSection!(
