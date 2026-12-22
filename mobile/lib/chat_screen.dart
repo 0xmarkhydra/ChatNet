@@ -491,6 +491,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _pinJumpAnchor = null;
       _pinJumpRevision++;
       _pinJumpLoading = false;
+      pinBusy = false;
       _invalidateChannelWarm();
       readAcknowledged.clear();
       localChat = ChatLocalState.shared(widget.api);
@@ -812,6 +813,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           _pinJumpRevision++;
           _pinJumpLoading = false;
           initialTimelinePending = true;
+          pinnedMessages = [];
+          _resetPinPresentation();
         });
       }
       _invalidateChannelWarm();
@@ -882,7 +885,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             (full ||
                 events.any(
                   (event) =>
-                      event['type'] == 'pins.updated' && matches(event, roomId),
+                      event['type'] == 'pins.updated' &&
+                          matches(event, roomId) ||
+                      event['type'] == 'message.updated' &&
+                          pinnedMessages.any(
+                            (pin) =>
+                                object(pin['message'])['id'] ==
+                                object(event['message'])['id'],
+                          ),
                 ))) {
           await _refreshPins(active!);
         }
@@ -966,6 +976,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         searchHasMore = false;
         searchLoading = false;
       }
+      olderLoading = false;
       gapLoading = false;
       loading = messages.isEmpty;
       if (changedConversation) error = '';
@@ -1630,17 +1641,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final api = widget.api;
     final epoch = api.generation;
     final revision = ++_pinsReadRevision;
+    bool current() =>
+        mounted &&
+        identical(api, widget.api) &&
+        api.generation == epoch &&
+        active?['id'] == room['id'] &&
+        revision == _pinsReadRevision;
     try {
       final items = objects(
         await api.request('GET', '/api/conversations/${room['id']}/pins'),
       );
-      if (!mounted ||
-          !identical(api, widget.api) ||
-          api.generation != epoch ||
-          active?['id'] != room['id'] ||
-          revision != _pinsReadRevision) {
-        return;
-      }
+      if (!current()) return;
       final oldIds = pinnedMessages
           .map((pin) => object(pin['message'])['id'])
           .toSet();
@@ -1664,8 +1675,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               _pendingMessagePin?.id != id,
         );
       });
-    } catch (_) {
+    } catch (error) {
       // Preserve the last confirmed pins on transient network errors.
+      if (current() &&
+          error is ApiError &&
+          [401, 403, 404].contains(error.status)) {
+        setState(() {
+          pinnedMessages = [];
+          _pinAnimationStarts.clear();
+        });
+      }
     }
   }
 
@@ -1676,6 +1695,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final api = widget.api;
     final epoch = api.generation;
     final pinned = _isMessagePinned(message);
+    final doneMessage = tr(
+      context,
+      pinned ? 'chat.pins.unpinned' : 'chat.pins.pinned',
+    );
+    final failedMessage = tr(context, 'chat.pins.updateFailed');
     final pending = (
       roomId: room['id'],
       epoch: epoch,
@@ -1703,17 +1727,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         '/api/messages/${id.toInt()}/pin',
       );
       if (!current()) return;
+      setState(() {
+        pinnedMessages = [
+          if (!pinned)
+            {
+              'message': message,
+              'pinnedAt': DateTime.now().toUtc().toIso8601String(),
+              'pinnedById': api.user['id'],
+              'pinnedByUsername': api.user['username'],
+              'pinnedByDisplayName': api.user['displayName'],
+            },
+          for (final pin in pinnedMessages)
+            if (object(pin['message'])['id'] != id) pin,
+        ];
+      });
       await _refreshPins(room);
-      if (current()) {
-        _show(pinned ? 'Đã bỏ ghim tin nhắn.' : 'Đã ghim tin nhắn.');
-      }
-    } catch (error) {
+      if (current()) _show(doneMessage);
+    } catch (_) {
       if (current()) {
         _pinAnimationStarts.remove(id);
-        _show('Không cập nhật được ghim tin nhắn: $error');
+        _show(failedMessage);
       }
     } finally {
-      if (mounted && identical(api, widget.api) && api.generation == epoch) {
+      if (mounted &&
+          (_pendingMessagePin == pending ||
+              identical(api, widget.api) && api.generation == epoch)) {
         setState(() {
           if (_pendingMessagePin == pending) _pendingMessagePin = null;
           pinBusy = false;
@@ -1726,6 +1764,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final id = room['id'];
     if (id is! num || pinBusy) return;
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
+    final doneMessage = tr(
+      context,
+      pinned ? 'chat.pins.roomUnpinned' : 'chat.pins.roomPinned',
+    );
+    final failedMessage = tr(context, 'chat.pins.roomUpdateFailed');
     setState(() => pinBusy = true);
     try {
       await widget.api.request(
@@ -1733,13 +1776,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         '/api/conversations/${id.toInt()}/pin',
       );
       await _refresh();
-      if (mounted) {
-        _show(
-          pinned ? 'Đã bỏ ghim cuộc trò chuyện.' : 'Đã ghim cuộc trò chuyện.',
-        );
-      }
-    } catch (error) {
-      _show('Không cập nhật được ghim cuộc trò chuyện: $error');
+      if (mounted) _show(doneMessage);
+    } catch (_) {
+      if (mounted) _show(failedMessage);
     } finally {
       if (mounted) setState(() => pinBusy = false);
     }
@@ -2040,7 +2079,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final channel = selectedChannelId;
     final api = widget.api;
     final epoch = api.generation;
-    final revision = ++_pinJumpRevision;
+    var revision = ++_pinJumpRevision;
     final goneMessage = tr(context, 'chat.pins.gone');
     final failedMessage = tr(context, 'chat.pins.jumpFailed');
     bool current() =>
@@ -2089,6 +2128,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final byId = {
           for (final row in [...around, ...recent]) row['id']: row,
         };
+        // Also discards history loads started while this jump was in flight.
+        revision = ++_pinJumpRevision;
         setState(() {
           messages = byId.values.toList()
             ..sort((a, b) => (a['id'] as num).compareTo(b['id'] as num));
@@ -2769,6 +2810,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         for (final item in messages)
           if (item['id'] == updated['id']) updated else item,
       ];
+      pinnedMessages = [
+        for (final pin in pinnedMessages)
+          if (object(pin['message'])['id'] == updated['id'])
+            {...pin, 'message': updated}
+          else
+            pin,
+      ];
       final search = serverSearchResults;
       if (search != null) {
         serverSearchResults = [
@@ -3115,9 +3163,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       position: position,
       mine: message['senderId'] == api.user['id'],
       canCopy: message['text']?.toString().isNotEmpty ?? false,
-      isPinned: pinnedMessages.any(
-        (row) => object(row['message'])['id'] == message['id'],
-      ),
+      isPinned: _isMessagePinned(message),
+      canInteract: !conversationBlocked,
       canSave:
           _notesReady &&
           message['deleted'] != true &&
@@ -3147,6 +3194,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ...?serverSearchResults,
     ].where((row) => row['id'] == message['id']).firstOrNull;
     if (latest == null || latest['deleted'] == true) return;
+    // Everything else is a reaction; the server rejects these when blocked.
+    if (conversationBlocked &&
+        !const {
+          'copy',
+          'save',
+          'forward',
+          'translate',
+          'edit',
+          'recall',
+        }.contains(action)) {
+      return;
+    }
     if (action == 'reply') {
       setState(() => replyingTo = latest);
       _saveDraftSoon();
@@ -3324,6 +3383,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     final generation = messageLoadGeneration;
+    final jumpRevision = _pinJumpRevision;
     final channel = selectedChannelId;
     final before = messages.first['id'];
     setState(() => olderLoading = true);
@@ -3334,7 +3394,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           '/api/conversations/${room['id']}/messages?target=${Uri.encodeQueryComponent(targetLanguage)}&channelId=$channel&limit=80&before=$before',
         ),
       );
-      if (!mounted || generation != messageLoadGeneration) return;
+      if (!mounted ||
+          generation != messageLoadGeneration ||
+          jumpRevision != _pinJumpRevision) {
+        return;
+      }
       final byId = {
         for (final item in [...data, ...messages]) item['id']: item,
       };
@@ -3361,6 +3425,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final room = active;
     if (before == null || room == null || gapLoading) return;
     final generation = messageLoadGeneration;
+    final jumpRevision = _pinJumpRevision;
     final channel = selectedChannelId;
     setState(() => gapLoading = true);
     try {
@@ -3370,7 +3435,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           '/api/conversations/${room['id']}/messages?target=${Uri.encodeQueryComponent(targetLanguage)}&channelId=$channel&limit=80&before=$before',
         ),
       );
-      if (!mounted || generation != messageLoadGeneration) return;
+      if (!mounted ||
+          generation != messageLoadGeneration ||
+          jumpRevision != _pinJumpRevision) {
+        return;
+      }
       final lower = messages.where((m) => (m['id'] as num) < before).lastOrNull;
       final next = data.firstOrNull?['id'] as num?;
       final byId = {
@@ -6256,12 +6325,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     List<Json> events = const [],
   }) {
     final byId = {for (final activity in activities) activity['id']: activity};
+    final oldestLoaded = hasOlderMessages
+        ? DateTime.tryParse(rows.firstOrNull?['createdAt']?.toString() ?? '')
+        : null;
+    bool inLoadedWindow(Object? value) {
+      final stamp = DateTime.tryParse(value?.toString() ?? '');
+      return stamp != null &&
+          (oldestLoaded == null || !stamp.isBefore(oldestLoaded));
+    }
+
     final ordered =
         [
           ...events.where((event) => byId.containsKey(event['activityId'])),
           if (!searchingMessages)
             for (final pin in _channelPins)
-              if (DateTime.tryParse(pin['pinnedAt']?.toString() ?? '') != null)
+              if (inLoadedWindow(pin['pinnedAt']))
                 {
                   'kind': 'message.pinned',
                   'createdAt': pin['pinnedAt'],
@@ -6962,30 +7040,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           child: Wrap(
                             children: [
                               for (final reaction in reactions)
-                                InkWell(
-                                  customBorder: const StadiumBorder(),
-                                  onTap: () => showReactionParticipants(
-                                    context,
-                                    api: widget.api,
-                                    id: (message['id'] as num).toInt(),
-                                    isPost: false,
-                                    initialEmoji: reaction['emoji'].toString(),
-                                    reactions: reactions,
-                                  ),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 44,
-                                      minHeight: 44,
-                                    ),
-                                    child: Center(
-                                      widthFactor: 1,
-                                      heightFactor: 1,
-                                      child: Text(
-                                        '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(fontSize: 13),
+                                MergeSemantics(
+                                  child: Semantics(
+                                    button: !conversationBlocked,
+                                    child: InkWell(
+                                      customBorder: const StadiumBorder(),
+                                      onTap: conversationBlocked
+                                          ? null
+                                          : () => showReactionParticipants(
+                                              context,
+                                              api: widget.api,
+                                              id: (message['id'] as num)
+                                                  .toInt(),
+                                              isPost: false,
+                                              initialEmoji: reaction['emoji']
+                                                  .toString(),
+                                              reactions: reactions,
+                                            ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minWidth: 44,
+                                          minHeight: 44,
+                                        ),
+                                        child: Center(
+                                          widthFactor: 1,
+                                          heightFactor: 1,
+                                          child: Text(
+                                            '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
+                                            semanticsLabel:
+                                                '${reaction['emoji']} ${reaction['count'] ?? 1}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(fontSize: 13),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -7002,9 +7091,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               Positioned(
                 top: -13,
                 left: -8,
-                child: MessagePinBadge(
-                  key: ValueKey('chat-pin-icon-${message['id']}'),
-                  animationStartedAt: _pinAnimationStarts[message['id']],
+                child: Semantics(
+                  container: true,
+                  label: tr(context, 'chat.pins.pinnedLabel'),
+                  child: MessagePinBadge(
+                    key: ValueKey('chat-pin-icon-${message['id']}'),
+                    animationStartedAt: _pinAnimationStarts[message['id']],
+                  ),
                 ),
               ),
           ],

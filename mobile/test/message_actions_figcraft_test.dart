@@ -78,7 +78,7 @@ void main() {
   for (final (locale, pin, forward, reply, copy, edit, recall) in [
     ('en', 'Pin', 'Forward', 'Reply', 'Copy', 'Edit', 'Recall'),
     ('zh', '置顶', '转发', '回复', '复制', '编辑', '撤回'),
-    ('ja', '固定', '転送', '返信', 'コピー', '編集', '送信を取り消す'),
+    ('ja', 'ピン留め', '転送', '返信', 'コピー', '編集', '送信を取り消す'),
     ('ko', '고정', '전달', '답장', '복사', '수정', '회수'),
   ]) {
     testWidgets('CH-03a message action labels follow $locale and stay scoped', (

@@ -41,8 +41,8 @@ const _actionLabels = <String, Map<String, String>>{
     'original': '原文を見る',
     'translation': '翻訳を見る',
     'forward': '転送',
-    'pin': '固定',
-    'unpin': '固定解除',
+    'pin': 'ピン留め',
+    'unpin': 'ピン留めを解除',
   },
   'ko': {
     'translate': '번역',
@@ -64,6 +64,7 @@ Future<String?> showMessageContextMenu(
   String? translationAction,
   required bool isPinned,
   bool mine = false,
+  bool canInteract = true,
 }) {
   final reply = tr(context, 'chat.actions.reply');
   final copy = tr(context, 'chat.actions.copy');
@@ -203,78 +204,86 @@ Future<String?> showMessageContextMenu(
                                       : CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Material(
-                                      color: colors.surface,
-                                      borderRadius: BorderRadius.circular(40),
-                                      elevation: 3,
-                                      shadowColor: Colors.black.withValues(
-                                        alpha: .12,
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: SizedBox(
-                                        width: width,
-                                        child: SingleChildScrollView(
-                                          scrollDirection: Axis.horizontal,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 4,
-                                          ),
-                                          child: SizedBox(
-                                            width: math.max(
-                                              width - 12,
-                                              7 * SocoTokens.touch,
+                                    if (canInteract)
+                                      Material(
+                                        color: colors.surface,
+                                        borderRadius: BorderRadius.circular(40),
+                                        elevation: 3,
+                                        shadowColor: Colors.black.withValues(
+                                          alpha: .12,
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: SizedBox(
+                                          width: width,
+                                          child: SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 4,
                                             ),
-                                            child: Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                for (final emoji in _reactions)
-                                                  reaction(emoji, quick: true),
-                                                InkWell(
-                                                  key: const ValueKey(
-                                                    'message-context-more-reactions',
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(24),
-                                                  onTap: () => refresh(
-                                                    () => expanded = !expanded,
-                                                  ),
-                                                  child: SizedBox(
-                                                    width: SocoTokens.touch,
-                                                    height: 48,
-                                                    child: Center(
-                                                      child: DecoratedBox(
-                                                        decoration: BoxDecoration(
-                                                          color: colors
-                                                              .surfaceContainerHighest,
-                                                          shape:
-                                                              BoxShape.circle,
+                                            child: SizedBox(
+                                              width: math.max(
+                                                width - 12,
+                                                7 * SocoTokens.touch,
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  for (final emoji
+                                                      in _reactions)
+                                                    reaction(
+                                                      emoji,
+                                                      quick: true,
+                                                    ),
+                                                  InkWell(
+                                                    key: const ValueKey(
+                                                      'message-context-more-reactions',
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          24,
                                                         ),
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                8,
-                                                              ),
-                                                          child: AppIcon(
-                                                            expanded
-                                                                ? LucideIcons
-                                                                      .minus
-                                                                : LucideIcons
-                                                                      .plus,
-                                                            size: 22,
+                                                    onTap: () => refresh(
+                                                      () =>
+                                                          expanded = !expanded,
+                                                    ),
+                                                    child: SizedBox(
+                                                      width: SocoTokens.touch,
+                                                      height: 48,
+                                                      child: Center(
+                                                        child: DecoratedBox(
+                                                          decoration: BoxDecoration(
+                                                            color: colors
+                                                                .surfaceContainerHighest,
+                                                            shape:
+                                                                BoxShape.circle,
+                                                          ),
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  8,
+                                                                ),
+                                                            child: AppIcon(
+                                                              expanded
+                                                                  ? LucideIcons
+                                                                        .minus
+                                                                  : LucideIcons
+                                                                        .plus,
+                                                              size: 22,
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
                                     if (expanded) ...[
                                       const SizedBox(height: 8),
                                       Material(
@@ -356,22 +365,24 @@ Future<String?> showMessageContextMenu(
                                                 LucideIcons.forward,
                                                 'forward',
                                               ),
-                                              separator(),
                                               if (canSave) ...[
+                                                separator(),
                                                 action(
                                                   tr(context, 'chat.saveText'),
                                                   LucideIcons.bookmark,
                                                   'save',
                                                 ),
-                                                separator(),
                                               ],
-                                              action(
-                                                labels[isPinned
-                                                    ? 'unpin'
-                                                    : 'pin']!,
-                                                LucideIcons.pin,
-                                                'pin',
-                                              ),
+                                              if (canInteract) ...[
+                                                separator(),
+                                                action(
+                                                  labels[isPinned
+                                                      ? 'unpin'
+                                                      : 'pin']!,
+                                                  LucideIcons.pin,
+                                                  'pin',
+                                                ),
+                                              ],
                                               if (mine) ...[
                                                 if (canCopy) ...[
                                                   separator(),
@@ -396,13 +407,14 @@ Future<String?> showMessageContextMenu(
                                                 ),
                                               ],
                                             ] else ...[
-                                              action(
-                                                reply,
-                                                LucideIcons.reply,
-                                                'reply',
-                                              ),
+                                              if (canInteract)
+                                                action(
+                                                  reply,
+                                                  LucideIcons.reply,
+                                                  'reply',
+                                                ),
                                               if (canCopy) ...[
-                                                separator(),
+                                                if (canInteract) separator(),
                                                 action(
                                                   copy,
                                                   LucideIcons.copy,
@@ -410,7 +422,10 @@ Future<String?> showMessageContextMenu(
                                                 ),
                                               ],
                                             ],
-                                            separator(section: true),
+                                            if (fullActions ||
+                                                canInteract ||
+                                                canCopy)
+                                              separator(section: true),
                                             action(
                                               more,
                                               LucideIcons.ellipsis,
