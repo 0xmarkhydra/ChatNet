@@ -3,14 +3,14 @@
   "info": {
     "title": "ChatNet — Hợp đồng HTTP đối chiếu từ source",
     "version": "0.2.0",
-    "description": "Bản nháp. Ba thao tác health, SSE và tạo yêu cầu đơn Marketplace được đối chiếu tới handler. Các thao tác còn lại chỉ là kiểm kê route lấy từ danh mục API (x-chatnet-contract-status: route-inventory). Chúng không có schema, mã trạng thái hay yêu cầu xác thực đã xác minh. Không dùng để sinh mã, suy ra hợp đồng đầy đủ, thanh toán thật hay live deployment."
+    "description": "Bản nháp. Ba thao tác health, SSE và tạo yêu cầu đơn Marketplace được đối chiếu tới handler. Các thao tác còn lại chỉ là kiểm kê route (x-chatnet-contract-status: route-inventory). Chúng không có schema, mã trạng thái hay yêu cầu xác thực đã xác minh. Không dùng để sinh mã, suy ra hợp đồng đầy đủ, thanh toán thật hay live deployment."
   },
   "servers": [
     {
       "url": "/"
     }
   ],
-  "x-source-baseline": "40c1f1b35958ee22c1278986bf82ff57520137a1",
+  "x-source-baseline": "fc932eb07eed61bf6dadd8e157d0faf0eccbbea9",
   "paths": {
     "/api/health": {
       "get": {
@@ -3705,6 +3705,30 @@
         },
         "x-chatnet-contract-status": "route-inventory",
         "x-chatnet-source": "backend/cmd/feed/"
+      },
+      "get": {
+        "operationId": "feed_get_api_posts_by_id_comments",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/comments/{commentId}": {
@@ -4103,6 +4127,2054 @@
         },
         "x-chatnet-contract-status": "route-inventory",
         "x-chatnet-source": "backend/cmd/translate/"
+      }
+    },
+    "/api/chat/quick-replies/{key}": {
+      "delete": {
+        "operationId": "chat_delete_api_chat_quick_replies_by_key",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      },
+      "put": {
+        "operationId": "chat_put_api_chat_quick_replies_by_key",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/places/{place}/save": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_places_by_place_save",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_places_by_place_save",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/topics/preference": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_topics_preference",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_topics_preference",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/travel/me/collections/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_collections_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_collections_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/collections/{id}/items/{item}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_collections_by_id_items_by_item",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_collections_by_id_items_by_item",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/invitations/{username}/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_invitations_by_username_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_invitations_by_username_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/journal/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_journal_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_journal_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/memories/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_memories_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/notes/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_notes_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_notes_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_notes_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_trips_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_trips_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}/members/{username}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_trips_by_id_members_by_username",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_trips_by_id_members_by_username",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}/stages/{item}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_trips_by_id_stages_by_item",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_trips_by_id_stages_by_item",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/wishes/{code}": {
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_wishes_by_code",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_wishes_by_code",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/posts/{id}/comments/{commentId}/like": {
+      "delete": {
+        "operationId": "feed_delete_api_posts_by_id_comments_by_commentid_like",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_posts_by_id_comments_by_commentid_like",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/posts/{id}/repost": {
+      "delete": {
+        "operationId": "feed_delete_api_posts_by_id_repost",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "post": {
+        "operationId": "feed_post_api_posts_by_id_repost",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/highlight": {
+      "delete": {
+        "operationId": "feed_delete_api_stories_by_id_highlight",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_stories_by_id_highlight",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/like": {
+      "delete": {
+        "operationId": "feed_delete_api_stories_by_id_like",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "get": {
+        "operationId": "feed_get_api_stories_by_id_like",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_stories_by_id_like",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/calls/interpretation/stream": {
+      "get": {
+        "operationId": "call_get_api_calls_interpretation_stream",
+        "tags": [
+          "call"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/call/main.go"
+      }
+    },
+    "/api/chat/quick-replies": {
+      "get": {
+        "operationId": "chat_get_api_chat_quick_replies",
+        "tags": [
+          "chat"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/contacts/{id}/common-groups": {
+      "get": {
+        "operationId": "chat_get_api_contacts_by_id_common_groups",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/moderation/places": {
+      "get": {
+        "operationId": "feed_get_api_feed_moderation_places",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/places": {
+      "get": {
+        "operationId": "feed_get_api_feed_places",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/places/{place}/posts": {
+      "get": {
+        "operationId": "feed_get_api_feed_places_by_place_posts",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/topics": {
+      "get": {
+        "operationId": "feed_get_api_feed_topics",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/topics/onboarding": {
+      "get": {
+        "operationId": "feed_get_api_feed_topics_onboarding",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "feed_put_api_feed_topics_onboarding",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/travel/catalog": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_catalog",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/annual": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_annual",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/checkins": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_checkins",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/invitations": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_invitations",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/memories": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_memories",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "post": {
+        "operationId": "feed_post_api_feed_travel_me_memories",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/notes": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_notes",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}/members": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_trips_by_id_members",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}/recaps": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_trips_by_id_recaps",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}/stages": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_trips_by_id_stages",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/visited": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_visited",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/wishes": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_wishes",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/collections": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username_collections",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/collections/{id}/items": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username_collections_by_id_items",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/journal": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username_journal",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/trips": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username_trips",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/shared/{username}/{id}/stages": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_shared_by_username_by_id_stages",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/groups/joined": {
+      "get": {
+        "operationId": "chat_get_api_groups_joined",
+        "tags": [
+          "chat"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/posts/{id}/comments/{commentId}/reactions": {
+      "get": {
+        "operationId": "feed_get_api_posts_by_id_comments_by_commentid_reactions",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/highlights": {
+      "get": {
+        "operationId": "feed_get_api_stories_highlights",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/references": {
+      "get": {
+        "operationId": "feed_get_api_stories_references",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/views": {
+      "get": {
+        "operationId": "feed_get_api_stories_by_id_views",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/calls/interpretation/session": {
+      "post": {
+        "operationId": "call_post_api_calls_interpretation_session",
+        "tags": [
+          "call"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/call/main.go"
+      }
+    },
+    "/api/chat/stickers/create": {
+      "post": {
+        "operationId": "chat_post_api_chat_stickers_create",
+        "tags": [
+          "chat"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/mentions/read-all": {
+      "post": {
+        "operationId": "feed_post_api_feed_mentions_read_all",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/mentions/{id}/hide": {
+      "post": {
+        "operationId": "feed_post_api_feed_mentions_by_id_hide",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/mentions/{id}/unread": {
+      "post": {
+        "operationId": "feed_post_api_feed_mentions_by_id_unread",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/posts/nearby": {
+      "post": {
+        "operationId": "feed_post_api_posts_nearby",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/conversations/{id}/read-state": {
+      "put": {
+        "operationId": "chat_put_api_conversations_by_id_read_state",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/conversations/{id}/wallpaper": {
+      "put": {
+        "operationId": "chat_put_api_conversations_by_id_wallpaper",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/moderation/places/{id}": {
+      "put": {
+        "operationId": "feed_put_api_feed_moderation_places_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/places/{place}/feedback": {
+      "put": {
+        "operationId": "feed_put_api_feed_places_by_place_feedback",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/places.go"
+      }
+    },
+    "/api/feed/topics/merge": {
+      "put": {
+        "operationId": "feed_put_api_feed_topics_merge",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/travel/me/import/{id}": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_import_by_id",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/settings": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_settings",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/shared/{username}/{id}/stages/{item}": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_shared_by_username_by_id_stages_by_item",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/stories/{id}/view": {
+      "put": {
+        "operationId": "feed_put_api_stories_by_id_view",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/conversations/{id}/scheduled-messages/{scheduleId}": {
+      "delete": {
+        "operationId": "chat_delete_api_conversations_by_id_scheduled_messages_by_scheduleid",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/scheduled_messages_http.go"
+      },
+      "patch": {
+        "operationId": "chat_patch_api_conversations_by_id_scheduled_messages_by_scheduleid",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/scheduled_messages_http.go"
+      }
+    },
+    "/api/conversations/{id}/scheduled-messages": {
+      "get": {
+        "operationId": "chat_get_api_conversations_by_id_scheduled_messages",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/scheduled_messages_http.go"
+      },
+      "post": {
+        "operationId": "chat_post_api_conversations_by_id_scheduled_messages",
+        "tags": [
+          "chat"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/chat/scheduled_messages_http.go"
       }
     }
   },

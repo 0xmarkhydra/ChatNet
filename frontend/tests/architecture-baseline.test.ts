@@ -36,7 +36,29 @@ describe('architecture baseline integrity', () => {
     )).toBe(true)
   })
 
+  it('rejects deep imports across features and permits public entrypoints', () => {
+    const root = mkdtempSync(join(tmpdir(), 'chatnet-feature-boundary-'))
+    try {
+      const feed = join(root, 'features', 'feed')
+      const chat = join(root, 'features', 'chat')
+      mkdirSync(feed, { recursive: true })
+      mkdirSync(chat, { recursive: true })
+      writeFileSync(join(feed, 'index.ts'), 'export const publicValue = 1\n')
+      writeFileSync(join(feed, 'internal.ts'), 'export const privateValue = 1\n')
+      writeFileSync(join(chat, 'view.ts'), "import { publicValue } from '../feed/index'\nimport { privateValue } from '../feed/internal'\n")
+      const report = execFileSync(process.execPath, [checkPath, '--report'], {
+        encoding: 'utf8', env: { ...process.env, ARCHITECTURE_SRC_ROOT: root },
+      })
+      expect(report).toContain('feature-entrypoint: features/chat/view.ts -> features/feed/internal.ts')
+      expect(report).not.toContain('feature-entrypoint: features/chat/view.ts -> features/feed/index.ts')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('does not preserve legacy violations that have disappeared', () => {
+    // No legacy entries can be stale when the baseline is empty.
+    if (baseline.violations.length === 0) return
     const report = execFileSync(process.execPath, [checkPath, '--report'], { encoding: 'utf8' })
     const current = new Set(report.split('\n').filter(line =>
       /^(api-ownership|chat-root|dependency-cycle|feature-entrypoint|reverse-import): /.test(line),
