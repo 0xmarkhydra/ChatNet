@@ -234,6 +234,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
     this.onSearchScopeChanged,
     this.onSearchRequested,
     this.headerSearch,
+    this.onFullscreenChanged,
   });
 
   final Api api;
@@ -251,6 +252,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+  final ValueChanged<bool>? onFullscreenChanged;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -296,11 +298,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     unawaited(_loadPrivacy());
   }
 
+  void _notifyFullscreen() {
+    final open = section != 'overview';
+    widget.onFullscreenChanged?.call(open);
+  }
+
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.settingsRequest != oldWidget.settingsRequest) {
       setState(() => section = 'settings');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _notifyFullscreen();
+      });
     }
     if (widget.refreshRequest != oldWidget.refreshRequest &&
         section == 'overview') {
@@ -423,6 +433,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (section == next) return;
     widget.onSearchScopeChanged?.call();
     setState(() => section = next);
+    _notifyFullscreen();
   }
 
   void _openEditor() {
@@ -432,6 +443,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       editorReturn = section;
       section = 'editor';
     });
+    _notifyFullscreen();
   }
 
   Future<void> _back() async {
@@ -468,6 +480,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         section = 'overview';
       }
     });
+    _notifyFullscreen();
   }
 
   Future<void> _saveProfile() async {
@@ -506,6 +519,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _resetProfileDraft();
           section = editorReturn;
         });
+        _notifyFullscreen();
         _show('Đã cập nhật hồ sơ.');
       }
     } catch (value) {
@@ -1187,287 +1201,320 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       color: section == 'settings' && _settingsUseOled(context)
           ? Theme.of(context).scaffoldBackgroundColor
           : socoCanvas,
-      child: ListView(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.sizeOf(context).width < 768 ? 88 : 34,
-        ),
+      child: Column(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (section != 'overview')
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                      child: section != 'editor' && widget.headerSearch != null
-                          ? widget.headerSearch!
-                          : Row(
-                              children: [
-                                IconButton(
-                                  key: const ValueKey('profile-back'),
-                                  tooltip: 'Quay lại trang cá nhân',
-                                  onPressed: saving ? null : _back,
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    section == 'editor'
-                                        ? 'Chỉnh sửa hồ sơ'
-                                        : section == 'privacy'
-                                        ? 'Quyền hiển thị'
-                                        : section == 'blocked'
-                                        ? 'Người dùng đã chặn'
-                                        : section == 'saved'
-                                        ? 'Bài viết đã lưu'
-                                        : tr(context, 'common.settings'),
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: _settingsInk(context),
-                                    ),
+          if (section != 'overview')
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: section == 'settings' && _settingsUseOled(context)
+                    ? Theme.of(context).scaffoldBackgroundColor
+                    : socoCanvas,
+                border: Border(
+                  bottom: BorderSide(color: _settingsLine(context)),
+                ),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                    child: section != 'editor' && widget.headerSearch != null
+                        ? widget.headerSearch!
+                        : Row(
+                            children: [
+                              IconButton(
+                                key: const ValueKey('profile-back'),
+                                tooltip: 'Quay lại trang cá nhân',
+                                onPressed: saving ? null : _back,
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  section == 'editor'
+                                      ? 'Chỉnh sửa hồ sơ'
+                                      : section == 'privacy'
+                                      ? 'Quyền hiển thị'
+                                      : section == 'blocked'
+                                      ? 'Người dùng đã chặn'
+                                      : section == 'saved'
+                                      ? 'Bài viết đã lưu'
+                                      : tr(context, 'common.settings'),
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: _settingsInk(context),
                                   ),
                                 ),
-                                if (section != 'editor' &&
-                                    widget.onSearchRequested != null)
-                                  IconButton(
-                                    key: const ValueKey('header-search-open'),
-                                    tooltip: tr(context, 'common.search'),
-                                    onPressed: widget.onSearchRequested,
-                                    icon: const Icon(Icons.search_rounded),
+                              ),
+                              if (section != 'editor' &&
+                                  widget.onSearchRequested != null)
+                                IconButton(
+                                  key: const ValueKey('header-search-open'),
+                                  tooltip: tr(context, 'common.search'),
+                                  onPressed: widget.onSearchRequested,
+                                  icon: const Icon(Icons.search_rounded),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: section != 'overview' ? 12 : 0,
+                bottom:
+                    section == 'overview' &&
+                        MediaQuery.sizeOf(context).width < 768
+                    ? 88
+                    : 28,
+              ),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (section == 'saved')
+                          ProfileTimeline(
+                            key: ValueKey('timeline-$section'),
+                            savedOnly: true,
+                            query: widget.query,
+                            onSearchScopeChanged: widget.onSearchScopeChanged,
+                            api: widget.api,
+                            refreshRequest: widget.refreshRequest,
+                            username: username,
+                            displayName: displayName,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            workplace: profile?['workplace']?.toString() ?? '',
+                            school: profile?['school']?.toString() ?? '',
+                            email: widget.api.user['email']?.toString() ?? '',
+                            onCreatePost: widget.onCreatePost,
+                            onOpenPost: widget.onOpenPost,
+                            onOpenContacts: widget.onOpenContacts,
+                            onViewFriend: _openVisitor,
+                            friends: friends,
+                            onEditProfile: _openEditor,
+                            onSettings: () => _changeSection('settings'),
+                            onCreateStory: _createStory,
+                            highlights: section == 'overview'
+                                ? ProfileExtras(
+                                    api: widget.api,
+                                    username: username,
+                                    refreshRequest: widget.refreshRequest,
+                                    highlightsOnly: true,
+                                  )
+                                : null,
+                          ),
+                        if (section == 'editor')
+                          _editorBody(
+                            coverUrl: coverUrl,
+                            avatarUrl: avatarUrl,
+                            displayName: displayName,
+                            username: username,
+                            changed: profileChanged,
+                          ),
+                        if (section == 'settings') ..._settingsGroups(),
+                        if (section == 'blocked')
+                          _card(
+                            Column(
+                              children: [
+                                if (blockedBusy)
+                                  const LinearProgressIndicator(),
+                                if (blockedError.isNotEmpty)
+                                  TextButton(
+                                    onPressed: blockedBusy
+                                        ? null
+                                        : _loadBlocked,
+                                    child: Text(blockedError),
+                                  ),
+                                if (!blockedBusy &&
+                                    blockedError.isEmpty &&
+                                    blockedUsers.isEmpty)
+                                  const Text('Chưa chặn người dùng nào.'),
+                                for (final person in blockedUsers.where(
+                                  (person) =>
+                                      "${person['displayName'] ?? ''} ${person['username'] ?? ''}"
+                                          .toLowerCase()
+                                          .contains(
+                                            widget.query.trim().toLowerCase(),
+                                          ),
+                                ))
+                                  ListTile(
+                                    leading: UserAvatar(
+                                      name:
+                                          person['displayName']?.toString() ??
+                                          person['username']?.toString() ??
+                                          '',
+                                      username: person['username']?.toString(),
+                                      size: 38,
+                                      fetchProfileImage: !widget.api.isDemo,
+                                    ),
+                                    title: Text(
+                                      person['displayName']?.toString() ??
+                                          person['username']?.toString() ??
+                                          '',
+                                    ),
+                                    trailing: TextButton(
+                                      onPressed: blockedBusy
+                                          ? null
+                                          : () => _unblock(person),
+                                      child: const Text('Bỏ chặn'),
+                                    ),
                                   ),
                               ],
                             ),
-                    ),
-                  if (section == 'saved')
-                    ProfileTimeline(
-                      key: ValueKey('timeline-$section'),
-                      savedOnly: true,
-                      query: widget.query,
-                      onSearchScopeChanged: widget.onSearchScopeChanged,
-                      api: widget.api,
-                      refreshRequest: widget.refreshRequest,
-                      username: username,
-                      displayName: displayName,
-                      bio: profile?['bio']?.toString() ?? '',
-                      city: profile?['city']?.toString() ?? '',
-                      workplace: profile?['workplace']?.toString() ?? '',
-                      school: profile?['school']?.toString() ?? '',
-                      email: widget.api.user['email']?.toString() ?? '',
-                      onCreatePost: widget.onCreatePost,
-                      onOpenPost: widget.onOpenPost,
-                      onOpenContacts: widget.onOpenContacts,
-                      onViewFriend: _openVisitor,
-                      friends: friends,
-                      onEditProfile: _openEditor,
-                      onSettings: () => _changeSection('settings'),
-                      onCreateStory: _createStory,
-                      highlights: section == 'overview'
-                          ? ProfileExtras(
-                              api: widget.api,
-                              username: username,
-                              refreshRequest: widget.refreshRequest,
-                              highlightsOnly: true,
-                            )
-                          : null,
-                    ),
-                  if (section == 'editor')
-                    _editorBody(
-                      coverUrl: coverUrl,
-                      avatarUrl: avatarUrl,
-                      displayName: displayName,
-                      username: username,
-                      changed: profileChanged,
-                    ),
-                  if (section == 'settings') ..._settingsGroups(),
-                  if (section == 'blocked')
-                    _card(
-                      Column(
-                        children: [
-                          if (blockedBusy) const LinearProgressIndicator(),
-                          if (blockedError.isNotEmpty)
-                            TextButton(
-                              onPressed: blockedBusy ? null : _loadBlocked,
-                              child: Text(blockedError),
-                            ),
-                          if (!blockedBusy &&
-                              blockedError.isEmpty &&
-                              blockedUsers.isEmpty)
-                            const Text('Chưa chặn người dùng nào.'),
-                          for (final person in blockedUsers.where(
-                            (person) =>
-                                "${person['displayName'] ?? ''} ${person['username'] ?? ''}"
-                                    .toLowerCase()
-                                    .contains(
-                                      widget.query.trim().toLowerCase(),
-                                    ),
-                          ))
-                            ListTile(
-                              leading: UserAvatar(
-                                name:
-                                    person['displayName']?.toString() ??
-                                    person['username']?.toString() ??
-                                    '',
-                                username: person['username']?.toString(),
-                                size: 38,
-                                fetchProfileImage: !widget.api.isDemo,
-                              ),
-                              title: Text(
-                                person['displayName']?.toString() ??
-                                    person['username']?.toString() ??
-                                    '',
-                              ),
-                              trailing: TextButton(
-                                onPressed: blockedBusy
-                                    ? null
-                                    : () => _unblock(person),
-                                child: const Text('Bỏ chặn'),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (section == 'privacy')
-                    _card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Quyền riêng tư tài khoản',
-                            style: TextStyle(
-                              color: _settingsInk(context),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
-                            'Thiết lập lưu trên máy chủ.',
-                            style: TextStyle(
-                              color: _settingsMuted(context),
-                              fontSize: 12,
-                            ),
-                          ),
-                          if (privacyLoading)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Center(child: CircularProgressIndicator()),
-                            ),
-                          if (privacyError.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              privacyError,
-                              style: const TextStyle(
-                                color: Color(0xFFBE123C),
-                                fontSize: 12,
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: _loadPrivacy,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Thử lại'),
-                            ),
-                          ],
-                          if (privacy != null)
-                            for (final setting in const [
-                              (
-                                'searchableByUsername',
-                                'Cho phép tìm bằng username',
-                                'Người khác có thể tìm @username của bạn.',
-                              ),
-                              (
-                                'searchableByName',
-                                'Cho phép tìm bằng tên',
-                                'Tên hiển thị có thể xuất hiện trong kết quả.',
-                              ),
-                              (
-                                'searchableByEmail',
-                                'Cho phép tìm bằng email',
-                                'Chỉ tìm bằng email khớp chính xác.',
-                              ),
-                              (
-                                'allowFriendRequests',
-                                'Cho phép lời mời mới',
-                                'Tắt để ngăn yêu cầu kết bạn mới.',
-                              ),
-                              (
-                                'showOnlineStatus',
-                                'Hiển thị trạng thái online',
-                                'Ẩn sự hiện diện của bạn trong danh sách.',
-                              ),
-                            ])
-                              if (privacy![setting.$1] is bool &&
-                                  _matchesSetting(
-                                    '${setting.$2} ${setting.$3}',
-                                  ))
-                                SwitchListTile.adaptive(
-                                  key: ValueKey('privacy-${setting.$1}'),
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    setting.$2,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                        if (section == 'privacy')
+                          _card(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Quyền riêng tư tài khoản',
+                                  style: TextStyle(
+                                    color: _settingsInk(context),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  subtitle: Text(
-                                    setting.$3,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: socoMuted,
-                                    ),
-                                  ),
-                                  value: privacy![setting.$1] == true,
-                                  onChanged: privacyBusy
-                                      ? null
-                                      : (_) => _changePrivacy(setting.$1),
                                 ),
-                        ],
-                      ),
-                    ),
-                  if (section == 'settings' &&
-                      _matchesSetting(tr(context, 'profile.logout')))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('profile-logout'),
-                        onPressed: saving ? null : widget.onLogout,
-                        icon: const Icon(Icons.logout_rounded, size: 18),
-                        label: Text(
-                          tr(context, 'profile.logout'),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _settingsUseOled(context)
-                              ? SocoDarkColors.reactionLike
-                              : const Color(0xFFE11D48),
-                          backgroundColor: _settingsSurface(context),
-                          minimumSize: const Size.fromHeight(52),
-                          side: BorderSide(
-                            color: _settingsUseOled(context)
-                                ? _settingsLine(context)
-                                : const Color(0xFFFECDD3),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
+                                  'Thiết lập lưu trên máy chủ.',
+                                  style: TextStyle(
+                                    color: _settingsMuted(context),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                if (privacyLoading)
+                                  const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  ),
+                                if (privacyError.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    privacyError,
+                                    style: const TextStyle(
+                                      color: Color(0xFFBE123C),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _loadPrivacy,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Thử lại'),
+                                  ),
+                                ],
+                                if (privacy != null)
+                                  for (final setting in const [
+                                    (
+                                      'searchableByUsername',
+                                      'Cho phép tìm bằng username',
+                                      'Người khác có thể tìm @username của bạn.',
+                                    ),
+                                    (
+                                      'searchableByName',
+                                      'Cho phép tìm bằng tên',
+                                      'Tên hiển thị có thể xuất hiện trong kết quả.',
+                                    ),
+                                    (
+                                      'searchableByEmail',
+                                      'Cho phép tìm bằng email',
+                                      'Chỉ tìm bằng email khớp chính xác.',
+                                    ),
+                                    (
+                                      'allowFriendRequests',
+                                      'Cho phép lời mời mới',
+                                      'Tắt để ngăn yêu cầu kết bạn mới.',
+                                    ),
+                                    (
+                                      'showOnlineStatus',
+                                      'Hiển thị trạng thái online',
+                                      'Ẩn sự hiện diện của bạn trong danh sách.',
+                                    ),
+                                  ])
+                                    if (privacy![setting.$1] is bool &&
+                                        _matchesSetting(
+                                          '${setting.$2} ${setting.$3}',
+                                        ))
+                                      SwitchListTile.adaptive(
+                                        key: ValueKey('privacy-${setting.$1}'),
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          setting.$2,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          setting.$3,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: socoMuted,
+                                          ),
+                                        ),
+                                        value: privacy![setting.$1] == true,
+                                        onChanged: privacyBusy
+                                            ? null
+                                            : (_) => _changePrivacy(setting.$1),
+                                      ),
+                              ],
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
+                        if (section == 'settings' &&
+                            _matchesSetting(tr(context, 'profile.logout')))
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('profile-logout'),
+                              onPressed: saving ? null : widget.onLogout,
+                              icon: const Icon(Icons.logout_rounded, size: 18),
+                              label: Text(
+                                tr(context, 'profile.logout'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _settingsUseOled(context)
+                                    ? SocoDarkColors.reactionLike
+                                    : const Color(0xFFE11D48),
+                                backgroundColor: _settingsSurface(context),
+                                minimumSize: const Size.fromHeight(52),
+                                side: BorderSide(
+                                  color: _settingsUseOled(context)
+                                      ? _settingsLine(context)
+                                      : const Color(0xFFFECDD3),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        if (section == 'settings')
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(14, 14, 14, 24),
+                            child: Text(
+                              'Sovo v2.4 · Understand. Connect. Together.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11, color: socoMuted),
+                            ),
+                          ),
+                      ],
                     ),
-                  if (section == 'settings')
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(14, 14, 14, 24),
-                      child: Text(
-                        'Sovo v2.4 · Understand. Connect. Together.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11, color: socoMuted),
-                      ),
-                    ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
