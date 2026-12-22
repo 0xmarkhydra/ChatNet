@@ -71,6 +71,42 @@ it('filters map and cards together using only local coordinates',async()=>{
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0][0]).not.toContain('11.94')
 })
+it('opens Google Maps with only the selected destination and no location request', async () => {
+  const request = vi.fn(async (path: string) => ok(path.includes('/posts?') ? {items:[], hasMore:false} : [place]))
+  await show(request, place.id)
+  const directions = host.querySelector<HTMLAnchorElement>('a[href^="https://www.google.com/maps/dir/"]')!
+  const url = new URL(directions.href)
+  expect(Object.fromEntries(url.searchParams)).toEqual({api:'1', destination:'11.94,108.4375'})
+  expect(directions.target).toBe('_blank')
+  expect(directions.relList.contains('noreferrer')).toBe(true)
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})
+
+it('keeps post navigation separate from reporting and translates the preview', async () => {
+  const item = {id:9, author:'mai', authorDisplayName:'Mai', content:'Một ngày đẹp trời', createdAt:'2026-10-02T00:00:00Z'}
+  const request = vi.fn(async (path:string, _options?:RequestInit) =>
+    ok(path.includes('/posts?') ? {items:[item], hasMore:false} : [place]))
+  await show(request, place.id)
+  const link = host.querySelector('article a[href="/mai/post/9"]')!
+  expect(link.textContent).toContain(item.content)
+  expect(link.textContent).toContain(place.name)
+  expect(link.querySelector('time')?.dateTime).toBe(item.createdAt)
+  expect(link.querySelector('button')).toBeNull()
+  expect(link.textContent).toContain('View post details')
+  await click('Report unrelated post')
+  await click('Cancel')
+  expect(request.mock.calls.some(([path]) => path === '/api/feed/reports')).toBe(false)
+  await click('Report unrelated post')
+  await act(async () => host.querySelector<HTMLButtonElement>('article button[type="submit"]')!.click())
+  expect(request).toHaveBeenCalledWith('/api/feed/reports', expect.objectContaining({
+    method:'POST', body:JSON.stringify({targetType:'post', targetId:9, reason:'Unrelated place: ' + place.id}),
+  }))
+  expect(host.querySelector('article [role="status"]')?.textContent).toBe('Submitted for review')
+  await show(request, place.id, 'vi')
+  expect(host.querySelector('article a')?.textContent).toContain(item.content)
+  expect(host.querySelector('article a')?.textContent).not.toContain('View post details')
+})
+
 it('loads a public place page, retries the cursor and links posts and topics',async()=>{
   let retry=false
   const request=vi.fn(async (path:string)=>{

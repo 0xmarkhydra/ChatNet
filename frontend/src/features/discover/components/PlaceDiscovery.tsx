@@ -13,7 +13,7 @@ import { usePlacePage } from '../hooks/usePlacePage'
 import { useNavigate } from 'react-router-dom'
 import type { ApiRequest } from '@/shared/types/api'
 import { getCurrentPositionSmart } from '../lib/geolocation'
-import { distanceKm } from '../lib/nearbyPlaces'
+import { distanceKm, googleMapsDirections } from '../lib/nearbyPlaces'
 import { TripStopPicker } from '../../profile'
 import PlaceExperience from './PlaceExperience'
 import PlacePosts from './PlacePosts'
@@ -170,8 +170,8 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
             {username && <TripStopPicker key={p.id} request={request} username={username} place={p}/>}
             {saveButton(p,true)}{collectionButton(p,true)}
             <Button variant="outline" asChild className={control}>
-              <a href={'https://www.openstreetmap.org/directions?route=' + encodeURIComponent(';' + p.latitude + ',' + p.longitude)}
-                target="_blank" rel="noreferrer" className="no-underline">
+              <a href={googleMapsDirections(p)} target="_blank" rel="noopener noreferrer"
+                title={t('common.ui.directionsTo',{v1:p.name}) + ' · Google Maps'} className="no-underline text-foreground!">
                 <Navigation size={16} aria-hidden="true"/>{t('common.ui.directionsTo',{v1:p.name})}
               </a>
             </Button>
