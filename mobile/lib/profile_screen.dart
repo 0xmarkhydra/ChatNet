@@ -27,6 +27,8 @@ import 'feed_story_create_sheet.dart';
 import 'features/chat/presentation/personal_wallpaper_screen.dart';
 import 'features/settings/presentation/accent_palette_screen.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
+import 'features/settings/presentation/storage_and_account_screen.dart';
+import 'features/travel/presentation/travel_hub_screen.dart';
 import 'core/widgets/app_icon.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -1843,6 +1845,56 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           trailing: Switch.adaptive(
             value: motion.value,
             onChanged: (value) => unawaited(motion.setReduced(value)),
+          ),
+        ),
+      if (match(tr(context, 'travelHub.title')))
+        _settingRow(
+          key: const ValueKey('profile-settings-travel-hub'),
+          icon: LucideIcons.compass,
+          color: const Color(0xFF0284C7),
+          title: tr(context, 'travelHub.title'),
+          subtitle:
+              '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TravelHubScreen(api: widget.api),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.storage')))
+        _settingRow(
+          key: const ValueKey('profile-settings-storage'),
+          icon: LucideIcons.hardDrive,
+          color: const Color(0xFF059669),
+          title: tr(context, 'settings07.storage'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 0),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.backup')))
+        _settingRow(
+          key: const ValueKey('profile-settings-backup'),
+          icon: LucideIcons.databaseBackup,
+          color: const Color(0xFFD97706),
+          title: tr(context, 'settings07.backup'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 1),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.permissions')))
+        _settingRow(
+          key: const ValueKey('profile-settings-permissions'),
+          icon: LucideIcons.shieldCheck,
+          color: const Color(0xFF4F46E5),
+          title: tr(context, 'settings07.permissions'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 2),
+            ),
           ),
         ),
       if (match('Trợ giúp & Điều khoản'))

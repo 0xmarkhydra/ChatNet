@@ -5,6 +5,7 @@ import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../../travel/presentation/travel_hub_screen.dart';
 import 'travel_badge_gallery.dart';
 
 /// Owner-only, read-only summary styled after FigCraft DM-18c. This route
@@ -209,8 +210,10 @@ class _TravelPassportSummaryScreenState
                   ],
                   if (summary.earned != null && summary.earned!.isNotEmpty) ...[
                     _badgesPreviewCard(context, summary.earned!),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
+                  _travelHubEntryCard(context, summary.current),
+                  const SizedBox(height: 14),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -488,6 +491,70 @@ class _TravelPassportSummaryScreenState
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _travelHubEntryCard(BuildContext context, Json? currentTrip) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final title = currentTrip?['title']?.toString().trim() ?? '';
+    final destination = currentTrip?['destination']?.toString().trim() ?? '';
+    return Material(
+      color: dark ? SocoDarkColors.surface : colors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: dark ? SocoDarkColors.line : colors.outlineVariant,
+        ),
+      ),
+      child: ListTile(
+        key: const ValueKey('passport-open-travel-hub'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: dark
+                ? SocoDarkColors.accentSoft
+                : colors.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Center(
+            child: AppIcon(LucideIcons.compass, size: 20, color: accent),
+          ),
+        ),
+        title: Text(
+          tr(context, 'travelHub.title'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: colors.onSurface,
+          ),
+        ),
+        subtitle: Text(
+          '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+        ),
+        trailing: AppIcon(
+          LucideIcons.chevronRight,
+          size: 18,
+          color: colors.onSurfaceVariant,
+        ),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => TravelHubScreen(
+              api: widget.api,
+              tripTitle: title.isNotEmpty ? title : 'Tokyo — Kamakura 2026',
+              destination: destination.isNotEmpty ? destination : 'Tokyo, JP',
+            ),
+          ),
+        ),
       ),
     );
   }
