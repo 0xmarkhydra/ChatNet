@@ -12,8 +12,8 @@ import (
 	"io"
 	"log"
 	"math/big"
-	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -44,14 +44,15 @@ var (
 )
 
 type server struct {
-	db         *pgxpool.Pool
-	redis      *redis.Client
-	limiter    ratelimit.Limiter
-	jwtSecret  string
-	otpPepper  string
-	emailFrom  string
-	resendKey  string
-	resendBase string
+	db             *pgxpool.Pool
+	redis          *redis.Client
+	limiter        ratelimit.Limiter
+	jwtSecret      string
+	otpPepper      string
+	emailFrom      string
+	resendKey      string
+	resendBase     string
+	trustedProxies []netip.Prefix
 }
 
 type user struct {
@@ -74,6 +75,10 @@ type pendingSignup struct {
 
 func main() {
 	ctx := context.Background()
+	trustedProxies, err := parseTrustedProxies(config.Env("AUTH_TRUSTED_PROXY_CIDRS", ""))
+	if err != nil {
+		log.Fatal(err)
+	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
 		log.Fatal(err)
@@ -93,14 +98,15 @@ func main() {
 	jwtSecret := config.Env("JWT_SECRET", "dev-secret-change-me")
 	localMail := localMailEnv()
 	s := &server{
-		db:         db,
-		redis:      rdb,
-		limiter:    ratelimit.Limiter{Redis: rdb},
-		jwtSecret:  jwtSecret,
-		otpPepper:  config.Env("OTP_PEPPER", jwtSecret),
-		emailFrom:  config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
-		resendKey:  config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
-		resendBase: config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
+		db:             db,
+		redis:          rdb,
+		limiter:        ratelimit.Limiter{Redis: rdb},
+		jwtSecret:      jwtSecret,
+		otpPepper:      config.Env("OTP_PEPPER", jwtSecret),
+		emailFrom:      config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
+		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
+		resendBase:     config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
+		trustedProxies: trustedProxies,
 	}
 
 	mux := http.NewServeMux()
@@ -213,7 +219,7 @@ func (s *server) registerStart(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-email", email, 4, time.Hour) {
 		return
 	}
-	if !s.allow(w, r, "signup-ip", clientIP(r), 20, time.Hour) {
+	if !s.allow(w, r, "signup-ip", clientIP(r, s.trustedProxies), 20, time.Hour) {
 		return
 	}
 
@@ -300,7 +306,7 @@ func (s *server) registerVerify(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-verify-token", token, 12, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "signup-verify-ip", clientIP(r), 60, 10*time.Minute) {
+	if !s.allow(w, r, "signup-verify-ip", clientIP(r, s.trustedProxies), 60, 10*time.Minute) {
 		return
 	}
 
@@ -371,7 +377,7 @@ func (s *server) registerResend(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-resend-token", token, 3, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "signup-resend-ip", clientIP(r), 10, 10*time.Minute) {
+	if !s.allow(w, r, "signup-resend-ip", clientIP(r, s.trustedProxies), 10, 10*time.Minute) {
 		return
 	}
 
@@ -433,7 +439,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "login-email", email, 12, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "login-ip", clientIP(r), 40, 10*time.Minute) {
+	if !s.allow(w, r, "login-ip", clientIP(r, s.trustedProxies), 40, 10*time.Minute) {
 		return
 	}
 
@@ -668,21 +674,4 @@ func maskEmail(email string) string {
 		local = local[:1] + strings.Repeat("*", maskLen)
 	}
 	return local + "@" + parts[1]
-}
-
-func clientIP(r *http.Request) string {
-	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
-		if first, _, ok := strings.Cut(forwarded, ","); ok {
-			return strings.TrimSpace(first)
-		}
-		return forwarded
-	}
-	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-		return realIP
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
 }
