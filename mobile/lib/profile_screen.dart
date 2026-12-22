@@ -286,6 +286,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // Match the PWA: profile, identity editor and settings are distinct views.
   String section = 'overview';
   String _profileTab = 'posts';
+  int _overviewRefresh = 0;
   bool _coverHeaderSolid = false;
   bool _profileTabsPinned = false;
   final _profileTabsKey = GlobalKey();
@@ -323,6 +324,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }),
       );
     }
+  }
+
+  Future<void> _refreshOverview() async {
+    if (mounted) setState(() => _overviewRefresh++);
+    await _load();
   }
 
   Future<void> _loadPrivacy() async {
@@ -898,199 +904,209 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     }
                     return false;
                   },
-                  child: CustomScrollView(
-                    key: const PageStorageKey('profile-overview-scroll'),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: ProfileMasthead(
-                          compactOwner: MediaQuery.sizeOf(context).width <= 760,
-                          displayName: displayName,
-                          username: username,
-                          fetchProfileImage: !widget.api.isDemo,
-                          coverUrl: coverUrl,
-                          avatarUrl: avatarUrl,
-                          noteBubble: username.isNotEmpty
-                              ? ProfileExtras(
-                                  key: ValueKey('profile-note-$username'),
-                                  api: widget.api,
-                                  username: username,
-                                  refreshRequest: widget.refreshRequest,
-                                  noteOnly: true,
-                                )
-                              : null,
-                          bio: profile?['bio']?.toString() ?? '',
-                          city: profile?['city']?.toString() ?? '',
-                          friendCount:
-                              profile?['friendCount'] is num &&
-                                  (profile!['friendCount'] as num) > 0
-                              ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
-                              : null,
-                          actions: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final story = FilledButton.icon(
-                                key: const ValueKey('profile-create-story'),
-                                onPressed: _createStory,
-                                icon: const Icon(Icons.add, size: 17),
-                                label: Text(tr(context, 'feed.createStory')),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                              final edit = FilledButton.tonalIcon(
-                                key: const ValueKey('profile-edit-open'),
-                                onPressed: _openEditor,
-                                icon: const AppIcon(
-                                  LucideIcons.pencil,
-                                  size: 16,
-                                ),
-                                label: Text(tr(context, 'profile.editProfile')),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  backgroundColor: dark
-                                      ? SocoDarkColors.surfaceSoft
-                                      : socoLine,
-                                  foregroundColor: _settingsInk(context),
-                                  side: dark
-                                      ? const BorderSide(
-                                          color: SocoDarkColors.line,
-                                        )
-                                      : BorderSide.none,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                              final shareQr = IconButton(
-                                key: const ValueKey('profile-share-qr'),
-                                tooltip: tr(context, 'contacts.scanQr'),
-                                onPressed: _showQr,
-                                style: IconButton.styleFrom(
-                                  minimumSize: const Size.square(44),
-                                  maximumSize: const Size.square(44),
-                                  backgroundColor: dark
-                                      ? SocoDarkColors.surfaceSoft
-                                      : socoLine,
-                                  foregroundColor: dark
-                                      ? SocoDarkColors.accentText
-                                      : socoBlue,
-                                  side: dark
-                                      ? const BorderSide(
-                                          color: SocoDarkColors.line,
-                                        )
-                                      : BorderSide.none,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                icon: const AppIcon(
-                                  LucideIcons.qrCode,
-                                  size: 18,
-                                ),
-                              );
-                              if (constraints.maxWidth < 308) {
-                                return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    story,
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        Expanded(child: edit),
-                                        const SizedBox(width: 8),
-                                        shareQr,
-                                      ],
+                  child: RefreshIndicator(
+                    onRefresh: _refreshOverview,
+                    child: CustomScrollView(
+                      key: const PageStorageKey('profile-overview-scroll'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: ProfileMasthead(
+                            compactOwner:
+                                MediaQuery.sizeOf(context).width <= 760,
+                            displayName: displayName,
+                            username: username,
+                            fetchProfileImage: !widget.api.isDemo,
+                            coverUrl: coverUrl,
+                            avatarUrl: avatarUrl,
+                            noteBubble: username.isNotEmpty
+                                ? ProfileExtras(
+                                    key: ValueKey('profile-note-$username'),
+                                    api: widget.api,
+                                    username: username,
+                                    refreshRequest: widget.refreshRequest,
+                                    noteOnly: true,
+                                  )
+                                : null,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            friendCount:
+                                profile?['friendCount'] is num &&
+                                    (profile!['friendCount'] as num) > 0
+                                ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
+                                : null,
+                            actions: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final story = FilledButton.icon(
+                                  key: const ValueKey('profile-create-story'),
+                                  onPressed: _createStory,
+                                  icon: const Icon(Icons.add, size: 17),
+                                  label: Text(tr(context, 'feed.createStory')),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
                                     ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                );
+                                final edit = FilledButton.tonalIcon(
+                                  key: const ValueKey('profile-edit-open'),
+                                  onPressed: _openEditor,
+                                  icon: const AppIcon(
+                                    LucideIcons.pencil,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    tr(context, 'profile.editProfile'),
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    backgroundColor: dark
+                                        ? SocoDarkColors.surfaceSoft
+                                        : socoLine,
+                                    foregroundColor: _settingsInk(context),
+                                    side: dark
+                                        ? const BorderSide(
+                                            color: SocoDarkColors.line,
+                                          )
+                                        : BorderSide.none,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                );
+                                final shareQr = IconButton(
+                                  key: const ValueKey('profile-share-qr'),
+                                  tooltip: tr(context, 'contacts.scanQr'),
+                                  onPressed: _showQr,
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size.square(44),
+                                    maximumSize: const Size.square(44),
+                                    backgroundColor: dark
+                                        ? SocoDarkColors.surfaceSoft
+                                        : socoLine,
+                                    foregroundColor: dark
+                                        ? SocoDarkColors.accentText
+                                        : socoBlue,
+                                    side: dark
+                                        ? const BorderSide(
+                                            color: SocoDarkColors.line,
+                                          )
+                                        : BorderSide.none,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const AppIcon(
+                                    LucideIcons.qrCode,
+                                    size: 18,
+                                  ),
+                                );
+                                if (constraints.maxWidth < 308) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      story,
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(child: edit),
+                                          const SizedBox(width: 8),
+                                          shareQr,
+                                        ],
+                                      ),
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    Expanded(flex: 2, child: story),
+                                    const SizedBox(width: 8),
+                                    Expanded(flex: 3, child: edit),
+                                    const SizedBox(width: 8),
+                                    shareQr,
                                   ],
                                 );
-                              }
-                              return Row(
-                                children: [
-                                  Expanded(flex: 2, child: story),
-                                  const SizedBox(width: 8),
-                                  Expanded(flex: 3, child: edit),
-                                  const SizedBox(width: 8),
-                                  shareQr,
-                                ],
-                              );
-                            },
+                              },
+                            ),
                           ),
                         ),
-                      ),
-                      if (inline && username.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 6,
-                            ),
-                            child: Material(
-                              clipBehavior: Clip.antiAlias,
-                              borderRadius: BorderRadius.circular(18),
-                              child: Ink(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [socoBlue, socoViolet],
+                        if (inline && username.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 6,
+                              ),
+                              child: Material(
+                                clipBehavior: Clip.antiAlias,
+                                borderRadius: BorderRadius.circular(18),
+                                child: Ink(
+                                  decoration: const BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [socoBlue, socoViolet],
+                                    ),
                                   ),
-                                ),
-                                child: TravelPassportCard(
-                                  key: ValueKey(username),
-                                  api: widget.api,
-                                  onOpen: _openPassport,
+                                  child: TravelPassportCard(
+                                    key: ValueKey(username),
+                                    api: widget.api,
+                                    onOpen: _openPassport,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          key: _profileTabsKey,
-                          child: _profileTabsPinned
-                              ? const SizedBox(height: 56)
-                              : _buildProfileTabs(context),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: ProfileTimeline(
-                          key: const ValueKey('timeline-overview'),
-                          selectedTab: _profileTab,
-                          query: widget.query,
-                          onSearchScopeChanged: widget.onSearchScopeChanged,
-                          friends: friends,
-                          onCreateStory: _createStory,
-                          onEditProfile: _openEditor,
-                          highlights: ProfileExtras(
-                            api: widget.api,
-                            username: username,
-                            refreshRequest: widget.refreshRequest,
-                            highlightsOnly: true,
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            key: _profileTabsKey,
+                            child: _profileTabsPinned
+                                ? const SizedBox(height: 56)
+                                : _buildProfileTabs(context),
                           ),
-                          api: widget.api,
-                          refreshRequest: widget.refreshRequest,
-                          username: username,
-                          displayName: displayName,
-                          bio: profile?['bio']?.toString() ?? '',
-                          city: profile?['city']?.toString() ?? '',
-                          workplace: profile?['workplace']?.toString() ?? '',
-                          school: profile?['school']?.toString() ?? '',
-                          email: widget.api.user['email']?.toString() ?? '',
-                          onCreatePost: widget.onCreatePost,
-                          onOpenPost: widget.onOpenPost,
-                          onOpenContacts: widget.onOpenContacts,
-                          onViewFriend: _openVisitor,
                         ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 88)),
-                    ],
+                        SliverToBoxAdapter(
+                          child: ProfileTimeline(
+                            key: const ValueKey('timeline-overview'),
+                            selectedTab: _profileTab,
+                            query: widget.query,
+                            onSearchScopeChanged: widget.onSearchScopeChanged,
+                            friends: friends,
+                            onCreateStory: _createStory,
+                            onEditProfile: _openEditor,
+                            highlights: ProfileExtras(
+                              api: widget.api,
+                              username: username,
+                              refreshRequest:
+                                  widget.refreshRequest + _overviewRefresh,
+                              highlightsOnly: true,
+                              onCreateStory: _createStory,
+                            ),
+                            api: widget.api,
+                            refreshRequest:
+                                widget.refreshRequest + _overviewRefresh,
+                            username: username,
+                            displayName: displayName,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            workplace: profile?['workplace']?.toString() ?? '',
+                            school: profile?['school']?.toString() ?? '',
+                            email: widget.api.user['email']?.toString() ?? '',
+                            onCreatePost: widget.onCreatePost,
+                            onOpenPost: widget.onOpenPost,
+                            onOpenContacts: widget.onOpenContacts,
+                            onViewFriend: _openVisitor,
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+                      ],
+                    ),
                   ),
                 ),
                 if (_profileTabsPinned)

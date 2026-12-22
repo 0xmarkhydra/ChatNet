@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/widgets/app_icon.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -14,18 +15,21 @@ class ProfileExtras extends StatefulWidget {
     required this.refreshRequest,
     this.noteOnly = false,
     this.highlightsOnly = false,
+    this.onCreateStory,
   });
   final Api api;
   final String username;
   final int refreshRequest;
   final bool noteOnly;
   final bool highlightsOnly;
+  final VoidCallback? onCreateStory;
   @override
   State<ProfileExtras> createState() => _ProfileExtrasState();
 }
 
 class _ProfileExtrasState extends State<ProfileExtras> {
   List<Json> highlights = [];
+  List<Json> activeStories = [];
   Json? note;
   bool loading = true, noteBusy = false, highlightBusy = false;
   String noteError = '', highlightError = '';
@@ -45,6 +49,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
       if (oldWidget.username != widget.username) {
         note = null;
         highlights = [];
+        activeStories = [];
       }
       unawaited(_load());
     }
@@ -97,18 +102,34 @@ class _ProfileExtrasState extends State<ProfileExtras> {
       if (!widget.noteOnly)
         () async {
           try {
-            final data = objects(
-              await widget.api.request(
+            final results = await Future.wait([
+              widget.api.request(
                 'GET',
                 '/api/stories/highlights?username=${Uri.encodeQueryComponent(widget.username)}',
               ),
-            );
+              widget.api
+                  .request('GET', '/api/stories')
+                  .catchError((_) => <dynamic>[]),
+            ]);
+            final data = objects(results[0]);
+            final allStories = objects(results[1]);
+            final myUsername = widget.username.trim().toLowerCase();
+            final myDisplay = (widget.api.user['displayName']?.toString() ?? '')
+                .trim()
+                .toLowerCase();
+            final ownActive = allStories.where((story) {
+              if (story['id'] is! num) return false;
+              final author = (story['author']?.toString() ?? '')
+                  .trim()
+                  .toLowerCase();
+              return author == myUsername ||
+                  (myDisplay.isNotEmpty && author == myDisplay);
+            }).toList();
             if (mounted && request == revision) {
-              setState(
-                () => highlights = data
-                    .where((story) => story['id'] is num)
-                    .toList(),
-              );
+              setState(() {
+                highlights = data.where((story) => story['id'] is num).toList();
+                activeStories = ownActive;
+              });
             }
           } catch (_) {
             if (mounted && request == revision) {
@@ -201,8 +222,9 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     }
   }
 
-  Future<void> _view(int index) async {
-    final items = List<Json>.of(highlights);
+  Future<void> _view(int index, {bool highlightMode = true}) async {
+    final items = List<Json>.of(highlightMode ? highlights : activeStories);
+    if (items.isEmpty) return;
     await showDialog<void>(
       context: context,
       barrierColor: Colors.black,
@@ -210,7 +232,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
         api: widget.api,
         stories: items,
         initialIndex: index,
-        highlightMode: true,
+        highlightMode: highlightMode,
         onSeen: (_) {},
         onDelete: (_) {},
         onProfile: (_) {},
@@ -289,6 +311,49 @@ class _ProfileExtrasState extends State<ProfileExtras> {
         child: _noteButton(),
       );
     }
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? SocoDarkColors.ink : socoNavy;
+    final muted = dark ? SocoDarkColors.muted : socoMuted;
+    final cardSurface = dark ? SocoDarkColors.surface : socoSoftBlue;
+    final borderColor = dark ? SocoDarkColors.line : socoLine;
+
+    Widget storyPreviewMedia(Json story) {
+      final media = story['attachment'] is Map
+          ? object(story['attachment'])
+          : <String, dynamic>{};
+      if (media['kind'] == 'image' &&
+          (media['url']?.toString().isNotEmpty ?? false)) {
+        return FeedAttachmentImage(
+          attachment: media,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) =>
+              Icon(Icons.broken_image_outlined, color: muted),
+        );
+      }
+      return Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF1D4ED8), Color(0xFF6D28D9)],
+          ),
+        ),
+        padding: const EdgeInsets.all(8),
+        alignment: Alignment.center,
+        child: Text(
+          story['text']?.toString() ?? '▶',
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -298,98 +363,219 @@ class _ProfileExtrasState extends State<ProfileExtras> {
           if (!widget.highlightsOnly) const Divider(),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Tin nổi bật',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  'Tin & Tin nổi bật',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
                 ),
               ),
-              IconButton(
-                key: const ValueKey('profile-reload-highlights'),
-                onPressed: loading || highlightBusy || noteBusy ? null : _load,
-                icon: const Icon(Icons.refresh),
-                tooltip: 'Làm mới',
-              ),
+              if (activeStories.isNotEmpty)
+                TextButton(
+                  key: const ValueKey('profile-view-stories'),
+                  onPressed: () => _view(0, highlightMode: false),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(
+                    'Xem tin (${activeStories.length})',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: dark ? SocoDarkColors.accentText : socoBlue,
+                    ),
+                  ),
+                ),
             ],
           ),
+          const SizedBox(height: 8),
           if (loading) const LinearProgressIndicator(),
           if (highlightError.isNotEmpty)
-            Text(highlightError)
-          else if (!loading && highlights.isEmpty)
-            const Text('Chưa có Tin nổi bật.')
-          else if (highlights.isNotEmpty)
-            SizedBox(
-              height: 132,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: highlights.length,
-                itemBuilder: (_, index) {
-                  final story = highlights[index];
-                  final media = story['attachment'] is Map
-                      ? object(story['attachment'])
-                      : <String, dynamic>{};
-                  return SizedBox(
-                    width: 100,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            key: ValueKey("profile-highlight-${story['id']}"),
-                            onTap: () => _view(index),
-                            child: Container(
-                              width: 90,
-                              clipBehavior: Clip.antiAlias,
-                              decoration: BoxDecoration(
-                                color: socoSoftBlue,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child:
-                                  media['kind'] == 'image' &&
-                                      (media['url']?.toString().isNotEmpty ??
-                                          false)
-                                  ? FeedAttachmentImage(
-                                      attachment: media,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
-                                        Icons.broken_image_outlined,
-                                      ),
-                                    )
-                                  : Center(
-                                      child: Text(
-                                        story['text']?.toString() ?? '▶',
-                                        maxLines: 4,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        Row(
+            Text(highlightError, style: TextStyle(color: muted))
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (activeStories.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: SizedBox(
+                        width: 88,
+                        child: Column(
                           children: [
-                            Expanded(
-                              child: Text(
-                                story['title']?.toString() ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            InkWell(
+                              key: const ValueKey('profile-active-story'),
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => _view(0, highlightMode: false),
+                              child: Container(
+                                width: 88,
+                                height: 116,
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(15),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFF38BDF8),
+                                      Color(0xFF2563EB),
+                                      Color(0xFF7C3AED),
+                                    ],
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: storyPreviewMedia(activeStories.first),
+                                ),
                               ),
                             ),
-                            IconButton(
-                              onPressed: loading || highlightBusy
-                                  ? null
-                                  : () => _remove(story),
-                              key: ValueKey(
-                                "profile-highlight-remove-${story['id']}",
+                            const SizedBox(height: 5),
+                            Text(
+                              'Tin 24h',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: ink,
                               ),
-                              tooltip: 'Gỡ Tin nổi bật',
-                              icon: const Icon(Icons.close, size: 16),
                             ),
                           ],
                         ),
-                      ],
+                      ),
+                    )
+                  else if (widget.onCreateStory != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: SizedBox(
+                        width: 88,
+                        child: Column(
+                          children: [
+                            InkWell(
+                              key: const ValueKey('profile-add-story-card'),
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: widget.onCreateStory,
+                              child: Container(
+                                width: 88,
+                                height: 116,
+                                decoration: BoxDecoration(
+                                  color: cardSurface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: borderColor),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AppIcon(
+                                      LucideIcons.plus,
+                                      size: 24,
+                                      color: dark
+                                          ? SocoDarkColors.accentText
+                                          : socoBlue,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Thêm tin',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  );
-                },
+                  for (var index = 0; index < highlights.length; index++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: SizedBox(
+                        width: 88,
+                        child: Column(
+                          children: [
+                            Stack(
+                              children: [
+                                InkWell(
+                                  key: ValueKey(
+                                    "profile-highlight-${highlights[index]['id']}",
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => _view(index),
+                                  child: Container(
+                                    width: 88,
+                                    height: 116,
+                                    clipBehavior: Clip.antiAlias,
+                                    decoration: BoxDecoration(
+                                      color: cardSurface,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: borderColor),
+                                    ),
+                                    child: storyPreviewMedia(highlights[index]),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: Material(
+                                    color: Colors.black.withValues(alpha: 0.55),
+                                    shape: const CircleBorder(),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      key: ValueKey(
+                                        "profile-highlight-remove-${highlights[index]['id']}",
+                                      ),
+                                      onTap: loading || highlightBusy
+                                          ? null
+                                          : () => _remove(highlights[index]),
+                                      child: const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: Icon(
+                                          Icons.close_rounded,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              highlights[index]['title']?.toString() ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (!loading && highlights.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 44, left: 4),
+                      child: Text(
+                        'Chưa có Tin nổi bật.',
+                        style: TextStyle(fontSize: 13, color: muted),
+                      ),
+                    ),
+                ],
               ),
             ),
         ],

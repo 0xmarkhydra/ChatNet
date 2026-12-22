@@ -253,6 +253,37 @@ class DemoApi extends Api {
           .add(const Duration(hours: 20))
           .toIso8601String(),
     },
+    {
+      'id': 901,
+      'author': 'minhanh',
+      'title': 'Tokyo',
+      'text': 'Chiều hoàng hôn ở Shibuya.',
+      'attachment': {
+        'kind': 'image',
+        'name': 'Shibuya sunset',
+        'url':
+            'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=900&q=85',
+      },
+      'createdAt': DateTime.now()
+          .subtract(const Duration(days: 5))
+          .toIso8601String(),
+      'expiresAt': DateTime.now()
+          .subtract(const Duration(days: 4))
+          .toIso8601String(),
+    },
+    {
+      'id': 902,
+      'author': 'minhanh',
+      'title': 'Đà Lạt',
+      'text': 'Sáng se lạnh, cà phê nóng giữa đồi thông.',
+      'background': 'indigo',
+      'createdAt': DateTime.now()
+          .subtract(const Duration(days: 10))
+          .toIso8601String(),
+      'expiresAt': DateTime.now()
+          .subtract(const Duration(days: 9))
+          .toIso8601String(),
+    },
   ];
   Json privacy = {
     'searchableByUsername': true,
@@ -1565,7 +1596,10 @@ class DemoApi extends Api {
         stories.insert(0, s);
         return s;
       }
-      return stories;
+      return stories.where((s) {
+        final exp = DateTime.tryParse(s['expiresAt']?.toString() ?? '');
+        return exp == null || exp.isAfter(DateTime.now());
+      }).toList();
     }
     throw const ApiError('Thao tác này cần đăng nhập tài khoản thật.');
   }

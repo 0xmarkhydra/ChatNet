@@ -370,7 +370,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 ],
               ),
               OverflowBar(
-                alignment: MainAxisAlignment.spaceAround,
+                alignment: MainAxisAlignment.spaceEvenly,
                 overflowAlignment: OverflowBarAlignment.center,
                 overflowSpacing: 4,
                 children: [
@@ -383,12 +383,6 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                     onPressed: widget.onCreateStory,
                     icon: const Icon(Icons.add_circle_outline, size: 18),
                     label: Text(tr(context, 'feed.createStory')),
-                  ),
-                  IconButton(
-                    key: const ValueKey('profile-reload-posts'),
-                    tooltip: _label(context, 'common.refresh', 'Làm mới'),
-                    onPressed: loading ? null : _load,
-                    icon: const Icon(Icons.refresh_rounded),
                   ),
                 ],
               ),
@@ -410,12 +404,6 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('profile-reload-posts'),
-                    tooltip: _label(context, 'common.refresh', 'Làm mới'),
-                    onPressed: loading ? null : _load,
-                    icon: const Icon(Icons.refresh_rounded),
                   ),
                 ],
               ),
