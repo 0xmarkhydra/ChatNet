@@ -213,6 +213,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Compact destinations reuse the inbox tab strip', (tester) async {
+    await open(tester, DemoApi());
+    for (final (nav, bar, tab) in [
+      ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
+      ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
+      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
+      ('nav-travel', 'journey-tabs', 'journey-tab-2'),
+      ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
+    ]) {
+      await tap(tester, nav);
+      final strip = key(bar);
+      expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
+      expect(tester.getSize(strip).height, 46, reason: nav);
+      expect(tester.getSize(key(tab)).height, 30, reason: nav);
+      await tap(tester, tab);
+      final selected = tester.widget<MobileSubtabBar>(strip);
+      expect(
+        selected.tabKeys[selected.selectedIndex],
+        ValueKey(tab),
+        reason: nav,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('chat filter stays at 46px after vertical scroll', (
     tester,
   ) async {
@@ -269,7 +293,7 @@ void main() {
       final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 44);
+      expect(friendsRect.height, 30);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);

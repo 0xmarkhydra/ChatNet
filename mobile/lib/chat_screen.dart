@@ -4940,12 +4940,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ? Duration.zero
                     : const Duration(milliseconds: 540),
                 curve: Curves.easeInOutCubic,
-                height: hiddenFilters ? 0 : 46,
+                height: hiddenFilters ? 0 : MobileSubtabBar.height,
                 child: ClipRect(
                   child: OverflowBox(
                     alignment: Alignment.bottomCenter,
-                    minHeight: 46,
-                    maxHeight: 46,
+                    minHeight: MobileSubtabBar.height,
+                    maxHeight: MobileSubtabBar.height,
                     child: IgnorePointer(
                       ignoring: hiddenFilters,
                       child: ExcludeSemantics(

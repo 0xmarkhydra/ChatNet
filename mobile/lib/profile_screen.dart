@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -674,61 +675,78 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileTabs(BuildContext context) => Material(
-    color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in [
-                    ('posts', 'profile.posts'),
-                    ('image', 'profile.photos'),
-                    ('video', 'profile.videos'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton(
-                        key: ValueKey('profile-tab-${tab.$1}'),
-                        onPressed: () {
-                          if (_profileTab == tab.$1) return;
-                          widget.onSearchScopeChanged?.call();
-                          setState(() => _profileTab = tab.$1);
-                        },
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          backgroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.surfaceSoft
-                                    : socoSoftBlue)
-                              : Colors.transparent,
-                          foregroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.accentText
-                                    : socoBlue)
-                              : _settingsInk(context),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+  Widget _buildProfileTabs(BuildContext context) {
+    const tabs = [
+      ('posts', 'profile.posts'),
+      ('image', 'profile.photos'),
+      ('video', 'profile.videos'),
+    ];
+    void select(String id) {
+      if (_profileTab == id) return;
+      widget.onSearchScopeChanged?.call();
+      setState(() => _profileTab = id);
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return Material(
+        color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('profile-tabs'),
+          labels: [for (final tab in tabs) tr(context, tab.$2)],
+          tabKeys: [for (final tab in tabs) ValueKey('profile-tab-${tab.$1}')],
+          selectedIndex: tabs.indexWhere((tab) => tab.$1 == _profileTab),
+          onSelected: (i) => select(tabs[i].$1),
+        ),
+      );
+    }
+    return Material(
+      color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final tab in tabs)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: TextButton(
+                          key: ValueKey('profile-tab-${tab.$1}'),
+                          onPressed: () => select(tab.$1),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.surfaceSoft
+                                      : socoSoftBlue)
+                                : Colors.transparent,
+                            foregroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue)
+                                : _settingsInk(context),
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: Text(tr(context, tab.$2)),
                         ),
-                        child: Text(tr(context, tab.$2)),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -943,7 +961,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         child: SizedBox(
                           key: _profileTabsKey,
                           child: _profileTabsPinned
-                              ? const SizedBox(height: 56)
+                              ? SizedBox(
+                                  height: compact ? MobileSubtabBar.height : 52,
+                                )
                               : _buildProfileTabs(context),
                         ),
                       ),
