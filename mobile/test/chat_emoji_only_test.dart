@@ -15,6 +15,7 @@ void main() {
       302: '🇻🇳 👨‍👩‍👧 👍🏽',
       303: 'Chào 👋',
       304: '123',
+      305: '©®™',
     };
     final api = DemoApi()..stories.clear();
     api.messages[2] = [

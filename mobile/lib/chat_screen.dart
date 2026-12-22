@@ -463,6 +463,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    messageController.addListener(_foldComposerActions);
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     unawaited(_readNotes());
@@ -6923,7 +6924,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Messages made of emoji alone are shown large, without a bubble.
   static final _emojiOnlyText = RegExp(
-    r'^(?=.*[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}])[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{200D}\u{FE0F}\s]+$',
+    r'^(?!.*[©®™](?!\uFE0F))(?=.*[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}])[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{200D}\u{FE0F}\s]+$',
     unicode: true,
   );
 
@@ -7046,7 +7047,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                   ),
                   child: Text(
-                    message['replyToText']?.toString() ?? 'Tin nhắn đã thu hồi',
+                    switch (message['replyToText']?.toString()) {
+                      null => 'Tin nhắn đã thu hồi',
+                      '' => tr(context, 'chat.pins.attachment'),
+                      final text => text,
+                    },
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     textWidthBasis: TextWidthBasis.longestLine,
@@ -7966,6 +7971,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   static final _composerTheme = buildSocoTheme();
 
   bool _composerActionsExpanded = false;
+  String _composerText = '';
+
+  void _foldComposerActions() {
+    if (messageController.text == _composerText) return;
+    _composerText = messageController.text;
+    _composerActionsExpanded = false;
+  }
 
   Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
@@ -8185,8 +8197,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         height: 22 / 15,
                         color: compact ? scheme.onSurface : null,
                       ),
-                      onChanged: (_) =>
-                          setState(() => _composerActionsExpanded = false),
+                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: compact
                             ? _compactComposerHint()

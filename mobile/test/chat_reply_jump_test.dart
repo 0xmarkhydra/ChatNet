@@ -33,4 +33,24 @@ void main() {
     expect(message(201).hitTestable(), findsOneWidget);
     await closeChat(tester);
   });
+
+  testWidgets('quoting a message without text names an attachment', (
+    tester,
+  ) async {
+    final api = RecordingApi();
+    api.messages[2] = [
+      row(api, 201, 1, DateTime(2026, 1, 12, 9))
+        ..['replyToMessageId'] = 1
+        ..['replyToText'] = '',
+    ];
+    await openChat(tester, api);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-reply-quote-201')),
+        matching: find.text('Tin nhắn có tệp đính kèm'),
+      ),
+      findsOneWidget,
+    );
+    await closeChat(tester);
+  });
 }

@@ -70,4 +70,22 @@ void main() {
     expect(find.byKey(_media), findsNothing);
     await closeChat(tester);
   });
+
+  testWidgets('sending folds reopened actions while the keyboard stays', (
+    tester,
+  ) async {
+    final api = RecordingApi();
+    await openChat(tester, api);
+    await tester.tap(find.byKey(_input));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.enterText(find.byKey(_input), 'chào');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_expand));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('composer-primary-action')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_expand), findsOneWidget);
+    expect(find.byKey(_media), findsNothing);
+    await closeChat(tester);
+  });
 }
