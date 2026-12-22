@@ -6,7 +6,9 @@ import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../travel/presentation/travel_hub_screen.dart';
+import '../data/travel_passport_themes.dart';
 import 'travel_badge_gallery.dart';
+import 'widgets/travel_passport_theme_sheet.dart';
 
 /// Owner-only, read-only summary styled after FigCraft DM-18c. This route
 /// does not request location or change any passport visibility or trip data.
@@ -41,6 +43,7 @@ class _TravelPassportSummaryScreenState
   void initState() {
     super.initState();
     _summary = _loadPassport(widget.api);
+    restorePassportTheme(widget.api);
   }
 
   void _retry() {
@@ -70,6 +73,17 @@ class _TravelPassportSummaryScreenState
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          IconButton(
+            key: const ValueKey('passport-theme-open'),
+            tooltip: 'Theme thẻ Passport',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => showTravelPassportThemeSheet(context, widget.api),
+            icon: AppIcon(
+              LucideIcons.palette,
+              size: 18,
+              color: dark ? SocoDarkColors.accentText : colors.primary,
+            ),
+          ),
           if (MediaQuery.sizeOf(context).width >= 340 &&
               MediaQuery.textScalerOf(context).scale(14) < 19)
             Padding(
@@ -259,113 +273,174 @@ class _TravelPassportSummaryScreenState
         ? (summary.provinces! / summary.total!).clamp(0.0, 1.0)
         : null;
     final pct = progress == null ? null : '${(progress * 100).round()}%';
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1D4ED8), Color(0xFF4F46E5), Color(0xFF7C3AED)],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return ValueListenableBuilder<String>(
+      valueListenable: passportThemeNotifier,
+      builder: (context, themeId, _) {
+        final theme = findTravelPassportTheme(themeId);
+        final asset = theme.assetPath;
+        return Container(
+          decoration: BoxDecoration(
+            gradient: asset == null
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF0B1224),
+                      Color(0xFF162447),
+                      Color(0xFF2E1E5C),
+                    ],
+                    stops: [0.0, 0.55, 1.0],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: asset == null
+                  ? Colors.white.withValues(alpha: 0.16)
+                  : theme.accent.withValues(alpha: 0.45),
+              width: 1.2,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
             children: [
-              const AppIcon(LucideIcons.globe, size: 14, color: Colors.white70),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'SOVO DIGITAL PASSPORT',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
+              if (asset != null)
+                Positioned.fill(
+                  child: Image.asset(
+                    asset,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const ColoredBox(color: Color(0xFF0B1224)),
                   ),
                 ),
-              ),
-              if (username.isNotEmpty)
-                Flexible(
-                  child: Text(
-                    '@$username',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+              if (asset != null)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0x660B1224),
+                          const Color(0xB80B1224),
+                          const Color(0xE0070B14),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-            ),
-          ),
-          if (summary.hasGeography) ...[
-            const SizedBox(height: 14),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final stack =
-                    constraints.maxWidth < 260 ||
-                    MediaQuery.textScalerOf(context).scale(14) >= 22;
-                final provinceTile = summary.provinces == null
-                    ? null
-                    : _heroMetricBox(
-                        valueKey: const ValueKey('travel-summary-provinces'),
-                        label: tr(context, 'travel.provinces'),
-                        value: provincesText!,
-                        trailing: pct,
-                        progress: progress,
-                      );
-                final countryTile = summary.countries == null
-                    ? null
-                    : _heroMetricBox(
-                        valueKey: const ValueKey('travel-summary-countries'),
-                        label: tr(context, 'travel.countries'),
-                        value: '${summary.countries}',
-                      );
-                final tiles = [?provinceTile, ?countryTile];
-                if (tiles.isEmpty) return const SizedBox.shrink();
-                if (stack || tiles.length == 1) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < tiles.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 8),
-                        tiles[i],
-                      ],
-                    ],
-                  );
-                }
-                return Row(
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: tiles[0]),
-                    const SizedBox(width: 10),
-                    Expanded(child: tiles[1]),
+                    Row(
+                      children: [
+                        AppIcon(
+                          LucideIcons.globe,
+                          size: 14,
+                          color: asset == null ? Colors.white70 : theme.accent,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            asset == null
+                                ? 'SOVO DIGITAL PASSPORT'
+                                : 'SOVO PASSPORT · ${theme.name.toUpperCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                        if (username.isNotEmpty)
+                          Flexible(
+                            child: Text(
+                              '@$username',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    if (summary.hasGeography) ...[
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stack =
+                              constraints.maxWidth < 260 ||
+                              MediaQuery.textScalerOf(context).scale(14) >= 22;
+                          final provinceTile = summary.provinces == null
+                              ? null
+                              : _heroMetricBox(
+                                  valueKey: const ValueKey(
+                                    'travel-summary-provinces',
+                                  ),
+                                  label: tr(context, 'travel.provinces'),
+                                  value: provincesText!,
+                                  trailing: pct,
+                                  progress: progress,
+                                );
+                          final countryTile = summary.countries == null
+                              ? null
+                              : _heroMetricBox(
+                                  valueKey: const ValueKey(
+                                    'travel-summary-countries',
+                                  ),
+                                  label: tr(context, 'travel.countries'),
+                                  value: '${summary.countries}',
+                                );
+                          final tiles = [?provinceTile, ?countryTile];
+                          if (tiles.isEmpty) return const SizedBox.shrink();
+                          if (stack || tiles.length == 1) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < tiles.length; i++) ...[
+                                  if (i > 0) const SizedBox(height: 8),
+                                  tiles[i],
+                                ],
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: tiles[0]),
+                              const SizedBox(width: 10),
+                              Expanded(child: tiles[1]),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ],
-                );
-              },
-            ),
-          ],
-        ],
-      ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -976,6 +1051,12 @@ class TravelPassportCard extends StatefulWidget {
 class _TravelPassportCardState extends State<TravelPassportCard> {
   late final _counts = _loadPassport(widget.api);
 
+  @override
+  void initState() {
+    super.initState();
+    restorePassportTheme(widget.api);
+  }
+
   static (String, String) _routeCode(Json? currentTrip) {
     final dest = currentTrip?['destination']?.toString().trim() ?? '';
     final lower = dest.toLowerCase();
@@ -1008,436 +1089,540 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
         .replaceAll(RegExp(r'[^A-Z0-9]'), '<');
     final year = DateTime.now().year;
     final mrz = 'P<VNM<<$username<<<SOVO<$year<<<<<';
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0B1224), Color(0xFF162447), Color(0xFF2E1E5C)],
-          stops: [0.0, 0.55, 1.0],
-        ),
-        border: Border.all(color: const Color(0x4793C5FD), width: 1.2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: const ValueKey('profile-passport-open'),
-          onTap: widget.onOpen,
-          child: Stack(
-            children: [
-              Positioned(
-                right: -60,
-                top: -72,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 180,
-                    height: 180,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0x2438BDF8),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: -46,
-                bottom: -58,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 140,
-                    height: 140,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0x26A78BFA),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: -30,
-                top: -36,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 180,
-                    height: 180,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
+    return ValueListenableBuilder<String>(
+      valueListenable: passportThemeNotifier,
+      builder: (context, themeId, _) {
+        final passportTheme = findTravelPassportTheme(themeId);
+        final asset = passportTheme.assetPath;
+        final accent = asset == null
+            ? const Color(0xFF7DD3FC)
+            : passportTheme.accent;
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: asset == null
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF0B1224),
+                      Color(0xFF162447),
+                      Color(0xFF2E1E5C),
+                    ],
+                    stops: [0.0, 0.55, 1.0],
+                  )
+                : null,
+            border: Border.all(
+              color: asset == null
+                  ? const Color(0x4793C5FD)
+                  : accent.withValues(alpha: 0.45),
+              width: 1.2,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const ValueKey('profile-passport-open'),
+              onTap: widget.onOpen,
+              onLongPress: () =>
+                  showTravelPassportThemeSheet(context, widget.api),
+              child: Stack(
+                children: [
+                  if (asset != null)
+                    Positioned.fill(
+                      child: Image.asset(
+                        asset,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Color(0xFF0B1224)),
                       ),
                     ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: -5,
-                top: -11,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 130,
-                    height: 130,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.05),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              FutureBuilder<_TravelCounts?>(
-                future: _counts,
-                builder: (context, snapshot) {
-                  final counts = snapshot.data;
-                  final dest = _routeCode(counts?.current);
-                  final hasCurrentTrip = counts?.current != null;
-                  final progress =
-                      counts?.provinces != null &&
-                          counts?.total != null &&
-                          counts!.total! > 0
-                      ? (counts.provinces! / counts.total!).clamp(0.0, 1.0)
-                      : null;
-                  final pct = progress == null
-                      ? null
-                      : '${(progress * 100).round()}%';
-                  final items = counts == null
-                      ? const <(String, String, bool)>[]
-                      : <(String, String, bool)>[
-                          if (counts.provinces != null)
-                            (
-                              'travel.provinces',
-                              counts.total == null
-                                  ? '${counts.provinces}'
-                                  : '${counts.provinces}/${counts.total}',
-                              true,
-                            ),
-                          if (counts.countries != null)
-                            ('travel.countries', '${counts.countries}', false),
-                          if (counts.badges != null)
-                            ('travel.badges', '${counts.badges}', false)
-                          else if (counts.trips != null)
-                            ('travel.tripsCount', '${counts.trips}', false),
-                        ];
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                color: const Color(0x22FBBF24),
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                  color: const Color(0x66FBBF24),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: const AppIcon(
-                                LucideIcons.sparkles,
-                                color: Color(0xFFFCD34D),
-                                size: 14,
-                              ),
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'SOVO PASSPORT',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Color(0xFFFDE68A),
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
-                                  Text(
-                                    'VN EDITION · $year',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFFCBD5E1),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: const AppIcon(
-                                LucideIcons.arrowRight,
-                                color: Color(0xFFF8FAFC),
-                                size: 14,
-                              ),
-                            ),
-                          ],
+                  if (asset != null)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              const Color(0x5A0B1224),
+                              const Color(0xA80B1224),
+                              const Color(0xDB070B14),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                      ),
+                    ),
+                  if (asset == null) ...[
+                    Positioned(
+                      right: -60,
+                      top: -72,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 180,
+                          height: 180,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0x2438BDF8),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: -46,
+                      bottom: -58,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 140,
+                          height: 140,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0x26A78BFA),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -30,
+                      top: -36,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 180,
+                          height: 180,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -5,
+                      top: -11,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 130,
+                          height: 130,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.05),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  FutureBuilder<_TravelCounts?>(
+                    future: _counts,
+                    builder: (context, snapshot) {
+                      final counts = snapshot.data;
+                      final dest = _routeCode(counts?.current);
+                      final hasCurrentTrip = counts?.current != null;
+                      final progress =
+                          counts?.provinces != null &&
+                              counts?.total != null &&
+                              counts!.total! > 0
+                          ? (counts.provinces! / counts.total!).clamp(0.0, 1.0)
+                          : null;
+                      final pct = progress == null
+                          ? null
+                          : '${(progress * 100).round()}%';
+                      final items = counts == null
+                          ? const <(String, String, bool)>[]
+                          : <(String, String, bool)>[
+                              if (counts.provinces != null)
+                                (
+                                  'travel.provinces',
+                                  counts.total == null
+                                      ? '${counts.provinces}'
+                                      : '${counts.provinces}/${counts.total}',
+                                  true,
+                                ),
+                              if (counts.countries != null)
+                                (
+                                  'travel.countries',
+                                  '${counts.countries}',
+                                  false,
+                                ),
+                              if (counts.badges != null)
+                                ('travel.badges', '${counts.badges}', false)
+                              else if (counts.trips != null)
+                                ('travel.tripsCount', '${counts.trips}', false),
+                            ];
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            Row(
                               children: [
-                                Text(
-                                  'SGN',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.1,
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0x22FBBF24),
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(
+                                      color: const Color(0x66FBBF24),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const AppIcon(
+                                    LucideIcons.sparkles,
+                                    color: Color(0xFFFCD34D),
+                                    size: 14,
                                   ),
                                 ),
-                                Text(
-                                  'Ho Chi Minh',
-                                  style: TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'SOVO PASSPORT',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Color(0xFFFDE68A),
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                      Text(
+                                        asset == null
+                                            ? 'VN EDITION · $year'
+                                            : '${passportTheme.name.toUpperCase()} EDITION · $year',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFFCBD5E1),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Tooltip(
+                                  message: 'Theme thẻ Passport',
+                                  child: GestureDetector(
+                                    key: const ValueKey(
+                                      'profile-passport-theme-open',
+                                    ),
+                                    onTap: () => showTravelPassportThemeSheet(
+                                      context,
+                                      widget.api,
+                                    ),
+                                    child: Container(
+                                      width: 28,
+                                      height: 28,
+                                      margin: const EdgeInsets.only(right: 6),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.18,
+                                          ),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: AppIcon(
+                                        LucideIcons.palette,
+                                        color: accent,
+                                        size: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.16,
+                                      ),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const AppIcon(
+                                    LucideIcons.arrowRight,
+                                    color: Color(0xFFF8FAFC),
+                                    size: 14,
                                   ),
                                 ),
                               ],
                             ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
+                            const SizedBox(height: 12),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    SizedBox(
-                                      height: 10,
-                                      child: Stack(
-                                        alignment: Alignment.center,
-                                        children: [
-                                          CustomPaint(
-                                            size: const Size(
-                                              double.infinity,
-                                              1,
-                                            ),
-                                            painter: _DashedRoutePainter(),
-                                          ),
-                                          Container(
-                                            width: 8,
-                                            height: 8,
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFF38BDF8),
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ],
+                                    Text(
+                                      'SGN',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.1,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
                                     Text(
-                                      hasCurrentTrip
-                                          ? 'Đang ở đây'
-                                          : tr(context, 'travel.overview'),
+                                      'Ho Chi Minh',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          height: 10,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              CustomPaint(
+                                                size: const Size(
+                                                  double.infinity,
+                                                  1,
+                                                ),
+                                                painter: _DashedRoutePainter(),
+                                              ),
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  color: accent,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          hasCurrentTrip
+                                              ? 'Đang ở đây'
+                                              : tr(context, 'travel.overview'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: accent,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      dest.$1,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                    Text(
+                                      dest.$2,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: Color(0xFF7DD3FC),
+                                        color: Color(0xFF94A3B8),
                                         fontSize: 10,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],
-                                ),
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  dest.$1,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.1,
-                                  ),
-                                ),
-                                Text(
-                                  dest.$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                        if (items.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0x8C0F172A),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.11),
-                              ),
-                            ),
-                            child: IntrinsicHeight(
-                              child: Row(
-                                children: [
-                                  for (var i = 0; i < items.length; i++) ...[
-                                    if (i > 0)
-                                      Container(
-                                        width: 1,
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 2,
-                                        ),
-                                        color: Colors.white.withValues(
-                                          alpha: 0.11,
-                                        ),
-                                      ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.baseline,
-                                            textBaseline:
-                                                TextBaseline.alphabetic,
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  items[i].$2,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: i == items.length - 1
-                                                        ? const Color(
-                                                            0xFFFDE68A,
-                                                          )
-                                                        : Colors.white,
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 16,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (items[i].$3 &&
-                                                  pct != null) ...[
-                                                const SizedBox(width: 5),
-                                                Text(
-                                                  pct,
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF7DD3FC),
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
+                            if (items.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xA60F172A),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < items.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0)
+                                          Container(
+                                            width: 1,
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 2,
+                                            ),
+                                            color: Colors.white.withValues(
+                                              alpha: 0.12,
+                                            ),
                                           ),
-                                          const SizedBox(height: 2),
-                                          Row(
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Flexible(
-                                                child: Text(
-                                                  tr(context, items[i].$1),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF94A3B8),
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (items[i].$3 &&
-                                                  progress != null) ...[
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          2,
-                                                        ),
-                                                    child: LinearProgressIndicator(
-                                                      value: progress,
-                                                      minHeight: 3,
-                                                      backgroundColor: Colors
-                                                          .white
-                                                          .withValues(
-                                                            alpha: 0.12,
-                                                          ),
-                                                      valueColor:
-                                                          const AlwaysStoppedAnimation<
-                                                            Color
-                                                          >(Color(0xFF38BDF8)),
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.baseline,
+                                                textBaseline:
+                                                    TextBaseline.alphabetic,
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      items[i].$2,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color:
+                                                            i ==
+                                                                items.length - 1
+                                                            ? const Color(
+                                                                0xFFFDE68A,
+                                                              )
+                                                            : Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 16,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                              ],
+                                                  if (items[i].$3 &&
+                                                      pct != null) ...[
+                                                    const SizedBox(width: 5),
+                                                    Text(
+                                                      pct,
+                                                      style: TextStyle(
+                                                        color: accent,
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      tr(context, items[i].$1),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: Color(
+                                                          0xFFCBD5E1,
+                                                        ),
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (items[i].$3 &&
+                                                      progress != null) ...[
+                                                    const SizedBox(width: 6),
+                                                    Expanded(
+                                                      child: ClipRRect(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              2,
+                                                            ),
+                                                        child: LinearProgressIndicator(
+                                                          value: progress,
+                                                          minHeight: 3,
+                                                          backgroundColor:
+                                                              Colors.white
+                                                                  .withValues(
+                                                                    alpha: 0.14,
+                                                                  ),
+                                                          valueColor:
+                                                              AlwaysStoppedAnimation<
+                                                                Color
+                                                              >(accent),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
                                             ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 7),
+                            Text(
+                              mrz,
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 1.3,
+                                fontFamily: 'monospace',
                               ),
                             ),
-                          ),
-                        ],
-                        const SizedBox(height: 7),
-                        Text(
-                          mrz,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.24),
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: 1.3,
-                            fontFamily: 'monospace',
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                },
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
