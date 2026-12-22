@@ -1,11 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'core/widgets/mobile_page_header.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import 'core/widgets/app_icon.dart';
 
 import 'state/app_providers.dart';
@@ -45,6 +49,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.connectionSearchRequest = 0,
     this.onSearchScopeChanged,
     this.onSearchRequested,
+    this.headerSearch,
   });
 
   final Api api;
@@ -62,6 +67,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final int connectionSearchRequest;
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
+  final Widget? headerSearch;
 
   @override
   ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
@@ -178,11 +184,13 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       contactTab = 2;
       invitationTab = 'incoming';
     }
-    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty)
+    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty) {
       contactTab = 4;
+    }
     _load();
-    if (contactTab == 4 && widget.query.trim().isNotEmpty)
+    if (contactTab == 4 && widget.query.trim().isNotEmpty) {
       _scheduleSearch(widget.query);
+    }
   }
 
   @override
@@ -762,138 +770,77 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             slidingControls([
-              SizedBox(
-                height: 44,
-                child: Row(
-                  children: [
-                    if (!primary)
-                      IconButton(
+              MobilePageHeader(
+                inset: false,
+                expandedSearch: widget.headerSearch,
+                title: primary
+                    ? tr(context, 'nav.contactsTab')
+                    : tabs[contactTab],
+                leading: primary
+                    ? null
+                    : IconButton(
                         tooltip: tr(context, 'ui.back'),
                         onPressed: () => _selectContactTab(0),
                         icon: const Icon(Icons.arrow_back_rounded),
-                        color: navy,
                       ),
-                    Expanded(
-                      child: Text(
-                        primary
-                            ? tr(context, 'nav.contactsTab')
-                            : tabs[contactTab],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: navy,
-                          letterSpacing: -.4,
-                        ),
-                      ),
+                actions: [
+                  if (primary)
+                    IconButton(
+                      tooltip: tr(context, 'contacts.scanQr'),
+                      onPressed: widget.onScanQr,
+                      icon: const AppIcon(LucideIcons.qrCode, size: 18),
                     ),
-                    if (primary)
-                      IconButton.outlined(
-                        style: IconButton.styleFrom(
-                          backgroundColor: panel,
-                          side: BorderSide(color: line),
-                        ),
-                        constraints: const BoxConstraints.tightFor(
-                          width: 44,
-                          height: 44,
-                        ),
-                        tooltip: tr(context, 'contacts.scanQr'),
-                        onPressed: widget.onScanQr,
-                        icon: AppIcon(
-                          LucideIcons.qrCode,
-                          size: 18,
-                          color: navy,
-                        ),
-                      ),
-                    PopupMenuButton<int>(
-                      tooltip: tr(context, 'ui.add'),
-                      offset: const Offset(0, 46),
-                      color: panel,
-                      surfaceTintColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      onSelected: _selectContactTab,
-                      itemBuilder: (_) => [
-                        for (final index in const [1, 3, 4, 5])
-                          PopupMenuItem<int>(
-                            value: index,
-                            child: Text(tabs[index]),
-                          ),
-                      ],
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: panel,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: line),
-                        ),
-                        child: const AppIcon(
-                          LucideIcons.compass,
-                          size: 20,
-                          color: socoBlue,
-                        ),
-                      ),
+                  PopupMenuButton<int>(
+                    tooltip: tr(context, 'ui.add'),
+                    offset: const Offset(0, 46),
+                    color: panel,
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: tr(context, 'contacts.addFriend'),
-                      child: Semantics(
-                        button: true,
-                        child: Material(
-                          color: socoBlue,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            key: const ValueKey('contacts-add-friend'),
-                            customBorder: const CircleBorder(),
-                            onTap: widget.onAddFriend,
-                            child: const SizedBox.square(
-                              dimension: 44,
-                              child: AppIcon(
-                                Icons.person_add_alt_1_rounded,
-                                size: 19,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
+                    onSelected: _selectContactTab,
+                    itemBuilder: (_) => [
+                      for (final index in const [1, 3, 4, 5])
+                        PopupMenuItem<int>(
+                          value: index,
+                          child: Text(tabs[index]),
                         ),
+                    ],
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: panel,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: line),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (primary) ...[
-                const SizedBox(height: 8),
-                InkWell(
-                  key: const ValueKey('contacts-search-open'),
-                  borderRadius: BorderRadius.circular(22),
-                  onTap: widget.onSearchRequested,
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: panel,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: line),
-                    ),
-                    child: Row(
-                      children: [
-                        SocoIcon(SocoIconType.search, size: 19),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            tr(context, 'contacts.searchFriends'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, color: muted),
-                          ),
-                        ),
-                      ],
+                      child: const AppIcon(
+                        LucideIcons.compass,
+                        size: 20,
+                        color: socoBlue,
+                      ),
                     ),
                   ),
-                ),
+                  IconButton(
+                    key: const ValueKey('contacts-add-friend'),
+                    tooltip: tr(context, 'contacts.addFriend'),
+                    style: MobilePageHeader.actionStyle(context, primary: true),
+                    onPressed: widget.onAddFriend,
+                    icon: const AppIcon(
+                      Icons.person_add_alt_1_rounded,
+                      size: 19,
+                    ),
+                  ),
+                ],
+                search: primary
+                    ? MobileHeaderSearchPrompt(
+                        key: const ValueKey('contacts-search-open'),
+                        label: tr(context, 'contacts.searchFriends'),
+                        onTap: widget.onSearchRequested,
+                      )
+                    : null,
+              ),
+              if (primary) ...[
                 if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Row(

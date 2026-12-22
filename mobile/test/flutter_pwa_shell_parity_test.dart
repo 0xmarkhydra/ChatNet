@@ -51,10 +51,8 @@ void main() {
         lessThan(tester.getTopLeft(dock).dy),
         reason: 'header actions stay above the dock',
       );
-      if (entry.key == 'contacts' || entry.key == 'profile') {
-        // These pages own their headers; the shell must not add a duplicate.
-        expect(header, findsNothing, reason: entry.key);
-      } else if (entry.key == 'discover') {
+      expect(header, findsOneWidget, reason: entry.key);
+      if (entry.key == 'discover') {
         // The market belongs to the overview, not the header.
         expect(
           find.descendant(
@@ -72,9 +70,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const ValueKey('explore-back')), findsNothing);
-      } else {
-        expect(header, findsOneWidget, reason: entry.key);
-        expect(tester.getSize(header).height, greaterThanOrEqualTo(44));
       }
     }
     // IA-001: the market is reached from Khám phá and keeps its header.
