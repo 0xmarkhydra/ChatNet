@@ -668,20 +668,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       ),
                     ),
                   ),
-                  if (primary)
-                    IconButton.outlined(
-                      style: IconButton.styleFrom(
-                        backgroundColor: panel,
-                        side: BorderSide(color: line),
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
-                      tooltip: tr(context, 'contacts.scanQr'),
-                      onPressed: widget.onScanQr,
-                      icon: AppIcon(LucideIcons.qrCode, size: 18, color: navy),
-                    ),
                   PopupMenuButton<int>(
                     tooltip: 'Thêm',
                     offset: const Offset(0, 46),
@@ -701,13 +687,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     child: Container(
                       width: 44,
                       height: 44,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: panel,
                         shape: BoxShape.circle,
                         border: Border.all(color: line),
                       ),
-                      child: const Icon(
-                        Icons.explore_outlined,
+                      child: const AppIcon(
+                        LucideIcons.compass,
                         size: 20,
                         color: socoBlue,
                       ),
@@ -1150,9 +1137,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
             ],
           ),
-          if (invitationTab == 'qr')
-            _connectionQrPanel()
-          else if (_inviteStatus == _InviteStatus.failed)
+          if (invitationTab == 'qr') ...[
+            const SizedBox(height: 12),
+            _connectionQrPanel(),
+          ] else if (_inviteStatus == _InviteStatus.failed)
             ContactInvitationLoadFailure(onRetry: _loadInvitations)
           else if (_inviteStatus != _InviteStatus.ready)
             const Padding(

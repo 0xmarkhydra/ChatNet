@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -219,6 +220,11 @@ class _ProfileExtrasState extends State<ProfileExtras> {
 
   /// Messenger-style thought bubble: soft rounded bubble with two trailing dots.
   Widget _noteButton() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bubbleColor = dark
+        ? SocoDarkColors.surfaceSoft
+        : const Color(0xFFEAF0FB);
+    final borderColor = dark ? SocoDarkColors.line : const Color(0xFFDCE5F4);
     final text = noteError.isNotEmpty
         ? 'Tải lại ghi chú'
         : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...';
@@ -226,9 +232,10 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     Widget dot(double d) => Container(
       width: d,
       height: d,
-      decoration: const BoxDecoration(
-        color: Color(0xFFEAF0FB),
+      decoration: BoxDecoration(
+        color: bubbleColor,
         shape: BoxShape.circle,
+        border: Border.all(color: borderColor, width: 1),
       ),
     );
     return Column(
@@ -237,23 +244,30 @@ class _ProfileExtrasState extends State<ProfileExtras> {
       children: [
         Material(
           key: const ValueKey('profile-note'),
-          color: const Color(0xFFEAF0FB),
-          elevation: 0,
-          borderRadius: BorderRadius.circular(20),
+          color: bubbleColor,
+          elevation: dark ? 0 : 2,
+          shadowColor: const Color(0x220F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: borderColor),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: loading || noteBusy ? null : _editNote,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
               child: Text(
                 text,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.3,
+                  fontSize: 13,
+                  height: 1.25,
                   fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
-                  color: empty ? socoMuted : socoNavy,
+                  color: dark
+                      ? (empty ? SocoDarkColors.muted : SocoDarkColors.ink)
+                      : (empty ? socoMuted : socoNavy),
                 ),
               ),
             ),
@@ -261,7 +275,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
         ),
         Padding(
           padding: const EdgeInsets.only(left: 18, top: 2),
-          child: Row(children: [dot(9), const SizedBox(width: 3), dot(5)]),
+          child: Row(children: [dot(8), const SizedBox(width: 3), dot(5)]),
         ),
       ],
     );

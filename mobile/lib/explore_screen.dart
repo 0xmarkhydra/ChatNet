@@ -633,7 +633,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
                 username: user['username']?.toString(),
-                online: user['online'] == true,
+                online:
+                    user['online'] == true && _relationship(user) == 'accepted',
                 fetchProfileImage: !widget.api.isDemo,
               ),
               title: Text(
@@ -1245,7 +1246,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             name: name.isEmpty ? username : name,
             username: username,
             size: 46,
-            online: user['online'] == true,
+            online: user['online'] == true && relation == 'accepted',
             fetchProfileImage: !widget.api.isDemo,
           ),
           const SizedBox(width: 12),

@@ -892,6 +892,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       Key? key,
       required String tooltip,
       required VoidCallback onPressed,
+      VoidCallback? onLongPress,
       required Widget icon,
     }) => Tooltip(
       message: tooltip,
@@ -902,6 +903,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           key: key,
           customBorder: const CircleBorder(),
           onTap: onPressed,
+          onLongPress: onLongPress,
           child: SizedBox.square(dimension: 44, child: Center(child: icon)),
         ),
       ),
@@ -936,8 +938,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       ),
                       circleButton(
                         key: const ValueKey('global-interpretation-shortcut'),
-                        tooltip: tr(context, 'calls.ambientTab'),
+                        tooltip:
+                            "${tr(context, 'calls.ambientTab')} · ${tr(context, 'contacts.scanQr')}",
                         onPressed: _openInterpretation,
+                        onLongPress: () => _showQr(initialScan: true),
                         icon: AppIcon(
                           LucideIcons.languages,
                           size: 18,

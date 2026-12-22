@@ -21,6 +21,7 @@ class ProfileMasthead extends StatelessWidget {
     this.friendCount,
     this.coverAction,
     this.avatarAction,
+    this.noteBubble,
     this.actions,
     this.compactOwner = false,
   });
@@ -36,6 +37,7 @@ class ProfileMasthead extends StatelessWidget {
   final String? friendCount;
   final Widget? coverAction;
   final Widget? avatarAction;
+  final Widget? noteBubble;
   final Widget? actions;
   final bool compactOwner;
 
@@ -113,6 +115,12 @@ class ProfileMasthead extends StatelessWidget {
                     top: geometry.avatarTop,
                     child: avatar,
                   ),
+                  if (noteBubble != null)
+                    Positioned(
+                      left: ProfileHeroGeometry.avatarLeft - 4,
+                      bottom: (geometry.height - geometry.avatarTop) - 6,
+                      child: noteBubble!,
+                    ),
                   if (coverAction != null)
                     Positioned(top: 64, right: 16, child: coverAction!),
                 ],
@@ -141,9 +149,19 @@ class ProfileMasthead extends StatelessWidget {
                 Row(
                   children: [
                     if (inline) ...[
-                      SizedBox.square(
-                        dimension: 64,
-                        child: FittedBox(child: avatar),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (noteBubble != null) ...[
+                            noteBubble!,
+                            const SizedBox(height: 2),
+                          ],
+                          SizedBox.square(
+                            dimension: 64,
+                            child: FittedBox(child: avatar),
+                          ),
+                        ],
                       ),
                       const SizedBox(width: 12),
                     ],

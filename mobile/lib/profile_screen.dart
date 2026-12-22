@@ -880,6 +880,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           fetchProfileImage: !widget.api.isDemo,
                           coverUrl: coverUrl,
                           avatarUrl: avatarUrl,
+                          noteBubble: username.isNotEmpty
+                              ? ProfileExtras(
+                                  key: ValueKey('profile-note-$username'),
+                                  api: widget.api,
+                                  username: username,
+                                  refreshRequest: widget.refreshRequest,
+                                  noteOnly: true,
+                                )
+                              : null,
                           bio: profile?['bio']?.toString() ?? '',
                           city: profile?['city']?.toString() ?? '',
                           friendCount:
@@ -991,6 +1000,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             api: widget.api,
                             username: username,
                             refreshRequest: widget.refreshRequest,
+                            highlightsOnly: true,
                           ),
                           api: widget.api,
                           refreshRequest: widget.refreshRequest,

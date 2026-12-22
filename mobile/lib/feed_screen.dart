@@ -2164,6 +2164,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     ),
                                     enabled: enabled && postTopic == null,
                                     initialValue: effectiveVisibility,
+                                    offset: const Offset(0, 6),
+                                    position: PopupMenuPosition.under,
+                                    color: colors.surface,
+                                    surfaceTintColor: Colors.transparent,
+                                    elevation: 8,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        SocoTokens.radiusLg,
+                                      ),
+                                      side: BorderSide(
+                                        color: colors.outlineVariant,
+                                      ),
+                                    ),
+                                    menuPadding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
                                     onSelected: (value) {
                                       setState(() => postVisibility = value);
                                       refreshSheet(
@@ -2178,8 +2195,34 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       ])
                                         PopupMenuItem(
                                           value: value,
-                                          child: Text(
-                                            audienceLabel(menuContext, value),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              AppIcon(
+                                                switch (value) {
+                                                  'public' => LucideIcons.globe,
+                                                  'friends' =>
+                                                    LucideIcons.users,
+                                                  _ => LucideIcons.lock,
+                                                },
+                                                size: 16,
+                                                color:
+                                                    value == effectiveVisibility
+                                                    ? colors.primary
+                                                    : colors.onSurfaceVariant,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Text(
+                                                  audienceLabel(
+                                                    menuContext,
+                                                    value,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                     ],
@@ -2188,12 +2231,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         minHeight: 44,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 12,
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
                                         color: colors.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(
+                                          SocoTokens.radiusFull,
+                                        ),
+                                        border: Border.all(
+                                          color: colors.outlineVariant,
+                                        ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
