@@ -43,10 +43,9 @@ class TravelBadgeDemo {
       'id': 'local_food',
       'rarity': 'rare',
       'xp': 250,
-      'current': 0,
-      'target': 0,
+      'current': 4,
+      'target': 15,
       'unlocked': false,
-      'rulePending': true,
     },
     {
       'id': 'global_explorer',

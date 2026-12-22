@@ -96,7 +96,11 @@ void main() {
       find.byKey(const ValueKey('travel-badge-progress-ten_countries')),
       findsOneWidget,
     );
-    expect(find.text('Sắp ra mắt'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('travel-badge-progress-local_food')),
+      findsOneWidget,
+    );
+    expect(find.text('4 / 15'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('travel-badges-filter-unlocked')),
