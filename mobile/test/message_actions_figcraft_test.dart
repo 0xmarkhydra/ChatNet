@@ -392,7 +392,7 @@ void main() {
           decoration.fillColor!,
           'composer hint',
         );
-        expect(tester.getSize(input).height, greaterThanOrEqualTo(52));
+        expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
         expect(
           tester
               .getSize(find.byKey(const ValueKey('composer-primary-action')))

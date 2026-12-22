@@ -634,9 +634,12 @@ class EmptyState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFEFF4FF), Color(0xFFF2EEFF)],
-                  ),
+                  color: context.sovo.isDark ? context.sovo.primarySoft : null,
+                  gradient: context.sovo.isDark
+                      ? null
+                      : const LinearGradient(
+                          colors: [Color(0xFFEFF4FF), Color(0xFFF2EEFF)],
+                        ),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Icon(icon, color: socoBlue, size: 30),

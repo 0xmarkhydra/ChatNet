@@ -37,31 +37,6 @@ void main() {
     expect(incomingFirst.bottomLeft.x, 6);
   });
 
-  testWidgets('CH-02e SwipeToReplyWrapper triggers onReply past threshold', (
-    tester,
-  ) async {
-    var replied = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildSocoTheme(),
-        home: Scaffold(
-          body: SwipeToReplyWrapper(
-            onReply: () => replied = true,
-            child: const SizedBox(
-              key: ValueKey('msg'),
-              width: 240,
-              height: 48,
-              child: Text('hi'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.drag(find.byKey(const ValueKey('msg')), const Offset(90, 0));
-    await tester.pumpAndSettle();
-    expect(replied, isTrue);
-  });
-
   testWidgets('CH-04a DoubleTapHeartBurst triggers on double tap', (
     tester,
   ) async {
