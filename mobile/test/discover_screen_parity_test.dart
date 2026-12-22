@@ -8,6 +8,30 @@ import 'package:soco/explore_screen.dart';
 import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'package:soco/presentation/explore_nearby_posts.dart';
 
+class _ExploreApi extends DemoApi {
+  int directoryReads = 0;
+  int friendReads = 0;
+  int invitationReads = 0;
+  bool missingExpiry = false;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (path.startsWith('/api/groups/public?')) directoryReads++;
+    if (path == '/api/friends') friendReads++;
+    if (path == '/api/friends/requests') invitationReads++;
+    final result = await super.request(method, path, body);
+    if (method == 'POST' && path == '/api/users/nearby') {
+      return {
+        ...object(result),
+        'expiresAt': missingExpiry
+            ? null
+            : DateTime.now().add(const Duration(seconds: 5)).toIso8601String(),
+      };
+    }
+    return result;
+  }
+}
+
 class StopFailureDemoApi extends DemoApi {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) {
@@ -74,6 +98,22 @@ class NearbyPostsDemoApi extends DemoApi {
 
 void main() {
   testWidgets(
+    'missing expiry keeps revocation available without retaining results',
+    (tester) async {
+      final api = _ExploreApi()..missingExpiry = true;
+      addTearDown(api.dispose);
+      await openDiscover(tester, api);
+      await scanPeople(tester);
+      expect(find.byKey(const ValueKey('nearby-person-2')), findsNothing);
+      final toggle = find.byKey(const ValueKey('nearby-visibility-switch'));
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(api.nearbyEnabled, isFalse);
+    },
+  );
+
+  testWidgets(
     'Explore interpretation opens without starting the microphone and unmounts on tab change',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -95,7 +135,7 @@ void main() {
         find.byKey(const ValueKey('nav-discover')).hitTestable(),
       );
       await tester.pumpAndSettle();
-      // On phones the category tabs show once the user swipes past "All".
+      expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
       await tester.fling(
         find.byKey(const ValueKey('explore-compact-all')),
         const Offset(-300, 0),
@@ -255,6 +295,69 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('explore-open-post-12')));
       expect(opened, 12);
+    },
+  );
+
+  testWidgets('compact filters defer group reads and reuse the directory', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _ExploreApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.directoryReads, 0);
+    expect(api.nearbyEnabled, isFalse);
+    for (final label in ['Cộng đồng', 'Tất cả', 'Cộng đồng']) {
+      await tester.tap(find.byKey(const ValueKey('explore-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<ExploreCategory>, label),
+      );
+      await tester.pumpAndSettle();
+      expect(api.directoryReads, 1);
+    }
+  });
+
+  testWidgets(
+    'a scan refreshes relationships once and expires without another action',
+    (tester) async {
+      final api = _ExploreApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ExploreScreen(api: api, query: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reads = api.friendReads;
+      final invites = api.invitationReads;
+      await tester.tap(find.text('Tìm người gần đây'));
+      await tester.pumpAndSettle();
+      expect(api.friendReads, reads + 1);
+      expect(api.invitationReads, invites + 1);
+      expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('nearby-person-2')), findsNothing);
+      expect(
+        tester
+            .widget<Switch>(
+              find.byKey(const ValueKey('nearby-visibility-switch')),
+            )
+            .value,
+        isFalse,
+      );
     },
   );
 

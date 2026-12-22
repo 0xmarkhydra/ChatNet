@@ -57,6 +57,9 @@ class _ExploreFriendLabelsApi extends DemoApi {
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path.startsWith('/api/groups/public?')) {
+      return <Json>[];
+    }
     if (method == 'GET' && path == '/api/users/suggestions') {
       return fixturePeople;
     }

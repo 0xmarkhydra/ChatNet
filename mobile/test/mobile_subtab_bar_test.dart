@@ -286,9 +286,16 @@ void main() {
         tester.state<ScrollableState>(scroller).position.pixels,
         greaterThan(0),
       );
+      expect(friends.hitTestable(), findsOneWidget);
+      expect(invites.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(friends).dy, lessThan(friendsRect.top));
+      expect(tester.getTopLeft(invites).dy, tester.getTopLeft(friends).dy);
+      expect(key('nav-contacts').hitTestable(), findsNothing);
+
+      await tester.drag(scroll, const Offset(0, 90));
+      await settleNav(tester);
       expect(tester.getRect(friends), friendsRect);
       expect(tester.getRect(invites), invitesRect);
-      expect(key('nav-contacts').hitTestable(), findsNothing);
 
       final moreY = tester.getTopLeft(more).dy;
       final groups = key('contacts-groups-screen');
@@ -312,7 +319,7 @@ void main() {
   );
 
   testWidgets(
-    'Explore keeps category tabs fixed and isolates overview search',
+    'Explore keeps category tabs fixed and shares the query across categories',
     (tester) async {
       await open(tester, _ExploreSuggestionsDemoApi());
       await tap(tester, 'nav-discover');
@@ -330,17 +337,24 @@ void main() {
       expect(overview.hitTestable(), findsOneWidget);
       expect(back, findsNothing);
       expect(market.hitTestable(), findsOneWidget);
-      expect(strip, findsNothing);
+      expect(strip.hitTestable(), findsOneWidget);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsNothing);
-      expect(find.textContaining('Chưa có gợi ý kết nối.'), findsOneWidget);
+      expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
 
       await tester.fling(overview, const Offset(-220, 0), 1000);
       await settleNav(tester);
       expect(people.hitTestable(), findsOneWidget);
-      expect(search, findsNothing);
+      expect(search, findsOneWidget);
+      expect(find.text('Fixture Person 0'), findsNothing);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'query-not-matching-anyone',
+      );
+      await tap(tester, 'explore-clear');
+      await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);
       expect(back, findsNothing);
@@ -361,7 +375,7 @@ void main() {
       await settleNav(tester);
       expect(posts.hitTestable(), findsOneWidget);
       expect(people, findsNothing);
-      expect(search, findsNothing);
+      expect(search, findsOneWidget);
       expect(tester.getSize(strip).height, 46);
       expect(tester.takeException(), isNull);
     },
