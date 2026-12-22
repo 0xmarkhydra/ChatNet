@@ -10,12 +10,14 @@ import ProfileMediaGallery from './ProfileMediaGallery'
 import { selectProfileMedia } from '../utils/profileMedia'
 import ProfileTimelineSkeleton from './ProfileTimelineSkeleton'
 import ProfileDetailsCard from './ProfileDetailsCard'
+import { profileAboutCardClass, profileAsideClass, profileBlankClass, profileCardTitleClass, profileColumnsClass, profileErrorButtonClass, profileErrorButtonWrapClass, profileErrorClass, profileMorePostsClass, profileMorePostsWrapClass, profilePanelClass, profilePostFeedClass, profileRecentClass, profileRecentGridClass, profileRecentHeadingClass, profileRecentLinkClass, profileRecentLinkWrapClass, profileRecentTileClass, profileSubsectionClass } from './profilePageStyles'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { MapPin } from 'lucide-react'
 import { FeedPostCard } from '../../feed'
 import type { Post } from '../../feed'
 import type { FriendSearchResult } from '../../contacts'
 import '../styles/visitor-profile.css'
+import { cn } from '@/shared/lib/utils'
 import { useVisitorProfileController } from '../hooks/useVisitorProfileController'
 
 type Props = {
@@ -68,8 +70,8 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
   measure()
   return()=>observer.disconnect()
  },[profile?.username,visibleTab,scroller])
- return <section className={mobile ? "visitor-profile visitor-profile-mobile flex-1 min-h-0 min-w-0 font-sans text-foreground" : "visitor-profile flex-1 min-h-0 min-w-0"} aria-label={trUi("common.ui.userProfile")}>
-  <div className="visitor-scroll" ref={scroller}><div className="visitor-content">
+ return <section className={cn('visitor-profile relative flex min-h-0 min-w-0 flex-1 flex-col motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:scroll-auto motion-reduce:[&_*]:transition-none', mobile ? 'visitor-profile-mobile bg-card font-sans text-foreground' : 'bg-surface-page text-foreground')} aria-label={trUi("common.ui.userProfile")}>
+  <div className={cn('visitor-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain', !mobile && '[scrollbar-gutter:stable]')} ref={scroller}><div className={cn('visitor-content mx-auto box-border w-full min-w-0 max-w-273 pt-0', mobile ? 'px-0 pb-24' : 'px-4 pb-8.5 app-mobile:px-3')}>
    {profile&&<>
     <VisitorProfileHero
       profile={profile}
@@ -84,32 +86,32 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
       onRemoveFriendAction={removeFriendAction}
     />
     {mobile ? <ProfileMobileTabs tabs={tabs} active={visibleTab} onChange={setActiveTab} /> : <ProfileTabs idPrefix="visitor-profile" tabs={tabs} active={visibleTab} onChange={setActiveTab} className="app-desktop:min-h-14 app-desktop:gap-0 app-desktop:px-0 app-desktop:shadow-none" />}
-    <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : "profile-page-columns app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3"}>
-      {visibleTab !== 'travel' && (!mobile || visibleTab==='posts') && <aside ref={sidebar} className={mobile ? "grid min-w-0 gap-ui-6 py-ui-2" : "profile-page-aside"} style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
+    <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : profileColumnsClass}>
+      {visibleTab !== 'travel' && (!mobile || visibleTab==='posts') && <aside ref={sidebar} className={mobile ? "grid min-w-0 gap-ui-6 py-ui-2" : profileAsideClass} style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
         <ProfileDetailsCard username={profile.username} bio={mobile ? undefined : profile.bio} city={profile.city} workplace={profile.workplace} school={profile.school} iconEdit={mobile} />
         {visibleTab === 'posts' && canShowTimeline && !error && <JourneySummary owner={false} passport={passport} onOpen={()=>setActiveTab('travel')}/>}
-        <StoryHighlights key={profile.username} request={request} username={profile.username} className={mobile ? undefined : "profile-page-about"} mobileProfile={mobile} />
-        {!mobile && media.some(item=>item.attachment.kind==='image')&&<section className="profile-page-recent"><div className="profile-page-recent-heading"><h2>{trUi("common.photos")}</h2><button type="button" onClick={()=>setActiveTab('image')}>{trUi("common.seeAll")}</button></div><div className="profile-page-recent-grid">{media.filter(item=>item.attachment.kind==='image').slice(0,5).map(({postId,attachment,index})=><button type="button" key={`${postId}:${attachment.id??attachment.storageRef}:${index}`} aria-label={trUi("common.ui.viewPostPhoto")} onClick={()=>setActiveTab('image')}><img src={attachment.url} alt={attachment.name||trUi("feed.postPhoto")} loading="lazy"/></button>)}</div></section>}
+        <StoryHighlights key={profile.username} request={request} username={profile.username} className={mobile ? undefined : profileAboutCardClass} mobileProfile={mobile} />
+        {!mobile && media.some(item=>item.attachment.kind==='image')&&<section className={profileRecentClass}><div className={profileRecentHeadingClass}><h2 className={profileCardTitleClass}>{trUi("common.photos")}</h2><span className={profileRecentLinkWrapClass}><button type="button" className={profileRecentLinkClass} onClick={()=>setActiveTab('image')}>{trUi("common.seeAll")}</button></span></div><div className={profileRecentGridClass}>{media.filter(item=>item.attachment.kind==='image').slice(0,5).map(({postId,attachment,index})=><button type="button" className={profileRecentTileClass} key={`${postId}:${attachment.id??attachment.storageRef}:${index}`} aria-label={trUi("common.ui.viewPostPhoto")} onClick={()=>setActiveTab('image')}><img src={attachment.url} alt={attachment.name||trUi("feed.postPhoto")} loading="lazy"/></button>)}</div></section>}
       </aside>}
-      <section id="visitor-profile-tab-content" className={mobile ? "min-w-0" : visibleTab === 'travel' ? "profile-page-main profile-page-panel col-span-full" : "profile-page-main profile-page-panel"} role={mobile ? "region" : "tabpanel"}
+      <section id="visitor-profile-tab-content" className={mobile ? "min-w-0" : visibleTab === 'travel' ? `profile-page-main col-span-full ${profilePanelClass}` : `profile-page-main ${profilePanelClass}`} role={mobile ? "region" : "tabpanel"}
         aria-label={mobile ? tabs.find(tab=>tab.id===visibleTab)?.label : undefined} aria-labelledby={mobile ? undefined : `visitor-profile-tab-${visibleTab}`}>
     {visibleTab === 'places' && <><ProfileTravelRegions passport={passport}/>{(passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} publicOnly posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}</>}
     {visibleTab === 'travel' && !error && <ProfileJourney key={token+':'+username} owner={false} ready={canShowTimeline} request={request} username={username} passport={passport} feed={{showMap:false,posts:visiblePosts,busy:loading,error:"",more,onRetry:retryTimeline,onMore:()=>void loadMore(),onOpen:onPostOpen}}/>}
-    {(visibleTab==='image'||visibleTab==='video') && <section className="profile-page-subsection" aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button>}</section>}
-    {visibleTab==='about' && <section className="profile-page-subsection"><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi('profile.livesInNamed', { name: profile.city })}</p>}{profile.workplace&&<p>{trUi('profile.workNamed', { name: profile.workplace })}</p>}{profile.school&&<p>{trUi('profile.schoolNamed', { name: profile.school })}</p>}<small>{trUi('profile.publicInfoOnly')}</small></section>}
+    {(visibleTab==='image'||visibleTab==='video') && <section className={profileSubsectionClass} aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <span className={profileMorePostsWrapClass}><button type="button" className={profileMorePostsClass} disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button></span>}</section>}
+    {visibleTab==='about' && <section className={profileSubsectionClass}><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi('profile.livesInNamed', { name: profile.city })}</p>}{profile.workplace&&<p>{trUi('profile.workNamed', { name: profile.workplace })}</p>}{profile.school&&<p>{trUi('profile.schoolNamed', { name: profile.school })}</p>}<small>{trUi('profile.publicInfoOnly')}</small></section>}
         {visibleTab==='posts' && <div className={mobile ? "contents" : "flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card"} data-slot="profile-timeline">
       {!mobile && <div className="flex min-h-12 items-center border-b border-border-subtle px-ui-3 py-ui-2"><h2 className="m-0 text-base font-semibold text-foreground">{trUi("feed.post")}</h2></div>}
     {(loading||!canShowTimeline) && visiblePosts.length===0 && !error && <ProfileTimelineSkeleton />}
-    <div className={mobile ? "feed zalo-feed visitor-post-feed border-t-8 border-solid border-background border-x-0 border-b-0" : "profile-page-post-feed feed zalo-feed"}>{visiblePosts.map(post=><FeedPostCard key={post.id} layout="thread" post={preview(post)} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={remove} setNotice={postFeedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likePreviews} like={like} onReactionUsers={onReactionUsers}/>)}</div>
-    {canShowTimeline&&!loading&&!error&&visiblePosts.length===0&&<div className="profile-page-blank"><strong>{trUi('profile.noVisitorPosts')}</strong><p>{trUi('profile.noVisitorPostsHint')}</p></div>}
-    {canShowTimeline&&more&&<button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi("profile.olderPosts")}</button>}
+    <div className={mobile ? "feed zalo-feed visitor-post-feed -mx-ui-4 w-[calc(100%+2*var(--soco-space-4))] border-t-8 border-solid border-background border-x-0 border-b-0" : `${profilePostFeedClass} app-mobile:-mx-ui-3 app-mobile:w-[calc(100%+2*var(--soco-space-3))]`}>{visiblePosts.map(post=><FeedPostCard key={post.id} layout="thread" post={preview(post)} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={remove} setNotice={postFeedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likePreviews} like={like} onReactionUsers={onReactionUsers}/>)}</div>
+    {canShowTimeline&&!loading&&!error&&visiblePosts.length===0&&<div className={profileBlankClass}><strong>{trUi('profile.noVisitorPosts')}</strong><p>{trUi('profile.noVisitorPostsHint')}</p></div>}
+    {canShowTimeline&&more&&<span className={profileMorePostsWrapClass}><button type="button" className={profileMorePostsClass} disabled={loading} onClick={()=>void loadMore()}>{trUi("profile.olderPosts")}</button></span>}
         </div>}
       </section>
     </div>
    </>}
 
    {!profile && loading && !error && <ProfileTimelineSkeleton />}
-   {error&&<div role="alert" className="visitor-empty profile-page-error"><p>{trUi(error)}</p><button type="button" disabled={loading} onClick={retryTimeline}>{trUi("common.retry")}</button></div>}
+   {error&&<div role="alert" className={`visitor-empty ${profileErrorClass} mx-auto mt-4 mb-0 max-w-265`}><p>{trUi(error)}</p><span className={profileErrorButtonWrapClass}><button type="button" className={profileErrorButtonClass} disabled={loading} onClick={retryTimeline}>{trUi("common.retry")}</button></span></div>}
   </div></div>
  </section>
 }

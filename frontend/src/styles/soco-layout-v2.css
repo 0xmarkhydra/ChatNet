@@ -103,7 +103,6 @@
 .contacts-view .soco-empty-state strong { font-size: 15px; }
 .contacts-view .soco-empty-state p { font-size: 12px; }
 .feed-empty .soco-empty-state { min-height: 220px; }
-.feed-empty { margin: 12px 0 26px; border: 1px solid var(--soco-hairline); border-radius: 20px; background: white; }
 
 /* Main conversation list: native list grouped under an unambiguous title. */
 .modern-shell .zalo-conversation-list { min-height: 0; }
@@ -143,22 +142,12 @@
 .modern-shell .soco-feed-section-label {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 8px;
   min-width: 0;
   margin: 4px 2px 13px;
   color: #1b2944;
 }
-.modern-shell .soco-feed-section-label strong { font-size: 16px; font-weight: 800; letter-spacing: -.35px; }
-.modern-shell .soco-feed-section-label small { color: #8590aa; font-size: 11px; }
 .modern-shell .soco-feed-posts-label { margin-top: 26px; margin-bottom: 12px; }
-.modern-shell .zalo-post-composer {
-  min-width: 0;
-  border: 1px solid var(--soco-hairline);
-  border-radius: 21px;
-  box-shadow: var(--soco-card-shadow);
-}
-.modern-shell .zalo-post-composer textarea { min-width: 0; font-size: 16px; background: transparent; }
 
 /* Profile: full-width glass cover, identity and consistent grouped settings. */
 .modern-shell .profile-view { background: #f6f8fd; }
@@ -260,8 +249,6 @@
   .modern-shell .profile-view > .soco-profile-section-label { max-width: 860px; margin-left: auto; margin-right: auto; }
   .modern-shell .zalo-feed-view > .soco-section-heading,
   .modern-shell .zalo-feed-view > .soco-feed-section-label,
-  .modern-shell .zalo-feed-view > .stories-row,
-  .modern-shell .zalo-feed-view > .zalo-post-composer,
   .modern-shell .zalo-feed-view > .zalo-feed { max-width: 800px; margin-left: auto; margin-right: auto; }
 }
 
@@ -286,7 +273,6 @@
   .modern-shell .zalo-feed-view > .soco-section-heading { padding: 20px 5px 18px; }
   .modern-shell .soco-feed-section-label { margin: 6px 3px 12px; }
   .modern-shell .soco-feed-posts-label { margin-top: 23px; }
-  .modern-shell .zalo-post-composer { margin: 0 0 15px; }
   .modern-shell .profile-view > .soco-section-heading { padding: 19px 17px 7px; }
   .modern-shell .soco-profile-section-label { margin: 20px 17px 9px; }
   .modern-shell .profile-hero { margin-top: 10px; width: calc(100% - 22px); box-sizing: border-box; }
@@ -349,8 +335,6 @@
 }
 .modern-shell .feed-view.zalo-feed-view > .soco-section-heading,
 .modern-shell .feed-view.zalo-feed-view > .soco-feed-section-label,
-.modern-shell .feed-view.zalo-feed-view > .stories-row,
-.modern-shell .feed-view.zalo-feed-view > .zalo-post-composer,
 .modern-shell .feed-view.zalo-feed-view > .zalo-feed {
   width: 100%;
   flex-shrink: 0;
@@ -944,8 +928,6 @@
   .modern-shell .profile-hero .profile-email { margin-top: 4px; font-size: 11px; }
   .modern-shell .profile-view > .profile-edit-card {
     box-sizing: border-box;
-    width: 100%;
-    margin: 0 0 12px;
     padding: 15px 15px 16px;
     gap: 12px;
     border-radius: 21px;
@@ -1060,8 +1042,6 @@
 
   .modern-shell .profile-view > .profile-edit-card {
     box-sizing: border-box;
-    width: 100%;
-    margin: 10px 0 0;
     padding: 15px 14px 14px;
     gap: 10px;
     border-radius: 19px;
