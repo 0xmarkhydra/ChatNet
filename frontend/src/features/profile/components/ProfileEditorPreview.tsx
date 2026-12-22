@@ -21,8 +21,8 @@ export default function ProfileEditorPreview({ profile, cover, username, display
   const editName = displayNameDraft.trim() || profile?.displayName || displayName
   const editUsername = usernameDraft.trim().toLowerCase() || profile?.username || username
   return (
-        <section className="profile-editor-preview-card app-desktop:h-[428px] app-desktop:px-4 app-desktop:pt-[22px] app-desktop:pb-[17px] app-desktop:max-[1380px]:min-w-0" aria-label={trUi("profile.profilePreview")}>
-          <h2 className="app-desktop:ml-[7px]">{trUi("profile.profilePreview")}</h2>
+        <section className="profile-editor-preview-card app-desktop:box-border app-desktop:min-w-0 app-desktop:rounded-ui-lg app-desktop:border app-desktop:border-border-subtle app-desktop:bg-card app-desktop:shadow-[0_3px_18px_rgba(30,51,96,0.035)] app-desktop:h-[428px] app-desktop:px-4 app-desktop:pt-[22px] app-desktop:pb-[17px] app-desktop:max-[1380px]:min-w-0" aria-label={trUi("profile.profilePreview")}>
+          <h2 className="app-desktop:m-0 app-desktop:text-ui-section app-desktop:font-extrabold app-desktop:leading-6.5 app-desktop:text-foreground">{trUi("profile.profilePreview")}</h2>
           {cover}
           <div className="profile-editor-preview-identity app-desktop:flex app-desktop:items-center app-desktop:gap-[15px] app-desktop:pl-5">
             <UserAvatar username={username} name={editName} className="profile-editor-preview-avatar app-desktop:z-[2] app-desktop:mt-[-36px] app-desktop:block app-desktop:h-[82px] app-desktop:w-[82px] app-desktop:shrink-0 app-desktop:rounded-full app-desktop:border-[5px] app-desktop:border-white" />

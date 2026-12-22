@@ -45,6 +45,7 @@ export default function UserAvatar({
   group = false,
   imageUrl: suppliedImageUrl,
   initialsOnly = false,
+  presenceClassName,
 }: {
   name: string
   username?: string
@@ -56,6 +57,7 @@ export default function UserAvatar({
   group?: boolean
   imageUrl?: string
   initialsOnly?: boolean
+  presenceClassName?: string
 }) {
   const trUi = useUiTranslation()
   const version = avatarRefreshVersions.get(username)
@@ -88,7 +90,7 @@ export default function UserAvatar({
       {ring !== 'none' && <span aria-hidden="true" data-slot="avatar-story-ring"
         className={cn('pointer-events-none absolute [inset:calc(-1*var(--story-ring-offset,6px))] z-4 rounded-[inherit] [mask-image:radial-gradient(closest-side,transparent_calc(100%_-_var(--story-ring-width,3px)),black_calc(100%_-_var(--story-ring-width,3px)))]',
           ring === 'unseen' ? 'bg-linear-to-tr from-primary via-sky-400 to-indigo-500' : 'bg-muted-foreground/40')} />}
-      {online && <span className="presence-dot" aria-hidden="true" />}
+      {online && <span className={presenceClassName ?? 'presence-dot'} aria-hidden="true" />}
     </div>
   )
 }

@@ -1,8 +1,8 @@
-import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { BriefcaseBusiness, GraduationCap, LockKeyhole, MapPin, PencilLine, Users, Plus } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
+import { cn } from '@/shared/lib/utils'
 
 type Props = {
   username: string
@@ -43,11 +43,11 @@ export default function ProfileDetailsCard({
       className={
         iconEdit
           ? 'profile-quick-details grid min-w-0 gap-3 bg-card px-ui-1 pb-ui-2 text-foreground'
-          : 'profile-page-about grid min-w-0 gap-3 bg-card p-4! text-foreground shadow-none!'
+          : 'profile-page-about box-border grid min-w-0 gap-3 rounded-xl border border-solid border-border-subtle bg-card p-4 text-foreground'
       }
     >
       <header className="flex min-w-0 items-center justify-between gap-2">
-        <h2 className="m-0 text-ui-section font-semibold tracking-tight text-foreground!">
+        <h2 className={cn('m-0 tracking-tight text-foreground', iconEdit ? 'text-ui-section font-semibold' : 'text-[length:var(--text-lg)] leading-[1.4] font-[780]')}>
           {trUi(iconEdit ? 'profile.quickView' : 'profile.personalInfo')}
         </h2>
         {onEdit && (
