@@ -4,7 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:flutter/widgets.dart';
 
-/// Interactive, full-width back navigation for an inline mobile conversation.
+/// Interactive back navigation, started at the left edge of an inline chat.
 /// The previous pane stays mounted, preserving its list and scroll position.
 class MobileSwipeBack extends StatefulWidget {
   const MobileSwipeBack({
@@ -19,6 +19,9 @@ class MobileSwipeBack extends StatefulWidget {
   final Widget background;
   final Key? conversationKey;
   final Widget? conversation;
+
+  /// Wider than the Android system gesture inset, narrower than a bubble's left.
+  static const edge = 48.0;
 
   @override
   State<MobileSwipeBack> createState() => _MobileSwipeBackState();
@@ -156,16 +159,29 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
                         ignoring: _settling,
                         child: Listener(
                           onPointerCancel: (_) => _pointerCancelled = true,
-                          child: GestureDetector(
+                          child: RawGestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            supportedDevices: const {PointerDeviceKind.touch},
-                            dragStartBehavior: DragStartBehavior.down,
-                            onHorizontalDragStart: _start,
-                            onHorizontalDragUpdate: (details) =>
-                                _update(details, width),
-                            onHorizontalDragEnd: (details) =>
-                                _end(details, width),
-                            onHorizontalDragCancel: () => _settle(false),
+                            gestures: {
+                              _EdgeDragRecognizer:
+                                  GestureRecognizerFactoryWithHandlers<
+                                    _EdgeDragRecognizer
+                                  >(
+                                    () => _EdgeDragRecognizer(debugOwner: this),
+                                    (recognizer) => recognizer
+                                      ..dragStartBehavior =
+                                          DragStartBehavior.down
+                                      ..gestureSettings =
+                                          MediaQuery.maybeGestureSettingsOf(
+                                            context,
+                                          )
+                                      ..onStart = _start
+                                      ..onUpdate = ((details) =>
+                                          _update(details, width))
+                                      ..onEnd = ((details) =>
+                                          _end(details, width))
+                                      ..onCancel = (() => _settle(false)),
+                                  ),
+                            },
                             child: foreground,
                           ),
                         ),
@@ -179,4 +195,14 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
       },
     );
   }
+}
+
+class _EdgeDragRecognizer extends HorizontalDragGestureRecognizer {
+  _EdgeDragRecognizer({super.debugOwner})
+    : super(supportedDevices: const {PointerDeviceKind.touch});
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      event.localPosition.dx <= MobileSwipeBack.edge &&
+      super.isPointerAllowed(event);
 }

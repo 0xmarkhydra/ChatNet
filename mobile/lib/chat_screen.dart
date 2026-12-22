@@ -22,6 +22,8 @@ import 'features/chat/presentation/widgets/message_pin_badge.dart';
 import 'features/chat/models/message_reaction.dart';
 import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
+import 'features/chat/presentation/widgets/seen_avatars.dart';
+import 'features/chat/presentation/widgets/swipe_to_reply.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -441,6 +443,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool channelsLoading = false;
   ChatListFilter roomFilter = ChatListFilter.all;
   Json? replyingTo;
+  Object? _timeShownKey;
+  final _reloadedReaders = <(Object?, Object)>{};
   bool loading = true;
   bool uploading = false;
   bool get conversationBlocked =>
@@ -459,6 +463,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    messageController.addListener(_foldComposerActions);
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     unawaited(_readNotes());
@@ -949,6 +954,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       if (changedConversation) {
         _clearTranslationChoices();
+        _timeShownKey = null;
         messages = warm ?? [];
         hasOlderMessages = false;
         olderLoading = false;
@@ -2072,7 +2078,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  Future<void> _jumpToPinnedMessage(Json message) async {
+  Future<void> _jumpToMessage(Json message) async {
     final id = (message['id'] as num?)?.toInt();
     final room = active;
     if (id == null || room == null) return;
@@ -2194,7 +2200,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         selectedChannelId != channel) {
       return;
     }
-    await _jumpToPinnedMessage(selected);
+    await _jumpToMessage(selected);
   }
 
   Widget _pinnedPanel() {
@@ -2212,7 +2218,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           message['text']?.toString().trim().isNotEmpty == true
               ? message['text'].toString()
               : tr(context, 'chat.pins.attachment'),
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         onTap: _pinJumpLoading ? null : _showPinnedMessages,
@@ -6414,9 +6420,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         return Center(
           child: TextButton.icon(
             key: ValueKey('pin-event-${message['id']}'),
-            onPressed: _pinJumpLoading
-                ? null
-                : () => _jumpToPinnedMessage(message),
+            onPressed: _pinJumpLoading ? null : () => _jumpToMessage(message),
             style: TextButton.styleFrom(
               foregroundColor: context.sovo.text2,
               textStyle: const TextStyle(fontSize: 12),
@@ -6500,13 +6504,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
     }
 
+    final lastRead = <Object, Object>{};
+    for (final m in searchingMessages ? const <Json>[] : rows) {
+      if (m['senderId'] != widget.api.user['id'] ||
+          m['deleted'] == true ||
+          m['_outboxRow'] != null) {
+        continue;
+      }
+      for (final id in (m['readByUserIds'] as List?) ?? const []) {
+        if (id != widget.api.user['id']) {
+          lastRead[id as Object] = _timelineKey(m);
+        }
+      }
+    }
+    final seenBy = <Object, List<({String name, String? username})>>{};
+    for (final entry in lastRead.entries) {
+      final reader = _readerProfile(entry.key);
+      if (reader != null) {
+        (seenBy[entry.value] ??= []).add(reader);
+      } else if (mentionMembers.isNotEmpty &&
+          _reloadedReaders.add((active?['id'], entry.key))) {
+        // A reader unknown to the loaded list may have joined since.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && active?['type'] == 'group') {
+            unawaited(_loadMentionMembers(active!));
+          }
+        });
+      }
+    }
+    Widget timeLabel(Key key, DateTime time) => Padding(
+      key: key,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Center(
+        child: Text(
+          '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: socoMuted),
+        ),
+      ),
+    );
+
     Widget row(Json message, {bool marker = false}) {
       final index = indices[_timelineKey(message)]!;
       final previous = index > 0 ? rows[index - 1] : null;
       final next = index + 1 < rows.length ? rows[index + 1] : null;
       final day = dateLabel(message, previous);
+      final key = _timelineKey(message);
+      final time = DateTime.tryParse(
+        message['createdAt']?.toString() ?? '',
+      )?.toLocal();
+      final before = DateTime.tryParse(
+        previous?['createdAt']?.toString() ?? '',
+      )?.toLocal();
+      final longGap =
+          day == null &&
+          time != null &&
+          before != null &&
+          time.difference(before) > const Duration(minutes: 15);
+      final readers = seenBy[key];
       return Column(
-        key: ValueKey(_timelineKey(message)),
+        key: ValueKey(key),
         children: [
           if (message['id'] == messageGapBefore && !searchingMessages)
             TextButton(
@@ -6514,6 +6572,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               child: Text(gapLoading ? 'Đang tải…' : 'Tải tin nhắn ở giữa'),
             ),
           if (day != null) _dayDivider(day),
+          if (longGap)
+            timeLabel(ValueKey('chat-time-separator-${message['id']}'), time),
           for (final event in beforeEvents[message['id']] ?? <Json>[])
             activityMarker(event),
           if (marker)
@@ -6537,11 +6597,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ],
               ),
             ),
+          if (_timeShownKey == key && time != null)
+            timeLabel(ValueKey('chat-time-${message['id']}'), time),
           _messageBubble(
             message,
             joinsPrevious: joins(previous, message),
             joinsNext: joins(message, next),
           ),
+          if (readers != null)
+            SeenAvatars(
+              key: ValueKey('chat-seen-${message['id']}'),
+              readers: readers,
+              label: _deliveryLabel('seen'),
+              fetchImages: !widget.api.isDemo,
+            ),
         ],
       );
     }
@@ -6840,6 +6909,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  ({String name, String? username})? _readerProfile(Object id) {
+    if (active?['type'] == 'direct') {
+      return (
+        name: active?['name']?.toString() ?? '',
+        username: active?['otherUsername']?.toString(),
+      );
+    }
+    final member = mentionMembers.where((c) => c.userId == id).firstOrNull;
+    return member == null
+        ? null
+        : (name: member.displayName, username: member.username);
+  }
+
+  /// Messages made of emoji alone are shown large, without a bubble.
+  static final _emojiOnlyText = RegExp(
+    r'^(?!.*[©®™](?!\uFE0F))(?=.*[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}])[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{200D}\u{FE0F}\s]+$',
+    unicode: true,
+  );
+
   Widget _messageBubble(
     Json message, {
     bool joinsPrevious = false,
@@ -6851,18 +6939,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final failed = pending?['status'] == 'failed';
     final translated = message['translatedText']?.toString() ?? '';
     final showsTranslation = pending == null && _showsTranslation(message);
-    final seen = ((message['readByUserIds'] as List?) ?? const []).any(
+    final readerIds = ((message['readByUserIds'] as List?) ?? const []).where(
       (id) => id != widget.api.user['id'],
     );
+    final seen = readerIds.isNotEmpty;
+    final shownAsAvatars =
+        !searchingMessages &&
+        pending == null &&
+        seen &&
+        readerIds.every((id) => _readerProfile(id as Object) != null);
     final delivery = _deliveryLabel(
       pending != null
           ? (failed ? 'failed' : 'sending')
           : (seen ? 'seen' : 'sent'),
     );
     final reactions = _visibleReactions(message);
+    final canInteract = !deleted && pending == null && !conversationBlocked;
+    final maxBubbleWidth = MediaQuery.sizeOf(context).width * .48;
     final isPinned = _isMessagePinned(message);
     final rawText = message['text']?.toString().trim() ?? '';
     final gif = !deleted && isGiphyMedia(rawText);
+    final emojiOnly = !deleted && _emojiOnlyText.hasMatch(rawText);
     final contactUser = deleted ? null : contactCardUsername(rawText);
     final storyReplyId = active?['type'] == 'direct'
         ? messageStoryReplyId(message)
@@ -6878,7 +6975,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               message['sender']?.toString())
         : message['sender']?.toString();
     final metadata = [
-      if (mine && !deleted && (pending != null || !joinsNext)) delivery,
+      if (mine &&
+          !deleted &&
+          !shownAsAvatars &&
+          (pending != null || !joinsNext))
+        delivery,
       if (message['editedAt'] != null) 'Đã sửa',
       if (showsTranslation) 'Đã dịch bằng AI',
     ].join(' · ');
@@ -6906,7 +7007,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               senderName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: socoMuted),
             ),
           ),
         if (storyReplyId != null)
@@ -6923,20 +7026,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             baseUrl: Uri.parse(Api.siteUrl),
           ),
         if (message['replyToMessageId'] != null)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: mine ? const Color(0xFFE7EEFF) : const Color(0xFFF0F2F8),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(12),
+          Semantics(
+            button: true,
+            child: GestureDetector(
+              key: ValueKey('chat-reply-quote-${message['id']}'),
+              onTap: _pinJumpLoading
+                  ? null
+                  : () => _jumpToMessage({'id': message['replyToMessageId']}),
+              child: ConstrainedBox(
+                key: ValueKey('chat-bubble-width-${message['id']}'),
+                constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                child: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: mine
+                        ? const Color(0xFFE7EEFF)
+                        : const Color(0xFFF0F2F8),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    switch (message['replyToText']?.toString()) {
+                      null => 'Tin nhắn đã thu hồi',
+                      '' => tr(context, 'chat.pins.attachment'),
+                      final text => text,
+                    },
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textWidthBasis: TextWidthBasis.longestLine,
+                    style: const TextStyle(fontSize: 12, color: socoMuted),
+                  ),
+                ),
               ),
-            ),
-            child: Text(
-              '@${message['replyToSender'] ?? 'user'} · ${message['replyToText'] ?? 'Tin nhắn đã thu hồi'}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: socoMuted),
             ),
           ),
         Stack(
@@ -6985,48 +7107,76 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ),
                       )
                     else if (deleted || rawText.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mine && !deleted
-                              ? const Color(0xFF2563EB)
-                              : Colors.white,
-                          border: mine
-                              ? null
-                              : Border.all(color: const Color(0xFFE3E9F5)),
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(
-                              !mine && joinsPrevious ? 6 : 18,
+                      GestureDetector(
+                        onTap: () => setState(() {
+                          final key = _timelineKey(message);
+                          _timeShownKey = _timeShownKey == key ? null : key;
+                        }),
+                        onDoubleTap: !canInteract
+                            ? null
+                            : () {
+                                if (!reactions.any(
+                                  (r) =>
+                                      r['mine'] == true && r['emoji'] == '❤️',
+                                )) {
+                                  unawaited(_react(message, '❤️'));
+                                }
+                              },
+                        child: ConstrainedBox(
+                          key: ValueKey('chat-bubble-width-${message['id']}'),
+                          constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                          child: Container(
+                            padding: emojiOnly
+                                ? const EdgeInsets.symmetric(vertical: 2)
+                                : const EdgeInsets.symmetric(
+                                    horizontal: 13,
+                                    vertical: 10,
+                                  ),
+                            decoration: emojiOnly
+                                ? null
+                                : BoxDecoration(
+                                    color: mine && !deleted
+                                        ? const Color(0xFF2563EB)
+                                        : Colors.white,
+                                    border: mine
+                                        ? null
+                                        : Border.all(
+                                            color: const Color(0xFFE3E9F5),
+                                          ),
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: Radius.circular(
+                                        !mine && joinsPrevious ? 6 : 18,
+                                      ),
+                                      topRight: Radius.circular(
+                                        mine && joinsPrevious ? 6 : 18,
+                                      ),
+                                      bottomLeft: Radius.circular(
+                                        !mine && joinsNext ? 6 : 18,
+                                      ),
+                                      bottomRight: Radius.circular(
+                                        mine && joinsNext ? 6 : 18,
+                                      ),
+                                    ),
+                                  ),
+                            child: ChatMentionText(
+                              text: deleted
+                                  ? 'Tin nhắn đã được thu hồi'
+                                  : showsTranslation
+                                  ? translated
+                                  : message['text']?.toString() ?? '',
+                              members: mentionMembers,
+                              onMemberTap: _showMentionProfile,
+                              style: TextStyle(
+                                color: mine && !deleted
+                                    ? Colors.white
+                                    : socoText,
+                                fontStyle: deleted
+                                    ? FontStyle.italic
+                                    : FontStyle.normal,
+                                fontSize: emojiOnly ? 34 : 14,
+                                height: emojiOnly ? 1.2 : 1.46,
+                              ),
                             ),
-                            topRight: Radius.circular(
-                              mine && joinsPrevious ? 6 : 18,
-                            ),
-                            bottomLeft: Radius.circular(
-                              !mine && joinsNext ? 6 : 18,
-                            ),
-                            bottomRight: Radius.circular(
-                              mine && joinsNext ? 6 : 18,
-                            ),
-                          ),
-                        ),
-                        child: ChatMentionText(
-                          text: deleted
-                              ? 'Tin nhắn đã được thu hồi'
-                              : showsTranslation
-                              ? translated
-                              : message['text']?.toString() ?? '',
-                          members: mentionMembers,
-                          onMemberTap: _showMentionProfile,
-                          style: TextStyle(
-                            color: mine && !deleted ? Colors.white : socoText,
-                            fontStyle: deleted
-                                ? FontStyle.italic
-                                : FontStyle.normal,
-                            fontSize: 14,
-                            height: 1.46,
                           ),
                         ),
                       ),
@@ -7036,75 +7186,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
                 if (reactions.isNotEmpty)
                   Transform.translate(
-                    offset: const Offset(0, -20),
-                    child: Stack(
+                    offset: const Offset(0, -12),
+                    child: Material(
                       key: ValueKey('chat-reaction-badge-${message['id']}'),
-                      children: [
-                        // Smaller than the 44px tap targets on top of it.
-                        Positioned.fill(
-                          top: 10,
-                          bottom: 10,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: Theme.of(context).colorScheme.surface,
-                              shape: StadiumBorder(
-                                side: BorderSide(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.outlineVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: Wrap(
-                            children: [
-                              for (final reaction in reactions)
-                                MergeSemantics(
-                                  child: Semantics(
-                                    button: !conversationBlocked,
-                                    child: InkWell(
-                                      customBorder: const StadiumBorder(),
-                                      onTap: conversationBlocked
-                                          ? null
-                                          : () => showReactionParticipants(
-                                              context,
-                                              api: widget.api,
-                                              id: (message['id'] as num)
-                                                  .toInt(),
-                                              isPost: false,
-                                              initialEmoji: reaction['emoji']
-                                                  .toString(),
-                                              reactions: reactions,
-                                            ),
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minWidth: 44,
-                                          minHeight: 44,
+                      type: MaterialType.transparency,
+                      child: Wrap(
+                        children: [
+                          for (final reaction in reactions)
+                            MergeSemantics(
+                              child: Semantics(
+                                button: !conversationBlocked,
+                                child: InkWell(
+                                  customBorder: const StadiumBorder(),
+                                  onTap: conversationBlocked
+                                      ? null
+                                      : () => showReactionParticipants(
+                                          context,
+                                          api: widget.api,
+                                          id: (message['id'] as num).toInt(),
+                                          isPost: false,
+                                          initialEmoji: reaction['emoji']
+                                              .toString(),
+                                          reactions: reactions,
                                         ),
-                                        child: Center(
-                                          widthFactor: 1,
-                                          heightFactor: 1,
-                                          child: Text(
-                                            '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                            semanticsLabel:
-                                                '${reaction['emoji']} ${reaction['count'] ?? 1}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(fontSize: 13),
-                                          ),
-                                        ),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 44,
+                                      minHeight: 44,
+                                    ),
+                                    child: Center(
+                                      widthFactor: 1,
+                                      heightFactor: 1,
+                                      child: Text(
+                                        '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
+                                        semanticsLabel:
+                                            '${reaction['emoji']} ${reaction['count'] ?? 1}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(fontSize: 13),
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
-                      ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -7138,7 +7266,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 : Text(
                     metadata,
                     key: deliveryKey,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: socoMuted),
                   ),
           ),
         // MSG-005: switch between the translation and the original in place.
@@ -7191,51 +7321,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
       ],
     );
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: GestureDetector(
-        key: ValueKey('chat-message-${message['id']}'),
-        onLongPressStart: deleted || pending != null
-            ? null
-            : (details) {
-                unawaited(
-                  _openMessageActions(message, content, details.globalPosition),
-                );
-              },
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          margin: EdgeInsets.only(
-            bottom: joinsNext ? 3 : 12,
-            left: mine ? 48 : 0,
-            right: mine ? 0 : 48,
-          ),
-          child: mine
-              ? content
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      child: joinsNext
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: EdgeInsets.only(
-                                right: 6,
-                                bottom: showMetadata ? 18 : 0,
-                              ),
-                              child: UserAvatar(
-                                name: senderName,
-                                username: senderUsername,
-                                size: 28,
-                                circular: true,
-                                fetchProfileImage: !widget.api.isDemo,
-                              ),
-                            ),
+    return SwipeToReply(
+      label: tr(context, 'chat.actions.reply'),
+      onReply: !canInteract
+          ? null
+          : () {
+              setState(() => replyingTo = message);
+              _saveDraftSoon();
+              messageFocus.requestFocus();
+            },
+      child: Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: GestureDetector(
+          key: ValueKey('chat-message-${message['id']}'),
+          onLongPressStart: deleted || pending != null
+              ? null
+              : (details) {
+                  unawaited(
+                    _openMessageActions(
+                      message,
+                      content,
+                      details.globalPosition,
                     ),
-                    Flexible(child: content),
-                  ],
-                ),
+                  );
+                },
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 520),
+            margin: EdgeInsets.only(
+              bottom: joinsNext ? 3 : 12,
+              left: mine ? 48 : 0,
+              right: mine ? 0 : 48,
+            ),
+            child: mine
+                ? content
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      SizedBox(
+                        width: 34,
+                        child: joinsNext
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: EdgeInsets.only(
+                                  right: 6,
+                                  bottom: showMetadata ? 18 : 0,
+                                ),
+                                child: UserAvatar(
+                                  name: senderName,
+                                  username: senderUsername,
+                                  size: 28,
+                                  circular: true,
+                                  fetchProfileImage: !widget.api.isDemo,
+                                ),
+                              ),
+                      ),
+                      Flexible(child: content),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -7828,40 +7972,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _ => 'Nhắn tin',
   };
 
+  String _emojiTooltip() => switch (_composerLocale()) {
+    'zh' => '表情符号',
+    'ja' => '絵文字',
+    'ko' => '이모지',
+    _ => 'Emoji',
+  };
+
+  String _voiceTooltip() => switch (_composerLocale()) {
+    'en' => 'Voice message',
+    'zh' => '语音消息',
+    'ja' => '音声メッセージ',
+    'ko' => '음성 메시지',
+    _ => 'Tin nhắn thoại',
+  };
+
   Future<void> _recordVoice() => _addGeneratedMedia(
     'voice.wav',
     'audio/wav',
     () => showVoiceRecorder(context),
   );
 
+  // The chat pane is light in both themes, so its composer is too.
+  static final _composerTheme = buildSocoTheme();
+
+  bool _composerActionsExpanded = false;
+  String _composerText = '';
+
+  void _foldComposerActions() {
+    if (messageController.text == _composerText) return;
+    _composerText = messageController.text;
+    _composerActionsExpanded = false;
+  }
+
   Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    final scheme = Theme.of(context).colorScheme;
-    OutlineInputBorder inputBorder({bool focused = false}) =>
-        OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
-          borderSide: !compact
-              ? BorderSide.none
-              : BorderSide(
-                  color: focused ? scheme.primary : scheme.outlineVariant,
-                ),
-        );
+    // Below this, the mic squeezes the input; the + menu keeps every action.
+    final narrow = MediaQuery.sizeOf(context).width < 340;
+    final scheme = _composerTheme.colorScheme;
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+      borderSide: BorderSide.none,
+    );
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
-    return Container(
+    final bar = Container(
       key: const ValueKey('conversation-composer'),
       decoration: compact
           ? BoxDecoration(
-              color: scheme.surface,
-              border: Border(top: BorderSide(color: scheme.outlineVariant)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x0F0F172A),
-                  blurRadius: 12,
-                  offset: Offset(0, -3),
-                ),
-              ],
+              color: _wallpapers[active?['wallpaper']] ?? _defaultWallpaper,
             )
           : null,
       padding: EdgeInsets.fromLTRB(
@@ -7950,6 +8110,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ListenableBuilder(
             listenable: messageFocus,
             builder: (context, _) {
+              final typing =
+                  compact &&
+                  (messageController.text.isNotEmpty ||
+                      (messageFocus.hasFocus &&
+                          (MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                              _keyboardVisible)));
+              final actionsShown = !typing || _composerActionsExpanded;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -7965,32 +8132,82 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 visualDensity: VisualDensity.standard,
                 shape: const CircleBorder(),
               );
-              // Media, file, voice and emoji all live in the + menu, so the
-              // bar keeps only +, the text field and send.
+              final quickActions = !actionsShown
+                  ? const SizedBox.shrink()
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('composer-quick-media'),
+                          tooltip: tr(context, 'ui.attachMedia'),
+                          style: actionStyle,
+                          onPressed: disabled
+                              ? null
+                              : () => _pickAttachment(mediaOnly: true),
+                          icon: const AppIcon(LucideIcons.images, size: 21),
+                        ),
+                        if (!compact)
+                          IconButton(
+                            key: ValueKey('composer-file-action'),
+                            tooltip: tr(context, 'ui.attachFile'),
+                            style: actionStyle,
+                            onPressed: disabled ? null : _pickAttachment,
+                            icon: const AppIcon(
+                              LucideIcons.paperclip,
+                              size: 21,
+                            ),
+                          ),
+                        if (!narrow)
+                          IconButton(
+                            key: const ValueKey('composer-voice-action'),
+                            tooltip: _voiceTooltip(),
+                            style: actionStyle,
+                            onPressed: disabled ? null : _recordVoice,
+                            icon: const AppIcon(LucideIcons.mic, size: 21),
+                          ),
+                      ],
+                    );
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(
-                    key: ValueKey('composer-plus-action'),
-                    tooltip: tr(context, 'ui.moreOptions'),
-                    style: actionStyle.copyWith(
-                      backgroundColor: compact
-                          ? const WidgetStatePropertyAll(socoSoftBlue)
-                          : null,
+                  if (!actionsShown)
+                    IconButton(
+                      key: const ValueKey('composer-expand-actions'),
+                      tooltip: tr(context, 'ui.moreOptions'),
+                      style: actionStyle,
+                      onPressed: disabled
+                          ? null
+                          : () =>
+                                setState(() => _composerActionsExpanded = true),
+                      icon: const AppIcon(LucideIcons.chevronRight, size: 24),
+                    )
+                  else
+                    IconButton(
+                      key: ValueKey('composer-plus-action'),
+                      tooltip: tr(context, 'ui.moreOptions'),
+                      style: actionStyle,
+                      onPressed: disabled ? null : () => _showComposerMenu(),
+                      icon: uploading
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : AnimatedRotation(
+                              turns: 0,
+                              duration: duration,
+                              curve: Curves.easeOutCubic,
+                              child: const AppIcon(LucideIcons.plus, size: 24),
+                            ),
                     ),
-                    onPressed: disabled ? null : () => _showComposerMenu(),
-                    icon: uploading
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : AnimatedRotation(
-                            turns: 0,
-                            duration: duration,
-                            curve: Curves.easeOutCubic,
-                            child: const AppIcon(LucideIcons.plus, size: 24),
-                          ),
-                  ),
+                  if (duration == Duration.zero)
+                    quickActions
+                  else
+                    AnimatedSize(
+                      duration: duration,
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.centerLeft,
+                      child: quickActions,
+                    ),
                   const SizedBox(width: SocoTokens.space1),
                   Expanded(
                     child: TextField(
@@ -8011,22 +8228,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         hintText: compact
                             ? _compactComposerHint()
                             : _composerHint(context),
+                        hintMaxLines: 1,
                         hintStyle: compact
                             ? TextStyle(color: scheme.onSurfaceVariant)
                             : null,
                         counterText: '',
                         filled: true,
                         fillColor: compact
-                            ? scheme.surfaceContainerLow
+                            ? scheme.surface
                             : SocoTokens.surfaceInput,
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: SocoTokens.space3,
-                          vertical: compact ? 15 : 11,
+                          vertical: 11,
                         ),
-                        border: inputBorder(),
-                        enabledBorder: inputBorder(),
-                        focusedBorder: inputBorder(focused: true),
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: SocoTokens.touch,
+                          height: SocoTokens.touch,
+                        ),
+                        suffixIcon: IconButton(
+                          key: const ValueKey('composer-emoji-action'),
+                          tooltip: _emojiTooltip(),
+                          style: actionStyle,
+                          onPressed: disabled
+                              ? null
+                              : () => _showComposerMenu(emojiOnly: true),
+                          icon: const AppIcon(LucideIcons.smile, size: 21),
+                        ),
+                        border: inputBorder,
+                        enabledBorder: inputBorder,
+                        focusedBorder: inputBorder,
                       ),
                     ),
                   ),
@@ -8034,20 +8265,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   IconButton(
                     key: const ValueKey('composer-primary-action'),
                     tooltip: hasMessageContent ? 'Gửi tin nhắn' : 'Gửi Like',
-                    style: compact && hasMessageContent
-                        ? actionStyle.copyWith(
-                            foregroundColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.disabled)
-                                  ? null
-                                  : scheme.onPrimary,
-                            ),
-                            backgroundColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.disabled)
-                                  ? null
-                                  : scheme.primary,
-                            ),
-                          )
-                        : actionStyle,
+                    style: actionStyle,
                     onPressed: disabled
                         ? null
                         : hasMessageContent
@@ -8064,5 +8282,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ],
       ),
     );
+    return Theme(data: _composerTheme, child: bar);
   }
 }

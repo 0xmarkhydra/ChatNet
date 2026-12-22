@@ -334,10 +334,8 @@ void main() {
           ),
         );
         expect(filters, findsNothing);
-        expect(
-          Theme.of(tester.element(input)).brightness,
-          dark ? Brightness.dark : Brightness.light,
-        );
+        // The chat pane is light in both themes, and so is its composer.
+        expect(Theme.of(tester.element(input)).brightness, Brightness.light);
 
         Future<void> readable(
           Color foreground,
@@ -392,7 +390,7 @@ void main() {
           decoration.fillColor!,
           'composer hint',
         );
-        expect(tester.getSize(input).height, greaterThanOrEqualTo(52));
+        expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
         expect(
           tester
               .getSize(find.byKey(const ValueKey('composer-primary-action')))

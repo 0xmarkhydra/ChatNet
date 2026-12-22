@@ -172,7 +172,8 @@ void main() {
     expect(_avatar(213), findsNothing);
     expect(_avatar(214), findsNothing);
     expect(find.byKey(const ValueKey('chat-delivery-213')), findsNothing);
-    expect(find.byKey(const ValueKey('chat-delivery-214')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-delivery-214')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-seen-214')), findsOneWidget);
     await _close(tester);
   });
   for (final width in [320.0, 390.0]) {
