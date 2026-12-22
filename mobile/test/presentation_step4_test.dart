@@ -97,8 +97,8 @@ void main() {
       ];
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
-        'binh',
         'cuong',
+        'binh',
       ]);
       expect(
         filterFriends(

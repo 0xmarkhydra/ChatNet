@@ -10,6 +10,7 @@ import 'core/widgets/app_icon.dart';
 
 import 'state/app_providers.dart';
 import 'presentation/friend_list_presenter.dart';
+import 'presentation/mobile_reverse_scroll_region.dart';
 import 'presentation/contact_friend_profile_sheet.dart';
 import 'presentation/contact_metadata_editor.dart';
 import 'call_translation_settings_screen.dart';
@@ -39,6 +40,8 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.onOpenSettings,
     this.newFriendRequest = 0,
     this.visible = true,
+    this.mobileChromeHidden = false,
+    this.onMobileReverseScroll,
     this.connectionSearchRequest = 0,
     this.onSearchScopeChanged,
     this.onSearchRequested,
@@ -54,6 +57,8 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final VoidCallback? onOpenSettings;
   final int newFriendRequest;
   final bool visible;
+  final bool mobileChromeHidden;
+  final VoidCallback? onMobileReverseScroll;
   final int connectionSearchRequest;
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
@@ -1017,9 +1022,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           : socoCanvas,
       child: Column(
         children: [
-          if (compact)
-            _compactContactsHeader(tabs, incomingCount)
-          else
+          if (compact) ...[
+            if (contactTab != 0 || !widget.mobileChromeHidden)
+              _compactContactsHeader(tabs, incomingCount),
+          ] else
             Container(
               width: double.infinity,
               padding: compact
@@ -1682,7 +1688,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
 
     if (MediaQuery.sizeOf(context).width <= 760) {
-      return _buildCompactFriends(filtered);
+      return MobileReverseScrollRegion(
+        onReverseScroll: widget.onMobileReverseScroll,
+        child: _buildCompactFriends(filtered),
+      );
     }
     return ColoredBox(
       color: socoCanvas,

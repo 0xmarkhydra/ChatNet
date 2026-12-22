@@ -45,13 +45,24 @@ List<JsonMap> filterFriends(
     for (final friend in friends)
       if (_matches(FriendPreview.fromJson(friend), needle, filter)) friend,
   ];
-  // PWA only sorts the alphabetical tab. Online and favorite tabs preserve server order.
   if (filter == FriendListFilter.all) {
-    result.sort(
-      (a, b) => FriendPreview.fromJson(a).name.toLowerCase().compareTo(
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    int activity(JsonMap person) {
+      if (person['blockedByMe'] == true || person['blockedByOther'] == true) {
+        return 0;
+      }
+      if (person['online'] == true) return now + 1;
+      final since = person['offlineSince'];
+      return since is int && since > 0 && since <= now ? since : 0;
+    }
+
+    result.sort((a, b) {
+      final order = activity(b).compareTo(activity(a));
+      if (order != 0) return order;
+      return FriendPreview.fromJson(a).name.toLowerCase().compareTo(
         FriendPreview.fromJson(b).name.toLowerCase(),
-      ),
-    );
+      );
+    });
   }
   return result;
 }
