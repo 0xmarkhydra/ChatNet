@@ -309,6 +309,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     if (expiry != null) {
       expiryTimer = Timer(expiry.difference(widget.replyNow()), () {
         if (!mounted || closing) return;
+        if (!widget.referenceMode &&
+            foreground &&
+            !menuOpen &&
+            !replyFocus.hasFocus &&
+            reply.text.trim().isEmpty &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            _move(1, animateGroup: false)) {
+          return;
+        }
         setState(() {
           expired = true;
           revision++;
@@ -608,9 +617,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     Navigator.pop(context);
   }
 
-  void _move(int delta) {
+  bool _move(int delta, {bool animateGroup = true}) {
     if (busy || sendingReply || closing || settling || dragging || delta == 0) {
-      return;
+      return false;
     }
     replyFocus.unfocus();
     var next = index + delta;
@@ -621,19 +630,20 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     }
     if (next >= widget.stories.length) {
       _close();
-      return;
+      return true;
     }
-    if (next < 0) return;
-    if (widget.stories[next]['author'] != story['author']) {
+    if (next < 0) return false;
+    if (animateGroup && widget.stories[next]['author'] != story['author']) {
       final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
       unawaited(_turnTo(next, delta.sign, width));
-      return;
+      return true;
     }
     if (!_discardAcceptedDraft()) _saveDraft();
     setState(() {
       index = next;
       _start();
     });
+    return true;
   }
 
   Future<void> _turnTo(int next, int direction, double width) async {
@@ -1724,6 +1734,19 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                         style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 16),
+                      if (own && !widget.highlightMode)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: FilledButton.icon(
+                            key: const ValueKey('story-expired-highlight'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                            ),
+                            onPressed: busy ? null : _highlight,
+                            icon: const AppIcon(LucideIcons.bookmark),
+                            label: Text(tr(context, 'story.saveToHighlight')),
+                          ),
+                        ),
                       if (story['author'] case final String author
                           when author.isNotEmpty)
                         OutlinedButton.icon(

@@ -14,7 +14,6 @@ import StoryRouteStatus from './StoryRouteStatus'
 import StoryViewer from './StoryViewer'
 import { preloadStoryAudio, startPreparedStoryAudio } from '../lib/storyAudioCache'
 import { useStoryAudioPreload } from '../hooks/useStoryAudioPreload'
-import '../styles/story-text.css'
 
 const EMPTY_HIGHLIGHTS: Story[] = []
 
@@ -247,7 +246,7 @@ export default function StoryHighlights({
                     startPreparedStoryAudio(item.music)
                     setActiveStoryId(item.id)
                   }}
-                  className="story-highlight-preview group relative block w-full min-w-0 cursor-pointer appearance-none overflow-hidden rounded-xl text-start font-sans focus-visible:outline-2 focus-visible:outline-ring"
+                  className="story-highlight-preview group relative block w-full min-w-0 cursor-pointer appearance-none overflow-hidden rounded-xl border-0 bg-transparent p-0 text-start font-sans focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <HighlightPreview item={item} />
                   <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 to-transparent px-2 pt-9 pb-2.5 text-ui-label font-semibold leading-snug text-white">

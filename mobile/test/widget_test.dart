@@ -89,8 +89,8 @@ void main() {
     for (final entry in [
       ('chat', 'header-search-open', 44.0),
       ('contacts', 'contacts-search-open', 44.0),
-      ('feed', 'header-search-open', 42.0),
-      ('profile', 'header-search-open', 48.0),
+      ('feed', 'header-search-open', 44.0),
+      ('profile', 'header-search-open', 44.0),
     ]) {
       await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
       await tester.pumpAndSettle();
@@ -101,12 +101,7 @@ void main() {
       await tester.tap(open);
       await tester.pumpAndSettle();
       expect(tester.getSize(search).height, 44);
-      if (entry.$1 == 'contacts') {
-        // The directory prompt stays visible but isn't another input field.
-        expect(find.byType(TextField), findsOneWidget);
-      } else {
-        expect(open, findsNothing);
-      }
+      expect(open, findsNothing);
       await tester.tap(find.byKey(const ValueKey('header-search-close')));
       await tester.pumpAndSettle();
       expect(search, findsNothing);
@@ -329,13 +324,17 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Xem bản gốc'));
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Xem bản dịch'));
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
     expect(find.text('Hai bạn đã là bạn bè'), findsNothing);

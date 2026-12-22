@@ -1,11 +1,16 @@
-import 'features/profile/presentation/travel_screen.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'core/widgets/mobile_subtab_bar.dart';
+import 'core/widgets/mobile_page_header.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_density.dart';
+import 'core/theme/soco_accent_palette.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
@@ -23,7 +28,11 @@ import 'profile_qr.dart';
 import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/chat/presentation/personal_wallpaper_screen.dart';
+import 'features/settings/presentation/accent_palette_screen.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
+import 'features/settings/presentation/storage_and_account_screen.dart';
+import 'features/travel/presentation/travel_hub_screen.dart';
 import 'core/widgets/app_icon.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -142,6 +151,58 @@ class _AppearanceSetting extends StatelessWidget {
   );
 }
 
+class _DensitySetting extends StatelessWidget {
+  const _DensitySetting({super.key, required this.onChanged});
+
+  final ValueChanged<SocoDensity> onChanged;
+
+  static const _labels = {
+    SocoDensity.compact: 'profile.densityCompact',
+    SocoDensity.balanced: 'profile.densityBalanced',
+    SocoDensity.comfortable: 'profile.densityComfortable',
+  };
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr(context, 'profile.density'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _settingsInk(context),
+          ),
+        ),
+        ValueListenableBuilder<SocoDensity>(
+          valueListenable: densityNotifier,
+          builder: (context, density, _) => RadioGroup<SocoDensity>(
+            groupValue: density,
+            onChanged: (value) {
+              if (value != null) onChanged(value);
+            },
+            child: Column(
+              children: [
+                for (final entry in _labels.entries)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: RadioListTile<SocoDensity>(
+                      contentPadding: EdgeInsets.zero,
+                      value: entry.key,
+                      title: Text(tr(context, entry.value)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _AppearanceLabel extends StatelessWidget {
   const _AppearanceLabel({required this.icon, required this.text});
 
@@ -177,6 +238,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
     this.onSearchScopeChanged,
     this.onSearchRequested,
     this.headerSearch,
+    this.onFullscreenChanged,
   });
 
   final Api api;
@@ -194,6 +256,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+  final ValueChanged<bool>? onFullscreenChanged;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -227,6 +290,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // Match the PWA: profile, identity editor and settings are distinct views.
   String section = 'overview';
   String _profileTab = 'posts';
+  int _overviewRefresh = 0;
   bool _coverHeaderSolid = false;
   bool _profileTabsPinned = false;
   final _profileTabsKey = GlobalKey();
@@ -239,11 +303,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     unawaited(_loadPrivacy());
   }
 
+  void _notifyFullscreen() {
+    final open = section != 'overview';
+    widget.onFullscreenChanged?.call(open);
+  }
+
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.settingsRequest != oldWidget.settingsRequest) {
       setState(() => section = 'settings');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _notifyFullscreen();
+      });
     }
     if (widget.refreshRequest != oldWidget.refreshRequest &&
         section == 'overview') {
@@ -256,6 +328,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }),
       );
     }
+  }
+
+  Future<void> _refreshOverview() async {
+    if (mounted) setState(() => _overviewRefresh++);
+    await _load();
   }
 
   Future<void> _loadPrivacy() async {
@@ -366,6 +443,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (section == next) return;
     widget.onSearchScopeChanged?.call();
     setState(() => section = next);
+    _notifyFullscreen();
   }
 
   void _openEditor() {
@@ -375,6 +453,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       editorReturn = section;
       section = 'editor';
     });
+    _notifyFullscreen();
   }
 
   Future<void> _back() async {
@@ -411,6 +490,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         section = 'overview';
       }
     });
+    _notifyFullscreen();
   }
 
   Future<void> _saveProfile() async {
@@ -449,6 +529,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _resetProfileDraft();
           section = editorReturn;
         });
+        _notifyFullscreen();
         _show('Đã cập nhật hồ sơ.');
       }
     } catch (value) {
@@ -672,61 +753,78 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileTabs(BuildContext context) => Material(
-    color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in [
-                    ('posts', 'profile.posts'),
-                    ('image', 'profile.photos'),
-                    ('video', 'profile.videos'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton(
-                        key: ValueKey('profile-tab-${tab.$1}'),
-                        onPressed: () {
-                          if (_profileTab == tab.$1) return;
-                          widget.onSearchScopeChanged?.call();
-                          setState(() => _profileTab = tab.$1);
-                        },
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          backgroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.surfaceSoft
-                                    : socoSoftBlue)
-                              : Colors.transparent,
-                          foregroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.accentText
-                                    : socoBlue)
-                              : _settingsInk(context),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+  Widget _buildProfileTabs(BuildContext context) {
+    const tabs = [
+      ('posts', 'profile.posts'),
+      ('image', 'profile.photos'),
+      ('video', 'profile.videos'),
+    ];
+    void select(String id) {
+      if (_profileTab == id) return;
+      widget.onSearchScopeChanged?.call();
+      setState(() => _profileTab = id);
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return Material(
+        color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('profile-tabs'),
+          labels: [for (final tab in tabs) tr(context, tab.$2)],
+          tabKeys: [for (final tab in tabs) ValueKey('profile-tab-${tab.$1}')],
+          selectedIndex: tabs.indexWhere((tab) => tab.$1 == _profileTab),
+          onSelected: (i) => select(tabs[i].$1),
+        ),
+      );
+    }
+    return Material(
+      color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final tab in tabs)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: TextButton(
+                          key: ValueKey('profile-tab-${tab.$1}'),
+                          onPressed: () => select(tab.$1),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.surfaceSoft
+                                      : socoSoftBlue)
+                                : Colors.transparent,
+                            foregroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue)
+                                : _settingsInk(context),
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: Text(tr(context, tab.$2)),
                         ),
-                        child: Text(tr(context, tab.$2)),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -773,6 +871,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           (coverUrl == null || coverUrl.isEmpty);
       final solidBar = dark ? SocoDarkColors.surface : Colors.white;
       final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
+      final compact = MediaQuery.sizeOf(context).width <= 760;
+      final barHeight = compact ? MobilePageHeader.height : 48.0;
+      final actions = <Widget>[
+        IconButton(
+          tooltip: tr(context, 'profile.qr'),
+          onPressed: _showQr,
+          icon: const AppIcon(Icons.qr_code_2_rounded),
+        ),
+        if (widget.onSearchRequested != null)
+          IconButton(
+            key: const ValueKey('header-search-open'),
+            tooltip: tr(context, 'common.search'),
+            onPressed: widget.onSearchRequested,
+            icon: const AppIcon(Icons.search_rounded),
+          ),
+        IconButton(
+          key: const ValueKey('profile-settings-open'),
+          tooltip: tr(context, 'profile.settings'),
+          onPressed: () => _changeSection('settings'),
+          icon: const AppIcon(LucideIcons.settings),
+        ),
+      ];
       return ColoredBox(
         color: dark ? SocoDarkColors.canvas : Colors.white,
         child: Center(
@@ -802,7 +922,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ancestor: viewport,
                                     )
                                     .dy <=
-                                48;
+                                barHeight;
                         if (solid != _coverHeaderSolid ||
                             pinned != _profileTabsPinned) {
                           setState(() {
@@ -814,151 +934,106 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     }
                     return false;
                   },
-                  child: CustomScrollView(
-                    key: const PageStorageKey('profile-overview-scroll'),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: ProfileMasthead(
-                          compactOwner: MediaQuery.sizeOf(context).width <= 760,
-                          displayName: displayName,
-                          username: username,
-                          fetchProfileImage: !widget.api.isDemo,
-                          coverUrl: coverUrl,
-                          avatarUrl: avatarUrl,
-                          bio: profile?['bio']?.toString() ?? '',
-                          city: profile?['city']?.toString() ?? '',
-                          friendCount:
-                              profile?['friendCount'] is num &&
-                                  (profile!['friendCount'] as num) > 0
-                              ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
-                              : null,
-                          actions: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final story = FilledButton.icon(
-                                key: const ValueKey('profile-create-story'),
-                                onPressed: _createStory,
-                                icon: const Icon(Icons.add, size: 17),
-                                label: Text(tr(context, 'feed.createStory')),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                              final edit = FilledButton.tonalIcon(
-                                key: const ValueKey('profile-edit-open'),
-                                onPressed: _openEditor,
-                                icon: const Icon(Icons.edit_outlined, size: 17),
-                                label: Text(tr(context, 'profile.editProfile')),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  backgroundColor: dark
-                                      ? SocoDarkColors.surfaceSoft
-                                      : socoLine,
-                                  foregroundColor: _settingsInk(context),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                              if (constraints.maxWidth < 308) {
-                                return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    story,
-                                    const SizedBox(height: 8),
-                                    edit,
-                                  ],
-                                );
-                              }
-                              return Row(
-                                children: [
-                                  Expanded(flex: 2, child: story),
-                                  const SizedBox(width: 8),
-                                  Expanded(flex: 3, child: edit),
-                                ],
-                              );
-                            },
+                  child: RefreshIndicator(
+                    onRefresh: _refreshOverview,
+                    child: CustomScrollView(
+                      key: const PageStorageKey('profile-overview-scroll'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: ProfileMasthead(
+                            compactOwner:
+                                MediaQuery.sizeOf(context).width <= 760,
+                            displayName: displayName,
+                            username: username,
+                            fetchProfileImage: !widget.api.isDemo,
+                            coverUrl: coverUrl,
+                            avatarUrl: avatarUrl,
+                            noteBubble: username.isNotEmpty
+                                ? ProfileExtras(
+                                    key: ValueKey('profile-note-$username'),
+                                    api: widget.api,
+                                    username: username,
+                                    refreshRequest: widget.refreshRequest,
+                                    noteOnly: true,
+                                  )
+                                : null,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            friendCount:
+                                profile?['friendCount'] is num &&
+                                    (profile!['friendCount'] as num) > 0
+                                ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
+                                : null,
                           ),
                         ),
-                      ),
-                      if (inline && username.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 6,
-                            ),
-                            child: Material(
-                              clipBehavior: Clip.antiAlias,
-                              borderRadius: BorderRadius.circular(18),
-                              child: Ink(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [socoBlue, socoViolet],
-                                  ),
-                                ),
-                                child: TravelPassportCard(
-                                  key: ValueKey(username),
-                                  api: widget.api,
-                                  onOpen: _openPassport,
-                                ),
+                        if (inline && username.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 6,
+                              ),
+                              child: TravelPassportCard(
+                                key: ValueKey(username),
+                                api: widget.api,
+                                onOpen: _openPassport,
                               ),
                             ),
                           ),
-                        ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          key: _profileTabsKey,
-                          child: _profileTabsPinned
-                              ? const SizedBox(height: 56)
-                              : _buildProfileTabs(context),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: ProfileTimeline(
-                          key: const ValueKey('timeline-overview'),
-                          selectedTab: _profileTab,
-                          query: widget.query,
-                          onSearchScopeChanged: widget.onSearchScopeChanged,
-                          friends: friends,
-                          onCreateStory: _createStory,
-                          onEditProfile: _openEditor,
-                          highlights: ProfileExtras(
-                            api: widget.api,
-                            username: username,
-                            refreshRequest: widget.refreshRequest,
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            key: _profileTabsKey,
+                            child: _profileTabsPinned
+                                ? SizedBox(
+                                    height: compact
+                                        ? MobileSubtabBar.height
+                                        : 52,
+                                  )
+                                : _buildProfileTabs(context),
                           ),
-                          api: widget.api,
-                          refreshRequest: widget.refreshRequest,
-                          username: username,
-                          displayName: displayName,
-                          bio: profile?['bio']?.toString() ?? '',
-                          city: profile?['city']?.toString() ?? '',
-                          workplace: profile?['workplace']?.toString() ?? '',
-                          school: profile?['school']?.toString() ?? '',
-                          email: widget.api.user['email']?.toString() ?? '',
-                          onCreatePost: widget.onCreatePost,
-                          onOpenPost: widget.onOpenPost,
-                          onOpenContacts: widget.onOpenContacts,
-                          onViewFriend: _openVisitor,
                         ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 88)),
-                    ],
+                        SliverToBoxAdapter(
+                          child: ProfileTimeline(
+                            key: const ValueKey('timeline-overview'),
+                            selectedTab: _profileTab,
+                            query: widget.query,
+                            onSearchScopeChanged: widget.onSearchScopeChanged,
+                            friends: friends,
+                            onCreateStory: _createStory,
+                            onEditProfile: _openEditor,
+                            highlights: ProfileExtras(
+                              api: widget.api,
+                              username: username,
+                              refreshRequest:
+                                  widget.refreshRequest + _overviewRefresh,
+                              highlightsOnly: true,
+                              onCreateStory: _createStory,
+                            ),
+                            api: widget.api,
+                            refreshRequest:
+                                widget.refreshRequest + _overviewRefresh,
+                            username: username,
+                            displayName: displayName,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            workplace: profile?['workplace']?.toString() ?? '',
+                            school: profile?['school']?.toString() ?? '',
+                            email: widget.api.user['email']?.toString() ?? '',
+                            onCreatePost: widget.onCreatePost,
+                            onOpenPost: widget.onOpenPost,
+                            onOpenContacts: widget.onOpenContacts,
+                            onViewFriend: _openVisitor,
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+                      ],
+                    ),
                   ),
                 ),
                 if (_profileTabsPinned)
                   Positioned(
-                    top: 48,
+                    top: barHeight,
                     left: 0,
                     right: 0,
                     child: _buildProfileTabs(context),
@@ -970,85 +1045,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: AnimatedContainer(
                     key: const ValueKey('profile-appearance-topbar'),
                     duration: const Duration(milliseconds: 120),
-                    height: 48,
+                    height: barHeight,
                     color:
                         inline ||
                             _coverHeaderSolid ||
                             widget.headerSearch != null
                         ? solidBar
                         : Colors.transparent,
-                    child: widget.headerSearch != null
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: widget.headerSearch!,
+                    child: compact
+                        ? MobilePageHeader(
+                            title: '@$username',
+                            expandedSearch: widget.headerSearch,
+                            actions: actions,
                           )
-                        : Row(
-                            children: [
-                              if (inline)
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 18),
-                                    child: Text(
-                                      '@$username',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: solidIcon,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              else
-                                const Spacer(),
-                              IconButton(
-                                tooltip: tr(context, 'profile.qr'),
-                                onPressed: _showQr,
-                                color: inline || _coverHeaderSolid
-                                    ? solidIcon
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const AppIcon(
-                                  Icons.qr_code_2_rounded,
-                                  size: 24,
-                                ),
-                              ),
-                              if (widget.onSearchRequested != null)
-                                IconButton(
-                                  key: const ValueKey('header-search-open'),
-                                  tooltip: tr(context, 'common.search'),
-                                  onPressed: widget.onSearchRequested,
-                                  color: inline || _coverHeaderSolid
+                        : widget.headerSearch ??
+                              IconTheme(
+                                data: IconThemeData(
+                                  color: _coverHeaderSolid
                                       ? solidIcon
                                       : Colors.white,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                  ),
-                                  icon: const AppIcon(
-                                    Icons.search_rounded,
-                                    size: 24,
-                                  ),
                                 ),
-                              IconButton(
-                                key: const ValueKey('profile-settings-open'),
-                                tooltip: tr(context, 'profile.settings'),
-                                onPressed: () => _changeSection('settings'),
-                                color: inline || _coverHeaderSolid
-                                    ? solidIcon
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const AppIcon(
-                                  LucideIcons.settings,
-                                  size: 22,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: actions,
                                 ),
                               ),
-                            ],
-                          ),
                   ),
                 ),
               ],
@@ -1064,287 +1085,323 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       color: section == 'settings' && _settingsUseOled(context)
           ? Theme.of(context).scaffoldBackgroundColor
           : socoCanvas,
-      child: ListView(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.sizeOf(context).width < 768 ? 88 : 34,
-        ),
+      child: Column(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (section != 'overview')
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                      child: section != 'editor' && widget.headerSearch != null
-                          ? widget.headerSearch!
-                          : Row(
-                              children: [
-                                IconButton(
-                                  key: const ValueKey('profile-back'),
-                                  tooltip: 'Quay lại trang cá nhân',
-                                  onPressed: saving ? null : _back,
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    section == 'editor'
-                                        ? 'Chỉnh sửa hồ sơ'
-                                        : section == 'privacy'
-                                        ? 'Quyền hiển thị'
-                                        : section == 'blocked'
-                                        ? 'Người dùng đã chặn'
-                                        : section == 'saved'
-                                        ? 'Bài viết đã lưu'
-                                        : tr(context, 'common.settings'),
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: _settingsInk(context),
-                                    ),
+          if (section != 'overview')
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: section == 'settings' && _settingsUseOled(context)
+                    ? Theme.of(context).scaffoldBackgroundColor
+                    : socoCanvas,
+                border: Border(
+                  bottom: BorderSide(color: _settingsLine(context)),
+                ),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                    child: section != 'editor' && widget.headerSearch != null
+                        ? widget.headerSearch!
+                        : Row(
+                            children: [
+                              IconButton(
+                                key: const ValueKey('profile-back'),
+                                tooltip: 'Quay lại trang cá nhân',
+                                onPressed: saving ? null : _back,
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  section == 'editor'
+                                      ? 'Chỉnh sửa hồ sơ'
+                                      : section == 'privacy'
+                                      ? 'Quyền hiển thị'
+                                      : section == 'blocked'
+                                      ? 'Người dùng đã chặn'
+                                      : section == 'saved'
+                                      ? 'Bài viết đã lưu'
+                                      : tr(context, 'common.settings'),
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: _settingsInk(context),
                                   ),
                                 ),
-                                if (section != 'editor' &&
-                                    widget.onSearchRequested != null)
-                                  IconButton(
-                                    key: const ValueKey('header-search-open'),
-                                    tooltip: tr(context, 'common.search'),
-                                    onPressed: widget.onSearchRequested,
-                                    icon: const Icon(Icons.search_rounded),
+                              ),
+                              if (section != 'editor' &&
+                                  widget.onSearchRequested != null)
+                                IconButton(
+                                  key: const ValueKey('header-search-open'),
+                                  tooltip: tr(context, 'common.search'),
+                                  onPressed: widget.onSearchRequested,
+                                  icon: const Icon(Icons.search_rounded),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: section != 'overview' ? 12 : 0,
+                bottom:
+                    section == 'overview' &&
+                        MediaQuery.sizeOf(context).width < 768
+                    ? 88
+                    : 28,
+              ),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (section == 'saved')
+                          ProfileTimeline(
+                            key: ValueKey('timeline-$section'),
+                            savedOnly: true,
+                            query: widget.query,
+                            onSearchScopeChanged: widget.onSearchScopeChanged,
+                            api: widget.api,
+                            refreshRequest: widget.refreshRequest,
+                            username: username,
+                            displayName: displayName,
+                            bio: profile?['bio']?.toString() ?? '',
+                            city: profile?['city']?.toString() ?? '',
+                            workplace: profile?['workplace']?.toString() ?? '',
+                            school: profile?['school']?.toString() ?? '',
+                            email: widget.api.user['email']?.toString() ?? '',
+                            onCreatePost: widget.onCreatePost,
+                            onOpenPost: widget.onOpenPost,
+                            onOpenContacts: widget.onOpenContacts,
+                            onViewFriend: _openVisitor,
+                            friends: friends,
+                            onEditProfile: _openEditor,
+                            onSettings: () => _changeSection('settings'),
+                            onCreateStory: _createStory,
+                            highlights: section == 'overview'
+                                ? ProfileExtras(
+                                    api: widget.api,
+                                    username: username,
+                                    refreshRequest: widget.refreshRequest,
+                                    highlightsOnly: true,
+                                  )
+                                : null,
+                          ),
+                        if (section == 'editor')
+                          _editorBody(
+                            coverUrl: coverUrl,
+                            avatarUrl: avatarUrl,
+                            displayName: displayName,
+                            username: username,
+                            changed: profileChanged,
+                          ),
+                        if (section == 'settings') ..._settingsGroups(),
+                        if (section == 'blocked')
+                          _card(
+                            Column(
+                              children: [
+                                if (blockedBusy)
+                                  const LinearProgressIndicator(),
+                                if (blockedError.isNotEmpty)
+                                  TextButton(
+                                    onPressed: blockedBusy
+                                        ? null
+                                        : _loadBlocked,
+                                    child: Text(blockedError),
+                                  ),
+                                if (!blockedBusy &&
+                                    blockedError.isEmpty &&
+                                    blockedUsers.isEmpty)
+                                  const Text('Chưa chặn người dùng nào.'),
+                                for (final person in blockedUsers.where(
+                                  (person) =>
+                                      "${person['displayName'] ?? ''} ${person['username'] ?? ''}"
+                                          .toLowerCase()
+                                          .contains(
+                                            widget.query.trim().toLowerCase(),
+                                          ),
+                                ))
+                                  ListTile(
+                                    leading: UserAvatar(
+                                      name:
+                                          person['displayName']?.toString() ??
+                                          person['username']?.toString() ??
+                                          '',
+                                      username: person['username']?.toString(),
+                                      size: 38,
+                                      fetchProfileImage: !widget.api.isDemo,
+                                    ),
+                                    title: Text(
+                                      person['displayName']?.toString() ??
+                                          person['username']?.toString() ??
+                                          '',
+                                    ),
+                                    trailing: TextButton(
+                                      onPressed: blockedBusy
+                                          ? null
+                                          : () => _unblock(person),
+                                      child: const Text('Bỏ chặn'),
+                                    ),
                                   ),
                               ],
                             ),
-                    ),
-                  if (section == 'saved')
-                    ProfileTimeline(
-                      key: ValueKey('timeline-$section'),
-                      savedOnly: true,
-                      query: widget.query,
-                      onSearchScopeChanged: widget.onSearchScopeChanged,
-                      api: widget.api,
-                      refreshRequest: widget.refreshRequest,
-                      username: username,
-                      displayName: displayName,
-                      bio: profile?['bio']?.toString() ?? '',
-                      city: profile?['city']?.toString() ?? '',
-                      workplace: profile?['workplace']?.toString() ?? '',
-                      school: profile?['school']?.toString() ?? '',
-                      email: widget.api.user['email']?.toString() ?? '',
-                      onCreatePost: widget.onCreatePost,
-                      onOpenPost: widget.onOpenPost,
-                      onOpenContacts: widget.onOpenContacts,
-                      onViewFriend: _openVisitor,
-                      friends: friends,
-                      onEditProfile: _openEditor,
-                      onSettings: () => _changeSection('settings'),
-                      onCreateStory: _createStory,
-                      highlights: section == 'overview'
-                          ? ProfileExtras(
-                              api: widget.api,
-                              username: username,
-                              refreshRequest: widget.refreshRequest,
-                              highlightsOnly: true,
-                            )
-                          : null,
-                    ),
-                  if (section == 'editor')
-                    _editorBody(
-                      coverUrl: coverUrl,
-                      avatarUrl: avatarUrl,
-                      displayName: displayName,
-                      username: username,
-                      changed: profileChanged,
-                    ),
-                  if (section == 'settings') ..._settingsGroups(),
-                  if (section == 'blocked')
-                    _card(
-                      Column(
-                        children: [
-                          if (blockedBusy) const LinearProgressIndicator(),
-                          if (blockedError.isNotEmpty)
-                            TextButton(
-                              onPressed: blockedBusy ? null : _loadBlocked,
-                              child: Text(blockedError),
-                            ),
-                          if (!blockedBusy &&
-                              blockedError.isEmpty &&
-                              blockedUsers.isEmpty)
-                            const Text('Chưa chặn người dùng nào.'),
-                          for (final person in blockedUsers.where(
-                            (person) =>
-                                "${person['displayName'] ?? ''} ${person['username'] ?? ''}"
-                                    .toLowerCase()
-                                    .contains(
-                                      widget.query.trim().toLowerCase(),
-                                    ),
-                          ))
-                            ListTile(
-                              leading: UserAvatar(
-                                name:
-                                    person['displayName']?.toString() ??
-                                    person['username']?.toString() ??
-                                    '',
-                                username: person['username']?.toString(),
-                                size: 38,
-                                fetchProfileImage: !widget.api.isDemo,
-                              ),
-                              title: Text(
-                                person['displayName']?.toString() ??
-                                    person['username']?.toString() ??
-                                    '',
-                              ),
-                              trailing: TextButton(
-                                onPressed: blockedBusy
-                                    ? null
-                                    : () => _unblock(person),
-                                child: const Text('Bỏ chặn'),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (section == 'privacy')
-                    _card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Quyền riêng tư tài khoản',
-                            style: TextStyle(
-                              color: _settingsInk(context),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
-                            'Thiết lập lưu trên máy chủ.',
-                            style: TextStyle(
-                              color: _settingsMuted(context),
-                              fontSize: 12,
-                            ),
-                          ),
-                          if (privacyLoading)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Center(child: CircularProgressIndicator()),
-                            ),
-                          if (privacyError.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              privacyError,
-                              style: const TextStyle(
-                                color: Color(0xFFBE123C),
-                                fontSize: 12,
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: _loadPrivacy,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Thử lại'),
-                            ),
-                          ],
-                          if (privacy != null)
-                            for (final setting in const [
-                              (
-                                'searchableByUsername',
-                                'Cho phép tìm bằng username',
-                                'Người khác có thể tìm @username của bạn.',
-                              ),
-                              (
-                                'searchableByName',
-                                'Cho phép tìm bằng tên',
-                                'Tên hiển thị có thể xuất hiện trong kết quả.',
-                              ),
-                              (
-                                'searchableByEmail',
-                                'Cho phép tìm bằng email',
-                                'Chỉ tìm bằng email khớp chính xác.',
-                              ),
-                              (
-                                'allowFriendRequests',
-                                'Cho phép lời mời mới',
-                                'Tắt để ngăn yêu cầu kết bạn mới.',
-                              ),
-                              (
-                                'showOnlineStatus',
-                                'Hiển thị trạng thái online',
-                                'Ẩn sự hiện diện của bạn trong danh sách.',
-                              ),
-                            ])
-                              if (privacy![setting.$1] is bool &&
-                                  _matchesSetting(
-                                    '${setting.$2} ${setting.$3}',
-                                  ))
-                                SwitchListTile.adaptive(
-                                  key: ValueKey('privacy-${setting.$1}'),
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    setting.$2,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                        if (section == 'privacy')
+                          _card(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Quyền riêng tư tài khoản',
+                                  style: TextStyle(
+                                    color: _settingsInk(context),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  subtitle: Text(
-                                    setting.$3,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: socoMuted,
-                                    ),
-                                  ),
-                                  value: privacy![setting.$1] == true,
-                                  onChanged: privacyBusy
-                                      ? null
-                                      : (_) => _changePrivacy(setting.$1),
                                 ),
-                        ],
-                      ),
-                    ),
-                  if (section == 'settings' &&
-                      _matchesSetting(tr(context, 'profile.logout')))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('profile-logout'),
-                        onPressed: saving ? null : widget.onLogout,
-                        icon: const Icon(Icons.logout_rounded, size: 18),
-                        label: Text(
-                          tr(context, 'profile.logout'),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _settingsUseOled(context)
-                              ? SocoDarkColors.reactionLike
-                              : const Color(0xFFE11D48),
-                          backgroundColor: _settingsSurface(context),
-                          minimumSize: const Size.fromHeight(52),
-                          side: BorderSide(
-                            color: _settingsUseOled(context)
-                                ? _settingsLine(context)
-                                : const Color(0xFFFECDD3),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Kiểm soát ai có thể tìm, gửi lời mời và thấy bạn trực tuyến. '
+                                  'Thiết lập lưu trên máy chủ.',
+                                  style: TextStyle(
+                                    color: _settingsMuted(context),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                if (privacyLoading)
+                                  const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  ),
+                                if (privacyError.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    privacyError,
+                                    style: const TextStyle(
+                                      color: Color(0xFFBE123C),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _loadPrivacy,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Thử lại'),
+                                  ),
+                                ],
+                                if (privacy != null)
+                                  for (final setting in const [
+                                    (
+                                      'searchableByUsername',
+                                      'Cho phép tìm bằng username',
+                                      'Người khác có thể tìm @username của bạn.',
+                                    ),
+                                    (
+                                      'searchableByName',
+                                      'Cho phép tìm bằng tên',
+                                      'Tên hiển thị có thể xuất hiện trong kết quả.',
+                                    ),
+                                    (
+                                      'searchableByEmail',
+                                      'Cho phép tìm bằng email',
+                                      'Chỉ tìm bằng email khớp chính xác.',
+                                    ),
+                                    (
+                                      'allowFriendRequests',
+                                      'Cho phép lời mời mới',
+                                      'Tắt để ngăn yêu cầu kết bạn mới.',
+                                    ),
+                                    (
+                                      'showOnlineStatus',
+                                      'Hiển thị trạng thái online',
+                                      'Ẩn sự hiện diện của bạn trong danh sách.',
+                                    ),
+                                  ])
+                                    if (privacy![setting.$1] is bool &&
+                                        _matchesSetting(
+                                          '${setting.$2} ${setting.$3}',
+                                        ))
+                                      SwitchListTile.adaptive(
+                                        key: ValueKey('privacy-${setting.$1}'),
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          setting.$2,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          setting.$3,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: socoMuted,
+                                          ),
+                                        ),
+                                        value: privacy![setting.$1] == true,
+                                        onChanged: privacyBusy
+                                            ? null
+                                            : (_) => _changePrivacy(setting.$1),
+                                      ),
+                              ],
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
+                        if (section == 'settings' &&
+                            _matchesSetting(tr(context, 'profile.logout')))
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('profile-logout'),
+                              onPressed: saving ? null : widget.onLogout,
+                              icon: const Icon(Icons.logout_rounded, size: 18),
+                              label: Text(
+                                tr(context, 'profile.logout'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _settingsUseOled(context)
+                                    ? SocoDarkColors.reactionLike
+                                    : const Color(0xFFE11D48),
+                                backgroundColor: _settingsSurface(context),
+                                minimumSize: const Size.fromHeight(52),
+                                side: BorderSide(
+                                  color: _settingsUseOled(context)
+                                      ? _settingsLine(context)
+                                      : const Color(0xFFFECDD3),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        if (section == 'settings')
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                            child: Text(
+                              tr(context, 'brand.tagline'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: socoMuted,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  if (section == 'settings')
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(14, 14, 14, 24),
-                      child: Text(
-                        tr(context, 'brand.tagline'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11, color: socoMuted),
-                      ),
-                    ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1697,6 +1754,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           key: const ValueKey('profile-settings-theme'),
           onChanged: (value) => setAppearance(widget.api, value),
         ),
+      if (match(tr(context, 'settings.accent.title')))
+        ValueListenableBuilder<SocoAccentPalette>(
+          valueListenable: accentPaletteNotifier,
+          builder: (context, palette, _) => _settingRow(
+            key: const ValueKey('profile-settings-accent'),
+            icon: LucideIcons.palette,
+            color: palette.primary,
+            title: tr(context, 'settings.accent.title'),
+            subtitle: tr(context, palette.labelKey),
+            trailing: _valueTrailing(palette.contrastLabel),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AccentPaletteScreen(api: widget.api),
+              ),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'wallpaper.photo.title')))
+        _settingRow(
+          key: const ValueKey('profile-settings-wallpaper'),
+          icon: LucideIcons.image,
+          color: socoBlue,
+          title: tr(context, 'wallpaper.photo.title'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PersonalWallpaperScreen(api: widget.api),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'profile.density')))
+        _DensitySetting(
+          key: const ValueKey('profile-settings-density'),
+          onChanged: (value) => setDensity(widget.api, value),
+        ),
       if (motion != null && match(tr(context, 'profile.reduceMotion')))
         _settingRow(
           key: const ValueKey('profile-settings-reduced-motion'),
@@ -1706,6 +1797,56 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           trailing: Switch.adaptive(
             value: motion.value,
             onChanged: (value) => unawaited(motion.setReduced(value)),
+          ),
+        ),
+      if (match(tr(context, 'travelHub.title')))
+        _settingRow(
+          key: const ValueKey('profile-settings-travel-hub'),
+          icon: LucideIcons.compass,
+          color: const Color(0xFF0284C7),
+          title: tr(context, 'travelHub.title'),
+          subtitle:
+              '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TravelHubScreen(api: widget.api),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.storage')))
+        _settingRow(
+          key: const ValueKey('profile-settings-storage'),
+          icon: LucideIcons.hardDrive,
+          color: const Color(0xFF059669),
+          title: tr(context, 'settings07.storage'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 0),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.backup')))
+        _settingRow(
+          key: const ValueKey('profile-settings-backup'),
+          icon: LucideIcons.databaseBackup,
+          color: const Color(0xFFD97706),
+          title: tr(context, 'settings07.backup'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 1),
+            ),
+          ),
+        ),
+      if (match(tr(context, 'settings07.permissions')))
+        _settingRow(
+          key: const ValueKey('profile-settings-permissions'),
+          icon: LucideIcons.shieldCheck,
+          color: const Color(0xFF4F46E5),
+          title: tr(context, 'settings07.permissions'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const StorageAndAccountScreen(initialSection: 2),
+            ),
           ),
         ),
       if (match('Trợ giúp & Điều khoản'))
@@ -1962,7 +2103,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     icon: const AppIcon(Icons.camera_alt_outlined, size: 17),
                     label: Text(tr(context, 'profile.changeCover')),
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 38),
+                      minimumSize: const Size(0, 44),
                       backgroundColor: Colors.white.withValues(alpha: .92),
                       foregroundColor: socoNavy,
                     ),

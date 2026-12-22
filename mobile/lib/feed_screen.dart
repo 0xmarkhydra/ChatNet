@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'presentation/feed_list_presenter.dart';
 import 'presentation/post_topic_picker.dart';
 import 'package:mime/mime.dart';
@@ -13,8 +14,10 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_detail.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/feed/presentation/events_screen.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -74,7 +77,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> communityPosts = [];
   bool communityPostsBusy = false;
   bool communityPostsMore = false;
-  String communityPostsError = '';
+  bool communityPostsFailed = false;
+  bool _retryCommunityPostsAppend = false;
   int communityRevision = 0;
   String communityError = '';
   bool morePosts = false;
@@ -145,18 +149,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   String _filter = 'feed.forYouTab';
   int _feedRevision = 0;
-  bool get _connections =>
-      _filter == 'feed.postCompose.friends' || _filter == 'feed.followingTab';
+  Set<String> _friendAuthors = const {};
+  bool get _friendsOnly => _filter == 'feed.postCompose.friends';
+  bool get _connections => _friendsOnly || _filter == 'feed.followingTab';
 
   List<Json> _filterTimeline(List<Json> items) {
-    if (_filter == 'feed.postCompose.friends') {
-      final owner = widget.api.user;
+    if (_friendsOnly) {
       return items
-          .where(
-            (item) =>
-                item['author'] != owner['username'] &&
-                item['author'] != owner['displayName'],
-          )
+          .where((item) => _friendAuthors.contains(item['author']))
           .toList();
     }
     if (_filter == 'travel.filter') {
@@ -176,68 +176,100 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _filters() {
+    const filters = [
+      'feed.forYouTab',
+      'feed.followingTab',
+      'feed.postCompose.friends',
+      'travel.filter',
+    ];
+    void select(String key) {
+      if (_filter == key) return;
+      final previous = _connections;
+      final wasFriends = _friendsOnly;
+      setState(() => _filter = key);
+      if (previous != _connections || wasFriends != _friendsOnly) {
+        setState(() {
+          posts = [];
+          morePosts = false;
+          loading = true;
+          loadingMore = false;
+        });
+        _load();
+      }
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return MobileSubtabBar(
+        key: const ValueKey('feed-tabs'),
+        labels: [for (final key in filters) tr(context, key)],
+        tabKeys: [for (final key in filters) ValueKey('filter-$key')],
+        selectedIndex: filters.indexOf(_filter),
+        onSelected: (i) => select(filters[i]),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 44,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final key in [
-              'feed.forYouTab',
-              'feed.followingTab',
-              'feed.postCompose.friends',
-              'travel.filter',
-            ])
-              Semantics(
-                selected: _filter == key,
-                button: true,
-                child: InkWell(
-                  key: ValueKey('filter-$key'),
-                  onTap: () {
-                    if (_filter == key) return;
-                    final previous = _connections;
-                    setState(() => _filter = key);
-                    if (previous != _connections) {
-                      setState(() {
-                        posts = [];
-                        morePosts = false;
-                        loading = true;
-                        loadingMore = false;
-                      });
-                      _load();
-                    }
-                  },
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: _filter == key
-                              ? socoBlue
-                              : scheme.outlineVariant,
-                          width: _filter == key ? 2 : 1,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      tr(context, key),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: _filter == key
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: _filter == key
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
+    Widget buildTab(String key, {required bool stretched}) => Semantics(
+      selected: _filter == key,
+      button: true,
+      child: InkWell(
+        key: ValueKey('filter-$key'),
+        onTap: () => select(key),
+        child: Container(
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: stretched ? 6 : 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: _filter == key ? socoBlue : Colors.transparent,
+                width: _filter == key ? 2 : 0,
               ),
-          ],
+            ),
+          ),
+          child: Text(
+            tr(context, key),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: _filter == key ? FontWeight.w700 : FontWeight.w500,
+              color: _filter == key
+                  ? scheme.onSurface
+                  : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SizedBox(
+        height: 44,
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final spread =
+                constraints.maxWidth >= 340 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 17;
+            if (spread) {
+              return Row(
+                children: [
+                  for (final key in filters)
+                    Expanded(child: buildTab(key, stretched: true)),
+                ],
+              );
+            }
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final key in filters) buildTab(key, stretched: false),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -245,13 +277,34 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Future<void> _load() async {
     final revision = ++_feedRevision;
+    final friendsOnly = _friendsOnly;
     _autoPageBlocked = false;
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
       final snapshot = await ref.read(feedProvider.future);
       if (!mounted || revision != _feedRevision) return;
-      final timeline = _connections
+      final friendAuthors = <String>{};
+      if (friendsOnly) {
+        // Following can include followed topics as well as accepted friends.
+        final friends = objects(
+          await widget.api.request('GET', '/api/friends'),
+        );
+        if (!mounted || revision != _feedRevision) return;
+        for (final friend in friends) {
+          final username = friend['username'];
+          if (username is String && username.isNotEmpty) {
+            friendAuthors.add(username);
+          }
+          if (widget.api.isDemo) {
+            final name = friend['displayName'];
+            if (name is String && name.isNotEmpty) friendAuthors.add(name);
+          }
+        }
+      }
+      final timeline = friendsOnly && friendAuthors.isEmpty
+          ? <Json>[]
+          : _connections
           ? objects(
               await widget.api.request(
                 'GET',
@@ -261,6 +314,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           : snapshot.posts.map((post) => post.toJson()).toList();
       if (!mounted || revision != _feedRevision) return;
       setState(() {
+        _friendAuthors = friendAuthors;
         posts = timeline;
         morePosts = posts.length == 15;
         stories = snapshot.stories
@@ -338,12 +392,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
     final revision = ++communityRevision;
     final id = room['id'];
+    final switching = activeCommunity?['id'] != id;
     final before = append ? '&before=${communityPosts.last['id']}' : '';
     setState(() {
       activeCommunity = room;
       communityPostsBusy = true;
-      communityPostsError = '';
-      if (!append) {
+      communityPostsFailed = false;
+      _retryCommunityPostsAppend = false;
+      if (switching) {
         communityPosts = [];
         communityPostsMore = false;
       }
@@ -357,15 +413,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       );
       if (!mounted || revision != communityRevision) return;
       setState(() {
-        final known = communityPosts.map((p) => p['id']).toSet();
-        communityPosts = append
-            ? [...communityPosts, ...result.where((p) => known.add(p['id']))]
-            : result;
-        communityPostsMore = result.length == 15;
+        final known = append
+            ? communityPosts.map((p) => p['id']).toSet()
+            : <Object?>{};
+        final fresh = result.where((p) => known.add(p['id'])).toList();
+        communityPosts = append ? [...communityPosts, ...fresh] : fresh;
+        communityPostsMore = result.length == 15 && fresh.isNotEmpty;
       });
-    } catch (err) {
+    } catch (_) {
       if (mounted && revision == communityRevision) {
-        setState(() => communityPostsError = err.toString());
+        setState(() {
+          communityPostsFailed = true;
+          _retryCommunityPostsAppend = append;
+        });
       }
     } finally {
       if (mounted && revision == communityRevision) {
@@ -398,13 +458,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               b['name']?.toString() ?? '',
             ),
           );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = dark ? SocoDarkColors.surface : Colors.white;
+    final borderColor = dark ? SocoDarkColors.line : socoLine;
+    final ink = dark ? SocoDarkColors.ink : socoNavy;
+    final muted = dark ? SocoDarkColors.muted : socoMuted;
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: socoLine),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -414,14 +479,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               IconButton(
                 key: const ValueKey('feed-communities-back'),
                 tooltip: 'Quay lại bảng tin',
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: Icon(Icons.arrow_back_rounded, color: ink),
                 onPressed: _openCommunities,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Cộng đồng',
                   style: TextStyle(
-                    color: socoNavy,
+                    color: ink,
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
                   ),
@@ -429,13 +494,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
               Text(
                 '${visible.length} cộng đồng',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: muted),
               ),
             ],
           ),
-          const Text(
+          Text(
             'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
-            style: TextStyle(fontSize: 13, color: socoMuted),
+            style: TextStyle(fontSize: 13, color: muted),
           ),
           const SizedBox(height: 10),
           if (loadingCommunities) const LinearProgressIndicator(),
@@ -454,6 +519,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 query.isEmpty
                     ? 'Bạn chưa tham gia cộng đồng nào.'
                     : 'Không tìm thấy cộng đồng phù hợp.',
+                style: TextStyle(color: muted),
               ),
             ),
           for (final room in visible)
@@ -472,6 +538,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   room['name']?.toString() ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,6 +546,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     Text(
                       '${room['memberCount'] ?? 0} thành viên'
                       '${((room['unreadCount'] as num?)?.toInt() ?? 0) > 0 ? ' · ${room['unreadCount']} tin chưa đọc' : ''}',
+                      style: TextStyle(color: muted),
                     ),
                     Text(
                       room['lastMessage']?.toString().isNotEmpty == true
@@ -486,12 +554,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           : 'Xem cuộc trò chuyện và các kênh của nhóm',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted),
                     ),
                   ],
                 ),
                 trailing: IconButton(
                   tooltip: 'Trò chuyện',
-                  icon: const Icon(Icons.chat_bubble_outline),
+                  icon: Icon(Icons.chat_bubble_outline, color: muted),
                   onPressed: () => widget.onOpenConversation?.call(room),
                 ),
                 onTap: () => _openCommunityFeed(room),
@@ -1181,35 +1250,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final postId = (post['id'] as num).toInt();
     final commentId = (comment['id'] as num).toInt();
     if (action == 'report') {
-      final reason = await showDialog<String>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('Báo cáo bình luận'),
-          children: [
-            for (final reason in [
-              'Nội dung spam',
-              'Quấy rối hoặc xúc phạm',
-              'Lừa đảo hoặc giả mạo',
-              'Nội dung không phù hợp',
-            ])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, reason),
-                child: Text(reason),
-              ),
-          ],
-        ),
+      await _reportFeedTarget(
+        targetType: 'comment',
+        targetId: commentId,
+        title: 'Báo cáo bình luận',
       );
-      if (reason == null) return null;
-      try {
-        await widget.api.request('POST', '/api/feed/reports', {
-          'targetType': 'comment',
-          'targetId': commentId,
-          'reason': reason,
-        });
-        if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-      } catch (cause) {
-        _showReportError(cause);
-      }
       return null;
     }
     if (action == 'delete') {
@@ -1475,35 +1520,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
         return;
       case 'report':
-        final reason = await showDialog<String>(
-          context: context,
-          builder: (ctx) => SimpleDialog(
-            title: const Text('Báo cáo bài viết'),
-            children: [
-              for (final reason in [
-                'Nội dung spam',
-                'Quấy rối hoặc xúc phạm',
-                'Lừa đảo hoặc giả mạo',
-                'Nội dung không phù hợp',
-              ])
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx, reason),
-                  child: Text(reason),
-                ),
-            ],
-          ),
+        await _reportFeedTarget(
+          targetType: 'post',
+          targetId: id,
+          title: 'Báo cáo bài viết',
         );
-        if (reason == null) return;
-        try {
-          await widget.api.request('POST', '/api/feed/reports', {
-            'targetType': 'post',
-            'targetId': id,
-            'reason': reason,
-          });
-          if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-        } catch (cause) {
-          _showReportError(cause);
-        }
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
@@ -1697,6 +1718,52 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         );
         return;
+    }
+  }
+
+  final _reportingTargets = <(Api, int, String, int)>{};
+
+  Future<void> _reportFeedTarget({
+    required String targetType,
+    required int targetId,
+    required String title,
+  }) async {
+    if (!mounted) return;
+    final api = widget.api;
+    final epoch = api.generation;
+    final key = (api, epoch, targetType, targetId);
+    if (!_reportingTargets.add(key)) return;
+    bool sameSession() => identical(widget.api, api) && api.generation == epoch;
+    try {
+      final reason = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(title),
+          children: [
+            for (final reason in [
+              'Nội dung spam',
+              'Quấy rối hoặc xúc phạm',
+              'Lừa đảo hoặc giả mạo',
+              'Nội dung không phù hợp',
+            ])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, reason),
+                child: Text(reason),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || !sameSession() || reason == null) return;
+      await api.request('POST', '/api/feed/reports', {
+        'targetType': targetType,
+        'targetId': targetId,
+        'reason': reason,
+      });
+      if (mounted && sameSession()) _show(tr(context, 'feed.reportSubmitted'));
+    } catch (cause) {
+      if (mounted && sameSession()) _showReportError(cause);
+    } finally {
+      _reportingTargets.remove(key);
     }
   }
 
@@ -2138,6 +2205,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     ),
                                     enabled: enabled && postTopic == null,
                                     initialValue: effectiveVisibility,
+                                    offset: const Offset(0, 6),
+                                    position: PopupMenuPosition.under,
+                                    color: colors.surface,
+                                    surfaceTintColor: Colors.transparent,
+                                    elevation: 8,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        SocoTokens.radiusLg,
+                                      ),
+                                      side: BorderSide(
+                                        color: colors.outlineVariant,
+                                      ),
+                                    ),
+                                    menuPadding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
                                     onSelected: (value) {
                                       setState(() => postVisibility = value);
                                       refreshSheet(
@@ -2152,8 +2236,34 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       ])
                                         PopupMenuItem(
                                           value: value,
-                                          child: Text(
-                                            audienceLabel(menuContext, value),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              AppIcon(
+                                                switch (value) {
+                                                  'public' => LucideIcons.globe,
+                                                  'friends' =>
+                                                    LucideIcons.users,
+                                                  _ => LucideIcons.lock,
+                                                },
+                                                size: 16,
+                                                color:
+                                                    value == effectiveVisibility
+                                                    ? colors.primary
+                                                    : colors.onSurfaceVariant,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Text(
+                                                  audienceLabel(
+                                                    menuContext,
+                                                    value,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                     ],
@@ -2162,12 +2272,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         minHeight: 44,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 12,
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
                                         color: colors.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(
+                                          SocoTokens.radiusFull,
+                                        ),
+                                        border: Border.all(
+                                          color: colors.outlineVariant,
+                                        ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
@@ -2575,14 +2690,28 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const ValueKey('feed-open-events'),
+            tooltip: tr(context, 'events.title'),
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(SocoTokens.touch),
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SocialEventsScreen(api: widget.api),
+              ),
+            ),
+            icon: const AppIcon(LucideIcons.calendar, size: 18),
+          ),
+          const SizedBox(width: 4),
           FilledButton(
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
             style: FilledButton.styleFrom(
               backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
               foregroundColor: Colors.white,
-              minimumSize: const Size(0, 36),
+              minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 18),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
@@ -2628,11 +2757,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
     );
     final theme = Theme.of(context);
+    final canvas = theme.brightness == Brightness.dark
+        ? theme.scaffoldBackgroundColor
+        : Colors.white;
+    final compact = MediaQuery.sizeOf(context).width <= 760;
+    final showFilters = !_searchActive && !showingSaved;
     return ColoredBox(
       key: const ValueKey('feed-timeline-canvas'),
-      color: theme.brightness == Brightness.dark
-          ? theme.scaffoldBackgroundColor
-          : Colors.white,
+      color: canvas,
       child: RefreshIndicator(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
@@ -2676,14 +2808,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                           if (communityPostsBusy)
                             const LinearProgressIndicator(),
-                          if (communityPostsError.isNotEmpty)
+                          if (communityPostsFailed)
                             TextButton(
-                              onPressed: () =>
-                                  _openCommunityFeed(activeCommunity!),
-                              child: Text(communityPostsError),
+                              key: const ValueKey('community-posts-retry'),
+                              onPressed: () => _openCommunityFeed(
+                                activeCommunity!,
+                                append: _retryCommunityPostsAppend,
+                              ),
+                              child: Text(
+                                tr(context, 'feed.communityPostsRetry'),
+                              ),
                             ),
                           if (!communityPostsBusy &&
-                              communityPostsError.isEmpty &&
+                              !communityPostsFailed &&
                               communityPosts.isEmpty)
                             const Padding(
                               padding: EdgeInsets.all(16),
@@ -2700,7 +2837,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       childCount: communityPosts.length,
                     ),
                   ),
-                  if (communityPostsMore)
+                  if (communityPostsMore && !communityPostsFailed)
                     SliverToBoxAdapter(
                       child: TextButton(
                         onPressed: communityPostsBusy
@@ -2714,12 +2851,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                 ],
               ] else ...[
+                if (compact && showFilters)
+                  PinnedHeaderSliver(
+                    child: Material(color: canvas, child: _filters()),
+                  ),
                 SliverToBoxAdapter(
                   child: _feedWidth(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!_searchActive && !showingSaved) _filters(),
+                        if (!compact && showFilters) _filters(),
                         _storyTray(),
                         _compactComposer(),
                         if (showingSaved)

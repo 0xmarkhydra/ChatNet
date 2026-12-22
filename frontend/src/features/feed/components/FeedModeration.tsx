@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { ShieldCheck, RefreshCw } from 'lucide-react'
 import PlaceReview from './PlaceReview'
-import '../styles/feed-moderation.css'
 
 type Report = {
   id: number
@@ -108,34 +107,34 @@ export default function FeedModeration({ request, onRemoved }: Props) {
   if (!allowed) return null
 
   return (
-    <section className="soco-moderation" aria-label={trUi("common.ui.feedModeration")}>
-      <div className="soco-moderation-heading">
-        <ShieldCheck size={20} aria-hidden="true" />
+    <section className="soco-moderation my-3 rounded-2xl border border-primary/20 bg-card p-3 text-foreground overlay-compact:p-2.5 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:cursor-pointer [&_button]:items-center [&_button]:justify-center [&_button]:gap-1.5 [&_button]:rounded-ui-md [&_button]:border [&_button]:border-solid [&_button]:border-primary/25 [&_button]:bg-transparent [&_button]:px-3 [&_button]:py-2 [&_button]:text-inherit [&_button:disabled]:cursor-not-allowed" aria-label={trUi("common.ui.feedModeration")}>
+      <div className="flex flex-wrap items-center gap-2.5 [&>button[aria-expanded]]:text-primary">
+        <ShieldCheck size={20} className="text-primary" aria-hidden="true" />
         <strong>Kiểm duyệt nội dung</strong>
-        <span>{reports.length} báo cáo chờ xử lý</span>
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="text-[0.85rem] text-muted-foreground">{reports.length} báo cáo chờ xử lý</span>
+        <button type="button" className="ml-auto overlay-compact:ml-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? trUi("common.collapse") : 'Xem báo cáo'}
         </button>
       </div>
       <PlaceReview request={request} onForbidden={() => setAllowed(false)} />
       {open && (
-        <div className="soco-moderation-list">
-          <button type="button" onClick={() => void load()} disabled={loading || busy !== null}>
+        <div className="grid gap-3 pt-3">
+          <button type="button" className="justify-self-start" onClick={() => void load()} disabled={loading || busy !== null}>
             <RefreshCw size={16} aria-hidden="true" />{trUi("common.refresh")}</button>
-          {error && <p role="alert" className="soco-moderation-error">{error}</p>}
+          {error && <p role="alert" className="text-danger">{error}</p>}
           {!reports.length && !loading && <p>Không có báo cáo đang chờ xử lý.</p>}
           {reports.map((report) => (
-            <article key={report.id} className="soco-moderation-report">
+            <article key={report.id} className="rounded-xl border border-border-subtle p-3 wrap-anywhere">
               <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : 'Story'} #{report.targetId}</strong>
-                <small> Báo cáo bởi @{report.reporter} · {new Date(report.createdAt).toLocaleString('vi-VN')}</small>
+                <small className="mt-1 block text-[0.8rem] text-muted-foreground"> Báo cáo bởi @{report.reporter} · {new Date(report.createdAt).toLocaleString('vi-VN')}</small>
               </div>
-              <p><strong>Lý do:</strong> {report.reason}</p>
-              <p className="soco-moderation-preview"><strong>Nội dung:</strong> {report.preview}</p>
-              <div className="soco-moderation-actions">
+              <p className="my-2.5 whitespace-pre-wrap"><strong>Lý do:</strong> {report.reason}</p>
+              <p className="my-2.5 whitespace-pre-wrap"><strong>Nội dung:</strong> {report.preview}</p>
+              <div className="flex flex-wrap gap-2 [&>button:last-child]:border-danger/25 [&>button:last-child]:text-danger">
                 <button type="button" disabled={busy !== null} onClick={() => void review(report, 'dismiss')}>
                   Bỏ qua
                 </button>
-                <button type="button" className="danger" disabled={busy !== null} onClick={() => void review(report, 'remove')}>
+                <button type="button" disabled={busy !== null} onClick={() => void review(report, 'remove')}>
                   {report.targetType === 'community' ? trUi('feed.boardDelist') : trUi('feed.boardRemove')}
                 </button>
               </div>

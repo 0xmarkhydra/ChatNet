@@ -1,15 +1,3 @@
-.notification-button {
-  width: 40px;
-  min-width: 40px;
-  padding: 0 !important;
-  font-size: 18px;
-}
-
-.notification-button.active {
-  background: #edf4ff;
-  border-color: var(--soco-soft-blue);
-}
-
 .push-onboarding {
   display: flex;
   flex: 0 0 auto;
@@ -62,13 +50,6 @@
   cursor: wait;
 }
 
-@media (max-width: 760px) {
-  .notification-button {
-    width: 38px;
-    min-width: 38px;
-    min-height: 38px;
-  }
-}
 .outgoing-preview { opacity: .75; }
 .chat-outbox-message { opacity: 1; }
 .chat-outbox-message .bubble { box-shadow: 0 0 0 1px rgba(65, 107, 216, .18); }

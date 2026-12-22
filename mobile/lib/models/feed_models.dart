@@ -116,6 +116,28 @@ class FeedComment {
   };
 }
 
+class RankedFeedPage {
+  const RankedFeedPage({required this.posts, this.nextCursor});
+
+  final List<FeedPost> posts;
+  final String? nextCursor;
+
+  factory RankedFeedPage.fromJson(JsonMap json) {
+    final cursor = json.containsKey('nextCursor')
+        ? requiredField<String>(json, 'nextCursor')
+        : null;
+    if (cursor != null && cursor.isEmpty) {
+      throw const FormatException('Empty ranked feed cursor');
+    }
+    return RankedFeedPage(
+      posts: List.unmodifiable(
+        requiredObjects(json, 'posts', FeedPost.fromJson),
+      ),
+      nextCursor: cursor,
+    );
+  }
+}
+
 enum CommentSortOrder { newest, oldest, engagement }
 
 class FeedCommentPage {

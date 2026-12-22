@@ -529,16 +529,20 @@ void main() {
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    expect(find.text('Ghim / Bỏ ghim tin nhắn'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ghim'), findsOneWidget);
     expect(find.text('Chuyển tiếp'), findsOneWidget);
 
-    await tester.tap(find.text('Ghim / Bỏ ghim tin nhắn'));
+    await tester.tap(find.byKey(const ValueKey('message-context-pin')));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
 
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chuyển tiếp'));
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-forward')));
     await tester.pumpAndSettle();
     expect(find.text('Tìm cá nhân hoặc nhóm'), findsOneWidget);
     await tester.tap(find.text('Alex Chen').last);
@@ -593,6 +597,12 @@ void main() {
       expect(railVisibleWidth(), closeTo(72, 1));
       expect(tester.getSize(channel).width, closeTo(318, 1));
       expect(tester.getSize(rail).width, closeTo(390, 1));
+      double railTextOpacity(int id) => tester
+          .widget<AnimatedOpacity>(find.byKey(ValueKey('rail-text-$id')))
+          .opacity;
+      // No clipped room names or previews peek out beside the picker.
+      expect(railTextOpacity(1), 0);
+      expect(railTextOpacity(2), 0);
       expect(tester.getSize(groupRow), expandedRowSize);
       expect(tester.element(groupRow), same(expandedRowElement));
       expect(tester.getSize(directRow), directSize);
@@ -610,6 +620,7 @@ void main() {
       expect(tester.getSize(groupRow), expandedRowSize);
       await tester.pumpAndSettle();
       expect(railVisibleWidth(), closeTo(390, 1));
+      expect(railTextOpacity(1), 1);
       expect(find.byKey(const ValueKey('topic-group-back')), findsNothing);
       expect(find.byKey(const ValueKey('topic-group-menu')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-header-slot')), findsOneWidget);

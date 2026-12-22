@@ -80,6 +80,20 @@ class FeedRepository {
     return List.unmodifiable(data.map(FeedPost.fromJson));
   }
 
+  /// Fetches the server-ranked order and its independent pagination cursor.
+  Future<RankedFeedPage> rankedPosts({int limit = 15, String? cursor}) async {
+    final query = Uri(
+      queryParameters: {
+        'ranked': '1',
+        'limit': limit.toString(),
+        'cursor': ?cursor,
+      },
+    ).query;
+    return RankedFeedPage.fromJson(
+      object(await api.request('GET', '/api/posts?$query')),
+    );
+  }
+
   Future<FeedCommentPage> commentPage(
     int postId, {
     CommentSortOrder sort = CommentSortOrder.newest,

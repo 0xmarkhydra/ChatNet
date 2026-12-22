@@ -90,7 +90,7 @@ void main() {
   ]) {
     final (size, brightness, highContrast, width) = scenario;
     testWidgets(
-      'FigCraft dock labels and targets on ${size.width}, ${brightness.name}, contrast=$highContrast',
+      'FigCraft dock icons and targets on ${size.width}, ${brightness.name}, contrast=$highContrast',
       (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
@@ -146,13 +146,19 @@ void main() {
           'chat',
           'contacts',
           'discover',
+          'travel',
           'feed',
           'profile',
         ]) {
           final tab = find.byKey(ValueKey('nav-$name'));
           expect(
             find.descendant(of: tab, matching: find.byType(Text)),
-            findsWidgets,
+            // Only the unread badge; the dock has no captions.
+            name == 'chat'
+                ? findsOneWidget
+                : name == 'profile'
+                ? anything
+                : findsNothing,
           );
           expect(tester.getSize(tab).height, greaterThanOrEqualTo(44));
           expect(tester.getSize(tab).width, greaterThanOrEqualTo(44));

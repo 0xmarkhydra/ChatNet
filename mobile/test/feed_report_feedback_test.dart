@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -7,6 +9,7 @@ import 'package:soco/demo.dart';
 class _ReportFeedbackFixture extends DemoApi {
   final reports = <Json>[];
   bool reject = true;
+  Completer<void>? pendingReport;
   int rejectionStatus = 503;
   static const marker = 'fixture-report-internal';
 
@@ -14,6 +17,7 @@ class _ReportFeedbackFixture extends DemoApi {
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'POST' && path == '/api/feed/reports') {
       reports.add(Map<String, dynamic>.of(body ?? {}));
+      await pendingReport?.future;
       if (reject) throw ApiError(marker, rejectionStatus);
       return {'ok': true};
     }
@@ -22,6 +26,54 @@ class _ReportFeedbackFixture extends DemoApi {
 }
 
 void main() {
+  testWidgets('SOC-015 a pending report cannot be submitted twice', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pending = Completer<void>();
+    final api = _ReportFeedbackFixture()
+      ..reject = false
+      ..pendingReport = pending;
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-feed')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final id = api.posts.first['id'];
+    final options = find.byKey(ValueKey('feed-post-options-$id'));
+    final spam = find.widgetWithText(SimpleDialogOption, 'Nội dung spam');
+
+    Future<void> chooseReport() async {
+      await Scrollable.ensureVisible(tester.element(options), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(options.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Báo cáo bài viết'));
+      await tester.pumpAndSettle();
+    }
+
+    await chooseReport();
+    await tester.tap(spam);
+    await tester.pumpAndSettle();
+    expect(api.reports, hasLength(1));
+    expect(find.text('Đã gửi báo cáo.'), findsNothing);
+
+    await chooseReport();
+    if (spam.evaluate().isNotEmpty) {
+      await tester.tap(spam);
+      await tester.pumpAndSettle();
+    }
+    expect(api.reports, hasLength(1));
+
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Đã gửi báo cáo.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets(
     'FD-12 post report errors stay readable and retry stays explicit',
     (tester) async {

@@ -230,6 +230,18 @@ export function useAppRealtime({
         }
         return
       }
+      if (update.type === 'conversation.typing') {
+        if (update.senderId && update.senderId !== connectedSession.user.id) {
+          window.dispatchEvent(new CustomEvent('chatnet:conversation-typing', {
+            detail: {
+              conversationId: update.conversationId,
+              senderId: update.senderId,
+              displayName: update.displayName || '',
+            },
+          }))
+        }
+        return
+      }
       if (update.type === 'feed.notification.updated') {
         window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
         return

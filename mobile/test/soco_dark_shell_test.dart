@@ -49,6 +49,8 @@ void main() {
       );
       await tester.tap(search);
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
       expect(tester.takeException(), isNull);
     });

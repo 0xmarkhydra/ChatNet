@@ -25,7 +25,7 @@ class MobileAvatarChannelSplit extends StatelessWidget {
     final rail = RepaintBoundary(child: avatarRail);
     final channels = RepaintBoundary(
       child: Material(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: channelPicker ?? const SizedBox.shrink(),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'feed_post_links.dart';
 import 'theme.dart';
 
@@ -181,6 +182,9 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final text = quoteController.text.trim();
     final count = text.runes.length;
     final matches = searchController.text.trim().toLowerCase();
@@ -199,25 +203,35 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     }) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        tileColor: Colors.white,
+        tileColor: dark ? SocoDarkColors.surfaceSoft : Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: socoLine),
+          side: BorderSide(color: dark ? SocoDarkColors.line : socoLine),
         ),
         key: ValueKey(key),
         enabled: !busy,
         leading: CircleAvatar(
-          backgroundColor: socoSoftBlue,
-          child: Icon(icon, color: socoBlue),
+          backgroundColor: dark ? SocoDarkColors.accentSoft : socoSoftBlue,
+          child: Icon(icon, color: dark ? SocoDarkColors.accentText : socoBlue),
         ),
         title: Text(
           title,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            color: colors.onSurface,
+          ),
         ),
         subtitle: subtitle == null
             ? null
-            : Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const AppIcon(LucideIcons.chevronRight, color: socoMuted),
+            : Text(
+                subtitle,
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+        trailing: AppIcon(
+          LucideIcons.chevronRight,
+          color: dark ? SocoDarkColors.muted : socoMuted,
+        ),
         onTap: busy ? null : onTap,
       ),
     );

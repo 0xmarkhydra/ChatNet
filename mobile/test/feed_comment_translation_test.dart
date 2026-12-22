@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +19,83 @@ class _CountingTranslateApi extends DemoApi {
   }
 }
 
+class _ControlledTranslateApi extends DemoApi {
+  final pending = <String, Completer<Json>>{};
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method == 'POST' && path == '/api/translate') {
+      return (pending[body!['text'] as String] = Completer<Json>()).future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets('SOC-008 an edited comment never displays an older translation', (
+    tester,
+  ) async {
+    final api = _ControlledTranslateApi();
+    const original = 'Original comment';
+    const edited = 'Edited comment';
+    final initial = {
+      'id': 1,
+      'author': 'alex',
+      'content': '',
+      'likes': 0,
+      'commentCount': 1,
+      'comments': [
+        {'id': 71, 'author': api.user['username'], 'content': original},
+      ],
+    };
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          home: FeedPostDetail(
+            api: api,
+            initialPost: initial,
+            onUpdate: (_) {},
+            onShare: (_) async {},
+            onPostAction: (_, _) async {},
+            onCommentAction: (post, comment, action) async {
+              expect(action, 'edit');
+              return {
+                ...post,
+                'comments': [
+                  {...comment, 'content': edited},
+                ],
+              };
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> select(String label) async {
+      await tester.tap(find.byKey(const ValueKey('post-comment-menu-71')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await select('Dịch bình luận');
+    expect(api.pending.keys, [original]);
+    await select('Sửa bình luận');
+    expect(find.text(edited), findsOneWidget);
+    await select('Dịch bình luận');
+    expect(api.pending.keys, [original, edited]);
+
+    api.pending[edited]!.complete({'translatedText': 'Current translation'});
+    await tester.pumpAndSettle();
+    api.pending[original]!.complete({'translatedText': 'Stale translation'});
+    await tester.pumpAndSettle();
+    expect(find.text('Current translation'), findsOneWidget);
+    expect(find.text('Stale translation'), findsNothing);
+    expect(find.text(edited), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('SOC-008 comments translate on request and keep the original', (
     tester,
   ) async {

@@ -206,27 +206,115 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
 
     if (items.length == 1) {
-      return Align(
-        alignment: Alignment.centerLeft,
+      return SizedBox(
+        width: double.infinity,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 440),
-          child: tile(0, BoxFit.contain),
+          constraints: const BoxConstraints(maxHeight: 380),
+          child: tile(0, BoxFit.cover),
         ),
       );
     }
-    return LayoutBuilder(
-      builder: (_, constraints) => SizedBox(
-        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
-          itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .74,
-            child: tile(index, BoxFit.cover),
+    const gap = SocoTokens.space2;
+    Widget overlayMore(Widget child, int extra) => Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0x88000000),
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            ),
+            child: Center(
+              child: Text(
+                '+$extra',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ),
         ),
-      ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final w = constraints.maxWidth;
+        if (items.length == 2) {
+          final h = (w * .52).clamp(150.0, 260.0);
+          return SizedBox(
+            height: h,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tile(0, BoxFit.cover)),
+                const SizedBox(width: gap),
+                Expanded(child: tile(1, BoxFit.cover)),
+              ],
+            ),
+          );
+        }
+        if (items.length == 3) {
+          final h = (w * .68).clamp(200.0, 320.0);
+          return SizedBox(
+            height: h,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 3, child: tile(0, BoxFit.cover)),
+                const SizedBox(width: gap),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: tile(1, BoxFit.cover)),
+                      const SizedBox(height: gap),
+                      Expanded(child: tile(2, BoxFit.cover)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final h = (w * .74).clamp(220.0, 360.0);
+        final extra = items.length - 4;
+        return SizedBox(
+          height: h,
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tile(0, BoxFit.cover)),
+                    const SizedBox(width: gap),
+                    Expanded(child: tile(1, BoxFit.cover)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: gap),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tile(2, BoxFit.cover)),
+                    const SizedBox(width: gap),
+                    Expanded(
+                      child: extra > 0
+                          ? overlayMore(tile(3, BoxFit.cover), extra)
+                          : tile(3, BoxFit.cover),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

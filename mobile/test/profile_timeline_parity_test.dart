@@ -21,16 +21,14 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('profile-passport-open')).hitTestable(),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('profile-avatar-wrap')), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('profile-owner-identity-card')),
-        matching: find.byKey(const ValueKey('profile-avatar-wrap')),
-      ),
+      find.byKey(const ValueKey('profile-owner-identity-card')),
       findsOneWidget,
     );
     for (final section in ['posts', 'image', 'video']) {

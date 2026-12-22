@@ -213,11 +213,9 @@ void main() {
         ),
       );
       final second = find.byKey(const ValueKey('feed-media-1'));
-      tester
-          .state<ScrollableState>(find.byType(Scrollable))
-          .position
-          .jumpTo(340);
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('feed-media-0')), findsOneWidget);
+      expect(second, findsOneWidget);
+      expect(find.byKey(const ValueKey('feed-media-2')), findsOneWidget);
       await tester.tap(second);
       await tester.pumpAndSettle();
       final image = find.byKey(const ValueKey('feed-gallery-image-1'));

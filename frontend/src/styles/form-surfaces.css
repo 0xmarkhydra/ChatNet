@@ -45,7 +45,6 @@
   .profile-username-input,
   .social-feed-checkin-field
 ) input:not([type='checkbox']):not([type='radio']):not([type='file']):focus-visible,
-.post-box textarea:focus,
 .post-box textarea:focus-visible {
   border: 0;
   outline: none;
@@ -54,12 +53,6 @@
 }
 /* Check-in and older post composer used to draw an extra input rectangle
    inside an already-bordered card. Keep one border on the card only. */
-.social-feed-checkin-field input {
-  min-height: 40px;
-  padding: 0;
-  color: #253955;
-}
-.social-feed-checkin-field:focus-within,
 .post-box:focus-within {
   border-color: #91b3f8;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);

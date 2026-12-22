@@ -5,7 +5,7 @@ import { type UiCopyKey, useUiLocale, useUiTranslation } from '@/shared/i18n/loc
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MapPin, Users, Search, RefreshCw, Navigation, List, Map as MapIcon, ShieldCheck } from 'lucide-react'
 const NearbyMap = lazy(() => import('./NearbyMap'))
-import { loadNearbyPlaces, type NearbyPlace, type NearbyPlaceCategory } from '../lib/nearbyPlaces'
+import { googleMapsDirections, loadNearbyPlaces, type NearbyPlace, type NearbyPlaceCategory } from '../lib/nearbyPlaces'
 import { getCurrentPositionSmart, geolocationErrorMessage } from '../lib/geolocation'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
@@ -141,8 +141,7 @@ export default function NearbyExplorer({
   }
 
   function directions(place: NearbyPlace) {
-    const from = location ? `${location.latitude},${location.longitude};` : ''
-    window.open(`https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(`${from}${place.latitude},${place.longitude}`)}`, '_blank', 'noopener,noreferrer')
+    window.open(googleMapsDirections(place), '_blank', 'noopener,noreferrer')
   }
 
   return <section className="nearby-explorer rounded-ui-lg border border-border text-foreground! [&_.nearby-empty]:text-muted-foreground! [&_.nearby-empty_h2]:text-foreground! [&_.nearby-privacy]:text-muted-foreground!" aria-label={trUi("common.ui.exploreNearby")}>
@@ -201,7 +200,7 @@ export default function NearbyExplorer({
         <button className="nearby-place-number size-control-touch! rounded-ui-md! bg-secondary! text-primary! aria-pressed:bg-primary! aria-pressed:text-primary-foreground!" aria-label={trUi("common.ui.viewOnMap", { v1: String(place.name) })} aria-pressed={place.id === visibleSelected} onClick={() => { setSelected(place.id); setView('map')
           window.requestAnimationFrame?.(()=>mapArea.current?.querySelector('.nearby-map')?.scrollIntoView?.({block:'nearest'})) }}>{index + 1}</button>
         <div><strong>{place.name}</strong><span>{trUi(categories.find((item) => item.id === place.category)?.label ?? 'discover.places')} · {distance(place.distanceKm)}</span>{place.address && <small>{place.address}</small>}{place.openingHours && <small>{place.openingHours}</small>}</div>
-        <button className="nearby-route rounded-ui-md! border-border! text-primary!" title={trUi("common.ui.directionsTo", { v1: String(place.name) })} aria-label={trUi("common.ui.directionsTo", { v1: String(place.name) })} onClick={() => directions(place)}><Navigation size={19} /></button>
+        <button className="nearby-route rounded-ui-md! border-border! text-primary!" title={trUi("common.ui.directionsTo", { v1: String(place.name) }) + ' · Google Maps'} aria-label={trUi("common.ui.directionsTo", { v1: String(place.name) })} onClick={() => directions(place)}><Navigation size={19} /></button>
       </article>)}</div>
       </div>}
       {location && view === 'list' && <p className="nearby-source">© OpenStreetMap</p>}

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/mobile_subtab_bar.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
@@ -388,6 +389,17 @@ class _MarketScreenState extends State<MarketScreen> {
             (MarketSection.products, LucideIcons.shoppingBag, 'Sản phẩm'),
             (MarketSection.sell, LucideIcons.circlePlus, 'Bán hàng'),
           ];
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return MobileSubtabBar(
+        key: const ValueKey('market-sub-nav'),
+        labels: [for (final item in tabs) item.$3],
+        tabKeys: [
+          for (final item in tabs) ValueKey('market-tab-${item.$1.name}'),
+        ],
+        selectedIndex: tabs.indexWhere((item) => item.$1 == section),
+        onSelected: (i) => setState(() => section = tabs[i].$1),
+      );
+    }
     return Container(
       key: const ValueKey('market-sub-nav'),
       margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),

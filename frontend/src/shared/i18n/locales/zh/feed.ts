@@ -343,5 +343,15 @@ export default {
   "feed.storyReplyFailed": "无法准备快拍回复，请重试。",
   "feed.storyReplyEncrypted": "此对话需要加密，请在设备准备就绪后通过聊天发送。",
   "feed.storyReplyQueueFailed": "无法将回复保存到发送队列，草稿仍保留。",
-  "feed.storyReplyQueued": "回复已加入发送队列。"
+  "feed.storyReplyQueued": "回复已加入发送队列。",
+  "feed.events.title": "活动",
+  "feed.events.titlePlaceholder": "活动名称",
+  "feed.events.locationPlaceholder": "地点",
+  "feed.events.create": "创建",
+  "feed.events.loading": "正在加载活动...",
+  "feed.events.empty": "暂无活动。",
+  "feed.events.counts": "{going} 人参加 · {interested} 人感兴趣",
+  "feed.events.rsvp.going": "参加",
+  "feed.events.rsvp.interested": "感兴趣",
+  "feed.events.rsvp.declined": "不去"
 } as const

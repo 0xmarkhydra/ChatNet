@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
 import { checkSidebarLayout } from './sidebar-layout-check.mjs'
 
 const cssFiles = [
@@ -9,13 +12,28 @@ const cssFiles = [
   '../src/styles/soco-theme.css',
   '../src/styles/soco-layout-v2.css',
   '../src/styles/app-shell.css',
-  '../src/features/profile/styles/profile-page.css',
   '../src/features/chat/styles/social-chat.css',
   '../src/styles/adaptive-pwa.css',
 ]
 const css = cssFiles.map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
 await checkSidebarLayout()
+
+// Profile avatars are styled by Tailwind utilities: render the real components with the compiled stylesheet.
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' })
+const load = async path => (await vite.ssrLoadModule(path)).default
+const utilities = await load('/src/styles/tailwind.css?inline')
+const ProfileHero = await load('/src/features/profile/components/ProfileHero.tsx')
+const UserAvatar = await load('/src/shared/ui/UserAvatar.tsx')
+const hero = renderToStaticMarkup(h(ProfileHero, {
+  displayName: 'thaqPWA', username: 'thaq', desktopMasthead: true,
+  avatar: [
+    h(UserAvatar, { key: 'avatar', name: 'thaqPWA', className: 'profile-page-avatar rounded-full', online: true }),
+    h('button', { key: 'action', className: 'profile-page-avatar-action absolute right-1 bottom-1', 'aria-label': 'Đổi ảnh đại diện' }),
+  ],
+}))
+const friend = renderToStaticMarkup(h(UserAvatar, { name: 'AB', className: 'profile-page-friend-avatar box-border size-11 basis-11 rounded-full text-center leading-none [&>.avatar-initials]:size-full' }))
+await vite.close()
 const browser = await chromium.launch({ headless: true })
 try {
   for (const width of [320, 390, 768, 1440, 1680]) {
@@ -51,28 +69,15 @@ try {
       </section>
     </main>
     <section class="profile-page">
-      <div class="profile-page-hero">
-        <div class="profile-page-cover"></div>
-        <div class="profile-page-avatar-wrap">
-          <div class="profile-page-avatar smart-avatar">
-            <span class="avatar-initials">TH</span>
-            <span class="avatar-shine"></span>
-            <span class="presence-dot"></span>
-          </div>
-          <button class="profile-page-avatar-action" aria-label="Đổi ảnh đại diện"></button>
-        </div>
-        <div class="profile-page-hero-bottom"><h1>thaqPWA</h1></div>
-      </div>
+      ${hero}
       <div class="profile-page-friends">
-        <button class="profile-page-friend">
-          <div class="profile-page-friend-avatar smart-avatar"><span class="avatar-initials">AB</span></div>
-        </button>
+        <button class="profile-page-friend">${friend}</button>
       </div>
     </section>
-    <div class="profile-page-header-avatar smart-avatar"><span class="avatar-initials">CD</span></div>
+    <header class="chatnet-appbar"><button class="app-header-account"><div class="app-header-avatar profile-page-header-avatar smart-avatar"><span class="avatar-initials">CD</span></div></button></header>
   </div>
 </body></html>`)
-    await page.addStyleTag({ content: css })
+    await page.addStyleTag({ content: utilities + '\n' + css })
     const actual = await page.evaluate(() => {
       const rect = (el) => {
         const r = el.getBoundingClientRect()

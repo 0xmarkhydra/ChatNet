@@ -1,3 +1,4 @@
+import 'localization.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'nearby_places.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -22,6 +24,8 @@ class DiscoverScreen extends StatefulWidget {
     this.onPeopleScanned,
     this.scanRequest = 0,
     this.onRelationshipChanged,
+    this.relationshipOf,
+    this.refreshRelationships,
     this.onSearchScopeChanged,
   });
 
@@ -31,6 +35,8 @@ class DiscoverScreen extends StatefulWidget {
   final ValueChanged<List<Json>>? onPeopleScanned;
   final int scanRequest;
   final VoidCallback? onRelationshipChanged;
+  final String Function(Json)? relationshipOf;
+  final Future<void> Function()? refreshRelationships;
   final VoidCallback? onSearchScopeChanged;
 
   @override
@@ -45,7 +51,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   List<Json> friendRequests = [];
   int? friendBusyId;
   double scannedPeopleRadius = 5;
-  DateTime? activeUntil;
   Timer? nearbyLeaseTimer;
   int _peopleRevision = 0;
   int _placesRevision = 0;
@@ -83,10 +88,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (widget.api.isDemo) {
       return (latitude: 10.7769, longitude: 106.7009);
     }
+    final gpsError = tr(context, 'explore.gps');
+    final permissionError = tr(context, 'explore.permission');
+    final invalidPosition = tr(context, 'explore.invalid');
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const ApiError(
-        'Dịch vụ vị trí đang tắt. Bật GPS để khám phá quanh đây.',
-      );
+      throw ApiError(gpsError);
     }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -94,7 +100,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      throw const ApiError('Cần quyền vị trí để khám phá quanh đây.');
+      throw ApiError(permissionError);
     }
     final value = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
@@ -106,14 +112,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         !value.longitude.isFinite ||
         value.latitude.abs() > 85.05112878 ||
         value.longitude.abs() > 180) {
-      throw const ApiError(
-        'Tọa độ thiết bị không hợp lệ. Kiểm tra vị trí giả lập.',
-      );
+      throw ApiError(invalidPosition);
     }
     return (latitude: value.latitude, longitude: value.longitude);
   }
 
   Future<void> _loadRelationships() async {
+    final refresh = widget.refreshRelationships;
+    if (refresh != null) return refresh();
     try {
       final responses = await Future.wait([
         widget.api.request('GET', '/api/friends'),
@@ -130,6 +136,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   String _relationship(Json person) {
+    final shared = widget.relationshipOf;
+    if (shared != null) return shared(person);
     final id = person['id'];
     if (friends.any((item) => item['id'] == id)) return 'accepted';
     for (final item in friendRequests) {
@@ -141,10 +149,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   String _friendLabel(Json person) => switch (_relationship(person)) {
-    'accepted' => 'Nhắn tin',
-    'incoming' => 'Chấp nhận',
-    'outgoing' => 'Hủy lời mời',
-    _ => 'Kết bạn',
+    'accepted' => tr(context, 'explore.chat'),
+    'incoming' => tr(context, 'explore.friendAccept'),
+    'outgoing' => tr(context, 'explore.friendCancel'),
+    _ => tr(context, 'explore.friendInvite'),
   };
 
   Future<void> _scanPeople() async {
@@ -169,18 +177,26 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final expires = DateTime.tryParse(result['expiresAt']?.toString() ?? '');
       nearbyLeaseTimer?.cancel();
       final now = DateTime.now();
-      if (expires != null && expires.isAfter(now)) {
-        nearbyLeaseTimer = Timer(expires.difference(now), () {
-          if (mounted) setState(() => active = false);
+      if (expires == null) {
+        // The server may be sharing even without a usable deadline. Keep
+        // revocation available but never retain undated nearby results.
+        setState(() {
+          active = true;
+          people = [];
+          error = tr(context, 'explore.expiryError');
         });
+        widget.onPeopleScanned?.call(const []);
+        return;
       }
+      if (!expires.isAfter(now)) {
+        _clearPeople();
+        return;
+      }
+      nearbyLeaseTimer = Timer(expires.difference(now), _clearPeople);
       setState(() {
-        latitude = position.latitude;
-        longitude = position.longitude;
         people = objects(result['users']);
         scannedPeopleRadius = radius;
-        activeUntil = expires;
-        active = expires == null || expires.isAfter(now);
+        active = true;
       });
       widget.onPeopleScanned?.call(List<Json>.of(people));
       await _loadRelationships();
@@ -188,7 +204,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (mounted && revision == _peopleRevision) {
         setState(() {
           error = cause.status == 429
-              ? 'Chờ 10 giây trước khi tìm lại.'
+              ? tr(context, 'explore.wait')
               : cause.toString();
         });
       }
@@ -255,6 +271,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  void _clearPeople() {
+    nearbyLeaseTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      active = false;
+      people = [];
+    });
+    widget.onPeopleScanned?.call(const []);
+  }
+
   Future<void> _stop() async {
     if (scanningPeople) return;
     setState(() {
@@ -264,19 +290,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     try {
       await widget.api.request('DELETE', '/api/users/nearby');
       if (!mounted) return;
-      nearbyLeaseTimer?.cancel();
       ++_peopleRevision;
-      setState(() {
-        active = false;
-        activeUntil = null;
-        people = [];
-      });
-      widget.onPeopleScanned?.call(const []);
-      _show('Đã tắt Quanh đây và xóa vị trí đã chia sẻ.');
-    } catch (cause) {
+      _clearPeople();
+      _show(tr(context, 'explore.stop'));
+    } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'Chưa xác nhận đã tắt Quanh đây: $cause';
+          error = tr(context, 'explore.stopError');
         });
       }
     } finally {
@@ -300,7 +320,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         if (widget.onOpenConversation != null) {
           widget.onOpenConversation!(room);
         } else {
-          _show('Đã mở hội thoại với @${person['username']}.');
+          _show(
+            tr(
+              context,
+              'explore.opened',
+            ).replaceAll('{user}', person['username'].toString()),
+          );
         }
       } else {
         if (relationship == 'incoming') {
@@ -317,13 +342,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         if (!mounted) return;
         widget.onRelationshipChanged?.call();
         _show(switch (relationship) {
-          'incoming' => 'Đã chấp nhận lời mời kết bạn.',
-          'outgoing' => 'Đã hủy lời mời kết bạn.',
-          _ => 'Đã gửi lời mời kết bạn.',
+          'incoming' => tr(context, 'explore.accept'),
+          'outgoing' => tr(context, 'explore.cancel'),
+          _ => tr(context, 'explore.sent'),
         });
       }
-    } catch (cause) {
-      _show('Không thể cập nhật kết bạn: $cause');
+    } catch (_) {
+      if (mounted) _show(tr(context, 'explore.friendActionFailed'));
     } finally {
       if (mounted) setState(() => friendBusyId = null);
     }
@@ -338,7 +363,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       'route': route,
     });
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      _show('Không mở được ứng dụng chỉ đường.');
+      if (mounted) _show(tr(context, 'explore.directionsError'));
     }
   }
 
@@ -384,11 +409,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final headingColor = dark ? SocoDarkColors.ink : socoNavy;
+    final mutedColor = dark ? SocoDarkColors.muted : socoMuted;
+    final surfaceColor = dark ? SocoDarkColors.surface : Colors.white;
+    final borderColor = dark ? SocoDarkColors.line : socoLine;
     final peopleMode = mode == _NearbyMode.people;
     final visiblePeople = _visiblePeople;
     final visiblePlaces = _visiblePlaces;
     return ColoredBox(
-      color: socoCanvas,
+      color: dark ? SocoDarkColors.canvas : socoCanvas,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 30),
         children: [
@@ -402,20 +433,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Quanh đây',
+                            tr(context, 'explore.near'),
                             style: TextStyle(
-                              color: socoNavy,
+                              color: headingColor,
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                         if (peopleMode) ...[
-                          const Text(
-                            'Hiển thị',
-                            style: TextStyle(fontSize: 12, color: socoMuted),
+                          Text(
+                            tr(context, 'explore.visibility'),
+                            style: TextStyle(fontSize: 12, color: mutedColor),
                           ),
                           Switch(
                             key: const ValueKey('nearby-visibility-switch'),
@@ -435,7 +466,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           _ModeButton(
                             selected: peopleMode,
                             icon: Icons.people_outline_rounded,
-                            label: 'Người ở gần',
+                            label: tr(context, 'explore.nearPeople'),
                             onTap: () {
                               if (mode == _NearbyMode.people) return;
                               widget.onSearchScopeChanged?.call();
@@ -449,7 +480,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           _ModeButton(
                             selected: !peopleMode,
                             icon: Icons.location_on_outlined,
-                            label: 'Địa điểm',
+                            label: tr(context, 'explore.places'),
                             onTap: () {
                               if (mode == _NearbyMode.places) return;
                               widget.onSearchScopeChanged?.call();
@@ -462,7 +493,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         ],
                       ),
                     ),
-                    const Divider(height: 1),
+                    Divider(height: 1, color: borderColor),
                     const SizedBox(height: 15),
                     LayoutBuilder(
                       builder: (context, constraints) {
@@ -488,7 +519,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 },
                         );
                         final refresh = IconButton(
-                          tooltip: 'Tìm lại',
+                          tooltip: tr(context, 'explore.again'),
                           onPressed: scanning
                               ? null
                               : () => peopleMode
@@ -499,14 +530,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                             longitude == null,
                                       ),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(color: socoLine),
+                            backgroundColor: surfaceColor,
+                            foregroundColor: dark ? colors.onSurface : socoNavy,
+                            side: BorderSide(color: borderColor),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
                             ),
                           ),
                           icon: scanning
-                              ? const _ProgressIcon(color: socoBlue)
+                              ? _ProgressIcon(
+                                  color: dark
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue,
+                                )
                               : const Icon(Icons.refresh_rounded, size: 21),
                         );
                         return Row(
@@ -521,19 +557,23 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     ),
                     if (peopleMode) ...[
                       const SizedBox(height: 15),
-                      const Row(
+                      Row(
                         children: [
                           Icon(
                             Icons.shield_outlined,
-                            color: Color(0xFF748579),
+                            color: dark
+                                ? SocoDarkColors.muted
+                                : const Color(0xFF748579),
                             size: 17,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Vị trí chính xác của bạn không được chia sẻ.',
+                              tr(context, 'explore.privacy'),
                               style: TextStyle(
-                                color: Color(0xFF6C7E72),
+                                color: dark
+                                    ? SocoDarkColors.muted
+                                    : const Color(0xFF6C7E72),
                                 fontSize: 13,
                               ),
                             ),
@@ -545,12 +585,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     const SizedBox(height: 19),
                     Text(
                       scanning
-                          ? 'Đang cập nhật...'
+                          ? tr(context, 'explore.updating')
                           : peopleMode
-                          ? '${visiblePeople.length} người'
-                          : '${visiblePlaces.length} địa điểm',
-                      style: const TextStyle(
-                        color: socoNavy,
+                          ? tr(
+                              context,
+                              'explore.personCount',
+                            ).replaceAll('{n}', visiblePeople.length.toString())
+                          : tr(context, 'explore.placeCount').replaceAll(
+                              '{n}',
+                              visiblePlaces.length.toString(),
+                            ),
+                      style: TextStyle(
+                        color: headingColor,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
@@ -581,45 +627,46 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         else if (!active && visible.isEmpty)
           EmptyState(
             icon: Icons.people_outline_rounded,
-            title: 'Tìm người ở gần bạn',
-            description: 'Chỉ người bật Quanh đây mới xuất hiện trong kết quả.',
+            title: tr(context, 'explore.findPeople'),
+            description: tr(context, 'explore.visibleOnly'),
             action: FilledButton(
               onPressed: scanning ? null : _scanPeople,
-              child: Text(scanning ? 'Đang tìm...' : 'Bật và tìm người'),
+              child: Text(
+                scanning
+                    ? tr(context, 'explore.searching')
+                    : tr(context, 'explore.start'),
+              ),
             ),
           )
         else if (visible.isEmpty)
           EmptyState(
             icon: Icons.people_outline_rounded,
             title: widget.query.trim().isEmpty
-                ? 'Chưa có ai ở gần'
-                : 'Không khớp tìm kiếm',
+                ? tr(context, 'explore.noPeople')
+                : tr(context, 'explore.noResult'),
             description: widget.query.trim().isEmpty
-                ? 'Thử tăng bán kính hoặc tìm lại sau.'
-                : 'Thử tên khác hoặc xóa tìm kiếm.',
+                ? tr(context, 'explore.radiusHint')
+                : tr(context, 'explore.otherName'),
             action: FilledButton(
               onPressed: widget.query.trim().isEmpty
                   ? _scanPeople
                   : widget.onSearchScopeChanged,
               child: Text(
-                widget.query.trim().isEmpty ? 'Tìm lại' : 'Xóa tìm kiếm',
+                widget.query.trim().isEmpty
+                    ? tr(context, 'explore.again')
+                    : tr(context, 'explore.clear'),
               ),
             ),
           )
         else ...[
-          if (!active && activeUntil != null)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Phiên hiển thị đã hết hạn. Kết quả thuộc lần quét trước.',
-                style: TextStyle(color: socoMuted, fontSize: 12),
-              ),
-            ),
           if (scannedPeopleRadius != peopleRadius)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Bán kính đã đổi. Kết quả vẫn thuộc lần quét trước ($scannedPeopleRadius km).',
+                tr(
+                  context,
+                  'explore.radiusChanged',
+                ).replaceAll('{km}', scannedPeopleRadius.toString()),
                 style: const TextStyle(color: socoMuted, fontSize: 12),
               ),
             ),
@@ -645,7 +692,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   ),
                   subtitle: Text(
                     '@${person['username']} · '
-                    '${_distanceLabel((person['distanceKm'] as num?)?.toDouble())}',
+                    '${_distanceLabel(context, (person['distanceKm'] as num?)?.toDouble())}',
                   ),
                   trailing: TextButton(
                     key: ValueKey('nearby-friend-action-${person['id']}'),
@@ -695,12 +742,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         if (!placesLocated && !scanning)
           EmptyState(
             icon: Icons.map_outlined,
-            title: 'Tìm địa điểm gần bạn',
-            description: 'Cho phép vị trí để xem bản đồ và địa điểm lân cận.',
+            title: tr(context, 'explore.findPlaces'),
+            description: tr(context, 'explore.allow'),
             action: FilledButton.icon(
               onPressed: () => _loadPlaces(locate: true),
               icon: const Icon(Icons.my_location_rounded),
-              label: const Text('Dùng vị trí hiện tại'),
+              label: Text(tr(context, 'explore.current')),
             ),
           )
         else if (placesLocated && latitude != null) ...[
@@ -708,21 +755,26 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             children: [
               Expanded(
                 child: Text(
-                  scanning ? 'Đang cập nhật...' : '${visible.length} địa điểm',
+                  scanning
+                      ? tr(context, 'explore.updating')
+                      : tr(
+                          context,
+                          'explore.placeCount',
+                        ).replaceAll('{n}', visible.length.toString()),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               SegmentedButton<bool>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: false,
                     icon: Icon(Icons.list_rounded),
-                    tooltip: 'Danh sách',
+                    tooltip: tr(context, 'explore.list'),
                   ),
                   ButtonSegment(
                     value: true,
                     icon: Icon(Icons.map_outlined),
-                    tooltip: 'Bản đồ',
+                    tooltip: tr(context, 'explore.map'),
                   ),
                 ],
                 selected: {mapView},
@@ -806,14 +858,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                             children: [
                               IconButton(
                                 key: const ValueKey('nearby-map-my-location'),
-                                tooltip: 'Về vị trí của tôi',
+                                tooltip: tr(context, 'explore.home'),
                                 onPressed: () =>
                                     _centerMap(LatLng(latitude!, longitude!)),
                                 icon: const Icon(Icons.my_location_rounded),
                               ),
                               IconButton(
                                 key: const ValueKey('nearby-map-zoom-in'),
-                                tooltip: 'Phóng to',
+                                tooltip: tr(context, 'explore.zoomIn'),
                                 onPressed: () => _centerMap(
                                   mapController.camera.center,
                                   zoom: (mapController.camera.zoom + 1)
@@ -824,7 +876,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                               ),
                               IconButton(
                                 key: const ValueKey('nearby-map-zoom-out'),
-                                tooltip: 'Thu nhỏ',
+                                tooltip: tr(context, 'explore.zoomOut'),
                                 onPressed: () => _centerMap(
                                   mapController.camera.center,
                                   zoom: (mapController.camera.zoom - 1)
@@ -858,10 +910,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             const SizedBox(height: 10),
           ],
           if (!scanning && error.isEmpty && visible.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.search_off_rounded,
-              title: 'Chưa tìm thấy địa điểm',
-              description: 'Thử từ khóa, danh mục hoặc bán kính khác.',
+              title: tr(context, 'explore.noPlaces'),
+              description: tr(context, 'explore.adjust'),
             )
           else
             _resultPanel(
@@ -895,12 +947,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     ),
                     subtitle: Text(
                       '${nearbyCategories[visible[index]['category']] ?? visible[index]['kind']}'
-                      ' · ${_distanceLabel((visible[index]['distanceKm'] as num?)?.toDouble())}'
+                      ' · ${_distanceLabel(context, (visible[index]['distanceKm'] as num?)?.toDouble())}'
                       '${_placeDetails(visible[index])}',
                       maxLines: 3,
                     ),
                     trailing: IconButton(
-                      tooltip: 'Chỉ đường',
+                      tooltip: tr(context, 'explore.route'),
                       onPressed: () => _directions(visible[index]),
                       icon: const Icon(Icons.navigation_outlined),
                     ),
@@ -961,6 +1013,9 @@ class _ModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final activeColor = dark ? SocoDarkColors.accentText : socoBlue;
+    final inactiveColor = dark ? SocoDarkColors.muted : const Color(0xFF7D8BA4);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -969,23 +1024,19 @@ class _ModeButton extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: selected ? socoBlue : Colors.transparent,
+              color: selected ? activeColor : Colors.transparent,
               width: 2,
             ),
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 19,
-              color: selected ? socoBlue : const Color(0xFF7D8BA4),
-            ),
+            Icon(icon, size: 19, color: selected ? activeColor : inactiveColor),
             const SizedBox(width: 7),
             Text(
               label,
               style: TextStyle(
-                color: selected ? socoBlue : const Color(0xFF7D8BA4),
+                color: selected ? activeColor : inactiveColor,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -1010,22 +1061,31 @@ class _RadiusDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const ValueKey('nearby-radius'),
-      width: 80,
+      width: 84,
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
+        color: dark ? SocoDarkColors.surface : Colors.white,
+        border: Border.all(color: dark ? SocoDarkColors.line : socoLine),
         borderRadius: BorderRadius.circular(14),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<double>(
           value: value,
           isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
-          style: const TextStyle(color: Color(0xFF37517D), fontSize: 14),
+          dropdownColor: dark ? SocoDarkColors.surfaceSoft : Colors.white,
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 19,
+            color: dark ? SocoDarkColors.muted : const Color(0xFF37517D),
+          ),
+          style: TextStyle(
+            color: dark ? SocoDarkColors.ink : const Color(0xFF37517D),
+            fontSize: 14,
+          ),
           items: [
             for (final item in values)
               DropdownMenuItem(
@@ -1180,8 +1240,8 @@ class _StreetMapPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-String _distanceLabel(double? value) {
-  if (value == null || !value.isFinite) return 'chưa rõ';
+String _distanceLabel(BuildContext context, double? value) {
+  if (value == null || !value.isFinite) return tr(context, 'explore.unknown');
   if (value < 1) return '${(value * 1000).round()} m';
   return '${value.toStringAsFixed(value < 10 ? 1 : 0)} km';
 }

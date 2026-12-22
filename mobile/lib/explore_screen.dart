@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+
+import 'core/widgets/mobile_page_header.dart';
+
 import 'package:soco/core/theme/soco_dark_theme.dart';
+
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
+
 import 'package:soco/features/map/presentation/soco_map_view.dart';
+
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -36,6 +43,7 @@ class ExploreScreen extends StatefulWidget {
     this.onCategoryChanged,
     this.onBack,
     this.onSearchRequested,
+    this.headerSearch,
     this.onOpenMarket,
   });
 
@@ -61,6 +69,7 @@ class ExploreScreen extends StatefulWidget {
   /// Opens the shared header search on compact layouts, where the shell
   /// hides its toolbar on this tab.
   final VoidCallback? onSearchRequested;
+  final Widget? headerSearch;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -69,6 +78,48 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> {
   ExploreCategory category = ExploreCategory.all;
   int scanRequest = 0;
+  final _visited = <ExploreCategory>{};
+  Future<void>? _pendingRelationships;
+  bool _directoryStarted = false;
+  bool _overviewStarted = false;
+  bool _groupsStarted = false;
+
+  String get _query =>
+      widget.query.isNotEmpty ? widget.query : _compactSearch.text;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _activate(category);
+  }
+
+  void _activate(ExploreCategory view) {
+    _visited.add(view);
+    if (!widget.visible || view == ExploreCategory.interpretation) return;
+    final all = view == ExploreCategory.all;
+    if (all && !_overviewStarted) {
+      _overviewStarted = true;
+      _loadTrending();
+    }
+    if ((all || view == ExploreCategory.people) && !_directoryStarted) {
+      _directoryStarted = true;
+      _loadRelationships();
+      _loadSuggestions();
+    }
+    if ((view == ExploreCategory.communities ||
+            (all && MediaQuery.sizeOf(context).width > 760)) &&
+        !_groupsStarted) {
+      _groupsStarted = true;
+      _loadCommunities();
+    }
+  }
+
+  void _clearQuery() {
+    _compactSearch.clear();
+    widget.onSearchScopeChanged?.call();
+    setState(() {});
+  }
+
   final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
   final topicPreviewKey = GlobalKey<ExploreTopicCommunitiesState>();
   List<Json> communities = [];
@@ -102,11 +153,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
   int? joiningId;
 
   List<String> get titles => <String>[
-    'Tất cả',
-    'Mọi người',
-    'Bài viết',
-    'Cộng đồng',
-    'Gần đây',
+    tr(context, 'explore.all'),
+    tr(context, 'explore.people'),
+    tr(context, 'explore.posts'),
+    tr(context, 'explore.communities'),
+    tr(context, 'explore.recent'),
     tr(context, 'calls.ambientTab'),
   ];
   static const purple = Color(0xFF4F46E5);
@@ -116,13 +167,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void initState() {
     super.initState();
+    _compactSearch.text = widget.query;
     if (widget.interpretationRequest > 0) {
       category = ExploreCategory.interpretation;
     }
-    _loadCommunities();
-    _loadRelationships();
-    _loadSuggestions();
-    _loadTrending();
   }
 
   @override
@@ -147,6 +195,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.interpretationRequest != widget.interpretationRequest) {
       category = ExploreCategory.interpretation;
+    }
+    if (widget.query != oldWidget.query) {
+      _compactSearch.text = widget.query;
+    }
+    if (oldWidget.visible != widget.visible ||
+        oldWidget.interpretationRequest != widget.interpretationRequest) {
+      _activate(category);
     }
   }
 
@@ -175,7 +230,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  Future<void> _loadRelationships() async {
+  Future<void> _loadRelationships() => _pendingRelationships ??=
+      _fetchRelationships().whenComplete(() => _pendingRelationships = null);
+
+  Future<void> _fetchRelationships() async {
     try {
       final responses = await Future.wait([
         widget.api.request('GET', '/api/friends'),
@@ -203,7 +261,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   String _friendLabel(Json user) => switch (_relationship(user)) {
-    'accepted' => 'Nhắn tin',
+    'accepted' => tr(context, 'explore.chat'),
     'incoming' => tr(context, 'explore.friendAccept'),
     'outgoing' => tr(context, 'explore.friendCancel'),
     _ => tr(context, 'explore.friendInvite'),
@@ -221,7 +279,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             'username': user['username'],
           }),
         );
-        widget.onOpenConversation?.call(result);
+        if (mounted) widget.onOpenConversation?.call(result);
       } else {
         if (relation == 'incoming') {
           await widget.api.request('POST', '/api/friends/$id/accept');
@@ -318,13 +376,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   void _select(ExploreCategory next) {
     if (category == next) return;
-    widget.onSearchScopeChanged?.call();
+    FocusScope.of(context).unfocus();
+    _activate(next);
     setState(() => category = next);
     widget.onCategoryChanged?.call(next);
   }
 
   void _scanNearby() {
-    if (category != ExploreCategory.recent) widget.onSearchScopeChanged?.call();
+    _clearQuery();
+    _activate(ExploreCategory.recent);
     setState(() {
       category = ExploreCategory.recent;
       scanRequest++;
@@ -521,8 +581,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Hôm nay bạn muốn khám phá gì?',
+        Text(
+          tr(context, 'explore.discoverToday'),
           style: TextStyle(
             color: Colors.white,
             fontSize: 24,
@@ -536,7 +596,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
         ),
         const SizedBox(height: 20),
-        _link('Tìm người gần đây', _scanNearby, primary: true),
+        _link(tr(context, 'explore.find'), _scanNearby, primary: true),
         const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -550,14 +610,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 SizedBox(
                   width: width,
                   child: _link(
-                    'Tham gia cộng đồng',
+                    tr(context, 'explore.joinNow'),
                     () => _select(ExploreCategory.communities),
                   ),
                 ),
                 SizedBox(
                   width: width,
                   child: _link(
-                    'Xem bài viết mới',
+                    tr(context, 'explore.newPosts'),
                     () => _select(ExploreCategory.posts),
                   ),
                 ),
@@ -584,32 +644,35 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
     if (suggestionsLoadFailed && peopleItems.isEmpty) {
       return _section(
-        heading: 'Người nên kết nối',
+        heading: tr(context, 'explore.connect'),
         child: _suggestionsUnavailable(),
       );
     }
     if (peopleItems.isEmpty) {
       return _section(
-        heading: 'Người nên kết nối',
+        heading: tr(context, 'explore.connect'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Chưa có gợi ý kết nối',
+            Text(
+              tr(context, 'explore.empty'),
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Hãy quét ở mục Gần đây để tìm thêm bạn bè.',
+            Text(
+              tr(context, 'explore.tryNearby'),
               style: TextStyle(color: muted),
             ),
             const SizedBox(height: 12),
-            _link('Khám phá gần đây', () => _select(ExploreCategory.recent)),
+            _link(
+              tr(context, 'explore.openNearby'),
+              () => _select(ExploreCategory.recent),
+            ),
           ],
         ),
       );
     }
-    final query = widget.query.trim().toLowerCase();
+    final query = _query.trim().toLowerCase();
     final users = peopleItems
         .where(
           (user) =>
@@ -620,9 +683,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         )
         .toList();
     return _section(
-      heading: 'Người nên kết nối',
+      heading: tr(context, 'explore.connect'),
       child: Column(
         children: [
+          if (users.isEmpty) Text(tr(context, 'explore.noMatches')),
           for (final user in (preview ? users.take(3) : users))
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -632,7 +696,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
                 username: user['username']?.toString(),
-                online: user['online'] == true,
+                online:
+                    user['online'] == true && _relationship(user) == 'accepted',
                 fetchProfileImage: !widget.api.isDemo,
               ),
               title: Text(
@@ -688,7 +753,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               (topic == null || g['topic']?.toString().trim() == topic) &&
               "${g['name'] ?? ''} ${g['topic'] ?? ''} ${g['description'] ?? ''}"
                   .toLowerCase()
-                  .contains(widget.query.trim().toLowerCase()),
+                  .contains(_query.trim().toLowerCase()),
         )
         .toList();
     return Column(
@@ -744,7 +809,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   selected: topic == null,
                   onSelected: (_) {
                     if (topic == null) return;
-                    widget.onSearchScopeChanged?.call();
+                    _clearQuery();
                     setState(() => topic = null);
                   },
                 ),
@@ -754,7 +819,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     label: Text(option),
                     selected: topic == option,
                     onSelected: (_) {
-                      widget.onSearchScopeChanged?.call();
+                      _clearQuery();
                       setState(() => topic = topic == option ? null : option);
                     },
                   ),
@@ -854,48 +919,45 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _nearYou() => _section(
-    heading: 'Gần bạn',
+    heading: tr(context, 'explore.nearYou'),
     child: Column(
       children: [
-        const Text(
-          'Bật quét để thấy người đang ở trong bán kính bạn chọn.',
-          style: TextStyle(color: muted),
-        ),
+        Text(tr(context, 'explore.scanHint'), style: TextStyle(color: muted)),
         const SizedBox(height: 12),
         const Icon(Icons.radar_rounded, color: purple, size: 68),
         const SizedBox(height: 12),
-        _link('Quét người gần đây', _scanNearby),
+        _link(tr(context, 'explore.scan'), _scanNearby),
       ],
     ),
   );
 
   Widget _shortcuts() => _section(
-    heading: 'Khám phá nhanh',
+    heading: tr(context, 'explore.quick'),
     child: Column(
       children: [
         for (final item in [
           (
             ExploreCategory.people,
-            'Mọi người',
-            'Kết nối mới',
+            tr(context, 'explore.people'),
+            tr(context, 'explore.newConnections'),
             Icons.person_add_alt_1_outlined,
           ),
           (
             ExploreCategory.posts,
-            'Bài viết',
-            'Công khai quanh bạn',
+            tr(context, 'explore.posts'),
+            tr(context, 'explore.publicNearby'),
             Icons.article_outlined,
           ),
           (
             ExploreCategory.communities,
-            'Cộng đồng',
-            'Nhóm cùng sở thích',
+            tr(context, 'explore.communities'),
+            tr(context, 'explore.interest'),
             Icons.groups_outlined,
           ),
           (
             ExploreCategory.recent,
-            'Gần đây',
-            'Người xung quanh',
+            tr(context, 'explore.recent'),
+            tr(context, 'explore.around'),
             Icons.location_on_outlined,
           ),
           (
@@ -924,6 +986,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
             trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: openMarket,
           ),
+        ListTile(
+          key: const ValueKey('explore-shortcut-saved-places'),
+          contentPadding: EdgeInsets.zero,
+          leading: const AppIcon(LucideIcons.bookmark, color: purple),
+          title: Text(tr(context, 'places.title')),
+          trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SavedPlacesScreen(api: widget.api),
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -941,35 +1015,38 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   !suggestionsLoading &&
                   !suggestionsLoadFailed)
                 _section(
-                  heading: 'Bắt đầu khám phá Sovo',
+                  heading: tr(context, 'explore.begin'),
                   child: Column(
                     children: [
-                      _link('Quét người gần đây', _scanNearby),
+                      _link(tr(context, 'explore.scan'), _scanNearby),
                       const SizedBox(height: 8),
                       _link(
-                        'Xem cộng đồng',
+                        tr(context, 'explore.viewCommunities'),
                         () => _select(ExploreCategory.communities),
                       ),
                     ],
                   ),
                 ),
               _section(
-                heading: 'Cộng đồng chủ đề',
+                heading: tr(context, 'explore.topics'),
                 child: ExploreTopicCommunities(
                   key: topicPreviewKey,
                   api: widget.api,
-                  query: widget.query,
-                  enabled: category == ExploreCategory.all,
+                  query: _query,
+                  enabled: widget.visible && category == ExploreCategory.all,
                   preview: true,
                   onOpenPost: widget.onOpenPost,
                 ),
               ),
               if (communities.isNotEmpty || loading || communitiesLoadFailed)
-                _section(heading: 'Nhóm chat', child: _communityList()),
+                _section(
+                  heading: tr(context, 'explore.groups'),
+                  child: _communityList(),
+                ),
               ExploreNearbyPosts(
                 key: const ValueKey('explore-posts-preview'),
                 api: widget.api,
-                query: widget.query,
+                query: _query,
                 preview: true,
                 onViewAll: () => _select(ExploreCategory.posts),
                 onOpenPost: widget.onOpenPost,
@@ -980,13 +1057,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 _people(preview: true),
               _nearYou(),
               _section(
-                heading: 'Mẹo kết nối',
-                child: const Column(
+                heading: tr(context, 'explore.tips'),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('• Hoàn thiện hồ sơ để mọi người dễ nhận ra bạn.'),
-                    Text('• Quét gần đây để tìm kết nối mới.'),
-                    Text('• Tham gia cộng đồng cùng sở thích.'),
+                    Text(tr(context, 'explore.tipProfile')),
+                    Text(tr(context, 'explore.tipScan')),
+                    Text(tr(context, 'explore.tipGroup')),
                   ],
                 ),
               ),
@@ -996,7 +1073,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ExploreNearbyPosts(
         key: const ValueKey('explore-posts-full'),
         api: widget.api,
-        query: widget.query,
+        query: _query,
         preview: false,
         onViewAll: () {},
         onOpenPost: widget.onOpenPost,
@@ -1004,16 +1081,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ]),
     ExploreCategory.communities => _scroll('communities', [
       _section(
-        heading: 'Cộng đồng chủ đề',
+        heading: tr(context, 'explore.topics'),
         child: ExploreTopicCommunities(
           key: topicListKey,
           api: widget.api,
-          query: widget.query,
-          enabled: category == ExploreCategory.communities,
+          query: _query,
+          enabled: widget.visible && category == ExploreCategory.communities,
           onOpenPost: widget.onOpenPost,
         ),
       ),
-      _section(heading: 'Nhóm chat', child: _communityList()),
+      _section(heading: tr(context, 'explore.groups'), child: _communityList()),
     ]),
     ExploreCategory.interpretation =>
       category == ExploreCategory.interpretation
@@ -1030,14 +1107,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),
       api: widget.api,
-      query: widget.query,
-      onSearchScopeChanged: widget.onSearchScopeChanged,
+      query: _query,
+      onSearchScopeChanged: _clearQuery,
       onOpenConversation: widget.onOpenConversation,
       scanRequest: scanRequest,
-      onRelationshipChanged: _loadRelationships,
+      relationshipOf: _relationship,
+      refreshRelationships: _loadRelationships,
       onPeopleScanned: (users) {
         if (mounted) setState(() => nearbyUsers = users);
-        _loadRelationships();
       },
     ),
   };
@@ -1063,87 +1140,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _compactHeader() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: Row(
-      children: [
-        if (widget.onBack case final onBack?) ...[
-          _roundButton(
-            LucideIcons.arrowLeft,
-            'Quay lại',
-            onBack,
+  Widget _compactHeader(bool showSearch) => MobilePageHeader(
+    title: tr(context, 'nav.exploreTab'),
+    expandedSearch: widget.headerSearch,
+    leading: widget.onBack == null
+        ? null
+        : IconButton(
             key: const ValueKey('explore-back'),
+            tooltip: tr(context, 'ui.back'),
+            onPressed: widget.onBack,
+            icon: const AppIcon(LucideIcons.arrowLeft),
           ),
-          const SizedBox(width: 12),
-        ],
-        Expanded(
-          child: Text(
-            tr(context, 'nav.exploreTab'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? SocoDarkColors.ink
-                  : socoText,
-            ),
-          ),
-        ),
-        if (widget.onSearchRequested case final onSearch?) ...[
-          _roundButton(
+    actions: [
+      if (widget.onSearchRequested != null)
+        IconButton(
+          key: const ValueKey('explore-search'),
+          tooltip: tr(context, 'common.search'),
+          onPressed: widget.onSearchRequested,
+          icon: AppIcon(
             LucideIcons.search,
-            tr(context, 'common.search'),
-            onSearch,
-            key: const ValueKey('explore-search'),
-          ),
-          const SizedBox(width: 8),
-        ],
-        _roundButton(
-          LucideIcons.mapPin,
-          tr(context, 'map.openMap'),
-          _openMap,
-          key: const ValueKey('explore-map'),
-        ),
-      ],
-    ),
-  );
-
-  Widget _roundButton(
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    Key? key,
-  }) => Semantics(
-    button: true,
-    child: Tooltip(
-      message: label,
-      child: Material(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? SocoDarkColors.surface
-            : Colors.white,
-        shape: CircleBorder(
-          side: BorderSide(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? SocoDarkColors.line
-                : const Color(0xFFEDF1F7),
+            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
           ),
         ),
-        child: InkWell(
-          key: key,
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox.square(
-            dimension: SocoTokens.touch,
-            child: AppIcon(
-              icon,
-              size: 21,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? SocoDarkColors.accentText
-                  : socoBlue,
-            ),
-          ),
-        ),
+      IconButton(
+        key: const ValueKey('explore-map'),
+        tooltip: tr(context, 'map.openMap'),
+        onPressed: _openMap,
+        icon: const AppIcon(LucideIcons.mapPin),
       ),
-    ),
+    ],
+    search: showSearch ? _searchField() : null,
   );
 
   Widget _compactSectionTitle(
@@ -1232,7 +1258,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             name: name.isEmpty ? username : name,
             username: username,
             size: 46,
-            online: user['online'] == true,
+            online: user['online'] == true && relation == 'accepted',
             fetchProfileImage: !widget.api.isDemo,
           ),
           const SizedBox(width: 12),
@@ -1333,7 +1359,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${index + 1} · Thịnh hành',
+                    "${index + 1} · ${tr(context, 'explore.hot')}",
                     style: TextStyle(
                       fontSize: 11.5,
                       color: _exploreTone(socoMuted, SocoDarkColors.muted),
@@ -1352,7 +1378,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${_count(posts)} bài viết',
+                    tr(
+                      context,
+                      'explore.postCount',
+                    ).replaceAll('{n}', _count(posts)),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: _exploreTone(socoMuted, SocoDarkColors.muted),
@@ -1511,8 +1540,153 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  Widget _searchField() {
+    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
+    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
+    return TextField(
+      key: const ValueKey('explore-compact-search'),
+      controller: _compactSearch,
+      onChanged: (_) => setState(() {}),
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 15),
+      decoration: InputDecoration(
+        hintText: tr(context, 'explore.searchHint'),
+        hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
+        prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_query.isNotEmpty)
+              IconButton(
+                key: const ValueKey('explore-clear'),
+                tooltip: tr(context, 'explore.clear'),
+                onPressed: _clearQuery,
+                icon: AppIcon(LucideIcons.x, color: mutedInk),
+              ),
+            PopupMenuButton<ExploreCategory>(
+              key: const ValueKey('explore-filter'),
+              tooltip: tr(context, 'explore.scope'),
+              icon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
+              initialValue: category,
+              onSelected: _select,
+              itemBuilder: (context) => [
+                for (final view in ExploreCategory.values)
+                  if (view != ExploreCategory.interpretation)
+                    PopupMenuItem(value: view, child: Text(titles[view.index])),
+              ],
+            ),
+          ],
+        ),
+        filled: true,
+        fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(color: line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(
+            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<List<Json>>? _publicPosts;
+
+  Widget _postPreview(String needle) {
+    if (!widget.visible || category != ExploreCategory.all) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder<List<Json>>(
+      future: _publicPosts ??= widget.api
+          .request('GET', '/api/posts?scope=public&comments=preview&limit=6')
+          .then((value) => objects(value)),
+      builder: (context, snapshot) {
+        final posts = (snapshot.data ?? const <Json>[])
+            .where(
+              (post) =>
+                  post['id'] is int &&
+                  '${post['authorDisplayName'] ?? post['author']} ${post['content']}'
+                      .toLowerCase()
+                      .contains(needle),
+            )
+            .take(3);
+        if (posts.isEmpty) return const SizedBox.shrink();
+        return _section(
+          heading: tr(context, 'explore.recommended'),
+          child: Column(
+            children: [
+              for (final post in posts)
+                ListTile(
+                  title: Text(
+                    (post['authorDisplayName'] ?? post['author'] ?? '')
+                        .toString(),
+                  ),
+                  subtitle: Text(
+                    (post['content'] ?? '').toString(),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: widget.onOpenPost == null
+                      ? null
+                      : () => widget.onOpenPost!(post['id'] as int),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _featuredGroups(String needle) {
+    final groups = communities
+        .where(
+          (group) => '${group['name']} ${group['topic'] ?? ''}'
+              .toLowerCase()
+              .contains(needle),
+        )
+        .take(3);
+    if (groups.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        _compactSectionTitle(
+          tr(context, 'explore.featured'),
+          tr(context, 'explore.viewAll'),
+          () => _select(ExploreCategory.communities),
+        ),
+        Material(
+          color: _card.color,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final group in groups)
+                ListTile(
+                  title: Text(group['name'] as String),
+                  subtitle: Text(
+                    tr(context, 'explore.communityMemberCount').replaceAll(
+                      '{count}',
+                      (group['memberCount'] ?? 0).toString(),
+                    ),
+                  ),
+                  onTap: () {
+                    _compactSearch.text = group['name'] as String;
+                    topic = null;
+                    _select(ExploreCategory.communities);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _compactAll() {
-    final needle = _compactSearch.text.trim().toLowerCase();
+    final needle = _query.trim().toLowerCase();
     final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
     final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
     final people = peopleItems
@@ -1532,67 +1706,70 @@ class _ExploreScreenState extends State<ExploreScreen> {
               '${topic['name']}'.toLowerCase().contains(needle),
         )
         .toList();
-    return ListView(
-      key: const ValueKey('explore-compact-all'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
-      children: [
-        TextField(
-          key: const ValueKey('explore-compact-search'),
-          controller: _compactSearch,
-          onChanged: (_) => setState(() {}),
-          style: TextStyle(fontSize: 15),
-          decoration: InputDecoration(
-            hintText: tr(context, 'explore.searchHint'),
-            hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
-            prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
-            suffixIcon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
-            filled: true,
-            fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: BorderSide(color: line),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: BorderSide(
-                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-              ),
-            ),
-          ),
-        ),
-        if (needle.isEmpty) ...[
-          _compactShortcuts(),
-          Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 6),
-            child: Material(
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: Ink.image(
-                image: const AssetImage('assets/travel/coast.jpg'),
-                height: 146,
-                fit: BoxFit.cover,
-                child: InkWell(
-                  key: const ValueKey('travel-map-banner'),
-                  onTap: _openMap,
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Colors.black87],
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text(
-                          tr(context, 'travel.explore'),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: (event) {
+        if (!_groupsStarted &&
+            event.depth == 0 &&
+            event.metrics.axis == Axis.vertical &&
+            (event.scrollDelta ?? 0) > 0 &&
+            event.metrics.extentAfter < 240) {
+          _groupsStarted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _loadCommunities();
+          });
+        }
+        return false;
+      },
+      child: RefreshIndicator(
+        onRefresh: () async {
+          setState(() => _publicPosts = null);
+          await Future.wait([
+            _loadRelationships(),
+            _loadSuggestions(),
+            _loadTrending(),
+            if (_groupsStarted && !loading) _loadCommunities(),
+          ]);
+        },
+        child: ListView(
+          key: const ValueKey('explore-compact-all'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+          children: [
+            if (needle.isEmpty) ...[
+              _compactShortcuts(),
+              _link(tr(context, 'explore.scan'), _scanNearby),
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 6),
+                child: Material(
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: Ink.image(
+                    image: const AssetImage('assets/travel/coast.jpg'),
+                    height: 146,
+                    fit: BoxFit.cover,
+                    child: InkWell(
+                      key: const ValueKey('travel-map-banner'),
+                      onTap: _openMap,
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Colors.black87],
+                          ),
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              tr(context, 'travel.explore'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1600,73 +1777,86 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 ),
               ),
+            ],
+            _compactSectionTitle(
+              tr(context, 'explore.familiar'),
+              tr(context, 'explore.viewAll'),
+              () => _select(ExploreCategory.people),
             ),
-          ),
-        ],
-        _compactSectionTitle(
-          'Người quen có thể bạn biết',
-          'Xem tất cả',
-          () => _select(ExploreCategory.people),
+            if (suggestionsLoading && people.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (suggestionsLoadFailed && peopleItems.isEmpty)
+              Container(
+                key: const ValueKey('explore-compact-suggestions-error'),
+                padding: const EdgeInsets.all(18),
+                decoration: _card,
+                child: _suggestionsUnavailable(),
+              )
+            else if (people.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: _card,
+                child: Text(
+                  tr(
+                    context,
+                    needle.isEmpty
+                        ? 'explore.noSuggestions'
+                        : 'explore.noMatches',
+                  ),
+                  style: TextStyle(color: mutedInk),
+                ),
+              )
+            else
+              Container(
+                key: const ValueKey('explore-compact-people-card'),
+                decoration: _card,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < people.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: line),
+                      _personRow(people[i]),
+                    ],
+                  ],
+                ),
+              ),
+            if (topics.isNotEmpty) ...[
+              _compactSectionTitle(
+                tr(context, 'explore.trending'),
+                tr(context, 'explore.more'),
+                () => _select(ExploreCategory.communities),
+              ),
+              Container(
+                decoration: _card,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < topics.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: line),
+                      _topicRow(i, topics[i]),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            if (_groupsStarted && loading && communities.isEmpty)
+              const LinearProgressIndicator(),
+            if (communities.isNotEmpty) _featuredGroups(needle),
+            Builder(builder: (_) => _postPreview(needle)),
+          ],
         ),
-        if (suggestionsLoading && people.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (suggestionsLoadFailed && peopleItems.isEmpty)
-          Container(
-            key: const ValueKey('explore-compact-suggestions-error'),
-            padding: const EdgeInsets.all(18),
-            decoration: _card,
-            child: _suggestionsUnavailable(),
-          )
-        else if (people.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: _card,
-            child: Text(
-              tr(context, 'explore.noSuggestions'),
-              style: TextStyle(color: mutedInk),
-            ),
-          )
-        else
-          Container(
-            key: const ValueKey('explore-compact-people-card'),
-            decoration: _card,
-            child: Column(
-              children: [
-                for (var i = 0; i < people.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: line),
-                  _personRow(people[i]),
-                ],
-              ],
-            ),
-          ),
-        if (topics.isNotEmpty) ...[
-          _compactSectionTitle(
-            'Chủ đề thịnh hành',
-            'Xem thêm',
-            () => _select(ExploreCategory.communities),
-          ),
-          Container(
-            decoration: _card,
-            child: Column(
-              children: [
-                for (var i = 0; i < topics.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: line),
-                  _topicRow(i, topics[i]),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
+    final showSearch = category != ExploreCategory.interpretation;
+    final headerHeight = showSearch && widget.headerSearch == null
+        ? MobilePageHeader.withSearch
+        : MobilePageHeader.height;
     return Material(
       color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
       child: Column(
@@ -1678,20 +1868,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ? Duration.zero
                   : const Duration(milliseconds: 540),
               curve: Curves.easeInOutCubic,
-              height: widget.hideHeader ? 0 : 60,
+              height: widget.hideHeader ? 0 : headerHeight,
               child: ClipRect(
                 child: OverflowBox(
                   alignment: Alignment.bottomCenter,
-                  minHeight: 60,
-                  maxHeight: 60,
+                  minHeight: headerHeight,
+                  maxHeight: headerHeight,
                   child: IgnorePointer(
                     ignoring: widget.hideHeader,
-                    child: _compactHeader(),
+                    child: ExcludeSemantics(
+                      excluding: widget.hideHeader,
+                      child: _compactHeader(showSearch),
+                    ),
                   ),
                 ),
               ),
             ),
-          if (!compact || category != ExploreCategory.all) _tabs(),
+          _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(
@@ -1711,7 +1904,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   for (final view in ExploreCategory.values)
                     TickerMode(
                       enabled: widget.visible && category == view,
-                      child: _bodyFor(view),
+                      child:
+                          _visited.contains(view) ||
+                              view == ExploreCategory.recent
+                          ? _bodyFor(view)
+                          : const SizedBox.shrink(),
                     ),
                 ],
               ),
