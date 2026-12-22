@@ -100,8 +100,7 @@ const authCopy = {
     'hasAccount': "Already have an account?",
     'otpTab': "Email OTP",
     'createAccountShort': "Create account",
-    'authTerms':
-        "By continuing, you agree to Sovo's Terms and Privacy Policy.",
+    'authTerms': "By continuing, you agree to Sovo's Terms and Privacy Policy.",
     'onlineFriends': "2K+ friends online",
     'welcomeSocco': "Welcome to Sovo",
     'chooseMethod': "Choose the fastest way to sign in.",

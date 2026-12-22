@@ -191,6 +191,7 @@ class FeedPost {
     this.reactions,
     this.attachments,
     this.visibility,
+    this.place,
     this.publishLocation,
     this.background,
     this.updatedAt,
@@ -199,6 +200,8 @@ class FeedPost {
     this.originalPost,
     this.repostCount,
     this.myRepostId,
+    this.recommendationScore,
+    this.recommendationOrder,
     this.topics,
     this.topic,
     this.topicKey,
@@ -219,6 +222,7 @@ class FeedPost {
   final List<FeedReaction>? reactions;
   final List<MediaAttachment>? attachments;
   final PostVisibility? visibility;
+  final JsonMap? place;
   final JsonMap? publishLocation;
   final String? background;
   final String? updatedAt;
@@ -227,6 +231,8 @@ class FeedPost {
   final JsonMap? originalPost;
   final int? repostCount;
   final int? myRepostId;
+  final int? recommendationScore;
+  final int? recommendationOrder;
   final List<String>? topics;
   final String? topic;
   final String? topicKey;
@@ -252,6 +258,7 @@ class FeedPost {
       PostVisibility.values,
       (value) => value.name,
     ),
+    place: json['place'] == null ? null : jsonMap(json['place']),
     publishLocation: json['publishLocation'] == null
         ? null
         : jsonMap(json['publishLocation']),
@@ -264,6 +271,8 @@ class FeedPost {
         : jsonMap(json['originalPost']),
     repostCount: optionalField<int>(json, 'repostCount'),
     myRepostId: optionalField<int>(json, 'myRepostId'),
+    recommendationScore: optionalField<int>(json, 'recommendationScore'),
+    recommendationOrder: optionalField<int>(json, 'recommendationOrder'),
     topics: (json['topics'] as List?)?.whereType<String>().toList(),
     topic: optionalField<String>(json, 'topic'),
     topicKey: optionalField<String>(json, 'topicKey'),
@@ -295,6 +304,8 @@ class FeedPost {
     Object? myRepostId = absent,
   }) => FeedPost(
     id: id ?? this.id,
+    recommendationScore: recommendationScore,
+    recommendationOrder: recommendationOrder,
     topics: topics,
     topic: topic,
     topicKey: topicKey,
@@ -324,6 +335,7 @@ class FeedPost {
     visibility: identical(visibility, absent)
         ? this.visibility
         : visibility as PostVisibility?,
+    place: place,
     publishLocation: identical(publishLocation, absent)
         ? this.publishLocation
         : publishLocation as JsonMap?,
@@ -364,6 +376,7 @@ class FeedPost {
     if (attachments != null)
       'attachments': attachments!.map((item) => item.toJson()).toList(),
     if (visibility != null) 'visibility': visibility!.name,
+    if (place != null) 'place': place,
     if (publishLocation != null) 'publishLocation': publishLocation,
     if (background != null) 'background': background,
     if (updatedAt != null) 'updatedAt': updatedAt,
@@ -372,6 +385,8 @@ class FeedPost {
     if (originalPost != null) 'originalPost': originalPost,
     if (repostCount != null) 'repostCount': repostCount,
     if (myRepostId != null) 'myRepostId': myRepostId,
+    if (recommendationScore != null) 'recommendationScore': recommendationScore,
+    if (recommendationOrder != null) 'recommendationOrder': recommendationOrder,
     if (topics != null) 'topics': topics,
     if (topic != null) 'topic': topic,
     if (topicKey != null) 'topicKey': topicKey,

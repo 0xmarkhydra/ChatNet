@@ -17,7 +17,12 @@ const harness = vi.hoisted(() => ({
 }))
 vi.mock('maplibre-gl', () => ({
   setWorkerUrl: vi.fn(),
+  LngLatBounds: class { extend() {} },
   Map: class {
+    off() {}
+    fitBounds() {}
+    getContainer() { return { clientWidth: 320, clientHeight: 320 } }
+    project([x, y]: number[]) { return { x: x * 4, y } }
     constructor() { harness.mapCreated(); if (harness.throwOnCreate) throw new Error('WebGL unavailable') }
     on(name: string, callback: () => void) { harness.events[name] = callback }
     resize() {}
@@ -61,6 +66,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
   host.remove()
   actGlobal.IS_REACT_ACT_ENVIRONMENT = initialAct
   globalThis.ResizeObserver = initialResizeObserver
@@ -180,5 +187,48 @@ describe('NearbyMap interactive controls', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(Array.from(host.querySelectorAll<HTMLButtonElement>('.nearby-map-controls button'))
       .every(button => !button.disabled)).toBe(true)
+  })
+
+  it('lets keyboard users collapse the map and respects reduced motion', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    const location = { latitude: 21, longitude: 105 }
+    await act(async () => root.render(<NearbyMap location={location}
+      places={[{ ...location, id: 'a', name: 'A' }]} selected="a" onSelect={vi.fn()} onShowList={vi.fn()} />))
+    await act(async () => harness.events.load())
+    expect(harness.easeTo).toHaveBeenCalledWith(expect.objectContaining({ duration: 0 }))
+    const toggle = host.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+    await act(async () => toggle.click())
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('limits crowded catalogue markers and reuses them on move', async () => {
+    const places = Array.from({ length: 100 }, (_, i) => ({
+      id: String(i), name: String(i), latitude: 21, longitude: i === 99 ? 140 : i === 98 ? 40 : 10,
+    }))
+    const onSelect = vi.fn()
+    await act(async () => root.render(<NearbyMap catalog location={places[0]} places={places}
+      selected={null} onSelect={onSelect} onShowList={vi.fn()} />))
+    await act(async () => { harness.events.load(); harness.events.moveend() })
+    expect(harness.markerElements.map(el => el.title)).toEqual(['0', '98'])
+    const cluster = harness.markerElements[0]
+    expect(cluster.textContent).toBe('98')
+    await act(async () => cluster.click())
+    const options = document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')
+    const option = [...options].find(button => button.textContent === '36')
+    expect(option).toBeDefined()
+    await act(async () => option!.click())
+    expect(onSelect).toHaveBeenCalledWith('36')
+  })
+
+  it('offers the list if the style request stalls and clears the deadline after load', async () => {
+    vi.useFakeTimers()
+    await act(async () => root.render(<NearbyMap location={{ latitude: 21, longitude: 105 }}
+      places={[]} selected={null} onSelect={vi.fn()} onShowList={vi.fn()} />))
+    await act(async () => { vi.advanceTimersByTime(15000) })
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    await act(async () => harness.events.load())
+    expect(host.querySelector('[role="alert"]')).toBeNull()
   })
 })

@@ -29,3 +29,13 @@ describe('applyPostLikePreviews', () => {
     ]);
   });
 });
+
+it('returns the original collection when previews do not change any displayed values', () => {
+  const posts = [{ id: 1, liked: true, likes: 3 }, { id: 2, liked: false, likes: 0 }];
+  expect(applyPostLikePreviews(posts, {})).toBe(posts);
+  expect(applyPostLikePreviews(posts, { 99: true })).toBe(posts);
+  expect(applyPostLikePreviews(posts, { 1: true, 2: false })).toBe(posts);
+  const changed = applyPostLikePreviews(posts, { 1: false });
+  expect(changed[0]).toEqual({ id: 1, liked: false, likes: 2 });
+  expect(changed[1]).toBe(posts[1]);
+});

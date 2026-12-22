@@ -1,4 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
+import HeaderHeading from '@/shared/ui/HeaderHeading'
 import type { Tab } from "../../shared/types/navigation";
 import type { GroupWorkspaceMode } from "../../features/chat/components/CommunityGroupsPage";
 import type { DesktopSection } from "./headerContext";
@@ -42,6 +43,7 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     notifications: trUi('common.notifications'),
     discover: trUi('discover.discover'),
     market: trUi('discover.market'),
+    travel: trUi('profile.travelJourney'),
     feed: trUi('feed.feed'),
     profile: p.profileSettings && p.profileDesktop ? trUi('common.settings') : p.profileEditing ? trUi('profile.editProfile') : trUi('app.personalProfile'),
   };
@@ -53,6 +55,7 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     notifications: trUi('app.notificationsSubtitle'),
     discover: trUi('app.discoverSubtitle'),
     market: trUi('app.marketSubtitle'),
+    travel: trUi('profile.footprint'),
     feed: trUi('app.feedSubtitle'),
     profile: p.profileSettings
       ? trUi('app.settingsSubtitle')
@@ -69,9 +72,6 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     (p.tab === "chat" && p.desktopSection === "groups" && p.groupWorkspaceMode !== "list") ||
     (p.tab === "profile" && (p.profileEditing || p.profileSettings));
   return (
-    <div className="app-page-heading">
-      <strong>{heading}</strong>
-      {showSubtitle && <small>{p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]}</small>}
-    </div>
+    <HeaderHeading title={heading} subtitle={showSubtitle ? (p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]) : undefined} />
   );
 }

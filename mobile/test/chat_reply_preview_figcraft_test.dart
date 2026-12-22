@@ -34,10 +34,7 @@ Finder _key(String value) => find.byKey(ValueKey(value));
 Future<void> _reply(WidgetTester tester) async {
   await tester.longPress(_key('chat-message-20').hitTestable());
   await tester.pumpAndSettle();
-  final reply = find.descendant(
-    of: _key('message-actions-sheet'),
-    matching: find.text('Trả lời'),
-  );
+  final reply = _key('message-context-reply');
   await tester.ensureVisible(reply);
   await tester.pumpAndSettle();
   await tester.tap(reply.hitTestable());

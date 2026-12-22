@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -261,7 +262,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       IconButton(
                         tooltip: 'Đóng',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.arrow_back_rounded, color: canvasInk),
+                        icon: AppIcon(LucideIcons.arrowLeft, color: canvasInk),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -306,8 +307,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(Icons.done_all_rounded, size: 16),
-                        label: const Text(
-                          'Đã đọc hết',
+                        label: Text(
+                          tr(context, 'home.readAll'),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,

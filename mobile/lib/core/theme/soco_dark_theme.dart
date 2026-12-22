@@ -1,3 +1,4 @@
+import 'sovo_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'soco_accent_palette.dart';
@@ -52,6 +53,7 @@ ThemeData buildSocoDarkTheme({
     surfaceTint: Colors.transparent,
   );
   return ThemeData(
+    extensions: const [SovoColors.dark],
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: SocoDarkColors.canvas,

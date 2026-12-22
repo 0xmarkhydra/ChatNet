@@ -1,8 +1,8 @@
-import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { AtSign, BriefcaseBusiness, GraduationCap, LockKeyhole, MapPin, PencilLine, Users } from 'lucide-react'
+import { BriefcaseBusiness, GraduationCap, LockKeyhole, MapPin, PencilLine, Users, Plus } from 'lucide-react'
 
-const detailRowClasses = 'profile-page-about-row flex min-h-10 items-center gap-3 text-profile-detail text-foreground [&>svg]:shrink-0 [&>svg]:text-[#8191ad]'
+import { Button } from '@/shared/ui/button'
+import { cn } from '@/shared/lib/utils'
 
 type Props = {
   username: string
@@ -17,50 +17,101 @@ type Props = {
   onEdit?: () => void
 }
 
-export default function ProfileDetailsCard({ username, bio, city, workplace, school, iconEdit, grouped, friendCount, hasPrivateEmail, onEdit }: Props) {
+export default function ProfileDetailsCard({
+  username,
+  bio,
+  city,
+  workplace,
+  school,
+  iconEdit,
+  grouped,
+  friendCount,
+  hasPrivateEmail,
+  onEdit,
+}: Props) {
   const trUi = useUiTranslation()
-  if (grouped) {
-    const groups = [
-      { title: trUi("profile.work"), editLabel: trUi("profile.editWork"), value: workplace, Icon: BriefcaseBusiness },
-      { title: trUi("profile.education"), editLabel: trUi("profile.editEducation"), value: school, Icon: GraduationCap },
-    ];
-    const edit = (label: string) => onEdit && <button type="button" aria-label={label} onClick={onEdit} className="grid size-control-touch shrink-0 place-items-center rounded-full border-0 bg-transparent text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><PencilLine size={20} aria-hidden="true" /></button>;
-    return (
-      <section className="profile-page-about profile-about-grouped grid gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card  text-sm leading-relaxed font-medium text-foreground ">
-        <div className="grid gap-ui-1.5">
-          <header className="flex items-center justify-between gap-ui-2"><h2 className="m-0 profile-group-title">{trUi('profile.personalInfo')}</h2>{edit(trUi("common.editInfo"))}</header>
-          {bio && <p className="m-0 wrap-anywhere profile-group-bio">{bio}</p>}
-          {city && <div className="flex items-center gap-ui-2 py-0.5"><MapPin size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.livesInNamed", { name: city })}</span></div>}
-          <div className="flex items-center gap-ui-2 py-0.5"><AtSign size={22} className="shrink-0" aria-hidden="true" /><span>@{username}</span></div>
-          {friendCount !== undefined && <div className="flex items-center gap-ui-2 py-0.5"><Users size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.friendCount", { count: friendCount })}</span></div>}
-          {hasPrivateEmail && <div className="flex items-center gap-ui-2 py-0.5"><LockKeyhole size={20} className="shrink-0" aria-hidden="true" /><span>{trUi('profile.privateEmail')}</span></div>}
-        </div>
-        {groups.map(({ title, editLabel, value, Icon }) => (
-          <div key={title} className="grid gap-ui-1.5">
-            <header className="flex items-center justify-between gap-ui-2"><h2 className="m-0 profile-group-title">{title}</h2>{edit(editLabel)}</header>
-            {value?.trim() ? <div className="flex min-w-0 items-center gap-ui-2 py-0.5"><span className="grid size-control-touch shrink-0 place-items-center rounded-full bg-secondary"><Icon size={23} aria-hidden="true" /></span><span className="min-w-0 wrap-anywhere profile-group-value">{value}</span></div> : <p className="m-0 text-sm font-medium text-muted-foreground">{trUi('profile.notUpdated')}</p>}
-          </div>
-        ))}
-      </section>
-    );
-  }
-  const rowClasses = iconEdit ? "flex min-w-0 items-start gap-ui-3 text-profile-detail leading-normal text-foreground [&>svg]:size-6 [&>svg]:shrink-0 [&>span]:min-w-0 [&>span]:wrap-anywhere" : detailRowClasses
+
+  const details = [
+    { label: trUi('profile.city'), value: city, Icon: MapPin },
+    { label: trUi('profile.work'), value: workplace, Icon: BriefcaseBusiness },
+    { label: trUi('profile.school'), value: school, Icon: GraduationCap },
+  ]
+  const filled = details.filter((row) => row.value?.trim())
+  const missing = grouped && onEdit ? details.filter((row) => !row.value?.trim()) : []
   return (
-    <section className={iconEdit ? "profile-quick-details grid gap-ui-4 bg-card px-ui-1 pb-ui-2" : "profile-page-about"}>
-      {iconEdit ? (
-        <header className="flex items-center justify-between gap-ui-2">
-          <h2 className="m-0 profile-section-title tracking-[-0.3px]">{trUi('profile.quickView')}</h2>
-          {onEdit && <button type="button" className="min-h-control-touch cursor-pointer rounded-ui-sm border-0 bg-transparent px-ui-1 profile-section-link focus-visible:outline-2 focus-visible:outline-ring" aria-label={trUi("common.editInfo")} onClick={onEdit}>{trUi("common.editLabel")}</button>}
-        </header>
-      ) : <h2>{trUi("profile.personalInfo")}</h2>}
-      {bio && <p className="profile-page-about-description mt-3.5 text-center text-profile-detail leading-normal text-foreground">{bio}</p>}
-      {onEdit && !iconEdit && <button type="button" className="profile-page-aside-action" onClick={onEdit}><PencilLine size={17} aria-hidden="true" />{trUi("common.editInfo")}</button>}
-      {city && <div className={rowClasses}><MapPin size={20} aria-hidden="true" /><span>{trUi("profile.livesInNamed", { name: city })}</span></div>}
-      {workplace && <div className={rowClasses}><BriefcaseBusiness size={20} aria-hidden="true" /><span>{trUi("profile.workNamed", { name: workplace })}</span></div>}
-      {school && <div className={rowClasses}><GraduationCap size={20} aria-hidden="true" /><span>{trUi("profile.schoolNamed", { name: school })}</span></div>}
-      <div className={rowClasses}><AtSign size={20} aria-hidden="true" /><span>{trUi("profile.accountName", { name: "@" + username })}</span></div>
-      {friendCount !== undefined && <div className={rowClasses}><Users size={20} aria-hidden="true" /><span>{trUi("profile.hasFriends", { count: friendCount })}</span></div>}
-      {hasPrivateEmail && <div className={rowClasses}><LockKeyhole size={20} aria-hidden="true" /><span>{trUi('profile.privateEmail')}</span></div>}
+    <section
+      className={
+        iconEdit
+          ? 'profile-quick-details grid min-w-0 gap-3 bg-card px-ui-1 pb-ui-2 text-foreground'
+          : 'profile-page-about box-border grid min-w-0 gap-3 rounded-xl border border-solid border-border-subtle bg-card p-4 text-foreground'
+      }
+    >
+      <header className="flex min-w-0 items-center justify-between gap-2">
+        <h2 className={cn('m-0 tracking-tight text-foreground', iconEdit ? 'text-ui-section font-semibold' : 'text-[length:var(--text-lg)] leading-[1.4] font-[780]')}>
+          {trUi(iconEdit ? 'profile.quickView' : 'profile.personalInfo')}
+        </h2>
+        {onEdit && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9 shrink-0 rounded-full! bg-accent text-primary"
+            aria-label={trUi('common.editInfo')}
+            title={trUi('common.editInfo')}
+            onClick={onEdit}
+          >
+            <PencilLine size={17} />
+          </Button>
+        )}
+      </header>
+      {bio?.trim() && (
+        <p className="m-0 whitespace-pre-line text-ui-body leading-relaxed wrap-anywhere">{bio}</p>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-ui-label">
+        <span className="min-w-0 font-semibold text-primary wrap-anywhere">@{username}</span>
+        {friendCount !== undefined && (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <Users size={16} aria-hidden="true" />
+            {trUi(grouped ? 'profile.friendCount' : 'profile.hasFriends', { count: friendCount })}
+          </span>
+        )}
+      </div>
+      {filled.length > 0 && (
+        <dl className="m-0 grid min-w-0 gap-3 border-t border-border-subtle pt-3">
+          {filled.map(({ label, value, Icon }) => (
+            <div key={label} className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3">
+              <dt className="contents">
+                <span className="row-span-2 grid size-9 place-items-center rounded-ui-md bg-muted text-muted-foreground">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <span className="text-ui-caption text-muted-foreground">{label}</span>
+              </dt>
+              <dd className="m-0 min-w-0 text-ui-body font-medium wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {missing.map(({ label }) => (
+            <Button
+              key={label}
+              variant="outline"
+              size="sm"
+              onClick={onEdit}
+              className="min-h-9 rounded-full! border-dashed px-2! text-ui-caption! text-muted-foreground hover:text-primary"
+            >
+              <Plus size={14} />
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {hasPrivateEmail && (
+        <div className="flex items-center gap-2 border-t border-border-subtle pt-3 text-ui-caption text-muted-foreground">
+          <LockKeyhole size={14} className="shrink-0" aria-hidden="true" />
+          {trUi('profile.privateEmail')}
+        </div>
+      )}
     </section>
   )
 }

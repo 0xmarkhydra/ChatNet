@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'presentation/feed_list_presenter.dart';
 import 'presentation/post_topic_picker.dart';
 import 'package:mime/mime.dart';
@@ -175,33 +176,44 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _filters() {
-    final scheme = Theme.of(context).colorScheme;
-    const keys = [
+    const filters = [
       'feed.forYouTab',
       'feed.followingTab',
       'feed.postCompose.friends',
       'travel.filter',
     ];
+    void select(String key) {
+      if (_filter == key) return;
+      final previous = _connections;
+      final wasFriends = _friendsOnly;
+      setState(() => _filter = key);
+      if (previous != _connections || wasFriends != _friendsOnly) {
+        setState(() {
+          posts = [];
+          morePosts = false;
+          loading = true;
+          loadingMore = false;
+        });
+        _load();
+      }
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return MobileSubtabBar(
+        key: const ValueKey('feed-tabs'),
+        labels: [for (final key in filters) tr(context, key)],
+        tabKeys: [for (final key in filters) ValueKey('filter-$key')],
+        selectedIndex: filters.indexOf(_filter),
+        onSelected: (i) => select(filters[i]),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
     Widget buildTab(String key, {required bool stretched}) => Semantics(
       selected: _filter == key,
       button: true,
       child: InkWell(
         key: ValueKey('filter-$key'),
-        onTap: () {
-          if (_filter == key) return;
-          final previous = _connections;
-          final wasFriends = _friendsOnly;
-          setState(() => _filter = key);
-          if (previous != _connections || wasFriends != _friendsOnly) {
-            setState(() {
-              posts = [];
-              morePosts = false;
-              loading = true;
-              loadingMore = false;
-            });
-            _load();
-          }
-        },
+        onTap: () => select(key),
         child: Container(
           height: 44,
           padding: EdgeInsets.symmetric(horizontal: stretched ? 6 : 14),
@@ -244,7 +256,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             if (spread) {
               return Row(
                 children: [
-                  for (final key in keys)
+                  for (final key in filters)
                     Expanded(child: buildTab(key, stretched: true)),
                 ],
               );
@@ -253,7 +265,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final key in keys) buildTab(key, stretched: false),
+                  for (final key in filters) buildTab(key, stretched: false),
                 ],
               ),
             );
@@ -1894,7 +1906,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gắn thẻ vị trí'),
+        title: Text(tr(context, 'feed.tagLocation')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2745,11 +2757,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
     );
     final theme = Theme.of(context);
+    final canvas = theme.brightness == Brightness.dark
+        ? theme.scaffoldBackgroundColor
+        : Colors.white;
+    final compact = MediaQuery.sizeOf(context).width <= 760;
+    final showFilters = !_searchActive && !showingSaved;
     return ColoredBox(
       key: const ValueKey('feed-timeline-canvas'),
-      color: theme.brightness == Brightness.dark
-          ? theme.scaffoldBackgroundColor
-          : Colors.white,
+      color: canvas,
       child: RefreshIndicator(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
@@ -2836,12 +2851,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                 ],
               ] else ...[
+                if (compact && showFilters)
+                  PinnedHeaderSliver(
+                    child: Material(color: canvas, child: _filters()),
+                  ),
                 SliverToBoxAdapter(
                   child: _feedWidth(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!_searchActive && !showingSaved) _filters(),
+                        if (!compact && showFilters) _filters(),
                         _storyTray(),
                         _compactComposer(),
                         if (showingSaved)
@@ -3450,7 +3469,11 @@ class _StoryCard extends StatelessWidget {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.add, color: socoBlue, size: 24),
+                      : const AppIcon(
+                          LucideIcons.plus,
+                          color: socoBlue,
+                          size: 24,
+                        ),
                 )
               else
                 SizedBox.square(

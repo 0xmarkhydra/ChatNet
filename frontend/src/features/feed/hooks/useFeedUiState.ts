@@ -1,3 +1,4 @@
+import { communityPath, communityId } from '@/shared/utils/communityPath'
 import { useCallback, useState, useRef, type Dispatch, type SetStateAction } from "react";
 import { useStoryViewerRoute } from "./useStoryViewerRoute";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -15,9 +16,17 @@ export type UseFeedUiStateDeps = {
 export function useFeedUiState({
   tab, sessionId,
 }: UseFeedUiStateDeps) {
-  const [feedCommunitiesOpen, setFeedCommunitiesOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const board = tab === 'discover' && params.get('tab') === 'communities' ? communityId(params.get('community')) : undefined;
+  const feedCommunitiesOpen = tab === "feed" && params.has("community");
+  const openCommunity = (id?: number) => navigate(communityPath(id, true));
+  const setFeedCommunitiesOpen: Dispatch<SetStateAction<boolean>> = next => {
+    const value = typeof next === 'function' ? next(feedCommunitiesOpen) : next;
+    if (value) navigate(communityPath());
+    else if (feedCommunitiesOpen) navigate('/', { replace: true });
+  };
   const feedFilter = tab === "feed" ? feedFilterFromSearch(location.search) : "all";
   // The URL is authoritative: Back/Forward and reload restore the selected tab.
   const setFeedFilter: Dispatch<SetStateAction<FeedFilter>> = useCallback((next) => {
@@ -35,7 +44,7 @@ export function useFeedUiState({
   const [feedCheckInOpen, setFeedCheckInOpen] = useScopedState(tab, false);
   const [feedCheckInLocation, setFeedCheckInLocation] = useScopedState(tab, "");
   const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(sessionId, null);
-  const [communityPosts, setCommunityPosts] = useState<Post[]>([]);
+  const [communityPosts, setCommunityPosts] = useScopedState<Post[]>(JSON.stringify([sessionId, board]), []);
   const postComposerRef = useRef<HTMLTextAreaElement>(null);
   const feedAlbumInputRef = useRef<HTMLInputElement>(null);
   const feedViewRef = useRef<HTMLDivElement>(null);
@@ -63,6 +72,7 @@ export function useFeedUiState({
     feedCheckInLocation,
     feedCheckInOpen,
     feedCommunitiesOpen,
+    openCommunity,
     feedComposerOpen,
     feedFilter,
     feedViewRef,

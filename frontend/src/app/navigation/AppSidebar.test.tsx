@@ -123,6 +123,7 @@ describe("AppSidebar navigation", () => {
 
     const settings = renderSidebar("profile", true);
     expect(settings.button("Cài đặt").getAttribute("aria-current")).toBe("page");
+    expect(settings.button("Cài đặt").closest("aside")?.dataset.collapsible).toBe("false");
     expect(settings.button("Cá nhân").hasAttribute("aria-current")).toBe(false);
     act(() => settings.button("Cài đặt").click());
     expect(settings.onSettings).toHaveBeenCalledOnce();

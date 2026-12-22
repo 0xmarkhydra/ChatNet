@@ -107,13 +107,46 @@ var feedCreateReceiptsSQL string
 //go:embed migrations/028_travel_passport.sql
 var travelPassportSQL string
 
-//go:embed migrations/029_chat_lock.sql
+//go:embed migrations/031_places.sql
+var placesSQL string
+
+//go:embed migrations/032_travel_collections.sql
+var travelCollectionsSQL string
+
+//go:embed migrations/033_travel_journal.sql
+var travelJournalSQL string
+
+//go:embed migrations/034_travel_private.sql
+var travelPrivateSQL string
+
+//go:embed migrations/036_travel_memories.sql
+var travelMemoriesSQL string
+
+//go:embed migrations/037_journal_photos.sql
+var journalPhotosSQL string
+
+//go:embed migrations/038_travel_trip_covers.sql
+var travelTripCoversSQL string
+
+//go:embed migrations/039_trip_places.sql
+var tripPlacesSQL string
+
+//go:embed migrations/030_topic_aliases.sql
+var topicAliasesSQL string
+
+//go:embed migrations/029_topic_domain.sql
+var topicDomainSQL string
+
+//go:embed migrations/035_community_reports.sql
+var communityReportsSQL string
+
+//go:embed migrations/040_chat_lock.sql
 var chatLockSQL string
 
-//go:embed migrations/030_saved_places.sql
+//go:embed migrations/041_saved_places.sql
 var savedPlacesSQL string
 
-//go:embed migrations/031_social_events.sql
+//go:embed migrations/042_social_events.sql
 var socialEventsSQL string
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -228,6 +261,39 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelPassportSQL); err != nil {
 		return fmt.Errorf("apply travel passport migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, topicDomainSQL); err != nil {
+		return fmt.Errorf("apply topic domain migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, topicAliasesSQL); err != nil {
+		return fmt.Errorf("apply topic aliases migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, placesSQL); err != nil {
+		return fmt.Errorf("apply places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelCollectionsSQL); err != nil {
+		return fmt.Errorf("apply travel collections migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelJournalSQL); err != nil {
+		return fmt.Errorf("apply travel journal migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPrivateSQL); err != nil {
+		return fmt.Errorf("apply private travel migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, communityReportsSQL); err != nil {
+		return fmt.Errorf("apply community reports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelMemoriesSQL); err != nil {
+		return fmt.Errorf("apply travel memories migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, journalPhotosSQL); err != nil {
+		return fmt.Errorf("apply journal photos migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelTripCoversSQL); err != nil {
+		return fmt.Errorf("apply travel trip covers migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, tripPlacesSQL); err != nil {
+		return fmt.Errorf("apply trip places migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, chatLockSQL); err != nil {
 		return fmt.Errorf("apply chat lock migration: %w", err)

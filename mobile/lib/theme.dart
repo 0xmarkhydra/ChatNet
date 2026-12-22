@@ -1,8 +1,13 @@
+import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import 'core/theme/soco_accent_palette.dart';
 
+export 'core/theme/sovo_colors.dart';
+
+const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
 const socoBlue = Color(0xFF2563EB);
 const socoViolet = Color(0xFF7C3AED);
 const socoOrange = Color(0xFFFF9F0E);
@@ -44,6 +49,7 @@ ThemeData buildSocoTheme({
     surface: Colors.white,
   );
   return ThemeData(
+    extensions: const [SovoColors.light],
     useMaterial3: true,
     colorScheme: scheme.copyWith(
       primary: accent.primary,

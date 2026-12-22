@@ -1,11 +1,12 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:soco/market_screen.dart' show MarketProductDetailScreen;
 
 import '../../../api.dart';
 import '../../../localization.dart';
-import '../../../market_screen.dart' show formatMarketPrice;
+import 'package:soco/features/market/market.dart'
+    show formatMarketPrice, MarketProductDetailScreen;
 import '../../../models/feed_models.dart';
 import '../../../presentation/mobile_header_search.dart';
 import '../../../theme.dart';
@@ -142,8 +143,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (mounted) _openRoom(room);
     } catch (value) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(value.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(value.toString())));
     }
   }
 
@@ -418,7 +420,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _postRow(FeedPost p) => _row(
     key: ValueKey('search-post-${p.id}'),
-    leading: const Icon(Icons.article_outlined, color: socoBlue),
+    leading: const AppIcon(LucideIcons.newspaper, color: socoBlue),
     title: p.content.replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
@@ -445,7 +447,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               ),
             )
           : null,
-      leading: const Icon(Icons.storefront_outlined, color: socoViolet),
+      leading: const AppIcon(LucideIcons.store, color: socoViolet),
       title: '${p['title']}',
       subtitle: [
         price,

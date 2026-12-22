@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
@@ -180,7 +181,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                       key: const ValueKey('security-blocked'),
                       title: Text(tr(context, 'security.blocked')),
                       subtitle: Text(tr(context, 'security.blockedHint')),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const AppIcon(LucideIcons.chevronRight),
                       onTap: widget.onOpenBlocked,
                     ),
                 ]),
@@ -226,8 +227,8 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     final seen = DateTime.tryParse('${s['lastSeenAt']}')?.toLocal();
     return ListTile(
       key: ValueKey('security-session-${s['id']}'),
-      leading: Icon(
-        current ? Icons.smartphone : Icons.devices_other,
+      leading: AppIcon(
+        current ? LucideIcons.smartphone : LucideIcons.monitorSmartphone,
         color: socoBlue,
       ),
       title: Text(

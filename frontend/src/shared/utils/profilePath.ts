@@ -1,6 +1,6 @@
 // Root paths belong to the application, even if an existing account has this username.
 const reserved = new Set([
-  "chat", "contacts", "discover", "marketplace", "feed", "profile", "notifications",
+  "travel", "chat", "contacts", "discover", "marketplace", "feed", "profile", "notifications",
   "calls", "settings", "search", "users", "posts", "stories", "api", "admin",
   "login", "register", "auth", "assets", "static", "favicon.ico", "robots.txt",
   "manifest.json", "manifest.webmanifest", "service-worker.js", "sw.js", "index.html", "offline.html", "push",
@@ -14,15 +14,30 @@ export function isRootProfileUsername(username: string): boolean {
   return /^[a-z0-9._-]{3,64}$/.test(username) && !reserved.has(username) && !/^\.+$/.test(username);
 }
 
+/** Profile sub-pages, Facebook style: /:username/about, /:username/settings/privacy. */
+export const PROFILE_SUBPATHS = [
+  "posts", "about", "friends", "photos", "videos", "travel", "places",
+  "settings", "settings/edit", "settings/privacy", "settings/blocked",
+] as const;
+export type ProfileSubpath = typeof PROFILE_SUBPATHS[number];
+const subpathPattern = "(?:/(posts|about|friends|photos|videos|travel|places|settings(?:/(?:edit|privacy|blocked))?))?";
+
 /** Existing accounts with reserved/legacy names retain their explicit /users route. */
-export function profilePath(username: string): string {
+export function profilePath(username: string, subpath?: ProfileSubpath | null): string {
   const normalized = username.toLowerCase();
-  return isRootProfileUsername(normalized) ? "/" + encodeURIComponent(normalized) : "/users/" + encodeURIComponent(username);
+  const base = isRootProfileUsername(normalized) ? "/" + encodeURIComponent(normalized) : "/users/" + encodeURIComponent(username);
+  return subpath ? base + "/" + subpath : base;
+}
+
+export function profileSubpathFromPath(pathname: string): ProfileSubpath | null {
+  const match = new RegExp("^/(?:users/)?[^/]+" + subpathPattern + "/?$", "i").exec(pathname);
+  const subpath = match?.[1]?.toLowerCase();
+  return subpath ? subpath as ProfileSubpath : null;
 }
 
 export function profileUsernameFromPath(pathname: string): string | null {
-  const legacy = /^\/users\/([^/]+)\/?$/i.exec(pathname);
-  const root = /^\/([^/]+)\/?$/.exec(pathname);
+  const legacy = new RegExp("^/users/([^/]+)" + subpathPattern + "/?$", "i").exec(pathname);
+  const root = new RegExp("^/([^/]+)" + subpathPattern + "/?$", "i").exec(pathname);
   const match = legacy ?? root;
   if (!match) return null;
   try {

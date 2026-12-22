@@ -237,7 +237,10 @@ void main() {
   ) async {
     final api = await openUnreadNotifications(tester);
     final unread = find.byKey(const ValueKey('notification-filter-unread'));
-    final filters = find.ancestor(of: unread, matching: find.byType(Scrollable));
+    final filters = find.ancestor(
+      of: unread,
+      matching: find.byType(Scrollable),
+    );
     final mentions = find.byKey(const ValueKey('notification-filter-mentions'));
     await tester.scrollUntilVisible(mentions, 180, scrollable: filters.first);
     await tester.tap(mentions.hitTestable());

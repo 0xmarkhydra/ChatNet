@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/soco_nav_icons.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 import 'package:soco/presentation/soco_bottom_navigation.dart';
@@ -85,7 +87,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('DS-007 OLED dock uses FigCraft colors and keeps five tabs', (
+  testWidgets('DS-007 OLED dock uses FigCraft colors and keeps six tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -113,7 +115,9 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            widget is Text && widget.style?.color == SocoDarkColors.navMuted,
+            (widget is SocoNavIcon &&
+                widget.color == SocoDarkColors.navMuted) ||
+            (widget is AppIcon && widget.color == SocoDarkColors.navMuted),
       ),
       findsNWidgets(4),
     );

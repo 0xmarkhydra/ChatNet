@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type communityFields struct {
@@ -26,6 +27,11 @@ type communityProfile struct {
 	Rules       string `json:"rules"`
 	Visibility  string `json:"visibility"`
 	MemberCount int    `json:"memberCount"`
+	Approval    bool   `json:"approval,omitempty"`
+	Role        string `json:"role,omitempty"`
+	CanEdit     bool   `json:"canEdit,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
 }
 
 func validCommunityFields(v communityFields) bool {
@@ -39,11 +45,20 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v communityProfile
-	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_rules,c.group_visibility,
-   (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id)
-   FROM conversations c WHERE c.id=$1 AND c.type='group'
-   AND EXISTS(SELECT 1 FROM conversation_members WHERE conversation_id=c.id AND user_id=$2)`, id, claims.UserID).
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount)
+	var settings groupGovernanceSettings
+	var avatar string
+	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,
+   CASE WHEN m.role IS NOT NULL THEN c.group_rules ELSE '' END,c.group_visibility,
+   (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id),
+   COALESCE(m.role,''),COALESCE(gs.admin_can_edit_info,TRUE),COALESCE(c.group_avatar_ref,''),
+   EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$2 AND status='pending')
+   FROM conversations c
+   LEFT JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$2
+   LEFT JOIN group_settings gs ON gs.conversation_id=c.id
+   WHERE c.id=$1 AND c.type='group' AND (m.role IS NOT NULL OR
+     ($3::boolean AND c.group_visibility='public' AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+       (b.blocker_id=$2 AND b.blocked_id=c.created_by) OR (b.blocked_id=$2 AND b.blocker_id=c.created_by))))`, id, claims.UserID, r.URL.Query().Get("preview") == "1").
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount, &v.Role, &settings.AdminCanEditInfo, &avatar, &v.Pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "group not found")
 		return
@@ -51,6 +66,10 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.Error(w, 500, "cannot load group")
 		return
+	}
+	v.CanEdit = groupPermission(v.Role, settings, "edit")
+	if v.Role != "" && avatar != "" && s.storage != nil && s.storage.Configured() {
+		v.AvatarURL, _ = s.storage.SignedGetURL(avatar, time.Hour)
 	}
 	httpx.JSON(w, 200, v)
 }
@@ -61,7 +80,7 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b communityFields
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil || !validCommunityFields(b) {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&b) != nil || !validCommunityFields(b) {
 		httpx.Error(w, 400, "invalid community fields")
 		return
 	}
@@ -99,9 +118,17 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, v)
 }
 func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
+	s.listCommunities(w, r, false)
+}
+func (s *server) listJoinedCommunities(w http.ResponseWriter, r *http.Request) {
+	s.listCommunities(w, r, true)
+}
+func (s *server) listCommunities(w http.ResponseWriter, r *http.Request, joined bool) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len([]rune(q)) > 100 {
+	topic := strings.TrimSpace(r.URL.Query().Get("topic"))
+	facets := r.URL.Query().Get("facets") == "1"
+	if len([]rune(q)) > 100 || len([]rune(topic)) > 100 {
 		httpx.Error(w, 400, "search too long")
 		return
 	}
@@ -114,29 +141,64 @@ func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_visibility,
-  (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id)
-  FROM conversations c WHERE c.type='group' AND c.group_visibility='public'
-  AND ($1::text='' OR strpos(lower(COALESCE(c.name,'')),lower($1))>0 OR strpos(lower(c.group_topic),lower($1))>0)
-  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE c.created_by IS NOT NULL AND
-  ((b.blocker_id=$3 AND b.blocked_id=c.created_by) OR (b.blocked_id=$3 AND b.blocker_id=c.created_by)))
-  ORDER BY c.id DESC LIMIT $2`, q, limit, claims.UserID)
+	var before int64
+	if r.URL.Query().Has("before") {
+		n, err := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		if err != nil || n < 1 {
+			httpx.Error(w, 400, "invalid cursor")
+			return
+		}
+		before = n
+	}
+	suggestions := !joined && r.URL.Query().Get("suggested") == "1"
+	rows, err := s.db.Query(r.Context(), `WITH eligible AS NOT MATERIALIZED (
+ SELECT c.id,c.name,c.group_description,c.group_topic,c.group_visibility,COALESCE(m.role,'') AS member_role
+ FROM conversations c LEFT JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$3
+ WHERE c.type='group' AND (($8::boolean AND m.user_id IS NOT NULL) OR (NOT $8 AND c.group_visibility='public'))
+
+  AND (NOT $5::boolean OR (
+    m.user_id IS NULL
+    AND NOT EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$3 AND status='pending')
+  ))
+  AND ($1::text='' OR strpos(lower(COALESCE(c.name,'')),lower($1))>0 OR strpos(lower(c.group_topic),lower($1))>0 OR ($5 AND strpos(lower(c.group_description),lower($1))>0))
+  AND ($8 OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE c.created_by IS NOT NULL AND
+  ((b.blocker_id=$3 AND b.blocked_id=c.created_by) OR (b.blocked_id=$3 AND b.blocker_id=c.created_by))))
+ ), page AS (
+ SELECT * FROM eligible WHERE ($4::bigint=0 OR id<$4) AND ($6::text='' OR btrim(group_topic)=$6)
+ ORDER BY id DESC LIMIT $2
+ )
+ SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_visibility,
+ (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id), COALESCE(gs.require_approval,FALSE),c.member_role,
+ EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$3 AND status='pending'),
+ CASE WHEN $7::boolean AND row_number() OVER (ORDER BY c.id DESC)=1 THEN
+ ARRAY(SELECT btrim(group_topic) FROM eligible WHERE btrim(group_topic)<>'' GROUP BY 1 ORDER BY count(*) DESC,1 LIMIT 40) END
+ FROM page c LEFT JOIN group_settings gs ON gs.conversation_id=c.id
+ ORDER BY c.id DESC`, q, limit, claims.UserID, before, suggestions, topic, facets && before == 0, joined)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load communities")
 		return
 	}
 	defer rows.Close()
 	list := []communityProfile{}
+	var topics []string
 	for rows.Next() {
 		var v communityProfile
-		if rows.Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Visibility, &v.MemberCount) != nil {
+		var labels []string
+		if rows.Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Visibility, &v.MemberCount, &v.Approval, &v.Role, &v.Pending, &labels) != nil {
 			httpx.Error(w, 500, "cannot load communities")
 			return
+		}
+		if labels != nil {
+			topics = labels
 		}
 		list = append(list, v)
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, 500, "cannot load communities")
+		return
+	}
+	if facets {
+		httpx.JSON(w, 200, map[string]any{"items": list, "topics": topics})
 		return
 	}
 	httpx.JSON(w, 200, list)

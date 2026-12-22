@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -50,7 +51,7 @@ class InboxStoriesStrip extends ConsumerWidget {
                 color: dark ? SocoDarkColors.surfaceSoft : socoSoftBlue,
                 border: Border.all(color: accent.withValues(alpha: .4)),
               ),
-              child: Icon(Icons.add, color: accent, size: 22),
+              child: AppIcon(LucideIcons.plus, color: accent, size: 22),
             ),
           ),
           for (final entry in authors.entries)

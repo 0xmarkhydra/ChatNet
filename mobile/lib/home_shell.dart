@@ -6,10 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
+import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
@@ -22,7 +25,10 @@ import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
-import 'market_screen.dart';
+
+import 'package:soco/features/market/market.dart';
+
+import 'features/profile/profile.dart' show TravelScreen;
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -46,14 +52,18 @@ class HomeShell extends ConsumerStatefulWidget {
   final ValueChanged<String> onLocaleChanged;
 
   @override
-  ConsumerState<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => HomeShellState();
 }
 
-class _HomeShellState extends ConsumerState<HomeShell> {
+class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
-  int _interpretationRequest = 0;
+  // Where the user left the floating interpretation button (null = default).
+  Offset? _shortcutPosition;
+  // The live interpreter modal is up; the shortcut steps aside meanwhile.
+  bool _liveInterpretationOpen = false;
+  final int _interpretationRequest = 0;
   bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
@@ -152,7 +162,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           },
           onOpenFeedPost: (postId) {
             Navigator.of(routeContext).pop();
-            _openFeedPost(postId);
+            openFeedPost(postId);
           },
         ),
       ),
@@ -255,7 +265,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       delta: delta,
       isUserDrag: isUserDrag,
       isDirectWheel: isDirectFeedWheel,
-      isChat: tab == SocoTab.chat,
+      isChat: tab == SocoTab.chat || tab == SocoTab.contacts,
       hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
       source: source,
     )) {
@@ -272,11 +282,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // A genuine reverse finger drag or upward wheel/trackpad event can occur
   // while the inbox is clamped at an edge, producing no scroll notification.
   // Reveal both bars together without changing the list's scroll position.
-  void _revealMobileChatChrome() {
+  void _revealMobileChrome() {
     if (!_hideChromeOnScroll ||
         !mounted ||
-        tab != SocoTab.chat ||
-        conversationOpen) {
+        (tab != SocoTab.contacts &&
+            (tab != SocoTab.chat || conversationOpen))) {
       return;
     }
     if (_scrollChrome.reveal()) setState(() {});
@@ -505,12 +515,28 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  void _openInterpretation() {
-    _select(SocoTab.discover.index);
-    setState(() {
-      _interpretationRequest++;
-      _exploreInterpretationSelected = true;
-    });
+  /// Like the web app, the interpreter opens as a modal over the current
+  /// page, so closing it returns the user to where they were.
+  Future<void> _openInterpretation() async {
+    if (_liveInterpretationOpen) return;
+    final preferred = ref
+        .read(preferencesProvider)
+        .value
+        ?.targetLanguage
+        .trim()
+        .toLowerCase();
+    setState(() => _liveInterpretationOpen = true);
+    try {
+      await showLiveInterpretation(
+        context,
+        widget.api,
+        initialTarget: preferred == null || preferred.isEmpty
+            ? 'vi'
+            : preferred,
+      );
+    } finally {
+      if (mounted) setState(() => _liveInterpretationOpen = false);
+    }
   }
 
   void _openChat(Json room) {
@@ -525,7 +551,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     });
   }
 
-  void _openFeedPost(int postId) {
+  void openFeedPost(int postId) {
     ref.read(mobileShellProvider.notifier).select(SocoTab.feed);
     setState(() {
       requestedPostId = postId;
@@ -549,7 +575,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       widget.api,
       store: notificationStore,
       onOpenConversation: _openChat,
-      onOpenPost: _openFeedPost,
+      onOpenPost: openFeedPost,
       onOpenInvitations: _openInvitations,
     );
   }
@@ -567,6 +593,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.market => 'Tìm sản phẩm',
     SocoTab.discover => 'Tìm địa điểm quanh đây',
     SocoTab.profile => '',
+    SocoTab.travel => '',
   };
 
   // Screens that are neither shown nor just hidden keep their last built
@@ -664,7 +691,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 _onMobileScroll(notification, source: source);
               }
             },
-            onMobileReverseScroll: _revealMobileChatChrome,
+            onMobileReverseScroll: _revealMobileChrome,
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
           ),
@@ -677,6 +704,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.contacts ? search : '',
             visible: tab == SocoTab.contacts,
+            mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
+            headerSearch:
+                compact && tab == SocoTab.contacts && _mobileSearchOpen
+                ? _expandedHeaderSearch()
+                : null,
+            onMobileReverseScroll: _revealMobileChrome,
             onOpenConversation: _openChat,
             onAddFriend: _createChat,
             onCreateGroup: _createChat,
@@ -747,7 +780,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onConnect: _connectProfile,
             onLocaleChanged: widget.onLocaleChanged,
             onNotifications: _showNotifications,
-            onOpenPost: _openFeedPost,
+            onOpenPost: openFeedPost,
             onOpenContacts: () => _select(SocoTab.contacts.index),
             onOpenConversation: _openChat,
             onCreatePost: () {
@@ -768,7 +801,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
             visible: tab == SocoTab.discover,
-            hideHeader: _chromeHidden || _mobileSearchOpen,
+            hideHeader: _chromeHidden && !_mobileSearchOpen,
+            headerSearch:
+                compact && tab == SocoTab.discover && _mobileSearchOpen
+                ? _expandedHeaderSearch()
+                : null,
             interpretationRequest: _interpretationRequest,
             interpretationBottomInset: compact ? 86 : 0,
             onCategoryChanged: (category) {
@@ -784,7 +821,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onOpenMarket: () => _select(SocoTab.market.index),
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
-            onOpenPost: _openFeedPost,
+            onOpenPost: openFeedPost,
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.travel,
+          compact,
+          () => Padding(
+            // Keeps the page clear of the floating dock.
+            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
+            child: TravelScreen(
+              key: const ValueKey('travel'),
+              api: widget.api,
+              onOpenPost: openFeedPost,
+            ),
           ),
         ),
       ],
@@ -807,288 +857,150 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       Theme.of(context).brightness == Brightness.dark ? dark : light;
 
   Widget _header(bool compact) {
-    if (compact && tab == SocoTab.chat) return _inboxHeader();
-    if (compact &&
-        (tab == SocoTab.contacts || tab == SocoTab.discover) &&
-        !_mobileSearchOpen) {
-      return const SizedBox.shrink(key: ValueKey('web-appbar'));
+    if (compact) {
+      final market = tab == SocoTab.market;
+      return MobilePageHeader(
+        title: tr(context, market ? 'explore.marketTitle' : 'nav.feed'),
+        expandedSearch: _mobileSearchOpen ? _expandedHeaderSearch() : null,
+        actions: market
+            ? _marketHeaderActions()
+            : _headerActions(compact: true),
+        search: market
+            ? null
+            : MobileHeaderSearchPrompt(
+                key: const ValueKey('header-search-open'),
+                label: tr(context, 'common.search'),
+                onTap: _openMobileSearch,
+              ),
+      );
     }
     return Container(
       key: const ValueKey('web-appbar'),
-      height: compact ? 68 : 76,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: _shellColor(
-          compact && tab != SocoTab.feed ? socoCanvas : Colors.white,
-          compact ? SocoDarkColors.canvas : SocoDarkColors.surface,
+        color: _shellColor(Colors.white, SocoDarkColors.surface),
+        border: Border(
+          bottom: BorderSide(
+            color: _shellColor(const Color(0xFFE9EDF5), SocoDarkColors.line),
+          ),
         ),
-        border: compact
-            ? null
-            : Border(
-                bottom: BorderSide(
-                  color: _shellColor(
-                    const Color(0xFFE9EDF5),
-                    SocoDarkColors.line,
-                  ),
-                ),
-              ),
       ),
-      child: compact && _mobileSearchOpen
-          ? _expandedHeaderSearch()
-          : Row(
-              children: [
-                if (compact && tab == SocoTab.feed)
-                  MobileSearchAction(
-                    key: const ValueKey('header-search-open'),
-                    onPressed: _openMobileSearch,
-                  ),
-                if (!compact || tab != SocoTab.feed) ...[
-                  SocoLogo(size: compact ? 32 : 40),
-                  const SizedBox(width: 10),
-                ],
-                if (compact)
-                  Expanded(
-                    child: Text(
-                      switch (tab) {
-                        SocoTab.feed => tr(context, 'nav.feed'),
-                        SocoTab.market => 'Chợ Sovo',
-                        SocoTab.profile => 'Cá nhân',
-                        SocoTab.discover => 'Quanh đây',
-                        _ => 'Sovo',
-                      },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: tab == SocoTab.feed
-                          ? TextAlign.center
-                          : TextAlign.start,
-                      style: TextStyle(
-                        fontSize: tab == SocoTab.feed ? 18 : 24,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.4,
-                        color: _shellColor(socoNavy, SocoDarkColors.ink),
-                      ),
-                    ),
-                  )
-                else
-                  const GradientText(
-                    'Sovo',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
-                  ),
-                if (!compact && hint.isNotEmpty) ...[
-                  const SizedBox(width: 26),
-                  Expanded(child: _searchField()),
-                ],
-                if (!compact) const Spacer(),
-                if (compact && tab == SocoTab.market)
-                  ..._marketHeaderActions()
-                else
-                  ..._headerActions(compact: compact),
-                if (compact && tab != SocoTab.market && tab != SocoTab.feed)
-                  MobileSearchAction(
-                    key: const ValueKey('header-search-open'),
-                    onPressed: _openMobileSearch,
-                  ),
-              ],
-            ),
+      child: Row(
+        children: [
+          const SocoLogo(size: 40),
+          const SizedBox(width: 10),
+          const GradientText(
+            'Sovo',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+          ),
+          if (hint.isNotEmpty) ...[
+            const SizedBox(width: 26),
+            Expanded(child: _searchField()),
+          ],
+          const Spacer(),
+          ..._headerActions(),
+        ],
+      ),
     );
   }
 
-  Widget _inboxHeader({VoidCallback? onRestorePicker}) {
-    final titleColor = _shellColor(socoNavy, SocoDarkColors.ink);
-    final controlColor = _shellColor(Colors.white, SocoDarkColors.surface);
-    final controlBorder = _shellColor(socoLine, SocoDarkColors.line);
-    Widget circleButton({
-      Key? key,
-      required String tooltip,
-      required VoidCallback onPressed,
-      VoidCallback? onLongPress,
-      required Widget icon,
-    }) => Tooltip(
-      message: tooltip,
-      child: Material(
-        color: controlColor,
-        shape: CircleBorder(side: BorderSide(color: controlBorder)),
-        child: InkWell(
-          key: key,
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          onLongPress: onLongPress,
-          child: SizedBox.square(dimension: 44, child: Center(child: icon)),
+  Widget _inboxHeader({VoidCallback? onRestorePicker}) => MobilePageHeader(
+    title: tr(context, 'nav.chat'),
+    expandedSearch: tab == SocoTab.chat && _mobileSearchOpen
+        ? _expandedHeaderSearch()
+        : null,
+    actions: [
+      _notificationButton(key: const ValueKey('header-notifications')),
+      MobileHeaderMenu(
+        key: ValueKey('mobile-chat-menu'),
+        tooltip: tr(context, 'chat.menu'),
+        title: 'Tùy chọn hội thoại',
+        onSelected: (action) {
+          switch (action) {
+            case 'create':
+              _createChat();
+            case 'folder-create':
+              setState(() => createFolderRequest++);
+            case 'folders':
+              setState(() => folderMenuRequest++);
+            case 'restore-picker':
+              onRestorePicker?.call();
+            case 'qr':
+              _showQr(initialScan: true);
+            case 'notifications':
+              _showNotifications();
+            case 'settings':
+              _select(SocoTab.profile.index);
+              _resetSearchScope();
+              setState(() => profileSettingsRequest++);
+          }
+        },
+        items: [
+          const MobileHeaderMenuItem(
+            'create',
+            'Tạo mới',
+            LucideIcons.messageSquarePlus,
+            key: ValueKey('quick-create'),
+          ),
+          const MobileHeaderMenuItem(
+            'folder-create',
+            'Tạo thư mục',
+            Icons.create_new_folder_outlined,
+          ),
+          const MobileHeaderMenuItem(
+            'folders',
+            'Quản lý thư mục',
+            Icons.folder_outlined,
+          ),
+          if (onRestorePicker != null)
+            const MobileHeaderMenuItem(
+              'restore-picker',
+              'Thu gọn cột avatar',
+              Icons.swap_horiz_rounded,
+            ),
+        ],
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: socoBlue,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const AppIcon(
+            LucideIcons.squarePen,
+            size: 19,
+            color: Colors.white,
+          ),
         ),
       ),
-    );
-    return Container(
-      key: const ValueKey('web-appbar'),
-      color: _shellColor(socoCanvas, SocoDarkColors.canvas),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: tab == SocoTab.chat && _mobileSearchOpen
-          ? SizedBox(height: 48, child: _expandedHeaderSearch())
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 44,
-                  child: Row(
-                    children: [
-                      const SocoLogo(size: 32),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          tr(context, 'nav.chat'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            color: titleColor,
-                            letterSpacing: -.4,
-                          ),
-                        ),
-                      ),
-                      circleButton(
-                        key: const ValueKey('global-interpretation-shortcut'),
-                        tooltip:
-                            "${tr(context, 'calls.ambientTab')} · ${tr(context, 'contacts.scanQr')}",
-                        onPressed: _openInterpretation,
-                        onLongPress: () => _showQr(initialScan: true),
-                        icon: AppIcon(
-                          LucideIcons.languages,
-                          size: 18,
-                          color: _shellColor(
-                            socoBlue,
-                            SocoDarkColors.accentText,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      circleButton(
-                        key: const ValueKey('header-notifications'),
-                        tooltip: 'Thông báo',
-                        onPressed: _showNotifications,
-                        icon: ListenableBuilder(
-                          listenable: notificationStore,
-                          builder: (context, _) => Badge(
-                            key: const ValueKey('header-notification-badge'),
-                            isLabelVisible: notificationStore.unread > 0,
-                            label: Text(
-                              notificationStore.unread > 99
-                                  ? '99+'
-                                  : '${notificationStore.unread}',
-                            ),
-                            backgroundColor: socoBlue,
-                            child: const SocoIcon(SocoIconType.bell, size: 20),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      MobileHeaderMenu(
-                        key: const ValueKey('mobile-chat-menu'),
-                        tooltip: 'Menu hội thoại',
-                        title: 'Tùy chọn hội thoại',
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: socoBlue,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.edit_square,
-                            size: 19,
-                            color: Colors.white,
-                          ),
-                        ),
-                        onSelected: (action) {
-                          switch (action) {
-                            case 'create':
-                              _createChat();
-                            case 'folder-create':
-                              setState(() => createFolderRequest++);
-                            case 'folders':
-                              setState(() => folderMenuRequest++);
-                            case 'restore-picker':
-                              onRestorePicker?.call();
-                            case 'qr':
-                              _showQr(initialScan: true);
-                            case 'notifications':
-                              _showNotifications();
-                            case 'settings':
-                              _select(SocoTab.profile.index);
-                              _resetSearchScope();
-                              setState(() => profileSettingsRequest++);
-                          }
-                        },
-                        items: [
-                          const MobileHeaderMenuItem(
-                            'create',
-                            'Tạo mới',
-                            Icons.add_comment_outlined,
-                            key: ValueKey('quick-create'),
-                          ),
-                          const MobileHeaderMenuItem(
-                            'folder-create',
-                            'Tạo thư mục',
-                            Icons.create_new_folder_outlined,
-                          ),
-                          const MobileHeaderMenuItem(
-                            'folders',
-                            'Quản lý thư mục',
-                            Icons.folder_outlined,
-                          ),
-                          if (onRestorePicker != null)
-                            const MobileHeaderMenuItem(
-                              'restore-picker',
-                              'Thu gọn cột avatar',
-                              Icons.swap_horiz_rounded,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (MediaQuery.sizeOf(context).height >= 680) ...[
-                  _travelBanner(),
-                  const SizedBox(height: 8),
-                ],
-                InkWell(
-                  key: const ValueKey('header-search-open'),
-                  borderRadius: BorderRadius.circular(22),
-                  onTap: _openMobileSearch,
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: controlColor,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: controlBorder),
-                    ),
-                    child: Row(
-                      children: [
-                        SocoIcon(SocoIconType.search, size: 19),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Tìm kiếm người quen, hội thoại...',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: _shellColor(
-                                const Color(0xFF64748B),
-                                SocoDarkColors.muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
+    ],
+    banner: MediaQuery.sizeOf(context).height >= 680 ? _travelBanner() : null,
+    search: MobileHeaderSearchPrompt(
+      key: const ValueKey('header-search-open'),
+      label: tr(context, 'home.searchChats'),
+      onTap: _openMobileSearch,
+    ),
+  );
+
+  Widget _notificationButton({Key? key, ButtonStyle? style}) => IconButton(
+    key: key,
+    tooltip: tr(context, 'home.notifications'),
+    style: style,
+    onPressed: _showNotifications,
+    icon: ListenableBuilder(
+      listenable: notificationStore,
+      builder: (context, _) => Badge(
+        key: const ValueKey('header-notification-badge'),
+        isLabelVisible: notificationStore.unread > 0,
+        label: Text(
+          notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
+        ),
+        backgroundColor: socoBlue,
+        child: const SocoIcon(SocoIconType.bell, size: 20),
+      ),
+    ),
+  );
 
   Widget _expandedHeaderSearch() => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
@@ -1124,84 +1036,37 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  List<Widget> _marketHeaderActions() {
-    Widget circle(
-      Key key,
-      String tip,
-      IconData icon,
-      VoidCallback onTap, {
-      bool filled = false,
-    }) => Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: Tooltip(
-        message: tip,
-        child: Material(
-          color: filled ? socoBlue : Colors.white,
-          shape: CircleBorder(
-            side: BorderSide(color: filled ? socoBlue : socoLine),
-          ),
-          child: InkWell(
-            key: key,
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: 40,
-              child: Icon(
-                icon,
-                size: 20,
-                color: filled ? Colors.white : socoBlue,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return [
-      circle(
-        const ValueKey('market-header-cart'),
-        'Giỏ hàng',
-        Icons.shopping_cart_outlined,
-        () => _openMarketSection(MarketSection.cart),
-      ),
-      circle(
-        const ValueKey('market-header-sell'),
-        'Bán hàng',
-        Icons.add_rounded,
-        () => _openMarketSection(MarketSection.sell),
-        filled: true,
-      ),
-    ];
-  }
+  List<Widget> _marketHeaderActions() => [
+    IconButton(
+      key: const ValueKey('market-header-cart'),
+      tooltip: tr(context, 'market.cart'),
+      onPressed: () => _openMarketSection(MarketSection.cart),
+      icon: const AppIcon(LucideIcons.shoppingCart),
+    ),
+    IconButton(
+      key: const ValueKey('market-header-sell'),
+      tooltip: tr(context, 'market.sell'),
+      style: MobilePageHeader.actionStyle(context, primary: true),
+      onPressed: () => _openMarketSection(MarketSection.sell),
+      icon: const AppIcon(LucideIcons.plus),
+    ),
+  ];
 
   List<Widget> _headerActions({bool compact = false}) {
-    final style = IconButton.styleFrom(
-      foregroundColor: socoBlue,
-      backgroundColor: Colors.transparent,
-      hoverColor: socoSoftBlue,
-      minimumSize: const Size.square(44),
-      maximumSize: const Size.square(44),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-    final bell = IconButton(
-      tooltip: 'Thông báo',
-      style: style,
-      onPressed: _showNotifications,
-      icon: ListenableBuilder(
-        listenable: notificationStore,
-        builder: (context, _) => Badge(
-          key: const ValueKey('header-notification-badge'),
-          isLabelVisible: notificationStore.unread > 0,
-          label: Text(
-            notificationStore.unread > 99
-                ? '99+'
-                : '${notificationStore.unread}',
-          ),
-          backgroundColor: socoBlue,
-          child: const SocoIcon(SocoIconType.bell, size: 20),
-        ),
-      ),
-    );
+    final style = compact
+        ? MobilePageHeader.actionStyle(context)
+        : IconButton.styleFrom(
+            foregroundColor: socoBlue,
+            backgroundColor: Colors.transparent,
+            hoverColor: socoSoftBlue,
+            minimumSize: const Size.square(44),
+            maximumSize: const Size.square(44),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          );
+    final bell = _notificationButton(style: style);
     if (compact && tab == SocoTab.feed) {
       return [
         IconButton(
@@ -1214,7 +1079,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
           tooltip: tr(context, 'feed.communities'),
         ),
-        FeedRecoveryAction(api: widget.api, style: style),
+        if (FeedRecoveryAccess.available(widget.api))
+          FeedRecoveryAction(api: widget.api, style: style),
         bell,
       ];
     }
@@ -1412,7 +1278,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
-        final headerHeight = compact ? 68.0 : 76.0;
+        final headerHeight = !compact
+            ? 76.0
+            : tab == SocoTab.feed && !_mobileSearchOpen
+            ? MobilePageHeader.withSearch
+            : MobilePageHeader.height;
         final chromeDuration =
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
@@ -1471,12 +1341,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         Column(
                           children: [
                             if (_showsHeader &&
-                                !(compact &&
-                                    (tab == SocoTab.chat ||
-                                        tab == SocoTab.profile ||
-                                        ((tab == SocoTab.contacts ||
-                                                tab == SocoTab.discover) &&
-                                            !_mobileSearchOpen))))
+                                tab != SocoTab.travel &&
+                                (!compact ||
+                                    tab == SocoTab.feed ||
+                                    tab == SocoTab.market))
                               AnimatedContainer(
                                 key: const ValueKey('mobile-header-slot'),
                                 duration: chromeDuration,
@@ -1522,6 +1390,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                 onNotification: (notification) {
                                   if (compact &&
                                       tab != SocoTab.chat &&
+                                      tab != SocoTab.travel &&
                                       !(tab == SocoTab.profile &&
                                           _profileFullscreen) &&
                                       notification.depth == 0) {
@@ -1546,7 +1415,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           ],
                         ),
                         if (!compact &&
+                            !_liveInterpretationOpen &&
                             tab != SocoTab.profile &&
+                            tab != SocoTab.travel &&
                             !(tab == SocoTab.discover &&
                                 _exploreInterpretationSelected))
                           Positioned(
@@ -1561,6 +1432,28 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               tooltip: tr(context, 'calls.ambientTab'),
                               onPressed: _openInterpretation,
                               child: const AppIcon(LucideIcons.languages),
+                            ),
+                          ),
+                        // Draggable live-interpretation button on phones. It
+                        // settles on a side edge, slides away while the user
+                        // scrolls down to read, and stays off Profile and open
+                        // chats so it never covers a conversation.
+                        if (compact &&
+                            !_liveInterpretationOpen &&
+                            tab != SocoTab.profile &&
+                            !(tab == SocoTab.chat && conversationOpen) &&
+                            !(tab == SocoTab.discover &&
+                                _exploreInterpretationSelected))
+                          Positioned.fill(
+                            child: InterpretationShortcut(
+                              topInset: headerHeight,
+                              bottomInset: navBottom + 74 + 4,
+                              position: _shortcutPosition,
+                              onMoved: (point) =>
+                                  setState(() => _shortcutPosition = point),
+                              onPressed: _openInterpretation,
+                              tooltip: tr(context, 'calls.ambientTab'),
+                              tucked: _chromeHidden && !_mobileSearchOpen,
                             ),
                           ),
                         if (compact &&

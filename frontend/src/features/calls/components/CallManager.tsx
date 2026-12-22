@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isE2EESupported } from 'livekit-client'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { AsyncSectionFallback } from '../../../shared/ui/AsyncSectionFallback'
+import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
 import { ShieldCheck, X } from 'lucide-react'
 import {
   createCall, declineCall, getCurrentCalls,
@@ -8,13 +10,23 @@ import {
 import { isDesktopBuild } from '../../../platform/desktop'
 import { requireDesktopMedia } from '../../../platform/desktopMedia'
 import IncomingCallDialog from './IncomingCallDialog'
-import SecureCallRoom from './SecureCallRoom'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import type { CallLaunchDetail } from './CallHeaderActions'
 import { notifyDesktopCall, dismissDesktopCall } from '../../notifications'
 import { friendlyCallError } from '../lib/callErrors'
-import { useUiTranslation } from '@/shared/i18n/locale'
 import '../styles/call.css'
+
+const loadSecureCallRoom = () => import('./SecureCallRoom')
+const SecureCallRoom = lazy(loadSecureCallRoom)
+
+async function supportsSecureCalls() {
+  if (!window.isSecureContext) return false
+  const { isE2EESupported } = await import('livekit-client')
+  if (!isE2EESupported()) return false
+  // Do not create or accept a call until its media implementation has loaded.
+  await loadSecureCallRoom()
+  return true
+}
 
 type ConversationLite = { id: number; name: string; type: 'direct' | 'group'; otherUsername?: string; blocked?: boolean }
 
@@ -49,6 +61,10 @@ export default function CallManager({
 
   // Every poll returns a new object for the same call, so only a new call id may notify again.
   const latestIncoming = useLatest(incoming)
+  const latestActive = useLatest(active)
+  const visit = useRef(0)
+  const launchBusy = useRef(false)
+  useEffect(() => () => { visit.current += 1; launchBusy.current = false }, [sessionId, userId])
   const incomingId = incoming?.id
   useEffect(() => {
     const call = latestIncoming.current
@@ -125,19 +141,25 @@ export default function CallManager({
   })
 
   async function startCall(conversationId: number, mediaType: CallMediaType) {
-    if (busy || active) return
+    if (busy || active || launchBusy.current) return
     if (conversationMap.get(conversationId)?.blocked) {
       setError('Không thể gọi khi cuộc hội thoại bị chặn.')
       return
     }
+    launchBusy.current = true
+    const generation = visit.current
+    const isCurrent = () => generation === visit.current && !latestActive.current
     setBusy(true)
     setError('')
     try {
-      if (!window.isSecureContext || !isE2EESupported()) {
+      const supported = await supportsSecureCalls().catch(() => { throw new Error(trUi('calls.secureConnectionFailed')) })
+      if (!isCurrent()) return
+      if (!supported) {
         throw new Error('Trình duyệt này chưa hỗ trợ cuộc gọi E2EE an toàn.')
       }
       // The lookup is best effort: a temporary read error must not prevent creating a call.
       const available = await getCurrentCalls(callRequest).catch(() => [] as CallView[])
+      if (!isCurrent()) return
       const existing = available.find((item) =>
         item.conversationId === conversationId && (item.status === 'ringing' || item.status === 'active'))
       if (existing) {
@@ -146,46 +168,57 @@ export default function CallManager({
       }
       await requireDesktopMedia('microphone')
       if (mediaType === 'video') await requireDesktopMedia('camera')
+      if (!isCurrent()) return
       try {
         const call = await createCall(callRequest, conversationId, mediaType)
+        if (generation !== visit.current) return
         userActivatedCall.current = call.id
         setIncoming(null)
         setActive(call)
       } catch (cause) {
         // Another participant can create the room between the lookup and POST.
         if (!(cause instanceof Error) || !cause.message.includes('already has an active call')) throw cause
+        if (!isCurrent()) return
         const concurrent = (await getCurrentCalls(callRequest)).find((item) =>
           item.conversationId === conversationId && (item.status === 'ringing' || item.status === 'active'))
+        if (!isCurrent()) return
         if (!concurrent) throw cause
         await joinExistingCall(concurrent)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể bắt đầu cuộc gọi.')
+      if (generation === visit.current) setError(err instanceof Error ? err.message : 'Không thể bắt đầu cuộc gọi.')
     } finally {
-      setBusy(false)
+      if (generation === visit.current) { launchBusy.current = false; setBusy(false) }
     }
   }
 
-  async function joinExistingCall(call: CallView) {
+  async function joinExistingCall(call: CallView, incomingOnly = false) {
+    const generation = visit.current
+    const isCurrent = () => generation === visit.current && !latestActive.current && (!incomingOnly || latestIncoming.current?.id === call.id)
     if (!call.configured) throw new Error('Máy chủ gọi video chưa được cấu hình.')
-    if (!window.isSecureContext || !isE2EESupported()) throw new Error('Thiết bị này chưa hỗ trợ E2EE WebRTC.')
+    const supported = await supportsSecureCalls().catch(() => { throw new Error(trUi('calls.secureConnectionFailed')) })
+    if (!isCurrent()) return
+    if (!supported) throw new Error('Thiết bị này chưa hỗ trợ E2EE WebRTC.')
     await requireDesktopMedia('microphone')
     if (call.mediaType === 'video') await requireDesktopMedia('camera')
+    if (!isCurrent()) return
     userActivatedCall.current = call.id
     setActive(call)
     setIncoming(null)
   }
 
   async function acceptIncoming() {
-    if (!incoming || busy) return
+    if (!incoming || busy || launchBusy.current) return
+    launchBusy.current = true
+    const generation = visit.current
     setBusy(true)
     setError('')
     try {
-      await joinExistingCall(incoming)
+      await joinExistingCall(incoming, true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể nhận cuộc gọi.')
+      if (generation === visit.current) setError(err instanceof Error ? err.message : 'Không thể nhận cuộc gọi.')
     } finally {
-      setBusy(false)
+      if (generation === visit.current) { launchBusy.current = false; setBusy(false) }
     }
   }
 
@@ -227,7 +260,7 @@ export default function CallManager({
     <>
       {error && !active && (
         <div className="call-global-error" role="alert">
-          <ShieldCheck size={18} /><span>{error}</span><button type="button" aria-label={trUi('common.closeNotice')} onClick={() => setError('')}><X size={17} aria-hidden="true" /></button>
+          <ShieldCheck size={18} /><span>{error}</span><button type="button" onClick={() => setError('')}><X size={17} /></button>
         </div>
       )}
 
@@ -241,6 +274,8 @@ export default function CallManager({
       )}
 
       {active && (
+        <ErrorBoundary resetKey={active.id} fallback={() => <div className="secure-call-layer"><AsyncSectionFallback title={trUi('calls.phone')} onReload={() => window.location.reload()} /></div>}>
+          <Suspense fallback={<div className="secure-call-layer"><AsyncSectionFallback title={trUi('calls.phone')} loading /></div>}>
         <SecureCallRoom
           key={active.id}
           call={active}
@@ -256,6 +291,8 @@ export default function CallManager({
           onClosed={() => { setActive(null); setIncoming(null); refresh() }}
           onError={setError}
         />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   )

@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -444,8 +445,8 @@ class UserAvatar extends StatelessWidget {
                   : resolvedImageUrl == null
                   ? group
                         ? Center(
-                            child: Icon(
-                              Icons.groups_rounded,
+                            child: AppIcon(
+                              LucideIcons.users,
                               color: Colors.white,
                               size: size * .52,
                             ),

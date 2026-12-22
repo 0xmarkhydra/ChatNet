@@ -22,6 +22,11 @@ export type NearbyPlace = {
   website?: string
 }
 
+// Leave the starting point to Google Maps so the URL only contains the destination.
+export function googleMapsDirections({ latitude, longitude }: Pick<NearbyPlace, 'latitude' | 'longitude'>) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(latitude + ',' + longitude)
+}
+
 type OverpassElement = {
   type: 'node' | 'way' | 'relation'
   id: number
@@ -95,7 +100,7 @@ function addressLabel(tags: Record<string, string>) {
   return parts.length ? parts.join(', ') : undefined
 }
 
-function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const toRadians = (value: number) => value * Math.PI / 180
   const earthRadiusKm = 6371
   const dLat = toRadians(lat2 - lat1)

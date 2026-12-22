@@ -4,7 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/soco_map_view.dart';
+import 'package:soco/features/map/presentation/soco_map_view.dart';
 
 class _MapLocationFixture extends GeolocatorPlatform {
   _MapLocationFixture(this.permission);

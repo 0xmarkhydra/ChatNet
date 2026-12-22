@@ -19,7 +19,10 @@ void main() {
       expect(attachment['url'], cover);
     }
     expect(api.user['avatarUrl'], isNull);
-    expect(createQaPreviewApi(assetsBase: origin, signedIn: false).session, isNull);
+    expect(
+      createQaPreviewApi(assetsBase: origin, signedIn: false).session,
+      isNull,
+    );
   });
 
   testWidgets('QA Preview cover uses the true JPEG asset path', (tester) async {

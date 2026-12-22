@@ -59,11 +59,11 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 	err := s.db.QueryRow(r.Context(), `SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
  p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
  EXISTS(SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=$2),
- EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
+ EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,`+postPlaceSQL+`
  FROM posts p JOIN users u ON u.id=p.user_id
  WHERE p.id=$1 AND `+feedAccessSQL, id, uid).Scan(
 		&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
-		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Liked, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt)
+		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Liked, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place)
 	if err != nil {
 		httpx.Error(w, 404, "post not found")
 		return
@@ -115,6 +115,7 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 	c, _ := authx.ClaimsFromContext(r.Context())
 	var b struct {
 		Content, Visibility, Background string
+		PlaceID                         *string       `json:"placeId"`
 		PublishLocation                 *postLocation `json:"publishLocation"`
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024))
@@ -170,7 +171,16 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		}
 		location = b.PublishLocation
 	}
-	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW(),publish_location=$6 WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID, location)
+	if b.PlaceID != nil {
+		if _, ok := postPlace(w, r, tx, *b.PlaceID, b.Visibility == "public" && communityID == nil); !ok {
+			return
+		}
+	}
+	if b.Visibility != "public" {
+		empty := ""
+		b.PlaceID = &empty
+	}
+	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW(),publish_location=$6,place_id=NULLIF(COALESCE($7::text,place_id),'') WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID, location, b.PlaceID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update post")
 		return
@@ -194,6 +204,9 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushPostMentions(id, authorName, newMentions)
+	if communityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, c.UserID)
+	}
 	s.respondPost(w, r, id, c.UserID, 200)
 }
 func (s *server) deletePost(w http.ResponseWriter, r *http.Request) {
@@ -202,14 +215,18 @@ func (s *server) deletePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := authx.ClaimsFromContext(r.Context())
-	tag, err := s.db.Exec(r.Context(), `DELETE FROM posts WHERE id=$1 AND user_id=$2`, id, c.UserID)
+	var communityID *int64
+	err := s.db.QueryRow(r.Context(), `DELETE FROM posts WHERE id=$1 AND user_id=$2 RETURNING community_id`, id, c.UserID).Scan(&communityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot delete post")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, 404, "post not found")
-		return
+	if communityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, c.UserID)
 	}
 	w.WriteHeader(204)
 }
@@ -362,7 +379,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)
-	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story") ||
+	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community") ||
 		utf8.RuneCountInString(b.Reason) < 5 || utf8.RuneCountInString(b.Reason) > 500 {
 		httpx.Error(w, 400, "invalid report")
 		return
@@ -370,6 +387,13 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	var allowed bool
 	var err error
 	switch b.TargetType {
+	case "community":
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM conversations g
+			WHERE g.id=$1 AND g.type='group' AND (
+				EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=g.id AND m.user_id=$2)
+				OR (g.group_visibility='public' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+					(b.blocker_id=$2 AND b.blocked_id=g.created_by) OR (b.blocked_id=$2 AND b.blocker_id=g.created_by)))
+			))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "post":
 		allowed = s.canReadPost(r.Context(), b.TargetID, c.UserID)
 	case "comment":

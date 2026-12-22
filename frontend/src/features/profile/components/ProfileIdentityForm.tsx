@@ -35,7 +35,7 @@ export default function ProfileIdentityForm({
   const trUi = useUiTranslation()
 
   return (
-    <form className="profile-edit-card" onSubmit={saveProfileIdentity}>
+    <form className="profile-edit-card app-mobile:mx-auto app-mobile:mt-2.5 app-mobile:mb-0 app-mobile:w-[calc(100%-24px)]" onSubmit={saveProfileIdentity}>
       <div className="profile-edit-heading">
         <div>
           <strong>{t('profile.personalInfo')}</strong>

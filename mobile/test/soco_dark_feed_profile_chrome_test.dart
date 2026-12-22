@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
-import 'package:soco/presentation/soco_nav_icons.dart';
+import 'package:soco/core/widgets/soco_nav_icons.dart';
 import 'package:soco/profile_screen.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';

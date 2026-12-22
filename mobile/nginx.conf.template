@@ -20,17 +20,6 @@ server {
         return 200 "OK\n";
     }
 
-    # Bundle TrueType/OpenType fonts with their own MIME types so Nginx
-    # can compress them without compressing arbitrary binary assets.
-    location ~* \.(ttf|otf)$ {
-        types {
-            font/ttf ttf;
-            font/otf otf;
-        }
-        gzip_types font/ttf font/otf;
-        try_files $uri =404;
-    }
-
     # Missing resources must not receive the HTML SPA shell.
     location ~ ^/(assets|canvaskit|icons)/ {
         try_files $uri =404;

@@ -26,14 +26,15 @@ type travelVisit struct {
 	FirstVisitedAt time.Time `json:"firstVisitedAt"`
 }
 type travelTrip struct {
-	ID                  string `json:"id"`
-	Title               string `json:"title"`
-	Destination         string `json:"destination"`
-	StartDate           string `json:"startDate"`
-	EndDate             string `json:"endDate"`
-	Shared              bool   `json:"shared"`
-	Current             bool   `json:"current"`
-	LookingForCompanion bool   `json:"lookingForCompanion"`
+	ID                  string           `json:"id"`
+	Title               string           `json:"title"`
+	Destination         string           `json:"destination"`
+	StartDate           string           `json:"startDate"`
+	EndDate             string           `json:"endDate"`
+	Shared              bool             `json:"shared"`
+	Current             bool             `json:"current"`
+	LookingForCompanion bool             `json:"lookingForCompanion"`
+	Cover               *travelTripCover `json:"cover,omitempty"`
 }
 type travelPassport struct {
 	IsOwner          bool          `json:"isOwner"`
@@ -99,7 +100,7 @@ func validTravelCheckin(location *postLocation, created time.Time) bool {
 	return validPostLocation(location, created) && *location.Accuracy <= 1000
 }
 func (s *server) travelCatalog(w http.ResponseWriter, r *http.Request) {
-	httpx.JSON(w, 200, map[string]any{"version": travelCatalogVersion, "countryCode": "VN", "provinces": travelProvinces, "provincesTotal": len(travelProvinces)})
+	httpx.JSON(w, 200, map[string]any{"version": travelCatalogVersion, "countryCode": "VN", "provinces": travelProvinces, "provincesTotal": len(travelProvinces), "tripCoverPresets": tripCoverPresets, "tripCoverUpload": s.storage != nil && s.storage.Configured()})
 }
 func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -162,7 +163,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		out.Trips = []travelTrip{}
 		rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
  current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
- looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date
+ looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date, cover
  FROM travel_trips WHERE user_id=$1 AND shared ORDER BY created_at DESC,id LIMIT 3`, userID)
 		if err != nil {
 			httpx.Error(w, 503, "travel passport unavailable")
@@ -170,11 +171,13 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		}
 		for rows.Next() {
 			var t travelTrip
-			if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion); err != nil {
+			var cover []byte
+			if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion, &cover); err != nil {
 				rows.Close()
 				httpx.Error(w, 503, "travel passport unavailable")
 				return
 			}
+			t.Cover = s.tripCoverRead(userID, cover)
 			out.Trips = append(out.Trips, t)
 		}
 		err = rows.Err()
@@ -184,10 +187,12 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var current travelTrip
-		err = tx.QueryRow(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+		var cover []byte
+		err = tx.QueryRow(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion,cover
  FROM travel_trips WHERE user_id=$1 AND current_trip AND ($2 OR shared)
- AND (NOW() AT TIME ZONE 'UTC')::date BETWEEN start_date AND end_date`, userID, owner).Scan(&current.ID, &current.Title, &current.Destination, &current.StartDate, &current.EndDate, &current.Shared, &current.Current, &current.LookingForCompanion)
+ AND (NOW() AT TIME ZONE 'UTC')::date BETWEEN start_date AND end_date`, userID, owner).Scan(&current.ID, &current.Title, &current.Destination, &current.StartDate, &current.EndDate, &current.Shared, &current.Current, &current.LookingForCompanion, &cover)
 		if err == nil {
+			current.Cover = s.tripCoverRead(userID, cover)
 			out.CurrentTrip = &current
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, 503, "travel passport unavailable")
@@ -275,7 +280,11 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, out)
 }
 func travelDecode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	return travelDecodeLimit(w, r, v, 4096)
+}
+
+func travelDecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
 		httpx.Error(w, 400, "invalid body")
@@ -308,6 +317,7 @@ func (s *server) updateTravelVisibility(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, 503, "travel settings unavailable")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeTrips, claims.UserID)
 	httpx.JSON(w, 200, body)
 }
 func validTravelText(v string, max int) bool {
@@ -330,10 +340,11 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid trip id")
 		return
 	}
-	var t travelTrip
-	if !travelDecode(w, r, &t) {
+	var in travelTripWrite
+	if !travelDecode(w, r, &in) {
 		return
 	}
+	t := in.travelTrip
 	if t.ID != "" && t.ID != id.String() {
 		httpx.Error(w, 400, "trip id mismatch")
 		return
@@ -350,6 +361,12 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+	cover, updateCover, err := s.tripCoverWrite(ctx, claims.UserID, in)
+	if err != nil {
+		httpx.Error(w, 400, "invalid trip cover")
+		return
+	}
+	var stored []byte
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
@@ -364,11 +381,11 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err = tx.QueryRow(ctx, `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion)
- VALUES($1,$2::uuid,$3,$4,$5::date,$6::date,$7,$8 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date,$9 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date)
- ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,destination=EXCLUDED.destination,start_date=EXCLUDED.start_date,end_date=EXCLUDED.end_date,shared=EXCLUDED.shared,current_trip=EXCLUDED.current_trip,looking_for_companion=EXCLUDED.looking_for_companion,updated_at=NOW()
- RETURNING current_trip,looking_for_companion`,
-		claims.UserID, t.ID, t.Title, t.Destination, t.StartDate, t.EndDate, t.Shared, t.Current, t.LookingForCompanion).Scan(&t.Current, &t.LookingForCompanion)
+	err = tx.QueryRow(ctx, `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion,cover)
+ VALUES($1,$2::uuid,$3,$4,$5::date,$6::date,$7,$8 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date,$9 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date,$10::jsonb)
+ ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,destination=EXCLUDED.destination,start_date=EXCLUDED.start_date,end_date=EXCLUDED.end_date,shared=EXCLUDED.shared,current_trip=EXCLUDED.current_trip,looking_for_companion=EXCLUDED.looking_for_companion,cover=CASE WHEN $11 THEN EXCLUDED.cover ELSE travel_trips.cover END,updated_at=NOW()
+ RETURNING current_trip,looking_for_companion,cover`,
+		claims.UserID, t.ID, t.Title, t.Destination, t.StartDate, t.EndDate, t.Shared, t.Current, t.LookingForCompanion, cover, updateCover).Scan(&t.Current, &t.LookingForCompanion, &stored)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -378,10 +395,32 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	if r.URL.Query().Has("place") {
+		place := r.URL.Query().Get("place")
+		if place == "" || len(place) > 48 {
+			httpx.Error(w, 400, "invalid place")
+			return
+		}
+		if _, err = tx.Exec(ctx, addTripPlaceSQL, claims.UserID, t.ID, place); err != nil {
+			httpx.Error(w, 503, "travel trip unavailable")
+			return
+		}
+		var linked bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM travel_trip_places WHERE user_id=$1 AND trip_id=$2::uuid AND place_id=$3)", claims.UserID, t.ID, place).Scan(&linked); err != nil {
+			httpx.Error(w, 503, "travel trip unavailable")
+			return
+		}
+		if !linked {
+			httpx.Error(w, 404, "place not found")
+			return
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	s.publishTravelTripUpdate(r.Context(), travelScopeTrips, claims.UserID, t.ID, false)
+	t.Cover = s.tripCoverRead(claims.UserID, stored)
 	httpx.JSON(w, 200, t)
 }
 func (s *server) deleteTravelTrip(w http.ResponseWriter, r *http.Request) {
@@ -399,10 +438,38 @@ func (s *server) deleteTravelTrip(w http.ResponseWriter, r *http.Request) {
 	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
 		return
 	}
-	_, err = s.db.Exec(r.Context(), `DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, claims.UserID, id.String())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	defer tx.Rollback(ctx)
+	// Serialize with invitations and capture recipients before cascading deletion.
+	var locked int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM travel_trips WHERE user_id=$1 AND id=$2::uuid FOR UPDATE`, claims.UserID, id.String()).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.WriteHeader(204)
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	recipients, err := travelTripRecipients(ctx, tx, claims.UserID, id.String(), false)
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, claims.UserID, id.String()); err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	s.publishTravelUpdate(r.Context(), travelScopeTrips, recipients...)
 	w.WriteHeader(204)
 }

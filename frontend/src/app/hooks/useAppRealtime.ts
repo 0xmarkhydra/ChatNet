@@ -130,6 +130,20 @@ export function useAppRealtime({
     let active = true
     const isCurrent = () => active && sessionRef.current?.sessionId === sessionId &&
       sessionRef.current.token === token
+    // Only join an in-flight scan of the same membership revision. Reconnect
+    // and privacy invalidation must start fresh, even if a scan is pending.
+    let membershipCheck: { revision: number; sequence: number } | null = null
+    const refreshMembership = (force = false) => {
+      if (!isCurrent()) return
+      const revision = membershipEventSequence.current
+      if (!force && membershipCheck?.revision === revision &&
+          membershipCheck.sequence === membershipSyncSequence.current) return
+      const request = Promise.resolve(handlers.current.reconcileConversationMemberships())
+      const check = { revision, sequence: membershipSyncSequence.current }
+      membershipCheck = check
+      const finish = () => { if (membershipCheck === check) membershipCheck = null }
+      void request.then(finish, finish)
+    }
     let hasOpened = false
     let hadConnectionError = false
     let lastSSECheckAt = 0
@@ -162,7 +176,7 @@ export function useAppRealtime({
       }))
       lastFriendPollAt = Date.now()
       void handlers.current.refreshFriendConnections()
-      void handlers.current.reconcileConversationMemberships()
+      refreshMembership(true)
     }
     events.onerror = () => {
       if (!isCurrent()) return
@@ -207,7 +221,13 @@ export function useAppRealtime({
         void handlers.current.refreshFriendConnections()
         void handlers.current.refreshPosts()
         void handlers.current.refreshStories()
-        void handlers.current.reconcileConversationMemberships()
+        refreshMembership(true)
+        return
+      }
+      if (update.type === 'travel.updated') {
+        if (update.travelScope && ['journal', 'wishes', 'private', 'trips', 'resources', 'posts'].includes(update.travelScope)) {
+          window.dispatchEvent(new CustomEvent('chatnet:travel-updated', { detail: { sessionId, scope: update.travelScope } }))
+        }
         return
       }
       if (update.type === 'conversation.typing') {
@@ -453,10 +473,10 @@ export function useAppRealtime({
     }, 20000)
     const membershipTimer = window.setInterval(() => {
       if (!isCurrent()) return
-      void handlers.current.reconcileConversationMemberships()
+      refreshMembership()
     }, 90000)
     const checkMembership = () => {
-      if (isCurrent()) void handlers.current.reconcileConversationMemberships()
+      refreshMembership()
     }
     const checkVisibleMembership = () => {
       if (isCurrent() && document.visibilityState === 'visible') {

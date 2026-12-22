@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/core/widgets/mobile_subtab_bar.dart';
+import 'package:soco/features/market/market.dart';
 import 'package:soco/theme.dart';
 
 class _CatalogFixture extends Api {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
-    if (method != 'GET')
+    if (method != 'GET') {
       throw StateError('Writes are not part of this fixture.');
+    }
     if (path == '/api/marketplace/products') {
       return {
         'products': [
@@ -45,12 +47,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final nav = tester.widget<Container>(
+      final nav = tester.widget<MobileSubtabBar>(
         find.byKey(const ValueKey('market-sub-nav')),
       );
+      expect(nav.selectedIndex, 0);
+      final productTab = find.byKey(const ValueKey('market-tab-products'));
+      expect(productTab.hitTestable(), findsOneWidget);
+      final pill = tester.widget<AnimatedContainer>(productTab);
       expect(
-        (nav.decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : Colors.white,
+        (pill.decoration! as BoxDecoration).color,
+        Theme.of(tester.element(productTab)).colorScheme.primary,
       );
       final search = find.byKey(const ValueKey('market-local-search'));
       final field = tester.widget<TextField>(search);

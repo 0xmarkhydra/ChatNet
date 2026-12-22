@@ -10,6 +10,7 @@ export const TAB_PATH: Record<Tab, string> = {
   feed: "/",
   profile: "/profile",
   notifications: "/notifications",
+  travel: "/travel",
 };
 
 export const ROUTE = {
@@ -50,6 +51,7 @@ export function fallbackPathForRoute(pathname: string): string {
     case "search": return TAB_PATH.discover;
     case "marketplace": return TAB_PATH.market;
     case "notifications": return TAB_PATH.notifications;
+    case "travel": return TAB_PATH.travel;
     default: return TAB_PATH.chat;
   }
 }

@@ -1,3 +1,4 @@
+import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 
@@ -41,7 +42,7 @@ class ConversationDetailsScreen extends StatelessWidget {
 
   void _soon(BuildContext context) => ScaffoldMessenger.of(
     context,
-  ).showSnackBar(const SnackBar(content: Text('Tính năng đang phát triển')));
+  ).showSnackBar(SnackBar(content: Text(tr(context, 'ui.comingSoon'))));
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +58,7 @@ class ConversationDetailsScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: canvas,
         foregroundColor: dark ? scheme.onSurface : null,
-        title: const Text('Thông tin hội thoại'),
+        title: Text(tr(context, 'chat.details')),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -90,16 +91,14 @@ class ConversationDetailsScreen extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              _action(context, Icons.search, 'Tìm tin', onSearch),
+              _action(context, LucideIcons.search, 'Tìm tin', onSearch),
               _action(
                 context,
-                muted
-                    ? Icons.notifications_off_outlined
-                    : Icons.notifications_none,
+                muted ? LucideIcons.bellOff : LucideIcons.bell,
                 'Tắt báo',
                 onMute,
               ),
-              _action(context, Icons.folder_outlined, 'Thư mục', onFolder),
+              _action(context, LucideIcons.folder, 'Thư mục', onFolder),
             ],
           ),
           if (content.isNotEmpty)
@@ -126,7 +125,7 @@ class ConversationDetailsScreen extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: OutlinedButton.icon(
           onPressed: onTap ?? () => _soon(context),
-          icon: Icon(icon, size: 18),
+          icon: AppIcon(icon, size: 18),
           label: Text(label),
           style: OutlinedButton.styleFrom(
             foregroundColor: dark ? scheme.secondary : socoBlue,
@@ -193,7 +192,7 @@ class ConversationDetailsScreen extends StatelessWidget {
                         rows[i].value,
                         style: TextStyle(color: secondary, fontSize: 13),
                       ),
-                      Icon(Icons.chevron_right, color: secondary),
+                      AppIcon(LucideIcons.chevronRight, color: secondary),
                     ],
                   ),
                   onTap: rows[i].onTap ?? () => _soon(context),

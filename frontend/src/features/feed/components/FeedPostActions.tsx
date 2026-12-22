@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createMutationCoordinator } from '../../../shared/lib/mutationCoordinator'
 import { isUncertainPostMutationFailure, PostMutationHttpError, readAuthoritativePostAfterFailure } from '../utils/postMutationReconciliation'
 import { useLatest } from '../../../shared/hooks/useLatest'
@@ -7,9 +7,11 @@ import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { createPortal } from 'react-dom'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { postShareUrl } from '../utils/postSharing'
-import { Bookmark, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkPlus, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
 import '../styles/feed-actions.css'
 import { threadPostActionClassName } from './postCompactActions'
+import { SaveToCollectionDialog } from '@/features/collection-save'
+import { SessionContext } from '@/shared/context/SessionContext'
 
 export type FeedActionPost = {
   id: number
@@ -54,6 +56,8 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   const quickRepost = post.repostKind === 'quick'
   const deleteLabel = quickRepost ? 'Bỏ đăng lại' : 'Xóa bài viết'
   const portalContainer = useContext(ModalPortalContext)
+  const session = useContext(SessionContext)
+  const [collectionOpen, setCollectionOpen] = useScopedState<boolean>(post.id, false)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const [open, setOpen] = useState(false)
@@ -205,64 +209,67 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     className={`${threadPostActionClassName}`} onClick={() => void savePost()}><Bookmark size={20} fill={saved ? "currentColor" : "none"} aria-hidden="true" /></button>
 
   return (
-    <div className="feed-actions-root">
-      <button ref={trigger} className="post-more" type="button" aria-label={trUi("feed.postOptions")}
+    <div className="feed-actions-root relative shrink-0">
+      <button ref={trigger} className="post-more inline-grid min-h-10 min-w-10 touch-manipulation place-items-center rounded-full border-0 bg-transparent px-1 py-0 text-muted-foreground hover:bg-secondary hover:text-primary aria-expanded:bg-secondary aria-expanded:text-primary" type="button" aria-label={trUi("feed.postOptions")}
         aria-haspopup="dialog" aria-expanded={open} onClick={openOptions}>
         <Ellipsis size={21} />
       </button>
       {open && createPortal(
-        <div className="feed-actions-overlay" data-feed-options={post.id}>
-          <button type="button" className="feed-actions-backdrop" tabIndex={-1}
+        <div className="feed-actions-overlay pointer-events-none fixed inset-0 z-feed-overlay" data-feed-options={post.id}>
+          <button type="button" className="feed-actions-backdrop pointer-events-auto absolute inset-0 m-0 size-full cursor-default border-0 bg-transparent p-0 app-mobile:bg-[rgba(15,23,42,0.35)]" tabIndex={-1}
             aria-label={trUi("common.ui.closeOptions")} onClick={close} />
-          <section ref={panel} tabIndex={-1} className="feed-actions-panel" role="dialog" aria-modal="true" aria-label={trUi("feed.postOptions")}
-            style={{ top: screenPosition.top, left: screenPosition.left }}>
-            <div className="feed-actions-grabber" aria-hidden="true" />
-            <div className="feed-actions-header">
-              <strong>{screen === 'report' ? trUi("feed.reportPost") : screen === 'delete' ? quickRepost ? 'Xác nhận bỏ đăng lại' : trUi("common.deleteConfirm") : trUi("feed.postOptions")}</strong>
-              <button type="button" onClick={close} aria-label={trUi("common.close")}><X size={19} /></button>
+          <section ref={panel} tabIndex={-1} className="feed-actions-panel pointer-events-auto fixed top-(--menu-top) left-(--menu-left) box-border max-h-[min(80dvh,560px)] w-[min(330px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-[--spacing(5)] border border-border-subtle bg-card/98 p-2.25 text-foreground shadow-[0_18px_55px_rgba(20,39,83,0.21)] backdrop-blur-[--spacing(4.5)] app-mobile:top-auto app-mobile:right-2.5 app-mobile:bottom-[max(12px,env(safe-area-inset-bottom))] app-mobile:left-2.5 app-mobile:max-h-[calc(85dvh-env(safe-area-inset-bottom))] app-mobile:w-auto app-mobile:rounded-[--spacing(6.5)] app-mobile:bg-card app-mobile:px-3 app-mobile:pt-2.5 app-mobile:pb-3.75 app-mobile:shadow-[0_-10px_40px_rgba(16,24,54,0.2)]" role="dialog" aria-modal="true" aria-label={trUi("feed.postOptions")}
+            style={{ '--menu-top': `${screenPosition.top}px`, '--menu-left': `${screenPosition.left}px` } as CSSProperties}>
+            <div className="feed-actions-grabber mx-auto mt-0.5 mb-3 hidden h-1.25 w-9.5 rounded-full bg-border app-mobile:block" aria-hidden="true" />
+            <div className="feed-actions-header flex items-center justify-between gap-3 px-2.25 pt-2 pb-2.75">
+              <strong className="text-[length:--spacing(3.75)] font-[750] app-mobile:text-[length:var(--text-base)]">{screen === 'report' ? trUi("feed.reportPost") : screen === 'delete' ? quickRepost ? 'Xác nhận bỏ đăng lại' : trUi("common.deleteConfirm") : trUi("feed.postOptions")}</strong>
+              <button type="button" className="grid size-8 place-items-center rounded-full border-0 bg-muted text-muted-foreground" onClick={close} aria-label={trUi("common.close")}><X size={19} /></button>
             </div>
             {screen === 'delete' ? (
-              <div className="feed-actions-editor">
-                <p className="feed-delete-warning">{quickRepost ? 'Bài viết gốc sẽ không bị xóa.' : 'Bài viết và các bình luận sẽ bị xóa vĩnh viễn. Bạn có chắc muốn xóa?'}</p>
-                <div className="feed-actions-footer">
-                  <button type="button" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
-                  <button type="button" className="feed-confirm-delete" disabled={busy}
+              <div className="feed-actions-editor flex flex-col gap-3.25 px-2 pt-1.25 pb-2.5">
+                <p className="feed-delete-warning mx-0 mt-0.75 mb-1.75 text-sm leading-[1.6] text-muted-foreground">{quickRepost ? 'Bài viết gốc sẽ không bị xóa.' : 'Bài viết và các bình luận sẽ bị xóa vĩnh viễn. Bạn có chắc muốn xóa?'}</p>
+                <div className="feed-actions-footer mt-0.5 flex justify-end gap-2">
+                  <button type="button" className="min-h-10.5 rounded-xl border-0 px-3.75 py-2.5 disabled:opacity-50 bg-secondary text-foreground" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
+                  <button type="button" className="feed-confirm-delete min-h-10.5 rounded-xl border-0 px-3.75 py-2.5 disabled:opacity-50 bg-danger text-primary-foreground" disabled={busy}
                     onClick={() => void deletePost()}>{deleteLabel}</button>
                 </div>
               </div>
             ) : screen === 'report' ? (
-              <div className="feed-actions-editor">
-                <label>Lý do báo cáo
-                  <select value={reason} onChange={event => setReason(event.target.value)}>
+              <div className="feed-actions-editor flex flex-col gap-3.25 px-2 pt-1.25 pb-2.5">
+                <label className="flex flex-col gap-1.75 text-[length:--spacing(3.25)] font-semibold">Lý do báo cáo
+                  <select className="box-border w-full max-w-full rounded-xl border border-border bg-surface-input p-2.75 text-foreground [font:inherit]" value={reason} onChange={event => setReason(event.target.value)}>
                     {reasons.map(value => <option key={value}>{value}</option>)}
                   </select>
                 </label>
-                <div className="feed-actions-footer">
-                  <button type="button" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
-                  <button type="button" disabled={busy} onClick={() => void reportPost()}>{trUi("feed.sendReport")}</button>
+                <div className="feed-actions-footer mt-0.5 flex justify-end gap-2">
+                  <button type="button" className="min-h-10.5 rounded-xl border-0 px-3.75 py-2.5 disabled:opacity-50 bg-secondary text-foreground" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
+                  <button type="button" className="min-h-10.5 rounded-xl border-0 px-3.75 py-2.5 disabled:opacity-50 bg-linear-[120deg] from-(--soco-blue) to-(--soco-violet) text-primary-foreground" disabled={busy} onClick={() => void reportPost()}>{trUi("feed.sendReport")}</button>
                 </div>
               </div>
             ) : (
-              <div className="feed-actions-list">
-                <button type="button" disabled={busy} onClick={() => void savePost()}>
-                  <Bookmark size={19} />{saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
+              <div className="feed-actions-list flex flex-col gap-0.75">
+                <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" disabled={busy} onClick={() => void savePost()}>
+                  <Bookmark size={19} /><span className="text-[length:var(--text-sm)] font-medium">{saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}</span>
                 </button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
-                  <Share2 size={19} />{trUi("feed.sharePost")}</button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback, true) }}>
-                  <Copy size={19} />{trUi("feed.copyLink")}</button>
+                {session && <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" disabled={busy} onClick={() => { close(); setCollectionOpen(true) }}>
+                  <BookmarkPlus size={19} /><span className="text-[length:var(--text-sm)] font-medium">{trUi('profile.boardSaveTo')}</span>
+                </button>}
+                <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
+                  <Share2 size={19} /><span className="text-[length:var(--text-sm)] font-medium">{trUi("feed.sharePost")}</span></button>
+                <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback, true) }}>
+                  <Copy size={19} /><span className="text-[length:var(--text-sm)] font-medium">{trUi("feed.copyLink")}</span></button>
                 {mine ? (
                   <>
-                    <div className="feed-actions-separator" />
-                    {onEdit && <button type="button" onClick={startEdit}><Pencil size={19} />{trUi("feed.editPost")}</button>}
-                    <button type="button" className="danger" onClick={() => setScreen('delete')}>
-                      <Trash2 size={19} />{deleteLabel}
+                    <div className="feed-actions-separator mx-2.25 my-1.25 h-px bg-border-subtle" />
+                    {onEdit && <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" onClick={startEdit}><Pencil size={19} /><span className="text-[length:var(--text-sm)] font-medium">{trUi("feed.editPost")}</span></button>}
+                    <button type="button" className="danger flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-danger hover:bg-danger/10 focus-visible:bg-secondary focus-visible:text-primary" onClick={() => setScreen('delete')}>
+                      <Trash2 size={19} /><span className="text-[length:var(--text-sm)] font-medium">{deleteLabel}</span>
                     </button>
                   </>
                 ) : (
                   <>
-                    <div className="feed-actions-separator" />
-                    <button type="button" onClick={() => setScreen('report')}><Flag size={19} />{trUi("feed.reportPost")}</button>
+                    <div className="feed-actions-separator mx-2.25 my-1.25 h-px bg-border-subtle" />
+                    <button type="button" className="flex min-h-11.25 w-full items-center gap-3.25 rounded-[--spacing(3.25)] border-0 bg-transparent px-3.25 py-3 text-left app-mobile:min-h-12.5 app-mobile:p-3.25 disabled:opacity-50 text-foreground hover:bg-secondary hover:text-primary focus-visible:bg-secondary focus-visible:text-primary" onClick={() => setScreen('report')}><Flag size={19} /><span className="text-[length:var(--text-sm)] font-medium">{trUi("feed.reportPost")}</span></button>
                   </>
                 )}
               </div>
@@ -271,6 +278,8 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
         </div>,
         portalContainer ?? document.body,
       )}
+      {collectionOpen && <SaveToCollectionDialog request={request} reference={{ placeId: null, postId: post.id }} title={post.content.trim().slice(0, 140) || trUi('feed.post')}
+        onClose={() => { setCollectionOpen(false); trigger.current?.focus() }} onSaved={message => onFeedback(message, 'success')} />}
     </div>
   )
 }

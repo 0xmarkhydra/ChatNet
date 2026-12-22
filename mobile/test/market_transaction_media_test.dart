@@ -1,7 +1,8 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/features/market/market.dart';
 
 class _TransactionBrowseFixture extends Api {
   _TransactionBrowseFixture(this.demo);
@@ -226,7 +227,7 @@ void main() {
       final control = switch (action) {
         'add' => find.byKey(const ValueKey('market-card-cart-81')),
         'clear' => find.byKey(const ValueKey('market-cart-clear')),
-        'quantity' => find.byIcon(Icons.add_rounded),
+        'quantity' => find.byIcon(LucideIcons.plus),
         'order' => find.byKey(const ValueKey('market-checkout-9')),
         'draft' => find.byKey(const ValueKey('sell-create-draft')),
         'publish' => find.widgetWithText(FilledButton, 'Đăng bán'),

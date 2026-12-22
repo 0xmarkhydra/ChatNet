@@ -4,6 +4,7 @@ import type { ApiRequest } from '../../../shared/types/api'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { usePostSearch } from './usePostSearch'
 import { useFeedInfiniteScroll } from './useFeedInfiniteScroll'
+import type { useNearbyPosts } from './useNearbyPosts'
 import type { useFollowingPosts } from './useFollowingPosts'
 import type { FeedFilter } from '../utils/feedFilterRoute'
 
@@ -14,6 +15,7 @@ type Options = {
   feedFilter: FeedFilter
   request: ApiRequest
   followingFeed: ReturnType<typeof useFollowingPosts>
+  nearbyFeed?: ReturnType<typeof useNearbyPosts>
   savedPostsLoaded: boolean
   savedPagingError: boolean
   savedPostsBusy: boolean
@@ -28,35 +30,36 @@ type Options = {
 
 /** Owns selection and paging of the visible feed view without changing fetch contracts. */
 export function useFeedPagingOrchestration({
-  tab, sessionId, globalSearch, feedFilter, request, followingFeed,
+  tab, sessionId, globalSearch, feedFilter, request, followingFeed, nearbyFeed,
   savedPostsLoaded, savedPagingError, savedPostsBusy, postsLoadingMore,
   postsPagingError, searchHasScrolled, hasMoreSavedPosts, hasMorePosts,
   loadSavedPosts, loadMorePosts,
 }: Options) {
-  const feedSearchActive = tab === "feed" && globalSearch.trim().length > 0;
+  const isNearby = feedFilter === "nearby";
+  const feedSearchActive = tab === "feed" && !isNearby && globalSearch.trim().length > 0;
   const postSearch = usePostSearch({
     query: globalSearch,
-    scope: feedFilter,
-    enabled: tab === "feed",
+    scope: feedFilter === "nearby" ? "all" : feedFilter,
+    enabled: tab === "feed" && !isNearby,
     sessionId: sessionId,
     request,
   });
   // The selected Feed view must not flash an empty state while its first page loads.
-  const feedInitialLoading = feedSearchActive
+  const feedInitialLoading = isNearby ? Boolean(nearbyFeed?.loading) : feedSearchActive
     ? postSearch.loading
     : feedFilter === "following"
       ? followingFeed.loading
       : feedFilter === "saved"
         ? !savedPostsLoaded && !savedPagingError
         : false;
-  const feedLoadingMore = feedSearchActive
+  const feedLoadingMore = isNearby ? Boolean(nearbyFeed?.loadingMore) : feedSearchActive
     ? postSearch.loadingMore
     : feedFilter === "saved"
       ? savedPostsBusy
       : feedFilter === "following"
         ? followingFeed.loadingMore
         : postsLoadingMore;
-  const feedPagingError = feedSearchActive
+  const feedPagingError = isNearby ? Boolean(nearbyFeed?.error) : feedSearchActive
     ? Boolean(postSearch.error)
     : feedFilter === "saved"
       ? savedPagingError
@@ -76,7 +79,7 @@ export function useFeedPagingOrchestration({
   }, [tab, feedFilter, feedSearchActive, sessionId, savedPostsLoader]);
   const feedInfiniteScrollRef = useFeedInfiniteScroll({
     enabled: tab === "feed" && (!feedSearchActive || searchHasScrolled),
-    hasMore: feedSearchActive
+    hasMore: isNearby ? Boolean(nearbyFeed?.hasMore) : feedSearchActive
       ? postSearch.hasMore
       : feedFilter === "saved"
         ? hasMoreSavedPosts
@@ -84,12 +87,14 @@ export function useFeedPagingOrchestration({
           ? followingFeed.hasMore
           : hasMorePosts,
     loading:
+      (isNearby && Boolean(nearbyFeed?.loading)) ||
       (feedSearchActive && postSearch.loading) ||
       (feedFilter === "following" && followingFeed.loading) ||
       feedLoadingMore,
     error: feedPagingError,
     onLoadMore: () => {
-      if (feedSearchActive) void postSearch.loadMore();
+      if (isNearby) void nearbyFeed?.loadMore();
+      else if (feedSearchActive) void postSearch.loadMore();
       else if (feedFilter === "saved") void loadSavedPosts(true);
       else if (feedFilter === "following") void followingFeed.loadMore();
       else void loadMorePosts();

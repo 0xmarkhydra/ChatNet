@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ void main() {
       await tester.pumpAndSettle();
       final shortcut = find.byKey(const ValueKey('inbox-story-add'));
       final icon = tester.widget<Icon>(
-        find.descendant(of: shortcut, matching: find.byIcon(Icons.add)),
+        find.descendant(of: shortcut, matching: find.byIcon(LucideIcons.plus)),
       );
       final label = tester.widget<Text>(
         find.descendant(of: shortcut, matching: find.byType(Text)),

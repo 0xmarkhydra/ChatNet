@@ -67,15 +67,23 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    final names = ['chat', 'contacts', 'discover', 'feed', 'profile'];
+    final names = ['chat', 'contacts', 'discover', 'travel', 'feed', 'profile'];
     final xs = [
       for (final name in names)
         tester.getCenter(find.byKey(ValueKey('nav-$name'))).dx,
     ];
     expect(xs, orderedEquals([...xs]..sort()));
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
-    expect(find.text('Danh bạ'), findsOneWidget);
-    expect(find.text('Khám phá'), findsWidgets);
+    for (final (name, label) in [
+      ('contacts', 'Danh bạ'),
+      ('discover', 'Khám phá'),
+      ('travel', 'Hành trình'),
+    ]) {
+      expect(
+        tester.getSemantics(find.byKey(ValueKey('nav-$name'))).label,
+        contains(label),
+      );
+    }
 
     final container = ProviderScope.containerOf(
       tester.element(find.byKey(const ValueKey('nav-discover'))),
@@ -93,9 +101,7 @@ void main() {
   });
 
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
-    testWidgets('Sovo labels added on 20/12 exist in $locale', (
-      tester,
-    ) async {
+    testWidgets('Sovo labels added on 20/12 exist in $locale', (tester) async {
       late BuildContext captured;
       await tester.pumpWidget(
         UiTranslations(

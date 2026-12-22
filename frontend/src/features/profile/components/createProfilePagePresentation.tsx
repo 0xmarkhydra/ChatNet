@@ -1,4 +1,6 @@
 import type { ComponentProps } from "react";
+import { useMatch } from "react-router-dom";
+import TravelPageSlot from "./TravelPageSlot";
 import ProfileOverviewSection from "./ProfileOverviewSection";
 import ProfileSection from "./ProfileSection";
 import VisitorProfile from "./VisitorProfile";
@@ -30,7 +32,11 @@ type Options = {
   translationActions: Pick<Mobile, "changeAppLocale" | "changeAutoTranslate" | "changeTargetLanguage">;
   language: Pick<Mobile, "selectedAppLanguage" | "selectedLanguage" | "t" | "visibleLocaleOptions" | "visibleTranslationSettingsOptions">;
   visitorUsername: string | null | undefined;
-  visitor: Pick<Visitor, "relationship" | "friendBusy" | "onFriend" | "onRemoveFriend" | "onMessage" | "onReactionUsers" | "onOpenOriginal" | "onRepostChanged" | "onShareToChat" | "onUpdated" | "onEditPost" | "taggedNames" | "updates" | "onDeleted" | "feedback">;
+  visitor: Pick<Visitor, "relationship" | "friendBusy" | "onFriend" | "onReactionUsers" | "onOpenOriginal" | "onRepostChanged" | "onShareToChat" | "onUpdated" | "onEditPost" | "taggedNames" | "updates" | "onDeleted" | "feedback">;
+  visitorActions: {
+    removeAcceptedFriend: (friend: Parameters<Visitor["onRemoveFriend"]>[0], options: { keepProfileOpen: boolean }) => Promise<void>;
+    openDirectByUsername: (username: string) => Promise<unknown>;
+  };
   translationPreferencesLoaded: boolean;
 };
 
@@ -40,6 +46,8 @@ export function createProfilePagePresentation(o: Options) {
   const { session, name, friends, mediaUploading, openVisitor, setActivePostId } = common;
   if (visitorUsername) return <VisitorProfile
     {...o.visitor}
+    onRemoveFriend={friend => o.visitorActions.removeAcceptedFriend(friend, { keepProfileOpen: true })}
+    onMessage={async username => { await o.visitorActions.openDirectByUsername(username); }}
     key={session.sessionId + ":" + visitorUsername}
     username={visitorUsername}
     mobile={!owners.state.isProfileDesktop}
@@ -101,5 +109,18 @@ export function createProfilePagePresentation(o: Options) {
 
 /** Render through a component boundary so view refs are passed as props, not read during shell render. */
 export function ProfilePageSurface(options: Options) {
+  const travel = useMatch("/travel");
+  if (travel) {
+    const { common, owners } = options;
+    const { session, name, apiFetch, loadProfilePosts, setActivePostId } = common;
+    const { profilePosts, profilePostsBusy, profilePostsError, profileHasMore } = owners.state;
+    return <TravelPageSlot key={session.sessionId} request={apiFetch} username={name}
+      sessionKey={session.sessionId} posts={profilePosts} busy={profilePostsBusy}
+      error={profilePostsError} more={profileHasMore}
+      onRetry={() => void loadProfilePosts(false, true)}
+      onMore={() => void loadProfilePosts(true)}
+      onOpen={post => setActivePostId(post.id)} onOpenId={setActivePostId}
+      onCheckIn={() => { options.feed.setFeedCheckInOpen(true); owners.state.setProfileComposerOpen(true); }} />;
+  }
   return createProfilePagePresentation(options);
 }

@@ -1,3 +1,4 @@
+import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
@@ -87,7 +88,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
       backgroundColor: canvas,
       appBar: AppBar(
         backgroundColor: canvas,
-        title: const Text('Thư mục hội thoại'),
+        title: Text(tr(context, 'folders.title')),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -95,7 +96,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
                 Text(
-                  'Chỉ bạn nhìn thấy các thư mục này. Kéo thả để đổi thứ tự hiển thị trên thanh lọc.',
+                  tr(context, 'folders.hint'),
                   style: TextStyle(color: muted, fontSize: 13),
                 ),
                 const SizedBox(height: 12),
@@ -129,7 +130,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                           trailing: Padding(
                             padding: const EdgeInsets.only(right: 28),
                             child: IconButton(
-                              tooltip: 'Xóa',
+                              tooltip: tr(context, 'ui.delete'),
                               icon: AppIcon(LucideIcons.trash2, color: danger),
                               onPressed: () => _delete(f),
                             ),
@@ -146,8 +147,8 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                         key: const ValueKey('folder-name-input'),
                         controller: input,
                         onSubmitted: (_) => _add(),
-                        decoration: const InputDecoration(
-                          hintText: 'Tạo thư mục mới',
+                        decoration: InputDecoration(
+                          hintText: tr(context, 'folders.newHint'),
                         ),
                       ),
                     ),
@@ -155,13 +156,13 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                     FilledButton(
                       key: const ValueKey('folder-add'),
                       onPressed: _add,
-                      child: const Text('Thêm'),
+                      child: Text(tr(context, 'ui.add')),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Text(
-                  'Nhấn giữ hội thoại bất kỳ để chọn "Chuyển vào thư mục".',
+                  tr(context, 'folders.moveHint'),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
               ],

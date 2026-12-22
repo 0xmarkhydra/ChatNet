@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/features/market/market.dart';
 
 void main() {
   for (final demo in [false, true]) {

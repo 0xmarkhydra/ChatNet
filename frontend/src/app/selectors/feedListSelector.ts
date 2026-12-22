@@ -9,12 +9,14 @@ export function selectDisplayedFeedPosts(args: {
   searchPosts: Post[];
   savedPosts: Post[];
   followingPosts: Post[];
+  nearbyPosts?: Post[];
   visiblePosts: Post[];
   filter: FeedFilter;
   likePreviews: Readonly<Record<number, boolean>>;
 }): Post[] {
   const { searchActive, searchPosts, savedPosts, followingPosts, visiblePosts, filter, likePreviews } = args;
 
+  if (filter === "nearby") return applyPostLikePreviews(args.nearbyPosts ?? [], likePreviews);
   if (searchActive) return applyPostLikePreviews(searchPosts, likePreviews);
   if (filter === "saved") return applyPostLikePreviews(savedPosts, likePreviews);
   if (filter === "following") return applyPostLikePreviews(followingPosts, likePreviews);
@@ -22,5 +24,6 @@ export function selectDisplayedFeedPosts(args: {
     return [...visiblePosts].sort((a, b) =>
       Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
   }
+  // For You is already ranked by the backend. Preserve the response order.
   return visiblePosts;
 }

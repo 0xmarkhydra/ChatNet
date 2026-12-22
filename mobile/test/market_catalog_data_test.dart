@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/features/market/market.dart';
 
 class _MarketBrowseFixture extends Api {
   _MarketBrowseFixture({this.demo = false});

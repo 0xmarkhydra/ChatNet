@@ -69,3 +69,18 @@ func TestInterpretationDirectionGateBoundsAndReset(t *testing.T) {
 		t.Fatal("boundary did not reset")
 	}
 }
+
+func TestInterruptedSpeakerClosesOnlyConfirmedTurn(t *testing.T) {
+	g := interpretationDirectionGate{source: "vi", target: "zh"}
+	start := []byte(`{"serverContent":{"inputTranscription":{"languageCode":"vi"}}}`)
+	stop := []byte(`{"serverContent":{"interrupted":true,"outputTranscription":{"text":"stale"}}}`)
+	g.accept(start)
+	frames := g.accept(stop)
+	if len(frames) != 1 {
+		t.Fatal("missing boundary; next speaker in the same language would be muted")
+	}
+	events := interpretationEventsForDirection(frames[0], "vi", "zh", true)
+	if len(events) != 1 || events[0].Type != "boundary" || len(g.accept(stop)) != 0 || len(g.accept(start)) != 1 {
+		t.Fatal("expected a clean boundary and a fresh turn")
+	}
+}

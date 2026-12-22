@@ -5,6 +5,7 @@ import { profileAssetUrl } from "../../../shared/ui/UserAvatar";
 import ProfilePage from "./ProfilePage";
 import ProfileNote from "./ProfileNote";
 import ProfileAvatarPicker from "./ProfileAvatarPicker";
+import { profileAboutCardClass } from "./profilePageStyles";
 import type { UserPrivacy, ProfileMediaState, ProfilePublicDetails } from "../types";
 import type { FriendConnection } from "../../contacts";
 import { type Post } from "../../feed";
@@ -173,7 +174,9 @@ export default function ProfileOverviewSection({
               />
             ) : (
               <ProfilePage
-                highlights={<StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className="profile-page-about" owner />}
+                request={apiFetch}
+                sessionKey={session.sessionId}
+                highlights={<StoryHighlights onCreateStory={onCreateStory} key={session.sessionId + ":" + name} request={apiFetch} username={name} className={profileAboutCardClass} owner />}
                 username={name}
                 displayName={
                   profileMedia?.displayName || session.user.displayName || name

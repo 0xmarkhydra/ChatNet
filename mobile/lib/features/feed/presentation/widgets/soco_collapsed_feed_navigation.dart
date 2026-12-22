@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
-import 'package:soco/presentation/soco_nav_icons.dart';
+import 'package:soco/core/widgets/soco_nav_icons.dart';
 
 /// The compact Feed dock reveals the existing five tabs without navigation.
 class SocoCollapsedFeedNavigation extends StatelessWidget {

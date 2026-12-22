@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -123,7 +124,7 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(find.text('NT'), findsOneWidget);
     expect(find.text('?'), findsOneWidget);
-    expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
+    expect(find.byIcon(LucideIcons.users), findsOneWidget);
   });
 
   test('GIPHY-only previews match PWA without rewriting normal links', () {

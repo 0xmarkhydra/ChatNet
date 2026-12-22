@@ -16,7 +16,9 @@ void main() {
   }
   runApp(
     SocoApp(
-      api: createQaPreviewApi(signedIn: Uri.base.queryParameters['auth'] != '1'),
+      api: createQaPreviewApi(
+        signedIn: Uri.base.queryParameters['auth'] != '1',
+      ),
     ),
   );
 }
@@ -76,11 +78,7 @@ DemoApi createQaPreviewApi({bool signedIn = true, Uri? assetsBase}) {
                   : now.subtract(const Duration(days: 1)))
               .toIso8601String(),
       if (entry.$2.isNotEmpty) 'title': entry.$2,
-      'attachment': {
-        'kind': 'image',
-        'name': entry.$1,
-        'url': image,
-      },
+      'attachment': {'kind': 'image', 'name': entry.$1, 'url': image},
     });
   }
   api.posts.insert(0, {

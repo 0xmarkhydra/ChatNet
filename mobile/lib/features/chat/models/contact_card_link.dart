@@ -2,11 +2,14 @@ import '../../../api.dart';
 
 /// A contact card is a plain text message holding the profile connect link
 /// (`/?connect=<username>`), the same contract as the profile QR and the web client.
-final _usernamePattern = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$');
+final _usernamePattern = RegExp(
+  r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$',
+);
 
-String contactCardUrl(String username, {String origin = Api.siteUrl}) => Uri.parse(
-  origin,
-).replace(path: '/', queryParameters: {'connect': username}).toString();
+String contactCardUrl(String username, {String origin = Api.siteUrl}) =>
+    Uri.parse(
+      origin,
+    ).replace(path: '/', queryParameters: {'connect': username}).toString();
 
 /// Returns the username only when the whole message is one connect link of this site.
 String? contactCardUsername(String text, {String origin = Api.siteUrl}) {

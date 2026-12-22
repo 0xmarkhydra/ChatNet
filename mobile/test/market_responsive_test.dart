@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/features/market/market.dart';
 
 class _MarketApi extends Api {
   _MarketApi({this.first = const {}});

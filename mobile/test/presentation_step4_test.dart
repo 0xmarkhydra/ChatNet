@@ -97,8 +97,8 @@ void main() {
       ];
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
-        'binh',
         'cuong',
+        'binh',
       ]);
       expect(
         filterFriends(
@@ -199,10 +199,12 @@ void main() {
     await tester.ensureVisible(discovery);
     await tester.tap(discovery);
     await tester.pumpAndSettle();
-    final search = find.descendant(
-      of: find.byKey(const ValueKey('web-appbar')),
-      matching: find.byType(TextField),
-    ).hitTestable();
+    final search = find
+        .descendant(
+          of: find.byKey(const ValueKey('web-appbar')),
+          matching: find.byType(TextField),
+        )
+        .hitTestable();
     expect(search, findsOneWidget);
     await tester.enterText(search, 'hoang');
     // The 320ms debounce timer does not itself schedule a Flutter frame.

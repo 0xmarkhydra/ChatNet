@@ -396,8 +396,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       const SizedBox(height: 24),
       Text(
         tr(context, 'story.create.mediaHeading'),
-        style: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(fontWeight: FontWeight.w700),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 8),
       ListTile(

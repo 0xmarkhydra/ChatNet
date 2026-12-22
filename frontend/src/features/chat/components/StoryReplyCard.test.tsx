@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StoryReplyCard, { StoryReplyPreviewProvider, findStoryReplyPreview } from './StoryReplyCard'
 import type { Story } from '../../feed'
 
+const renderStory = vi.hoisted(() => vi.fn())
+vi.mock('@/shared/i18n/locale', async importOriginal => {
+  const original = await importOriginal<typeof import('@/shared/i18n/locale')>()
+  return { ...original, useUiTranslation: () => { renderStory(); return original.useUiTranslation() } }
+})
+
 const story = (id: number, author = 'peer'): Story => ({
   id, author, authorDisplayName: 'Minh Anh', text: 'Authorized preview', background: 'berry',
   createdAt: '2026-01-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z',
@@ -90,4 +96,33 @@ describe('Story reply previews', () => {
       expect(app.host.querySelector('img')).toBeNull()
     } finally { await app.cleanup() }
   })
+})
+
+it('keeps preview consumers stable across 20 unrelated parent renders, while still updating authorization and open callbacks', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const request = vi.fn(async () => Response.json([story(29)]))
+  const firstOpen = vi.fn()
+  const nextOpen = vi.fn()
+  const child = <StoryReplyCard storyId={29} mine author="peer" />
+  const children = child
+  const render = (tick: number, onOpen = firstOpen, ids = [29]) => act(async () => root.render(
+    <StoryReplyPreviewProvider ids={ids} request={request} onOpen={onOpen}>
+      {children}<span>{tick}</span>
+    </StoryReplyPreviewProvider>
+  ))
+  try {
+    await render(0)
+    expect(host.querySelector('[data-preview-state=ready]')).not.toBeNull()
+    const initial = renderStory.mock.calls.length
+    for (let i = 1; i <= 20; i++) await render(i, nextOpen)
+    expect(renderStory.mock.calls.length - initial).toBe(0)
+    expect(request).toHaveBeenCalledTimes(1)
+    await act(async () => host.querySelector('button')!.click())
+    expect(firstOpen).not.toHaveBeenCalled()
+    expect(nextOpen).toHaveBeenCalledOnce()
+    await render(21, nextOpen, [])
+    expect(host.querySelector('[data-preview-state=unavailable]')).not.toBeNull()
+    expect(host.querySelector('button')!.disabled).toBe(true)
+  } finally { await act(async () => root.unmount()) }
 })

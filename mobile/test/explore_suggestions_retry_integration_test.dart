@@ -163,7 +163,7 @@ void main() {
         final error = find.text('Could not load connection suggestions.');
         final empty = find.text(
           compact
-              ? 'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.'
+              ? 'No connection suggestions yet. Try scanning in Nearby.'
               : 'Chưa có gợi ý kết nối',
         );
         expect(api.suggestionReads, 1);

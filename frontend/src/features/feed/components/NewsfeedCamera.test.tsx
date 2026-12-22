@@ -71,3 +71,41 @@ it('uses real camera capture metadata only for the shutter, releases tracks, and
     vi.unstubAllGlobals()
   }
 })
+
+it('detaches a failed camera preview immediately, stops tracks once, and cleans up a late acquisition', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const previousMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+  const stopFirst = vi.fn()
+  const stopLate = vi.fn()
+  const firstStream = { getTracks: () => [{ stop: stopFirst }] } as unknown as MediaStream
+  const lateStream = { getTracks: () => [{ stop: stopLate }] } as unknown as MediaStream
+  let release!: (stream: MediaStream) => void
+  const pending = new Promise<MediaStream>(resolve => { release = resolve })
+  const getUserMedia = vi.fn().mockResolvedValueOnce(firstStream).mockReturnValueOnce(pending)
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValueOnce(new Error('Playback failed'))
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  let mounted = true
+  try {
+    await act(async () => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}><NewsfeedCamera onSelect={vi.fn()} onWrite={vi.fn()} /></UiLocaleContext.Provider>))
+    const video = host.querySelector('video')!
+    expect(stopFirst).toHaveBeenCalledTimes(1)
+    expect(video.srcObject).toBeNull()
+    const retry = [...host.querySelectorAll('button')].find(el => el.textContent === 'Try again')!
+    await act(async () => retry.click())
+    expect(getUserMedia).toHaveBeenCalledTimes(2)
+    expect(stopFirst).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+    mounted = false
+    await act(async () => release(lateStream))
+    expect(stopLate).toHaveBeenCalledTimes(1)
+    expect(video.srcObject).toBeNull()
+  } finally {
+    if (mounted) act(() => root.unmount())
+    if (previousMediaDevices) Object.defineProperty(navigator, 'mediaDevices', previousMediaDevices)
+    else Reflect.deleteProperty(navigator, 'mediaDevices')
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

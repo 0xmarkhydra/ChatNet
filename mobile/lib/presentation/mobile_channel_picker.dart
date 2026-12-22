@@ -1,9 +1,9 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
-import '../core/widgets/app_icon.dart';
 import '../localization.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
@@ -166,7 +166,7 @@ class MobileChannelPicker extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'KÊNH CHỮ',
+                tr(context, 'chat.textChannels'),
                 style: TextStyle(
                   fontSize: SocoTokens.caption,
                   letterSpacing: .6,
