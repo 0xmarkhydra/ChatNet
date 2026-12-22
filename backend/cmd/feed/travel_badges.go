@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"github.com/jackc/pgx/v5"
 )
 
 // Sovo design page 07b: six travel badges, each worth XP by rarity. Progress
@@ -21,7 +23,7 @@ type travelBadge struct {
 	Unlocked   bool       `json:"unlocked"`
 	UnlockedAt *time.Time `json:"unlockedAt,omitempty"`
 	// RulePending marks a badge whose earning rule is not approved yet; it
-	// is shown as coming soon and never unlocks.
+	// is shown as coming soon and never unlocks. No badge uses it today.
 	RulePending bool `json:"rulePending,omitempty"`
 }
 
@@ -47,6 +49,18 @@ var travelBadgeOrder = []string{badgeDeparture, badgeCrossVietnam, badgeEastAsia
 // region. TW resolves under CN in the bundled boundaries but stays listed for
 // operator-supplied data.
 var travelEastAsia = map[string]bool{"CN": true, "HK": true, "JP": true, "KP": true, "KR": true, "MN": true, "MO": true, "TW": true}
+
+// Ẩm thực (Master, 22/12/2026): 15 public check-in posts tagged #amthuc.
+const travelFoodTag = "#amthuc"
+const travelFoodTarget = 15
+
+// travelFoodSQL lists the first check-ins that carry the tag as a whole
+// word, oldest first; $1 is the owner, $2 the viewer, $3 the target.
+var travelFoodSQL = `SELECT p.created_at FROM posts p
+ WHERE p.user_id=$1 AND p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
+ AND (p.publish_location IS NOT NULL OR p.content LIKE '📍 %')
+ AND p.content ~* '(^|[^[:alnum:]_])` + travelFoodTag + `([^[:alnum:]_]|$)'
+ AND ` + feedAccessSQL + ` ORDER BY p.created_at, p.id LIMIT $3`
 
 // Level thresholds from the XP meter: Lv.1 Đồng 500 … Lv.5 Kim cương 5000.
 var travelLevelThresholds = []int{500, 1200, 2000, 3000, 5000}
@@ -82,7 +96,7 @@ func countBadge(id, rarity string, xp int, visits []travelVisit, target int) tra
 	return b
 }
 
-func travelBadgeProgress(provinces, countries []travelVisit) []travelBadge {
+func travelBadgeProgress(provinces, countries []travelVisit, foodPosts []time.Time) []travelBadge {
 	var eastAsia []travelVisit
 	for _, c := range countries {
 		if travelEastAsia[c.Code] {
@@ -94,9 +108,18 @@ func travelBadgeProgress(provinces, countries []travelVisit) []travelBadge {
 		countBadge(badgeCrossVietnam, "rare", 250, provinces, 10),
 		countBadge(badgeEastAsia, "epic", 500, eastAsia, 3),
 		countBadge(badgeTenCountries, "epic", 500, countries, 10),
-		{ID: badgeLocalFood, Rarity: "rare", XP: 250, RulePending: true},
+		foodBadge(foodPosts),
 		countBadge(badgeGlobalExplore, "legendary", 1000, countries, 25),
 	}
+}
+
+func foodBadge(posts []time.Time) travelBadge {
+	b := travelBadge{ID: badgeLocalFood, Rarity: "rare", XP: 250, Current: min(len(posts), travelFoodTarget), Target: travelFoodTarget}
+	if len(posts) >= travelFoodTarget {
+		at := posts[travelFoodTarget-1]
+		b.Unlocked, b.UnlockedAt = true, &at
+	}
+	return b
 }
 
 func travelLevelFor(badges []travelBadge) travelLevel {
@@ -150,4 +173,21 @@ func (s *server) updateTravelPinnedBadge(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	httpx.JSON(w, 200, body)
+}
+
+func travelFoodPosts(ctx context.Context, tx pgx.Tx, owner, viewer int64) ([]time.Time, error) {
+	rows, err := tx.Query(ctx, travelFoodSQL, owner, viewer, travelFoodTarget)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []time.Time
+	for rows.Next() {
+		var t time.Time
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

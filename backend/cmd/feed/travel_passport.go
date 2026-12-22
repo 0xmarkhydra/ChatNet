@@ -264,7 +264,6 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 				out.Provinces = travelVisitList(provinces)
 				out.Countries = travelVisitList(countries)
 				out.Badges = travelBadges(len(provinces), len(countries), trips)
-				out.BadgeProgress = travelBadgeProgress(out.Provinces, out.Countries)
 			}
 		} else {
 			out.GeographyStatus = "limit_exceeded"
@@ -274,9 +273,14 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		out.Badges = travelBadges(0, 0, trips)
 	}
 	if details {
-		if out.BadgeProgress == nil {
-			out.BadgeProgress = travelBadgeProgress(nil, nil)
+		// Food check-ins need no geography, so the badge counts even when
+		// boundaries are unavailable.
+		food, err := travelFoodPosts(ctx, tx, userID, claims.UserID)
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
 		}
+		out.BadgeProgress = travelBadgeProgress(out.Provinces, out.Countries, food)
 		level := travelLevelFor(out.BadgeProgress)
 		out.Level = &level
 		if pinned != nil {
