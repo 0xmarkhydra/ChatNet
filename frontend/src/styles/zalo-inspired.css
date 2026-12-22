@@ -97,22 +97,6 @@
   background: var(--chatnet-accent-soft);
 }
 
-.appbar-badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 19px;
-  height: 19px;
-  display: grid;
-  place-items: center;
-  padding: 0 5px;
-  border: 2px solid #2859d8;
-  border-radius: 999px;
-  background: #ff4f55;
-  color: var(--soco-surface);
-  font-size: 10px;
-  font-weight: 900;
-}
 
 .modern-frame {
   display: flex;
@@ -318,28 +302,6 @@
   cursor: wait;
 }
 
-.feed-text p {
-  margin: 6px 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.feed-text-clamped {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-}
-
-.feed-text-more {
-  border: 0;
-  padding: 2px 0;
-  background: transparent;
-  color: #426600;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
 
 .feed-media-preview {
   overflow: visible;
@@ -347,149 +309,16 @@
   cursor: pointer;
 }
 
-.post-detail-trigger {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
 
-.post-detail-backdrop {
-  position: fixed;
-  z-index: 180;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(20, 28, 36, .55);
-  backdrop-filter: blur(4px);
-}
 
-@media (max-width: 760px) {
-  .post-detail-backdrop {
-    align-items: end;
-    padding: 0;
-  }
-}
-
-.feed-text-toggle,
-.feed-replies-toggle,
-.feed-comment-actions button,
-.feed-reply-target button {
-  min-height: 44px;
-  border: 0;
-  padding: 4px 8px;
-  background: transparent;
-  color: #426600;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
 
 .feed-text-toggle:focus-visible,
-.feed-replies-toggle:focus-visible,
 .feed-discussion button:focus-visible {
   outline: 2px solid #426600;
   outline-offset: 2px;
 }
 
-.feed-comment-threads,
-.feed-comment-replies {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.feed-comment-threads > li {
-  margin-top: 12px;
-}
-
-.feed-comment-replies {
-  margin-left: 16px;
-  padding-left: 12px;
-  border-left: 2px solid #dde2d9;
-}
-
-.feed-comment-replies > li { position: relative; }
-.feed-comment-replies > li::before {
-  content: "";
-  position: absolute;
-  top: 14px;
-  left: -12px;
-  width: 10px;
-  border-top: 2px solid #dde2d9;
-}
-
-.feed-comment-row {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.feed-comment-avatar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #e5edda;
-  color: #354d17;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.feed-comment-body {
-  min-width: 0;
-  flex: 1;
-}
-
-.feed-comment-bubble {
-  width: fit-content;
-  max-width: 100%;
-  padding: 9px 12px;
-  border-radius: 16px;
-  background: #eff1f3;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.feed-comment-bubble strong { font-size: 13px; }
-.feed-reply-to { display: block; color: #596452; margin-top: 4px; }
-.feed-comment-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.feed-comment-actions time { font-size: 11px; color: #626a72; }
-.feed-replies-toggle { margin-left: 28px; }
-.feed-reply-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; overflow-wrap: anywhere; }
-.feed-reply-target span { min-width: 0; }
-.feed-comment-form { margin-top: 12px; }
-.feed-comment-compose { display: flex; gap: 8px; align-items: end; }
-.feed-comment-compose textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  max-height: 160px;
-  resize: vertical;
-  border: 1px solid #dbe1d5;
-  border-radius: 16px;
-  background: #f5f7f3;
-  padding: 10px 12px;
-  font: inherit;
-  font-size: 14px;
-}
-.feed-comment-compose textarea:focus { outline: none; box-shadow: none; }
-.feed-comment-compose button {
-  min-width: 44px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--soco-blue);
-  color: #172700;
-  font-weight: 600;
-  cursor: pointer;
-}
 .feed-discussion button:disabled { opacity: .55; cursor: default; }
-.feed-comment-error, .feed-translation-error { color: #9f2929; font-size: 12px; }
 
 .nearby-radar {
   position: relative;
@@ -825,16 +654,6 @@
 
 
 
-.zalo-post-composer {
-  position: relative;
-  gap: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e4e6e8;
-  box-shadow: none;
-}
 
 .compact-post-prompt {
   align-items: center;
@@ -847,81 +666,16 @@
   margin: 0;
 }
 
-.zalo-post-composer textarea {
-  min-width: 0;
-  min-height: 42px;
-  max-height: 120px;
-  resize: none;
-  border: 0;
-  padding: 9px 4px;
-  outline: 0;
-  box-shadow: none;
-  background: transparent;
-  color: #555a60;
-  font-size: 16px;
-}
 
-.composer-shortcuts {
-  display: flex;
-  gap: 7px;
-  margin-top: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
 
-.composer-shortcuts::-webkit-scrollbar {
-  display: none;
-}
 
-.composer-shortcuts button {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 37px;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 12px;
-  background: #f0f2f4;
-  color: #33373c;
-  font-size: 13px;
-}
 
-.composer-shortcuts button:nth-child(1) svg { color: #3cad70; }
-.composer-shortcuts button:nth-child(2) svg { color: #dc34bd; }
-.composer-shortcuts button:nth-child(3) svg { color: #2859d8; }
-.composer-shortcuts button:nth-child(4) svg { color: #2859d8; }
 
-.feed-submit {
-  justify-self: end;
-  margin-top: 8px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 9px;
-  padding: 0 11px;
-  background: #2859d8;
-  color: var(--soco-surface);
-  font-weight: 700;
-}
 
 .zalo-feed {
   gap: 9px;
 }
 
-.post-more {
-  border: 0;
-  padding: 0 4px;
-  background: transparent;
-  color: #666b72;
-  letter-spacing: 0;
-}
-
-.feed-empty {
-  padding: 42px 18px;
-  background: var(--soco-surface);
-  color: #8b9098;
-  text-align: center;
-}
 
 .profile-view {
   padding-bottom: 16px;
@@ -1767,7 +1521,6 @@
 .conversation-item,
 .appbar-icon-button,
 .story-card,
-.composer-shortcuts button,
 .settings-row,
 .discover-grid button {
   -webkit-tap-highlight-color: transparent;
@@ -1776,7 +1529,6 @@
 .conversation-item,
 .story-card,
 .discover-grid button,
-.composer-shortcuts button,
 .appbar-icon-button {
   transition:
     transform .16s cubic-bezier(.32, .72, 0, 1),
@@ -1788,7 +1540,6 @@
 .conversation-item:active,
 .story-card:active,
 .discover-grid button:active,
-.composer-shortcuts button:active,
 .bottom-navigation > button:active {
   transform: scale(.975);
 }
@@ -2254,7 +2005,6 @@
 .profile-edit-card {
   display: grid;
   gap: 14px;
-  margin-top: 0;
   padding: 18px;
   background: var(--soco-surface);
 }
@@ -2456,7 +2206,6 @@
 
   .profile-view,
   .profile-hero,
-  .profile-edit-card,
   .settings-card,
   .profile-actions,
   .settings-row {
@@ -2654,9 +2403,6 @@
     flex-basis: 48px;
   }
 
-  .composer-shortcuts button {
-    padding-inline: 10px;
-  }
 }
 
 body { background: #e9ecef; }
@@ -2692,6 +2438,7 @@ body { background: #e9ecef; }
 .auth-tabs button { min-height: 44px; font-weight: 600; }
 .auth-tabs button.active { box-shadow: 0 1px 3px #0000000a, 0 3px 8px #0000000a; }
 .auth-card input { min-height: 48px; background: rgba(255, 255, 255, .8); font-size: 16px; }
+.auth-card input:focus { border-color: #dbe2ec; box-shadow: none; }
 .auth-secondary, .translate-btn, .post-more { min-height: 44px; }
 .post-more { min-width: 44px; }
 /* Notification is an overlay, never a full-width row that steals the app viewport. */
@@ -2724,7 +2471,6 @@ body { background: #e9ecef; }
 .discover-grid button, .composer-shortcuts button { border-radius: 14px; }
 .auth-tabs button { border-radius: 10px; }
 .quick-create-menu { border-radius: 20px; }
-.composer-shortcuts button { min-height: 44px; }
 .auth-submit, .feed-submit, .switch-button.on {
   background: var(--chatnet-accent);
   color: #172100;
@@ -2747,8 +2493,6 @@ body { background: #e9ecef; }
 .translation { border-radius: 14px; box-shadow: none; }
 .modern-frame, .profile-avatar, .smart-avatar { box-shadow: none; }
 .zalo-feed { padding: 12px 0; }
-.zalo-feed-view { padding: 0 max(16px, calc((100% - 720px) / 2)); }
-.zalo-post-composer textarea:focus-visible { outline: 2px solid var(--chatnet-accent-ink); outline-offset: 2px; }
 .profile-view { background: var(--soco-surface); }
 .profile-view .settings-card, .profile-view .profile-actions { margin-top: 0; border-top: 1px solid #e4e6e8; }
 .profile-view .profile-edit-card { border-top: 1px solid #e4e6e8; }

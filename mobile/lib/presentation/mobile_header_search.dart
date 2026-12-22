@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_tokens.dart';
+import '../core/theme/soco_dark_theme.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -12,44 +12,36 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
-    this.style,
   });
 
   final VoidCallback onPressed;
   final bool back;
-  final ButtonStyle? style;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.sovo;
-    return IconButton(
-      tooltip: tr(context, back ? 'common.close' : 'common.search'),
-      onPressed: onPressed,
-      style:
-          style ??
-          IconButton.styleFrom(
-            foregroundColor: c.text,
-            backgroundColor: Colors.transparent,
-            hoverColor: c.surface2,
-            minimumSize: const Size.square(SocoTokens.touch),
-            maximumSize: const Size.square(SocoTokens.touch),
-            padding: EdgeInsets.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: const CircleBorder(),
-          ),
-      icon: back
-          ? Icon(Icons.arrow_back_rounded, size: style == null ? 22 : 20)
-          : SocoIcon(
-              SocoIconType.search,
-              size: style == null ? 24 : 20,
-              strokeWidth: 2,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tr(context, back ? 'common.close' : 'common.search'),
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      foregroundColor: Theme.of(context).brightness == Brightness.dark
+          ? SocoDarkColors.accentText
+          : socoBlue,
+      backgroundColor: Colors.transparent,
+      hoverColor: Theme.of(context).brightness == Brightness.dark
+          ? SocoDarkColors.surfaceSoft
+          : socoSoftBlue,
+      minimumSize: const Size.square(42),
+      maximumSize: const Size.square(42),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    icon: back
+        ? const Icon(Icons.arrow_back_rounded, size: 22)
+        : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
+  );
 }
 
-/// Search pill used by every header: surface2 fill, text3 placeholder and a
-/// 1.5px accent ring on focus.
+/// Same PWA-style input dimensions, icon family and colors everywhere.
 class MobileHeaderSearchField extends StatelessWidget {
   const MobileHeaderSearchField({
     super.key,
@@ -77,11 +69,14 @@ class MobileHeaderSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final iconColor = inConversation
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final useScheme = inConversation || dark;
+    final iconColor = useScheme
         ? scheme.onSurfaceVariant
         : const Color(0xFF7991B5);
-    final borderColor = inConversation
+    final borderColor = useScheme
         ? scheme.outlineVariant
         : const Color(0xFFDBE4F5);
     return SizedBox(
@@ -98,13 +93,13 @@ class MobileHeaderSearchField extends StatelessWidget {
           textAlignVertical: TextAlignVertical.center,
           style: TextStyle(
             fontSize: hintText == null ? 14 : 16,
-            color: inConversation ? scheme.onSurface : const Color(0xFF273C60),
+            color: useScheme ? scheme.onSurface : const Color(0xFF273C60),
           ),
           decoration: InputDecoration(
             hintText: hintText ?? tr(context, 'common.search'),
             hintStyle: TextStyle(
               fontSize: hintText == null ? 14 : 13.5,
-              color: inConversation
+              color: useScheme
                   ? scheme.onSurfaceVariant
                   : const Color(0xFF8393B0),
             ),
@@ -139,7 +134,7 @@ class MobileHeaderSearchField extends StatelessWidget {
                       width: inConversation ? 44 : 40,
                       height: inConversation || hintText == null ? 44 : 42,
                     ),
-                    icon: inConversation
+                    icon: useScheme
                         ? AppIcon(LucideIcons.x, size: 18, color: iconColor)
                         : const Icon(
                             Icons.close_rounded,
@@ -157,11 +152,17 @@ class MobileHeaderSearchField extends StatelessWidget {
             filled: true,
             fillColor: inConversation
                 ? scheme.surface
+                : dark
+                ? SocoDarkColors.surfaceSoft
                 : const Color(0xFFF3F6FC),
             border: _border(borderColor),
             enabledBorder: _border(borderColor),
             focusedBorder: _border(
-              inConversation ? scheme.primary : const Color(0xFF8BAEFF),
+              inConversation
+                  ? scheme.primary
+                  : dark
+                  ? SocoDarkColors.accentText
+                  : const Color(0xFF8BAEFF),
             ),
           ),
         ),

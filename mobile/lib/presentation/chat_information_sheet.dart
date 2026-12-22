@@ -9,12 +9,11 @@ import '../widgets.dart';
 import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
 
-export '../features/chat/presentation/widgets/chat_choice_sheet.dart';
-
 enum ChatInfoAction {
   viewProfile,
   search,
   translation,
+  callHistory,
   shared,
   editPhoto,
   notifications,
@@ -67,6 +66,10 @@ Future<ChatInfoAction?> showChatInformationSheet(
       child: child,
     ),
     pageBuilder: (sheetContext, _, _) {
+      final theme = Theme.of(sheetContext);
+      final scheme = theme.colorScheme;
+      final dark = theme.brightness == Brightness.dark;
+      final panelColor = dark ? scheme.surface : Colors.white;
       final group = conversation['type'] == 'group';
       final channel = group && channelId != 0;
       final name = channel
@@ -98,11 +101,11 @@ Future<ChatInfoAction?> showChatInformationSheet(
         String text, {
         bool danger = false,
       }) {
-        final color = danger
-            ? const Color(0xFFB54B5C)
-            : const Color(0xFF344B6B);
+        final color = dark
+            ? (danger ? scheme.error : scheme.onSurface)
+            : (danger ? const Color(0xFFB54B5C) : const Color(0xFF344B6B));
         return Material(
-          color: Colors.white,
+          color: panelColor,
           borderRadius: BorderRadius.circular(9),
           child: InkWell(
             borderRadius: BorderRadius.circular(9),
@@ -125,10 +128,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                   ),
                   const SizedBox(width: 9),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 16,
-                    color: Color(0xFFA8B3C6),
+                    color: dark
+                        ? scheme.onSurfaceVariant
+                        : const Color(0xFFA8B3C6),
                   ),
                 ],
               ),
@@ -140,7 +145,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
       Widget section(String heading, List<Widget> rows) => Container(
         padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: socoCanvas,
+          color: dark ? scheme.surfaceContainerHigh : socoCanvas,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -150,10 +155,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
               padding: const EdgeInsets.fromLTRB(9, 5, 9, 6),
               child: Text(
                 heading,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF536B90),
+                  color: dark
+                      ? scheme.onSurfaceVariant
+                      : const Color(0xFF536B90),
                 ),
               ),
             ),
@@ -171,7 +178,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
             height: double.infinity,
             child: Material(
               key: const ValueKey('chat-info-panel'),
-              color: Colors.white,
+              color: panelColor,
               elevation: 12,
               child: SafeArea(
                 child: ListView(
@@ -184,8 +191,10 @@ Future<ChatInfoAction?> showChatInformationSheet(
                           Expanded(
                             child: Text(
                               title,
-                              style: const TextStyle(
-                                color: Color(0xFF1A2D4B),
+                              style: TextStyle(
+                                color: dark
+                                    ? scheme.onSurface
+                                    : const Color(0xFF1A2D4B),
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 height: 1.4,
@@ -203,8 +212,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               padding: EdgeInsets.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.standard,
-                              backgroundColor: const Color(0xFFF0F4FD),
-                              foregroundColor: const Color(0xFF536B90),
+                              backgroundColor: dark
+                                  ? scheme.surfaceContainerHigh
+                                  : const Color(0xFFF0F4FD),
+                              foregroundColor: dark
+                                  ? scheme.onSurface
+                                  : const Color(0xFF536B90),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(9),
                               ),
@@ -245,10 +258,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                   right: -4,
                                   bottom: -4,
                                   child: Material(
-                                    color: const Color(0xFFEBF2FF),
-                                    shape: const CircleBorder(
+                                    color: dark
+                                        ? scheme.surfaceContainerHigh
+                                        : const Color(0xFFEBF2FF),
+                                    shape: CircleBorder(
                                       side: BorderSide(
-                                        color: Colors.white,
+                                        color: panelColor,
                                         width: 2,
                                       ),
                                     ),
@@ -265,10 +280,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                             ),
                                       onPressed: () =>
                                           choose(ChatInfoAction.editPhoto),
-                                      icon: const Icon(
+                                      icon: Icon(
                                         Icons.camera_alt_outlined,
                                         size: 17,
-                                        color: Color(0xFF416FC8),
+                                        color: dark
+                                            ? scheme.secondary
+                                            : const Color(0xFF416FC8),
                                       ),
                                       constraints:
                                           const BoxConstraints.tightFor(
@@ -288,19 +305,25 @@ Future<ChatInfoAction?> showChatInformationSheet(
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF243654),
+                            color: dark
+                                ? scheme.onSurface
+                                : const Color(0xFF243654),
                           ),
                         ),
                         const SizedBox(height: 7),
                         Text(
                           secondary,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF36A47A),
+                            color: dark
+                                ? (conversation['online'] == true && !group
+                                      ? scheme.tertiary
+                                      : scheme.onSurfaceVariant)
+                                : const Color(0xFF36A47A),
                           ),
                         ),
                       ],
@@ -327,6 +350,11 @@ Future<ChatInfoAction?> showChatInformationSheet(
                         LucideIcons.languages,
                         label('chat.translationMenu', 'Dịch AI'),
                       ),
+                      option(
+                        ChatInfoAction.callHistory,
+                        LucideIcons.phone,
+                        label('chat.callHistory', 'Lịch sử cuộc gọi'),
+                      ),
                     ]),
                     const SizedBox(height: 12),
                     _SharedMediaPreview(
@@ -338,7 +366,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
                       Material(
-                        color: Colors.white,
+                        color: panelColor,
                         borderRadius: BorderRadius.circular(9),
                         child: ListTile(
                           key: const ValueKey('chat-info-details'),
@@ -362,12 +390,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                   DetailsEntry(
                                     'Ảnh, Video, File & Link',
                                     '',
-                                    icon: LucideIcons.image,
+                                    icon: LucideIcons.images,
                                   ),
                                   DetailsEntry(
                                     'Tin nhắn đang hẹn giờ',
                                     '',
-                                    icon: LucideIcons.calendarClock,
+                                    icon: LucideIcons.clock,
                                   ),
                                   DetailsEntry(
                                     'Trả lời nhanh (/)',
@@ -548,23 +576,29 @@ Future<ChatInfoAction?> showChatInformationSheet(
                         vertical: 16,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF3FF),
+                        color: dark
+                            ? scheme.surfaceContainerHigh
+                            : const Color(0xFFEFF3FF),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Row(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
                             Icons.verified_user_outlined,
                             size: 19,
-                            color: Color(0xFF5576CF),
+                            color: dark
+                                ? scheme.secondary
+                                : const Color(0xFF5576CF),
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'Nội dung được hiển thị theo quyền truy cập hội thoại của bạn.',
                               style: TextStyle(
-                                color: Color(0xFF607499),
+                                color: dark
+                                    ? scheme.onSurfaceVariant
+                                    : const Color(0xFF607499),
                                 fontSize: 11,
                                 height: 1.6,
                               ),
@@ -621,153 +655,298 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    key: const ValueKey('chat-info-shared-preview'),
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFAFCFF),
-      border: Border.all(color: const Color(0xFFE7ECF5)),
-      borderRadius: BorderRadius.circular(15),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FutureBuilder<List<Json>>(
-          future: _items,
-          builder: (context, snapshot) {
-            final items = snapshot.data ?? const <Json>[];
-            if (items.isEmpty) {
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: snapshot.hasError
-                    ? () => setState(() => _items = _load())
-                    : widget.onOpen,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 70),
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F8FD),
-                    border: Border.all(color: const Color(0xFFD5E0F1)),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    snapshot.connectionState != ConnectionState.done
-                        ? 'Đang tải phương tiện...'
-                        : snapshot.hasError
-                        ? 'Không tải được ảnh xem trước. Nhấn để thử lại.'
-                        : 'Chưa có ảnh hoặc video được chia sẻ',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      height: 1.5,
-                      color: Color(0xFF8193AE),
-                    ),
-                  ),
-                ),
-              );
-            }
-            final count = items.length.clamp(0, 4);
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 1.45,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-              ),
-              itemCount: count,
-              itemBuilder: (context, i) {
-                final item = items[i];
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      key: const ValueKey('chat-info-shared-preview'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: dark ? scheme.surface : const Color(0xFFFAFCFF),
+        border: Border.all(
+          color: dark ? scheme.outlineVariant : const Color(0xFFE7ECF5),
+        ),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FutureBuilder<List<Json>>(
+            future: _items,
+            builder: (context, snapshot) {
+              final items = snapshot.data ?? const <Json>[];
+              if (items.isEmpty) {
                 return InkWell(
-                  onTap: () => openAttachment(context, item),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        const ColoredBox(color: Color(0xFFE6EDF7)),
-                        if (item['kind'] == 'image')
-                          Image.network(
-                            item['url'].toString(),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.broken_image_outlined,
-                              color: socoMuted,
-                            ),
-                          )
-                        else
-                          const Center(
-                            child: Icon(
-                              Icons.movie_outlined,
-                              color: socoMuted,
-                              size: 24,
-                            ),
-                          ),
-                        if (i == 3 && items.length > 4)
-                          ColoredBox(
-                            color: const Color(0x9913233D),
-                            child: Center(
-                              child: Text(
-                                '+${items.length - 4}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: snapshot.hasError
+                      ? () {
+                          final next = _load();
+                          setState(() {
+                            _items = next;
+                          });
+                        }
+                      : widget.onOpen,
+                  child: Container(
+                    key: const ValueKey('chat-info-shared-preview-status'),
+                    constraints: const BoxConstraints(minHeight: 70),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? scheme.surfaceContainerHigh
+                          : const Color(0xFFF5F8FD),
+                      border: Border.all(
+                        color: dark
+                            ? scheme.outlineVariant
+                            : const Color(0xFFD5E0F1),
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      snapshot.connectionState != ConnectionState.done
+                          ? 'Đang tải phương tiện...'
+                          : snapshot.hasError
+                          ? 'Không tải được ảnh xem trước. Nhấn để thử lại.'
+                          : 'Chưa có ảnh hoặc video được chia sẻ',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.5,
+                        color: dark
+                            ? scheme.onSurfaceVariant
+                            : const Color(0xFF8193AE),
+                      ),
                     ),
                   ),
                 );
-              },
-            );
-          },
-        ),
-        const SizedBox(height: 9),
-        InkWell(
-          onTap: widget.onOpen,
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE7EEFC),
-                  borderRadius: BorderRadius.circular(9),
+              }
+              final count = items.length.clamp(0, 4);
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 1.45,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
                 ),
-                child: const Icon(
-                  Icons.collections_outlined,
-                  size: 18,
-                  color: Color(0xFF497BD1),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  _infoText(context, 'chat.sharedMedia', 'File phương tiện'),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF344766),
+                itemCount: count,
+                itemBuilder: (context, i) {
+                  final item = items[i];
+                  return InkWell(
+                    onTap: () => openAttachment(context, item),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(
+                            color: dark
+                                ? scheme.surfaceContainerHigh
+                                : const Color(0xFFE6EDF7),
+                          ),
+                          if (item['kind'] == 'image')
+                            Image.network(
+                              item['url'].toString(),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Icon(
+                                Icons.broken_image_outlined,
+                                color: dark
+                                    ? scheme.onSurfaceVariant
+                                    : socoMuted,
+                              ),
+                            )
+                          else
+                            Center(
+                              child: Icon(
+                                Icons.movie_outlined,
+                                color: dark
+                                    ? scheme.onSurfaceVariant
+                                    : socoMuted,
+                                size: 24,
+                              ),
+                            ),
+                          if (i == 3 && items.length > 4)
+                            ColoredBox(
+                              color: const Color(0x9913233D),
+                              child: Center(
+                                child: Text(
+                                  '+${items.length - 4}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 9),
+          InkWell(
+            onTap: widget.onOpen,
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: dark
+                        ? scheme.surfaceContainerHigh
+                        : const Color(0xFFE7EEFC),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(
+                    Icons.collections_outlined,
+                    size: 18,
+                    color: dark ? scheme.secondary : const Color(0xFF497BD1),
                   ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: Color(0xFF92A2BD),
-              ),
-            ],
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    _infoText(context, 'chat.sharedMedia', 'File phương tiện'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: dark ? scheme.onSurface : const Color(0xFF344766),
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: dark
+                      ? scheme.onSurfaceVariant
+                      : const Color(0xFF92A2BD),
+                ),
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shared heading and close control for chat information and option sheets.
+class ChatSheetHeader extends StatelessWidget {
+  const ChatSheetHeader({
+    super.key,
+    required this.title,
+    required this.onClose,
+    this.action,
+    this.closeKey,
+    this.closeLabel = 'Đóng',
+  });
+  final String title;
+  final VoidCallback onClose;
+  final Widget? action;
+  final Key? closeKey;
+  final String closeLabel;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Theme.of(context).colorScheme.onSurface
+                  : socoNavy,
+            ),
+          ),
+        ),
+        ?action,
+        IconButton(
+          key: closeKey,
+          tooltip: closeLabel,
+          onPressed: onClose,
+          icon: const Icon(Icons.close_rounded),
         ),
       ],
     ),
   );
 }
+
+class ChatSheetChoice<T> {
+  const ChatSheetChoice({
+    required this.value,
+    required this.label,
+    required this.leading,
+  });
+  final T value;
+  final String label;
+  final Widget leading;
+}
+
+/// Shared list layout for conversation actions with list-based choices.
+Future<T?> showChatChoiceSheet<T>(
+  BuildContext context, {
+  required String title,
+  required List<ChatSheetChoice<T>> options,
+  T? selected,
+  bool compactOptions = false,
+}) => showModalBottomSheet<T>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (sheetContext) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(sheetContext).height * .72,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ChatSheetHeader(
+          title: title,
+          onClose: () => Navigator.pop(sheetContext),
+        ),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: compactOptions
+                ? const EdgeInsets.fromLTRB(20, 0, 20, 12)
+                : const EdgeInsets.only(bottom: 12),
+            children: [
+              for (final option in options)
+                ListTile(
+                  minTileHeight: compactOptions ? 48 : null,
+                  visualDensity: compactOptions ? VisualDensity.standard : null,
+                  contentPadding: compactOptions
+                      ? const EdgeInsets.symmetric(horizontal: 10)
+                      : null,
+                  shape: compactOptions
+                      ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        )
+                      : null,
+                  leading: option.leading,
+                  title: Text(option.label),
+                  trailing: selected == option.value
+                      ? const Icon(Icons.check_rounded, color: socoBlue)
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, option.value),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ),
+);

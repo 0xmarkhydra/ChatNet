@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_motion_preference.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
 
@@ -31,58 +34,32 @@ class SocoApp extends StatefulWidget {
 }
 
 class _SocoAppState extends State<SocoApp> {
-  // Initialize Shad before MaterialApp mounts its deeply nested web builder.
-  final _shadTheme = socoShadTheme;
-  late Api api = widget.api;
   final _shell = GlobalKey<HomeShellState>();
+  late Api api = widget.api;
+  late final _motion = SocoMotionPreference(widget.api);
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
-  Api? _revocationSource;
-  bool _reauthenticationRequired = false;
 
   @override
   void initState() {
     super.initState();
-    _watchRevocations(api);
     unawaited(loadDarkMode(api));
+    unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
-  }
-
-  void _watchRevocations(Api next) {
-    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
-    _revocationSource = next;
-    next.sessionRevocations.addListener(_onSessionRevoked);
-  }
-
-  void _onSessionRevoked() {
-    final previous = api;
-    if (!mounted || !identical(_revocationSource, previous)) return;
-    final next = Api(storage: previous.storage);
-    _watchRevocations(next);
-    ++localeRequest;
-    setState(() {
-      api = next;
-      messages = uiSourceMessages;
-      _reauthenticationRequired = true;
-      uiLocale = 'vi';
-    });
-    scheduleMicrotask(previous.dispose);
   }
 
   @override
   void dispose() {
-    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
+    _motion.dispose();
     super.dispose();
   }
 
   void _authenticated(Api next) {
     ++localeRequest;
-    _watchRevocations(next);
     setState(() {
       api = next;
       messages = uiSourceMessages;
-      _reauthenticationRequired = false;
       uiLocale = 'vi';
     });
     unawaited(_loadLocale());
@@ -240,8 +217,6 @@ class _SocoAppState extends State<SocoApp> {
         ++localeRequest;
         setState(() {
           api = Api();
-          _watchRevocations(api);
-          _reauthenticationRequired = false;
           messages = uiSourceMessages;
           uiLocale = 'vi';
         });
@@ -252,82 +227,89 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
+    MaterialApp materialApp(SocoAppearance appearance) {
+      final mode = switch (appearance) {
+        SocoAppearance.dark => ThemeMode.dark,
+        SocoAppearance.system => ThemeMode.system,
+        _ => ThemeMode.light,
+      };
+      return MaterialApp(
+        title: 'Sovo',
+        debugShowCheckedModeBanner: false,
+        theme: buildSocoTheme(),
+        darkTheme: buildSocoDarkTheme(),
+        themeMode: mode,
+        builder: (context, child) => SocoMotionScope(
+          preference: _motion,
+          child: SocoMotionMedia(
+            child: DarkModeScope(
+              legacyFilter: false,
+              child: kIsWeb && kDebugMode
+                  ? child!
+                  : ShadTheme(
+                      data: socoShadTheme,
+                      child: ShadAppBuilder(child: child),
+                    ),
+            ),
+          ),
+        ),
+        onGenerateRoute: (settings) {
+          final uri = Uri.tryParse(settings.name ?? '');
+          final topic = uri == null ? null : topicFromSharedUri(uri);
+          if (api.session == null) return null;
+          final place = uri == null ? null : placeFromSharedUri(uri);
+          if (place != null) {
+            final route = MaterialPageRoute<int>(
+              settings: settings,
+              builder: (_) => PlacePage(api: api, initialId: place),
+            );
+            final account = api.user['id'];
+            route.popped.then((id) {
+              if (id != null && mounted && api.user['id'] == account) {
+                _shell.currentState?.openFeedPost(id);
+              }
+            });
+            return route;
+          }
+          if (topic == null) return null;
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (routeContext) => FeedDiscoveryPage(
+              api: api,
+              topic: topic,
+              onOpenPost: (id) {
+                Navigator.of(routeContext).pop();
+                _shell.currentState?.openFeedPost(id);
+              },
+            ),
+          );
+        },
+        home: api.session == null
+            ? AuthScreen(
+                api: api,
+                onAuthenticated: () => _authenticated(api),
+                onDemo: () => _authenticated(DemoApi()),
+              )
+            : HomeShell(
+                key: _shell,
+                api: api,
+                onLogout: _logout,
+                onLocaleChanged: _loadLocale,
+              ),
+      );
+    }
+
     return ProviderScope(
       key: ValueKey(api),
       overrides: [apiProvider.overrideWithValue(api)],
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: darkModeNotifier,
-          builder: (context, dark, _) => _materialApp(dark),
+        child: ValueListenableBuilder<SocoAppearance>(
+          valueListenable: appearanceNotifier,
+          builder: (_, appearance, _) => materialApp(appearance),
         ),
       ),
     );
   }
-
-  // Built once per brightness; screens read colours through `context.sovo`.
-  static final _lightTheme = buildSocoTheme(Brightness.light);
-  static final _darkTheme = buildSocoTheme(Brightness.dark);
-
-  Widget _materialApp(bool dark) => MaterialApp(
-    title: 'Sovo',
-    debugShowCheckedModeBanner: false,
-    theme: _lightTheme,
-    darkTheme: _darkTheme,
-    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-    builder: (context, child) => ShadTheme(
-      data: _shadTheme,
-      child: ShadAppBuilder(child: child),
-    ),
-    onGenerateRoute: (settings) {
-      final uri = Uri.tryParse(settings.name ?? '');
-      final topic = uri == null ? null : topicFromSharedUri(uri);
-      if (api.session == null) return null;
-      final place = uri == null ? null : placeFromSharedUri(uri);
-      if (place != null) {
-        final route = MaterialPageRoute<int>(
-          settings: settings,
-          builder: (_) => PlacePage(api: api, initialId: place),
-        );
-        final account = api.user['id'];
-        route.popped.then((id) {
-          if (id != null && mounted && api.user['id'] == account) {
-            _shell.currentState?.openFeedPost(id);
-          }
-        });
-        return route;
-      }
-      if (topic == null) return null;
-      return MaterialPageRoute<void>(
-        settings: settings,
-        builder: (routeContext) => FeedDiscoveryPage(
-          api: api,
-          topic: topic,
-          onOpenPost: (id) {
-            Navigator.of(routeContext).pop();
-            _shell.currentState?.openFeedPost(id);
-          },
-        ),
-      );
-    },
-    // Sign-in and the FigCraft shell still use light colours written
-    // in place, so dark mode keeps repainting them through
-    // [LegacyDarkScope] until their colours move to `context.sovo`.
-    home: LegacyDarkScope(
-      child: api.session == null
-          ? AuthScreen(
-              api: api,
-              reauthenticationRequired: _reauthenticationRequired,
-              onAuthenticated: () => _authenticated(api),
-              onDemo: () => _authenticated(DemoApi()),
-            )
-          : HomeShell(
-              key: _shell,
-              api: api,
-              onLogout: _logout,
-              onLocaleChanged: _loadLocale,
-            ),
-    ),
-  );
 }

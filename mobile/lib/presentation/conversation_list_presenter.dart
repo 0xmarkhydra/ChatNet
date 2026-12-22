@@ -663,27 +663,6 @@ bool _matches(ConversationPreview item, String needle, ChatListFilter filter) {
   };
 }
 
-/// Refresh replaces matching cached rows and retains the previously read pages.
-List<JsonMap> mergeInboxRefresh(List<JsonMap> cached, List<JsonMap> fresh) {
-  final sorted = [...fresh]..sort(compareConversationRows);
-  final freshIds = sorted.map((item) => item['id']).toSet();
-  return [
-    ...sorted,
-    for (final item in cached)
-      if (!freshIds.contains(item['id'])) item,
-  ]..sort(compareConversationRows);
-}
-
-/// Next-page overlaps keep the fresher rows already shown in the inbox.
-List<JsonMap> appendInboxPage(List<JsonMap> cached, List<JsonMap> page) {
-  final cachedIds = cached.map((item) => item['id']).toSet();
-  return [
-    ...cached,
-    for (final item in page)
-      if (!cachedIds.contains(item['id'])) item,
-  ]..sort(compareConversationRows);
-}
-
 /// Pins always lead. For equal pin state, most recently active rooms lead.
 int compareConversationRows(JsonMap left, JsonMap right) {
   final a = ConversationPreview.fromJson(left);

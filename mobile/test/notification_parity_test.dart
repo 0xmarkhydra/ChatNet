@@ -25,6 +25,29 @@ class _OlderNotificationApi extends DemoApi {
   }
 }
 
+Future<DemoApi> openUnreadNotifications(WidgetTester tester) async {
+  final api = DemoApi();
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(SocoApp(api: api));
+  await tester.pumpAndSettle();
+  final badge = find.descendant(
+    of: find.byKey(const ValueKey('header-notification-badge')),
+    matching: find.text('3'),
+  );
+  for (var step = 0; step < 12; step++) {
+    if (badge.evaluate().isNotEmpty) break;
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  expect(badge, findsOneWidget);
+  final bell = find.byKey(const ValueKey('header-notifications')).hitTestable();
+  expect(bell, findsOneWidget);
+  await tester.tap(bell);
+  await tester.pumpAndSettle();
+  return api;
+}
+
 void main() {
   test('related activity groups keep distinct notification ids and dates', () {
     final items = buildMobileNotifications(
@@ -183,24 +206,14 @@ void main() {
   testWidgets('notification sheet loads real data and opens unread chat', (
     tester,
   ) async {
-    final api = DemoApi();
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: api));
-    await tester.pumpAndSettle();
-    // On phones the notification bell sits in the chat inbox header.
-    await tester.tap(find.byKey(const ValueKey('nav-chat')));
-    await tester.pumpAndSettle();
-    final badge = find.byKey(const ValueKey('header-notification-badge'));
+    await openUnreadNotifications(tester);
     expect(
-      find.descendant(of: badge, matching: find.text('3')),
+      find.descendant(
+        of: find.byKey(const ValueKey('notification-filter-unread')),
+        matching: find.text('Chưa đọc 3'),
+      ),
       findsOneWidget,
     );
-    await tester.tap(find.byTooltip('Thông báo'));
-    await tester.pumpAndSettle();
-    // The unread count now sits on the "Chưa đọc" filter chip.
-    expect(find.text('Chưa đọc 3'), findsOneWidget);
 
     expect(find.byKey(const ValueKey('notification-chat:2')), findsOneWidget);
     expect(find.byKey(const ValueKey('notification-friend:5')), findsOneWidget);
@@ -222,30 +235,15 @@ void main() {
   testWidgets('mention marks as read on server and navigates to post detail', (
     tester,
   ) async {
-    final api = DemoApi();
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: api));
-    await tester.pumpAndSettle();
-    // On phones the notification bell sits in the chat inbox header.
-    await tester.tap(find.byKey(const ValueKey('nav-chat')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thông báo'));
-    await tester.pumpAndSettle();
-    final mentions = find.byKey(const ValueKey('notification-filter-mentions'));
-    await tester.scrollUntilVisible(
-      mentions,
-      120,
-      scrollable: find
-          .ancestor(
-            of: find.byKey(const ValueKey('notification-filter-all')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    final api = await openUnreadNotifications(tester);
+    final unread = find.byKey(const ValueKey('notification-filter-unread'));
+    final filters = find.ancestor(
+      of: unread,
+      matching: find.byType(Scrollable),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(mentions);
+    final mentions = find.byKey(const ValueKey('notification-filter-mentions'));
+    await tester.scrollUntilVisible(mentions, 180, scrollable: filters.first);
+    await tester.tap(mentions.hitTestable());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('notification-mention:60')));
@@ -260,25 +258,20 @@ void main() {
   testWidgets('friend invitation can be accepted without stale fake toggles', (
     tester,
   ) async {
-    final api = DemoApi();
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: api));
-    await tester.pumpAndSettle();
-    // On phones the notification bell sits in the chat inbox header.
-    await tester.tap(find.byKey(const ValueKey('nav-chat')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thông báo'));
-    await tester.pumpAndSettle();
+    final api = await openUnreadNotifications(tester);
 
     final accept = find.byKey(const ValueKey('notification-accept-5'));
     await tester.ensureVisible(accept);
     await tester.tap(accept);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('notification-friend:5')), findsNothing);
-    // The unread count now sits on the "Chưa đọc" filter chip.
-    expect(find.text('Chưa đọc 2'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('notification-filter-unread')),
+        matching: find.text('Chưa đọc 2'),
+      ),
+      findsOneWidget,
+    );
     expect(
       api.friends.any(
         (friend) => friend['id'] == 5 && friend['status'] == 'accepted',

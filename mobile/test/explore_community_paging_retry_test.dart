@@ -104,7 +104,7 @@ void main() {
     await mount(tester, api);
     await tap(tester, find.text('Tải thêm'));
     expect(find.text('Nhật ký'), findsOneWidget);
-    await tap(tester, find.text('Thử lại'));
+    await tap(tester, find.text('Không tải được chủ đề. Thử lại'));
     expect(api.offsets, [0, 1, 1]);
     expect(find.text('Nhật ký'), findsOneWidget);
     expect(find.text('Ảnh đẹp'), findsOneWidget);
@@ -119,7 +119,7 @@ void main() {
     await tap(tester, find.text('Nhật ký'));
     await tap(tester, find.text('Tải thêm'));
     expect(find.text('Bài nội dung 114'), findsOneWidget);
-    await tap(tester, find.text('Thử lại'));
+    await tap(tester, find.text('Không tải được chủ đề. Thử lại'));
     expect(api.before, [null, '114', '114']);
     expect(find.text('Bài nội dung 114'), findsOneWidget);
     await tap(tester, find.text('Bài nội dung 115'));

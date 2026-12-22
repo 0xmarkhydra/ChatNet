@@ -32,7 +32,7 @@ type nearbyPostsInput struct {
 }
 
 func (input nearbyPostsInput) valid() bool {
-	if input.Latitude == nil || input.Longitude == nil ||
+	if strings.ContainsRune(input.Query, 0) || input.Latitude == nil || input.Longitude == nil ||
 		math.Abs(*input.Latitude) > 90 || math.Abs(*input.Longitude) > 180 ||
 		math.IsNaN(*input.Latitude) || math.IsNaN(*input.Longitude) ||
 		math.IsNaN(input.RadiusKm) || input.RadiusKm < 1 || input.RadiusKm > 50 ||
@@ -83,7 +83,7 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
     THEN CASE WHEN (p.publish_location->>'longitude')::numeric BETWEEN -180 AND 180
      THEN (p.publish_location->>'longitude')::double precision END END AS lon
   FROM posts p
-  WHERE p.visibility='public' AND p.publish_location IS NOT NULL AND `+feedAccessSQL+`
+  WHERE p.visibility='public' AND p.publish_location IS NOT NULL AND p.community_id IS NULL AND p.repost_of IS NULL AND `+placeAllowedSQL+` AND `+feedAccessSQL+`
  ), distances AS (
   SELECT id,user_id,content,
    ROUND(12742000 * ASIN(SQRT(LEAST(1.0, GREATEST(0.0,
@@ -98,13 +98,14 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
  p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0),
  EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),
  p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),
- p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,d.meters
- FROM distances d JOIN posts p ON p.id=d.id JOIN users u ON u.id=d.user_id
+ p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,d.meters,`+postPlaceSQL+`
+ FROM distances d JOIN posts p ON p.id=d.id JOIN users u ON u.id=d.user_id LEFT JOIN places l ON l.id=p.place_id
  WHERE d.meters <= $4::double precision*1000
  AND (d.meters > $5::bigint OR (d.meters=$5 AND d.id<$6::bigint))
  AND ($8='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
  OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
- OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%')
+ OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%'
+ OR `+searchx.FoldSQL("concat_ws(' ',l.name,l.aliases,array_to_string(p.topic_names,' '))")+` LIKE '%' || `+searchx.FoldSQL("$8")+` || '%')
  ORDER BY d.meters ASC,d.id DESC LIMIT $7`,
 		*input.Latitude, claims.UserID, *input.Longitude, input.RadiusKm, cursorDistance, cursorID, input.Limit+1, query)
 	if err != nil {
@@ -117,7 +118,7 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		var p nearbyPost
 		if err := rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
 			&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &p.originalID, &p.Saved,
-			&p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.DistanceMeters); err != nil {
+			&p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.DistanceMeters, &p.Place); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "nearby posts unavailable")
 			return
 		}

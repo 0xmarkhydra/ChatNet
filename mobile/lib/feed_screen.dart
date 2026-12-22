@@ -5,25 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'presentation/feed_list_presenter.dart';
 import 'presentation/post_topic_picker.dart';
-
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
-import 'features/discover/presentation/place_page.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
-import 'core/widgets/mobile_subtab_bar.dart';
-import 'features/feed/presentation/widgets/topic_onboarding.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
-import 'features/feed/presentation/widgets/feed_story_card.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
-import 'features/feed/presentation/widgets/topic_links.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -34,12 +29,6 @@ import 'feed_visitor_profile.dart';
 import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
-
-part 'features/feed/presentation/screens/feed_screen_base.dart';
-part 'features/feed/presentation/screens/feed_screen_loading.dart';
-part 'features/feed/presentation/screens/feed_screen_publishing.dart';
-part 'features/feed/presentation/screens/feed_screen_interactions.dart';
-part 'features/feed/presentation/screens/feed_screen_stories.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({
@@ -69,12 +58,52 @@ class FeedScreen extends ConsumerStatefulWidget {
   ConsumerState<FeedScreen> createState() => _FeedScreenState();
 }
 
-class _FeedScreenState extends _FeedScreenBase
-    with _FeedLoading, _FeedPublishing, _FeedPostInteractions, _FeedStories {
+class _FeedScreenState extends ConsumerState<FeedScreen> {
+  final postController = TextEditingController();
+  final _postTranslationCache = <(String, String), Future<String>>{};
+  final postFocusNode = FocusNode();
+  List<Json> posts = [];
+  List<Json> stories = [];
+  List<Json> attachments = [];
+  List<Json> savedPosts = [];
+  bool showingSaved = false;
+  bool loadingCommunities = false;
+  bool moreCommunities = false;
+  List<Json> communities = [];
+  Json? activeCommunity;
+  List<String>? postTopic;
+  List<Json> communityPosts = [];
+  bool communityPostsBusy = false;
+  bool communityPostsMore = false;
+  String communityPostsError = '';
+  int communityRevision = 0;
+  String communityError = '';
+  bool morePosts = false;
+  bool moreSaved = false;
+  bool loadingMore = false;
+  bool _autoPageBlocked = false;
+  bool _pageScheduled = false;
+  String postVisibility = 'public';
+  String postBackground = '';
+  String checkInLocation = '';
+  String feelingLine = '';
+  List<String> taggedUsernames = [];
+  bool loading = true;
+  bool posting = false;
+  bool uploading = false;
+  final _pendingReactions = <int>{};
+  String error = '';
+  Timer? _searchDebounce;
+  int _searchRevision = 0;
+  List<Json> _searchResults = [];
+  bool _searching = false, _searchMore = false;
+  String _searchError = '';
+  bool get _searchActive =>
+      !widget.showCommunities && widget.query.trim().isNotEmpty;
+
   @override
   void initState() {
     super.initState();
-    widget.api.topicRevision.addListener(_preferencesChanged);
     _load();
     if (_searchActive) _schedulePostSearch();
     if (widget.openPostRequest > 0 && widget.openPostId != null) {
@@ -88,11 +117,6 @@ class _FeedScreenState extends _FeedScreenBase
   @override
   void didUpdateWidget(covariant FeedScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.api != widget.api) {
-      oldWidget.api.topicRevision.removeListener(_preferencesChanged);
-      widget.api.topicRevision.addListener(_preferencesChanged);
-      _preferencesChanged();
-    }
     if (widget.query != oldWidget.query ||
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
@@ -120,6 +144,258 @@ class _FeedScreenState extends _FeedScreenBase
     }
   }
 
+  String _filter = 'feed.forYouTab';
+  int _feedRevision = 0;
+  bool get _connections =>
+      _filter == 'feed.postCompose.friends' || _filter == 'feed.followingTab';
+
+  List<Json> _filterTimeline(List<Json> items) {
+    if (_filter == 'feed.postCompose.friends') {
+      final owner = widget.api.user;
+      return items
+          .where(
+            (item) =>
+                item['author'] != owner['username'] &&
+                item['author'] != owner['displayName'],
+          )
+          .toList();
+    }
+    if (_filter == 'travel.filter') {
+      final travel = RegExp(
+        r'(#travel\b|#trip\b|du lịch|#dulich\b|旅行|旅遊|旅游|여행)',
+        caseSensitive: false,
+      );
+      return items
+          .where(
+            (item) =>
+                item['tripId'] != null ||
+                travel.hasMatch(item['content']?.toString() ?? ''),
+          )
+          .toList();
+    }
+    return items;
+  }
+
+  Widget _filters() {
+    const filters = [
+      'feed.forYouTab',
+      'feed.followingTab',
+      'feed.postCompose.friends',
+      'travel.filter',
+    ];
+    void select(String key) {
+      if (_filter == key) return;
+      final previous = _connections;
+      setState(() => _filter = key);
+      if (previous != _connections) {
+        setState(() {
+          posts = [];
+          morePosts = false;
+          loading = true;
+          loadingMore = false;
+        });
+        _load();
+      }
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return MobileSubtabBar(
+        key: const ValueKey('feed-tabs'),
+        labels: [for (final key in filters) tr(context, key)],
+        tabKeys: [for (final key in filters) ValueKey('filter-$key')],
+        selectedIndex: filters.indexOf(_filter),
+        onSelected: (i) => select(filters[i]),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 44,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final key in filters)
+              Semantics(
+                selected: _filter == key,
+                button: true,
+                child: InkWell(
+                  key: ValueKey('filter-$key'),
+                  onTap: () => select(key),
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: _filter == key
+                              ? socoBlue
+                              : scheme.outlineVariant,
+                          width: _filter == key ? 2 : 1,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      tr(context, key),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: _filter == key
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: _filter == key
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _load() async {
+    final revision = ++_feedRevision;
+    _autoPageBlocked = false;
+    try {
+      // FeedNotifier isolates optional Story failures from the post list.
+      ref.invalidate(feedProvider);
+      final snapshot = await ref.read(feedProvider.future);
+      if (!mounted || revision != _feedRevision) return;
+      final timeline = _connections
+          ? objects(
+              await widget.api.request(
+                'GET',
+                '/api/posts?scope=following&limit=15',
+              ),
+            )
+          : snapshot.posts.map((post) => post.toJson()).toList();
+      if (!mounted || revision != _feedRevision) return;
+      setState(() {
+        posts = timeline;
+        morePosts = posts.length == 15;
+        stories = snapshot.stories
+            .where(
+              (story) =>
+                  DateTime.tryParse(story.expiresAt)?.isAfter(DateTime.now()) ??
+                  true,
+            )
+            .map((story) => story.toJson())
+            .toList();
+        loading = false;
+        error = '';
+      });
+    } catch (value) {
+      if (mounted && revision == _feedRevision) {
+        final keptPosts = posts.isNotEmpty;
+        setState(() {
+          loading = false;
+          error = value.toString();
+        });
+        // Posts already on screen stay visible; say the refresh failed.
+        if (keptPosts) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(tr(context, 'feed.refreshFailed'))),
+          );
+        }
+      }
+    }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      loading = true;
+      error = '';
+    });
+    _load();
+  }
+
+  Future<void> _loadCommunities({bool append = false}) async {
+    if (loadingCommunities) return;
+    setState(() {
+      loadingCommunities = true;
+      communityError = '';
+    });
+    try {
+      final offset = append ? communities.length : 0;
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/conversations?type=group&limit=100&offset=$offset',
+        ),
+      );
+      if (!mounted) return;
+      // Linear-time deduplication for accounts with many groups.
+      final knownIds = communities.map((room) => room['id']).toSet();
+      final additions = append
+          ? result.where((room) => knownIds.add(room['id'])).toList()
+          : result;
+      setState(() {
+        communities = append ? [...communities, ...additions] : additions;
+        moreCommunities = result.length == 100;
+      });
+    } catch (cause) {
+      if (mounted) setState(() => communityError = cause.toString());
+    } finally {
+      if (mounted) setState(() => loadingCommunities = false);
+    }
+  }
+
+  void _openCommunities() {
+    widget.onToggleCommunities?.call();
+  }
+
+  Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
+    if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
+    final revision = ++communityRevision;
+    final id = room['id'];
+    final before = append ? '&before=${communityPosts.last['id']}' : '';
+    setState(() {
+      activeCommunity = room;
+      communityPostsBusy = true;
+      communityPostsError = '';
+      if (!append) {
+        communityPosts = [];
+        communityPostsMore = false;
+      }
+    });
+    try {
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?communityId=$id&limit=15&comments=preview$before',
+        ),
+      );
+      if (!mounted || revision != communityRevision) return;
+      setState(() {
+        final known = communityPosts.map((p) => p['id']).toSet();
+        communityPosts = append
+            ? [...communityPosts, ...result.where((p) => known.add(p['id']))]
+            : result;
+        communityPostsMore = result.length == 15;
+      });
+    } catch (err) {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsError = err.toString());
+      }
+    } finally {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsBusy = false);
+      }
+    }
+  }
+
+  void _closeCommunityFeed() {
+    communityRevision++;
+    setState(() {
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
+    });
+  }
+
   Widget _communitiesPanel() {
     final query = widget.query.trim().toLowerCase();
     final visible =
@@ -139,9 +415,9 @@ class _FeedScreenState extends _FeedScreenBase
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: context.sovo.surface,
-        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
-        border: Border.all(color: context.sovo.line),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: socoLine),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,25 +430,25 @@ class _FeedScreenState extends _FeedScreenBase
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: _openCommunities,
               ),
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Cộng đồng',
                   style: TextStyle(
-                    color: context.sovo.text,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 20,
+                    color: socoNavy,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
                   ),
                 ),
               ),
               Text(
                 '${visible.length} cộng đồng',
-                style: TextStyle(color: context.sovo.text2),
+                style: const TextStyle(color: socoMuted),
               ),
             ],
           ),
-          Text(
+          const Text(
             'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
-            style: TextStyle(fontSize: 14, color: context.sovo.text2),
+            style: TextStyle(fontSize: 13, color: socoMuted),
           ),
           const SizedBox(height: 10),
           if (loadingCommunities) const LinearProgressIndicator(),
@@ -252,6 +528,167 @@ class _FeedScreenState extends _FeedScreenBase
     );
   }
 
+  Future<void> _loadSaved({bool append = false}) async {
+    if (loadingMore) return;
+    if (!append) _autoPageBlocked = false;
+    setState(() => loadingMore = true);
+    try {
+      final before = append && savedPosts.isNotEmpty
+          ? '&before=${savedPosts.last['id']}'
+          : '';
+      final response = await widget.api.request(
+        'GET',
+        '/api/posts?scope=saved&limit=15$before',
+      );
+      final result = objects(response);
+      if (!mounted) return;
+      final seen = append
+          ? savedPosts.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = result.where((p) => seen.add(p['id'])).toList();
+      setState(() {
+        savedPosts = append ? [...savedPosts, ...fresh] : fresh;
+        moreSaved = result.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (err) {
+      _autoPageBlocked = true;
+      _show(err.toString());
+    } finally {
+      if (mounted) setState(() => loadingMore = false);
+    }
+  }
+
+  void _schedulePostSearch() {
+    _searchDebounce?.cancel();
+    final revision = ++_searchRevision;
+    _searchResults = [];
+    _searchMore = false;
+    _searchError = '';
+    _searching = _searchActive;
+    if (!_searchActive) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted && revision == _searchRevision) _searchPosts(revision);
+    });
+  }
+
+  Future<void> _searchPosts(int revision, {bool append = false}) async {
+    if (!mounted || revision != _searchRevision || !_searchActive) return;
+    final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
+    final scope = showingSaved ? '&scope=saved' : '';
+    final before = append && _searchResults.isNotEmpty
+        ? '&before=${_searchResults.last['id']}'
+        : '';
+    setState(() {
+      _searching = true;
+      _searchError = '';
+    });
+    try {
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=5$scope&q=$query$before',
+        ),
+      );
+      if (!mounted || revision != _searchRevision) return;
+      final seen = append
+          ? _searchResults.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      setState(() {
+        _searchResults = append ? [..._searchResults, ...fresh] : fresh;
+        _searchMore = items.length == 5 && fresh.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted && revision == _searchRevision) {
+        setState(
+          () => _searchError = 'Không thể tìm kiếm bài viết. Hãy thử lại.',
+        );
+      }
+    } finally {
+      if (mounted && revision == _searchRevision) {
+        setState(() => _searching = false);
+      }
+    }
+  }
+
+  Future<void> _loadMore() async {
+    _autoPageBlocked = false;
+    if (_searchActive) {
+      if (!_searching && _searchMore) {
+        await _searchPosts(_searchRevision, append: true);
+      }
+      return;
+    }
+    if (loadingMore) return;
+    if (showingSaved) {
+      await _loadSaved(append: true);
+      return;
+    }
+    if (posts.isEmpty || !morePosts) return;
+    final revision = _feedRevision;
+    final scope = _connections ? '&scope=following' : '';
+    setState(() => loadingMore = true);
+    try {
+      final before = posts.last['id'];
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=15&before=$before$scope',
+        ),
+      );
+      if (!mounted || revision != _feedRevision) return;
+      final seen = posts.map((p) => p['id']).toSet();
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      setState(() {
+        posts = [...posts, ...fresh];
+        morePosts = items.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (err) {
+      if (!mounted || revision != _feedRevision) return;
+      _autoPageBlocked = true;
+      _show(err.toString());
+    } finally {
+      if (mounted && revision == _feedRevision) {
+        setState(() => loadingMore = false);
+      }
+    }
+  }
+
+  bool get _hasNextPage => _searchActive
+      ? _searchMore
+      : showingSaved
+      ? moreSaved
+      : morePosts;
+
+  bool _onFeedScroll(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification is ScrollUpdateNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 480 &&
+        !widget.showCommunities &&
+        !_autoPageBlocked &&
+        !_pageScheduled &&
+        !loadingMore &&
+        !_searching &&
+        _searchError.isEmpty &&
+        _hasNextPage) {
+      _pageScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pageScheduled = false;
+        if (mounted &&
+            !widget.showCommunities &&
+            !_autoPageBlocked &&
+            !loadingMore &&
+            !_searching &&
+            _hasNextPage) {
+          unawaited(_loadMore());
+        }
+      });
+    }
+    // Keep the shell's scroll-driven navigation notifications working.
+    return false;
+  }
+
   Widget _feedWidth(Widget child) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 720),
@@ -259,7 +696,466 @@ class _FeedScreenState extends _FeedScreenBase
     ),
   );
 
-  @override
+  void _applyUpdatedPost(Json updated) {
+    if (!mounted) return;
+    final id = updated['id'];
+    setState(() {
+      posts = [
+        for (final p in posts)
+          if (p['id'] == id) updated else p,
+      ];
+      communityPosts = [
+        for (final p in communityPosts)
+          if (p['id'] == id) updated else p,
+      ];
+      _searchResults = [
+        for (final p in _searchResults)
+          if (p['id'] == id) updated else p,
+      ];
+      if (updated['saved'] == true) {
+        savedPosts = savedPosts.any((p) => p['id'] == id)
+            ? [
+                for (final p in savedPosts)
+                  if (p['id'] == id) updated else p,
+              ]
+            : [updated, ...savedPosts];
+      } else {
+        savedPosts.removeWhere((p) => p['id'] == id);
+      }
+    });
+  }
+
+  Future<Json?> _pickAndUpload(
+    String scope, {
+    bool multiple = false,
+    PlatformFile? selectedFile,
+  }) async {
+    if (uploading || posting) return null;
+    setState(() => uploading = true);
+    try {
+      final picked = selectedFile != null
+          ? <PlatformFile>[selectedFile]
+          : multiple
+          ? await FilePicker.pickFiles(type: FileType.media)
+          : <PlatformFile>[];
+      if (!multiple && selectedFile == null) {
+        final file = await FilePicker.pickFile(type: FileType.media);
+        if (file != null) picked.add(file);
+      }
+      if (picked.isEmpty || !mounted) return null;
+      Json? first;
+      for (final file in picked.take(scope == 'feed' ? 12 : 1)) {
+        final bytes = await file.readAsBytes();
+        final uploaded = await widget.api.upload(
+          scope,
+          file.name,
+          lookupMimeType(file.name, headerBytes: bytes) ??
+              'application/octet-stream',
+          bytes,
+        );
+        if (!mounted) return first;
+        first ??= uploaded;
+        if (scope == 'feed') attachments.add(uploaded);
+      }
+      if (mounted) setState(() {});
+      return first;
+    } catch (value) {
+      _show(value.toString());
+      return null;
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
+  Future<bool> _createPost() async {
+    final text = postController.text.trim();
+    final content = [
+      if (checkInLocation.trim().isNotEmpty) '📍 ${checkInLocation.trim()}',
+      if (taggedUsernames.isNotEmpty)
+        '👥 Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
+      if (feelingLine.isNotEmpty) feelingLine,
+      if (text.isNotEmpty) text,
+    ].join('\n');
+    if (posting || uploading || (content.isEmpty && attachments.isEmpty)) {
+      return false;
+    }
+    if (content.runes.length > 5000) {
+      _show('Nội dung bài viết vượt quá 5.000 ký tự.');
+      return false;
+    }
+    final topics = postTopic == null ? null : List<String>.of(postTopic!);
+    if (topics != null &&
+        (topics.isEmpty ||
+            topics.length > 5 ||
+            topics.any(
+              (name) => name.trim().isEmpty || name.runes.length > 80,
+            ))) {
+      _show('Vui lòng chọn ít nhất một chủ đề hợp lệ.');
+      return false;
+    }
+    final visibility = topics == null ? postVisibility : 'public';
+    final payloadAttachments = List<Json>.of(attachments);
+    final background = postBackground;
+    setState(() => posting = true);
+    try {
+      final location = visibility == 'public'
+          ? await capturePublicPostLocation()
+          : null;
+      if (!mounted) return false;
+      final post = object(
+        await widget.api.request('POST', '/api/posts', {
+          'content': content,
+          'attachments': payloadAttachments,
+          'visibility': visibility,
+          'background': background,
+          'topics': ?topics,
+          'publishLocation': ?location,
+        }),
+      );
+      if (!mounted) return false;
+      setState(() {
+        posts = [post, ...posts];
+        if (activeCommunity != null &&
+            post['communityId'] == activeCommunity?['id']) {
+          communityPosts = [post, ...communityPosts];
+        }
+        postTopic = null;
+        postController.clear();
+        attachments = [];
+        postBackground = '';
+        checkInLocation = '';
+        feelingLine = '';
+        taggedUsernames = [];
+      });
+      return true;
+    } on PublicPostLocationPermissionDenied {
+      rethrow;
+    } catch (value) {
+      _show(value.toString());
+      return false;
+    } finally {
+      if (mounted) setState(() => posting = false);
+    }
+  }
+
+  Future<bool> _publishMediaStory(PlatformFile file) async {
+    final media = await _pickAndUpload('story', selectedFile: file);
+    if (!mounted) return false;
+    if (media == null) return false;
+    try {
+      final story = object(
+        await widget.api.request('POST', '/api/stories', {'attachment': media}),
+      );
+      if (mounted) {
+        setState(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
+      return true;
+    } catch (error) {
+      _show('Không đăng được Story: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _publishTextStory(String text, String background) async {
+    try {
+      final story = object(
+        await widget.api.request('POST', '/api/stories', {
+          'text': text.trim(),
+          'background': background,
+        }),
+      );
+      if (mounted) {
+        setState(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
+      return true;
+    } catch (error) {
+      _show('Không đăng được Story dạng văn bản: $error');
+      return false;
+    }
+  }
+
+  Future<void> _createStory() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FeedStoryCreateSheet(
+          onCreateMedia: _publishMediaStory,
+          onCreateText: _publishTextStory,
+        ),
+      ),
+    );
+  }
+
+  Json _latestReactionPost(Json fallback) {
+    for (final list in [posts, communityPosts, _searchResults, savedPosts]) {
+      for (final item in list) {
+        if (item['id'] == fallback['id']) return item;
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _like(
+    Json post, {
+    String emoji = '👍',
+    ValueChanged<Json>? onPatch,
+  }) async {
+    if (!mounted || post['repostKind'] == 'quick') return;
+    final current = _latestReactionPost(post);
+    final id = (current['id'] as num).toInt();
+    if (_pendingReactions.contains(id)) return;
+    final previous = postReactionFields(current);
+    final optimistic = optimisticPostReaction(current, emoji);
+    final api = widget.api;
+    final epoch = api.generation;
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == epoch;
+    void apply(Json fields) {
+      if (!isCurrent()) return;
+      _applyUpdatedPost({..._latestReactionPost(current), ...fields});
+      onPatch?.call(fields);
+    }
+
+    setState(() => _pendingReactions.add(id));
+    apply(optimistic);
+    try {
+      final updated = object(
+        await api.request(
+          'POST',
+          '/api/posts/$id/${emoji == '👍' ? 'like' : 'reactions'}',
+          emoji == '👍' ? null : {'emoji': emoji},
+        ),
+      );
+      if (!isCurrent()) return;
+      if (updated['id'] != id ||
+          updated['liked'] is! bool ||
+          updated['likes'] is! num) {
+        throw const ApiError('Không cập nhật được cảm xúc.');
+      }
+      apply(postReactionFields(updated));
+    } catch (error) {
+      if (!isCurrent()) return;
+      final latest = _latestReactionPost({...current, ...optimistic});
+      if (matchesPostReaction(latest, optimistic)) {
+        apply(previous);
+      } else {
+        onPatch?.call(postReactionFields(latest));
+      }
+      // Read back the canonical state; never replay a non-idempotent toggle.
+      try {
+        final fresh = object(await api.request('GET', '/api/posts/$id'));
+        if (fresh['id'] == id &&
+            fresh['liked'] is bool &&
+            fresh['likes'] is num) {
+          apply(postReactionFields(fresh));
+        }
+      } catch (_) {
+        // Offline: keep the rollback until the next successful feed refresh.
+      }
+      if (isCurrent()) _show(error.toString());
+    } finally {
+      if (isCurrent()) setState(() => _pendingReactions.remove(id));
+    }
+  }
+
+  Future<void> _openVisitor(String username) async {
+    final safe = username.trim();
+    if (safe.isEmpty || !mounted) return;
+    if (safe == widget.api.user['username']) {
+      widget.onOpenOwnProfile?.call();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => FeedVisitorProfile(
+          api: widget.api,
+          username: safe,
+          onOpenConversation: (room) => widget.onOpenConversation?.call(room),
+          onOpenPost: _openPostDetail,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sharePost(Json post) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => FeedPostShareSheet(
+        api: widget.api,
+        post: post,
+        onRepostChanged: (updated) async {
+          _applyUpdatedPost(updated);
+          await _load();
+        },
+      ),
+    );
+  }
+
+  Future<void> _openOriginalPost(Json original) async {
+    final id = (original['id'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      final post = object(await widget.api.request('GET', '/api/posts/$id'));
+      if (mounted) await _openPostDetail(post);
+    } catch (error) {
+      _show('Bài viết gốc không còn khả dụng: $error');
+    }
+  }
+
+  Future<void> _openPostDetail(Json post) async {
+    if (!mounted) return;
+    final profileName = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => FeedPostDetail(
+        key: ValueKey('post-detail-${post['id']}'),
+        api: widget.api,
+        initialPost: post,
+        onUpdate: _applyUpdatedPost,
+        onReaction: (emoji, onPatch) =>
+            _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
+        onShare: _sharePost,
+        onPostAction: (detail, action) => action == 'options'
+            ? _showPostOptions(detail)
+            : _postAction(detail, action),
+        onCommentAction: _manageComment,
+      ),
+    );
+    if (!mounted || profileName == null || profileName.isEmpty) return;
+    // The PWA fixes #192 close details before opening visitor profiles.
+    // Awaiting showDialog guarantees the post dialog is gone first.
+    await _openVisitor(profileName);
+  }
+
+  List<List<Json>> _storyGroups(Set<int> seen) {
+    final byAuthor = <String, List<Json>>{};
+    int time(Json story) =>
+        DateTime.tryParse(
+          story['createdAt']?.toString() ?? '',
+        )?.millisecondsSinceEpoch ??
+        0;
+    for (final story in stories) {
+      (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
+    }
+    final groups = byAuthor.values.toList();
+    for (final group in groups) {
+      group.sort((a, b) => time(a).compareTo(time(b)));
+    }
+    bool own(List<Json> group) =>
+        group.first['author'] == widget.api.user['username'];
+    bool unseen(List<Json> group) =>
+        group.any((story) => !seen.contains(story['id']));
+    groups.sort((a, b) {
+      if (own(a) != own(b)) return own(a) ? -1 : 1;
+      if (unseen(a) != unseen(b)) return unseen(a) ? -1 : 1;
+      return time(b.last).compareTo(time(a.last));
+    });
+    return groups;
+  }
+
+  Widget _storyTray() {
+    final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
+    final groups = _storyGroups(seen);
+    final user = widget.api.user;
+    final labelHeight =
+        (MediaQuery.textScalerOf(context).scale(_feedStoryLabelSize) *
+                _feedStoryLabelLineHeight)
+            .ceilToDouble();
+    return ColoredBox(
+      color: Theme.of(context).brightness == Brightness.dark
+          ? Theme.of(context).scaffoldBackgroundColor
+          : Colors.white,
+      child: SizedBox(
+        height: _feedStoryFrameSize + _feedStoryLabelGap + labelHeight + 10,
+        child: ListView(
+          key: const PageStorageKey('feed-story-tray'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 5, 8, 5),
+          children: [
+            _StoryCard(
+              key: const ValueKey('story-create-card'),
+              label: tr(context, 'feed.createStory'),
+              onTap: uploading ? null : _createStory,
+              create: true,
+              busy: uploading,
+              author: user['username']?.toString() ?? '',
+              displayName: user['displayName']?.toString() ?? '',
+              demo: widget.api.isDemo,
+            ),
+            for (final group in groups)
+              _StoryCard(
+                key: ValueKey('story-group-${group.first['author']}'),
+                label: group.first['author'] == user['username']
+                    ? tr(context, 'feed.yourStory')
+                    : (group.first['authorDisplayName']?.toString() ??
+                          group.first['author']?.toString() ??
+                          ''),
+                author: group.first['author']?.toString() ?? '',
+                displayName:
+                    group.first['authorDisplayName']?.toString() ??
+                    group.first['author']?.toString() ??
+                    '',
+                demo: widget.api.isDemo,
+                unseen: group.any((story) => !seen.contains(story['id'])),
+                onTap: () => _showStory(
+                  group.firstWhere(
+                    (story) => !seen.contains(story['id']),
+                    orElse: () => group.first,
+                  ),
+                ),
+                attachment: group.last['attachment'] is Map
+                    ? object(group.last['attachment'])
+                    : null,
+                text: group.last['text']?.toString(),
+                background: group.last['background']?.toString(),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showStory(Json story) {
+    final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
+    final snapshot = _storyGroups(seen).expand((group) => group).toList();
+    final index = snapshot.indexWhere((item) => item['id'] == story['id']);
+    if (index < 0) return;
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) => FeedStoryViewer(
+        api: widget.api,
+        stories: snapshot,
+        initialIndex: index,
+        onSeen: (id) {
+          if (mounted) {
+            unawaited(ref.read(seenStoriesProvider.notifier).markSeen(id));
+          }
+        },
+        onDelete: (story) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _deleteStory(story);
+          });
+        },
+        onProfile: (author) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openVisitor(author);
+          });
+        },
+        onConversation: (room) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onOpenConversation?.call(room);
+          });
+        },
+      ),
+    );
+  }
+
   Future<void> _deleteStory(Json story) async {
     final confirmed =
         await showDialog<bool>(
@@ -294,7 +1190,6 @@ class _FeedScreenState extends _FeedScreenBase
     }
   }
 
-  @override
   Future<Json?> _manageComment(Json post, Json comment, String action) async {
     final postId = (post['id'] as num).toInt();
     final commentId = (comment['id'] as num).toInt();
@@ -410,19 +1305,19 @@ class _FeedScreenState extends _FeedScreenBase
     return null;
   }
 
-  @override
   Future<void> _showPostOptions(Json post) async {
     final mine = post['author'] == widget.api.user['username'];
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: context.sovo.surface,
+      backgroundColor: dark ? colors.surface : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(SocoTokens.radius2xl),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (sheetContext) {
         Widget option(
@@ -431,18 +1326,17 @@ class _FeedScreenState extends _FeedScreenBase
           String label, {
           bool danger = false,
         }) {
+          final ink = danger
+              ? (dark ? colors.error : const Color(0xFFD23D55))
+              : (dark ? colors.onSurface : socoNavy);
           return ListTile(
-            leading: Icon(
-              icon,
-              size: 22,
-              color: danger ? context.sovo.badge : context.sovo.text,
-            ),
+            leading: AppIcon(icon, size: 22, color: ink),
             title: Text(
               label,
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: danger ? context.sovo.badge : context.sovo.text,
+                color: ink,
               ),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -455,19 +1349,20 @@ class _FeedScreenState extends _FeedScreenBase
         }
 
         return Padding(
+          key: const ValueKey('feed-post-options-sheet'),
           padding: const EdgeInsets.only(bottom: 15),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 13),
                 child: Text(
-                  'Tùy chọn bài viết',
+                  tr(sheetContext, 'feed.postOptions'),
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: context.sovo.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: dark ? colors.onSurface : socoNavy,
                   ),
                 ),
               ),
@@ -502,7 +1397,6 @@ class _FeedScreenState extends _FeedScreenBase
     );
   }
 
-  @override
   Future<void> _postAction(Json post, String action) async {
     final id = (post['id'] as num).toInt();
     switch (action) {
@@ -626,7 +1520,6 @@ class _FeedScreenState extends _FeedScreenBase
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
-        String? editPlaceId;
         final rawContent = post['content']?.toString() ?? '';
         final initialText = editCheckIn.isEmpty
             ? rawContent
@@ -722,44 +1615,6 @@ class _FeedScreenState extends _FeedScreenBase
                           ),
                       ],
                     ),
-                    if (visibility == 'public')
-                      Wrap(
-                        children: [
-                          TextButton.icon(
-                            icon: const AppIcon(LucideIcons.mapPin),
-                            label: Text(
-                              editCheckIn.isEmpty
-                                  ? tr(ctx, 'discover.places')
-                                  : editCheckIn,
-                            ),
-                            onPressed: busy
-                                ? null
-                                : () async {
-                                    final place = await pickPlace(
-                                      ctx,
-                                      widget.api,
-                                    );
-                                    if (ctx.mounted && place != null) {
-                                      setSheetState(() {
-                                        editCheckIn = place['name'] as String;
-                                        editPlaceId = place['id'] as String;
-                                      });
-                                    }
-                                  },
-                          ),
-                          if (editCheckIn.isNotEmpty)
-                            IconButton(
-                              tooltip: tr(ctx, 'ui.delete'),
-                              icon: const AppIcon(LucideIcons.x),
-                              onPressed: busy
-                                  ? null
-                                  : () => setSheetState(() {
-                                      editCheckIn = '';
-                                      editPlaceId = '';
-                                    }),
-                            ),
-                        ],
-                      ),
                     if (visibility != 'public')
                       OutlinedButton.icon(
                         onPressed: busy
@@ -770,10 +1625,7 @@ class _FeedScreenState extends _FeedScreenBase
                                   editCheckIn,
                                 );
                                 if (result != null && ctx.mounted) {
-                                  setSheetState(() {
-                                    editCheckIn = result;
-                                    editPlaceId = '';
-                                  });
+                                  setSheetState(() => editCheckIn = result);
                                 }
                               },
                         icon: const Icon(Icons.location_on_outlined),
@@ -829,9 +1681,6 @@ class _FeedScreenState extends _FeedScreenBase
                                       'visibility': visibility,
                                       'background': background,
                                       'publishLocation': ?location,
-                                      if (visibility == 'public' &&
-                                          editPlaceId != null)
-                                        'placeId': editPlaceId,
                                     },
                                   ),
                                 );
@@ -877,7 +1726,6 @@ class _FeedScreenState extends _FeedScreenBase
     _show(tr(context, key));
   }
 
-  @override
   void _show(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -902,7 +1750,7 @@ class _FeedScreenState extends _FeedScreenBase
                       'Gắn thẻ bạn bè',
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
@@ -992,46 +1840,28 @@ class _FeedScreenState extends _FeedScreenBase
   }
 
   Future<void> _chooseCheckIn(StateSetter refreshSheet) async {
-    if (postTopic == null && postVisibility != 'public') {
+    if (postVisibility != 'public') {
       final result = await choosePostMapLocation(context, checkInLocation);
       if (result != null && mounted) {
-        setState(() {
-          checkInLocation = result;
-          selectedPlace = null;
-        });
+        setState(() => checkInLocation = result);
         refreshSheet(() {});
       }
       return;
     }
     var locationName = checkInDisplayName(checkInLocation);
-    Json? choice = selectedPlace;
     final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr(ctx, 'discover.places')),
-        scrollable: true,
+        title: Text(tr(context, 'feed.tagLocation')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextFormField(
               initialValue: locationName,
-              onChanged: (value) {
-                locationName = value;
-                choice = null;
-              },
+              onChanged: (value) => locationName = value,
               autofocus: true,
               maxLength: 120,
               decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
-            ),
-            TextButton.icon(
-              icon: const AppIcon(LucideIcons.mapPin),
-              label: Text(tr(ctx, 'discover.placeQuery')),
-              onPressed: () async {
-                final place = await pickPlace(ctx, widget.api);
-                if (!ctx.mounted || place == null) return;
-                choice = place;
-                Navigator.pop(ctx, place['name']);
-              },
             ),
             Text(
               (postTopic != null || postVisibility == 'public')
@@ -1057,10 +1887,7 @@ class _FeedScreenState extends _FeedScreenBase
       ),
     );
     if (location != null && mounted) {
-      setState(() {
-        checkInLocation = location;
-        selectedPlace = location.isEmpty ? null : choice;
-      });
+      setState(() => checkInLocation = location);
       refreshSheet(() {});
     }
   }
@@ -1078,7 +1905,14 @@ class _FeedScreenState extends _FeedScreenBase
               if (sheetContext.mounted) setComposerState(update);
             }
 
-            final colors = Theme.of(sheetContext).colorScheme;
+            final theme = Theme.of(sheetContext);
+            final colors = theme.colorScheme;
+            final dark = theme.brightness == Brightness.dark;
+            final optionSurface = dark ? colors.surface : Colors.white;
+            final activeSurface = dark
+                ? colors.surfaceContainer
+                : colors.primaryContainer;
+            final optionAccent = dark ? colors.secondary : colors.primary;
             final enabled = !posting && !uploading;
             final hasContent =
                 postController.text.trim().isNotEmpty ||
@@ -1192,10 +2026,10 @@ class _FeedScreenState extends _FeedScreenBase
             }) => Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Material(
-                color: active ? colors.primaryContainer : context.sovo.surface,
+                color: active ? activeSurface : optionSurface,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: active ? colors.primary : colors.outlineVariant,
+                    color: active ? optionAccent : colors.outlineVariant,
                   ),
                 ),
                 child: InkWell(
@@ -1212,7 +2046,7 @@ class _FeedScreenState extends _FeedScreenBase
                         AppIcon(
                           icon,
                           size: 18,
-                          color: active ? colors.primary : colors.onSurface,
+                          color: active ? optionAccent : colors.onSurface,
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -1220,7 +2054,7 @@ class _FeedScreenState extends _FeedScreenBase
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: active ? colors.primary : colors.onSurface,
+                            color: active ? optionAccent : colors.onSurface,
                           ),
                         ),
                       ],
@@ -1259,13 +2093,16 @@ class _FeedScreenState extends _FeedScreenBase
             return PopScope(
               canPop: enabled,
               child: Scaffold(
-                backgroundColor: context.sovo.bg,
+                key: const ValueKey('feed-compose-canvas'),
+                backgroundColor: dark
+                    ? theme.scaffoldBackgroundColor
+                    : socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
                   centerTitle: false,
                   actions: [advanceButton(), const SizedBox(width: 12)],
                   leading: IconButton(
-                    tooltip: tr(sheetContext, 'feed.postCompose.close'),
+                    tooltip: 'Đóng',
                     onPressed: enabled
                         ? () => Navigator.pop(sheetContext)
                         : null,
@@ -1465,14 +2302,19 @@ class _FeedScreenState extends _FeedScreenBase
                               () => _chooseFeeling(refreshSheet),
                               active: feelingLine.isNotEmpty,
                             ),
-                            option(LucideIcons.palette, 'Nền chữ', () {
-                              setState(
-                                () => postBackground = postBackground.isEmpty
-                                    ? 'violet'
-                                    : '',
-                              );
-                              refreshSheet(() {});
-                            }, active: postBackground.isNotEmpty),
+                            option(
+                              LucideIcons.palette,
+                              'Nền chữ',
+                              () {
+                                setState(
+                                  () => postBackground = postBackground.isEmpty
+                                      ? 'violet'
+                                      : '',
+                                );
+                                refreshSheet(() {});
+                              },
+                              active: postBackground.isNotEmpty,
+                            ),
                           ],
                         ),
                       ),
@@ -1625,10 +2467,7 @@ class _FeedScreenState extends _FeedScreenBase
                                   onDeleted: !enabled
                                       ? null
                                       : () {
-                                          setState(() {
-                                            checkInLocation = '';
-                                            selectedPlace = null;
-                                          });
+                                          setState(() => checkInLocation = '');
                                           refreshSheet(() {});
                                         },
                                 ),
@@ -1652,7 +2491,8 @@ class _FeedScreenState extends _FeedScreenBase
                       ),
                       const Divider(height: 1),
                       ColoredBox(
-                        color: context.sovo.surface,
+                        key: const ValueKey('feed-compose-media-tools'),
+                        color: optionSurface,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -1692,11 +2532,17 @@ class _FeedScreenState extends _FeedScreenBase
 
   Widget _compactComposer() {
     final enabled = !posting && !uploading;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      key: const ValueKey('feed-composer-launcher-surface'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       decoration: BoxDecoration(
-        color: context.sovo.surface,
-        border: Border(bottom: BorderSide(color: context.sovo.line)),
+        color: dark ? colors.surface : Colors.white,
+        border: Border(
+          bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
+        ),
       ),
       child: Row(
         children: [
@@ -1714,20 +2560,35 @@ class _FeedScreenState extends _FeedScreenBase
               key: const ValueKey('feed-composer-open'),
               onTap: enabled ? _openComposer : null,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    tr(
-                      context,
-                      postController.text.trim().isEmpty
-                          ? 'feed.threadPrompt'
-                          : 'feed.continuePost',
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      widget.api.user['username']?.toString() ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: context.sovo.text3, fontSize: 15),
-                  ),
+                    Text(
+                      tr(
+                        context,
+                        postController.text.trim().isEmpty
+                            ? 'feed.threadPrompt'
+                            : 'feed.continuePost',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: dark ? colors.onSurfaceVariant : socoMuted,
+                        fontSize: SocoTokens.body,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1737,8 +2598,17 @@ class _FeedScreenState extends _FeedScreenBase
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, SocoTokens.touch),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             child: Text(tr(context, 'feed.publishShort')),
           ),
@@ -1749,27 +2619,11 @@ class _FeedScreenState extends _FeedScreenBase
 
   @override
   void dispose() {
-    widget.api.topicRevision.removeListener(_preferencesChanged);
     _searchDebounce?.cancel();
     _searchRevision++;
     postController.dispose();
     postFocusNode.dispose();
     super.dispose();
-  }
-
-  Widget _emptyFeed(BuildContext context) {
-    final (title, hint) = _searchActive
-        ? ('feed.searchEmpty', 'feed.searchHint')
-        : showingSaved
-        ? ('feed.savedEmpty', 'feed.savedHint')
-        : showingFollowing
-        ? ('feed.followingEmpty', 'feed.followingHint')
-        : ('feed.empty', 'feed.emptyHint');
-    return EmptyState(
-      icon: Icons.dynamic_feed_outlined,
-      title: tr(context, title),
-      description: tr(context, hint),
-    );
   }
 
   @override
@@ -1789,37 +2643,17 @@ class _FeedScreenState extends _FeedScreenBase
     final visible = collapseQuickReposts(
       _searchActive
           ? _searchResults
-          : filterFeedPosts(
-              showingSaved
-                  ? savedPosts
-                  : showingFollowing
-                  ? followingPosts
-                  : posts,
-            ),
-    ).toList();
-    // Keep stored posts in chronological cursor order; only rank presentation.
-    if (!_searchActive &&
-        !showingSaved &&
-        !showingLatest &&
-        !showingFollowing &&
-        visible.any((post) => post['recommendationScore'] is num)) {
-      final ranked = visible.any((post) => post['recommendationOrder'] is num);
-      visible.sort((a, b) {
-        if (ranked) {
-          return ((b['recommendationOrder'] ?? b['id']) as num).compareTo(
-            (a['recommendationOrder'] ?? a['id']) as num,
-          );
-        }
-        final score = ((b['recommendationScore'] as num?) ?? 0).compareTo(
-          (a['recommendationScore'] as num?) ?? 0,
-        );
-        return score != 0
-            ? score
-            : ((b['id'] as num?) ?? 0).compareTo((a['id'] as num?) ?? 0);
-      });
-    }
+          : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
+    );
+    final theme = Theme.of(context);
+    final canvas = theme.brightness == Brightness.dark
+        ? theme.scaffoldBackgroundColor
+        : Colors.white;
+    final compact = MediaQuery.sizeOf(context).width <= 760;
+    final showFilters = !_searchActive && !showingSaved;
     return ColoredBox(
-      color: context.sovo.bg,
+      key: const ValueKey('feed-timeline-canvas'),
+      color: canvas,
       child: RefreshIndicator(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
@@ -1829,8 +2663,6 @@ class _FeedScreenState extends _FeedScreenBase
             ? _searchPosts(++_searchRevision)
             : showingSaved
             ? _loadSaved()
-            : showingFollowing
-            ? _loadFollowing()
             : _load(),
         child: NotificationListener<ScrollNotification>(
           onNotification: _onFeedScroll,
@@ -1903,11 +2735,16 @@ class _FeedScreenState extends _FeedScreenBase
                     ),
                 ],
               ] else ...[
+                if (compact && showFilters)
+                  PinnedHeaderSliver(
+                    child: Material(color: canvas, child: _filters()),
+                  ),
                 SliverToBoxAdapter(
                   child: _feedWidth(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!compact && showFilters) _filters(),
                         _storyTray(),
                         _compactComposer(),
                         if (showingSaved)
@@ -1920,73 +2757,6 @@ class _FeedScreenState extends _FeedScreenBase
                     ),
                   ),
                 ),
-                if (!showingSaved)
-                  PinnedHeaderSliver(
-                    child: ColoredBox(
-                      color: context.sovo.bg,
-                      child: _feedWidth(
-                        MobileSubtabBar(
-                          labels: [
-                            tr(context, 'feed.forYou'),
-                            tr(context, 'feed.latest'),
-                            tr(context, 'feed.followingTab'),
-                          ],
-                          tabKeys: const [
-                            ValueKey('feed-for-you'),
-                            ValueKey('feed-latest'),
-                            ValueKey('feed-following'),
-                          ],
-                          selectedIndex: showingFollowing
-                              ? 2
-                              : showingLatest
-                              ? 1
-                              : 0,
-                          onSelected: (index) => _chooseFeedMode(
-                            latest: index == 1,
-                            following: index == 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!showingSaved)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: SocoTokens.space3,
-                        ),
-                        child: TextButton(
-                          key: const ValueKey('feed-nearby'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, SocoTokens.touch),
-                          ),
-                          onPressed: _openDiscovery,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(tr(context, 'feed.nearbyPosts')),
-                              ),
-                              const SizedBox(width: SocoTokens.space2),
-                              const AppIcon(LucideIcons.arrowRight),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!showingSaved &&
-                    !showingFollowing &&
-                    !showingLatest &&
-                    !_searchActive)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      TopicOnboarding(
-                        key: ValueKey((widget.api, widget.api.user['id'])),
-                        api: widget.api,
-                      ),
-                    ),
-                  ),
                 if (_searchActive && _searchError.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _feedWidth(
@@ -2000,44 +2770,14 @@ class _FeedScreenState extends _FeedScreenBase
                   const SliverToBoxAdapter(
                     child: Center(child: CircularProgressIndicator()),
                   )
-                else if (showingSaved && !_searchActive && _savedFailed)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      TextButton(
-                        onPressed: () => _loadSaved(),
-                        child: Text(tr(context, 'feed.savedError')),
-                      ),
-                    ),
-                  )
-                else if (showingSaved &&
-                    !_searchActive &&
-                    loadingMore &&
-                    visible.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (!showingSaved &&
-                    showingFollowing &&
-                    followingError.isNotEmpty &&
-                    !_searchActive)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      TextButton(
-                        onPressed: () => _loadFollowing(),
-                        child: Text(followingError),
-                      ),
-                    ),
-                  )
-                else if (!showingSaved &&
-                    showingFollowing &&
-                    followingBusy &&
-                    visible.isEmpty &&
-                    !_searchActive)
-                  const SliverToBoxAdapter(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
                 else if (visible.isEmpty)
-                  SliverToBoxAdapter(child: _emptyFeed(context))
+                  const SliverToBoxAdapter(
+                    child: EmptyState(
+                      icon: Icons.dynamic_feed_outlined,
+                      title: 'Chưa có bài viết',
+                      description: 'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
+                    ),
+                  )
                 else
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
@@ -2060,11 +2800,11 @@ class _FeedScreenState extends _FeedScreenBase
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
                         child: OutlinedButton(
-                          onPressed: loadingMore || _searching || followingBusy
+                          onPressed: loadingMore || _searching
                               ? null
                               : _loadMore,
                           child: Text(
-                            loadingMore || _searching || followingBusy
+                            loadingMore || _searching
                                 ? 'Đang tải...'
                                 : 'Tải thêm bài viết',
                           ),
@@ -2073,10 +2813,7 @@ class _FeedScreenState extends _FeedScreenBase
                     ),
                   ),
               ],
-              // Clear the floating tab bar so it never covers the last post.
-              const SliverToBoxAdapter(
-                child: SizedBox(height: SocoTokens.bottomNavClearance),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 30)),
             ],
           ),
         ),
@@ -2091,6 +2828,10 @@ class _FeedScreenState extends _FeedScreenBase
   }
 
   Widget _post(Json post) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
     final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
@@ -2103,147 +2844,153 @@ class _FeedScreenState extends _FeedScreenBase
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
     final engagementStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 5),
-      foregroundColor: context.sovo.text2,
+      foregroundColor: muted,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
-      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      textStyle: const TextStyle(
+        fontSize: SocoTokens.label,
+        fontWeight: FontWeight.w400,
+      ),
     );
-    // Post card: surface, hairline border, 22 radius, 12 gutters.
     return Container(
       key: ValueKey('feed-post-${post['id']}'),
-      margin: const EdgeInsets.fromLTRB(
-        SocoTokens.space3,
-        SocoTokens.space2,
-        SocoTokens.space3,
-        SocoTokens.space1,
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+      padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
       decoration: BoxDecoration(
-        color: context.sovo.surface,
-        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
-        border: Border.all(color: context.sovo.line),
+        color: dark ? theme.scaffoldBackgroundColor : Colors.white,
+        border: Border(
+          bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            key: ValueKey('feed-post-author-${post['id']}'),
-            onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-            borderRadius: BorderRadius.circular(50),
-            child: SizedBox.square(
-              dimension: compactAuthor ? SocoTokens.touch : 40,
-              child: Center(
-                child: UserAvatar(
-                  name: post['authorDisplayName']?.toString().isNotEmpty == true
-                      ? post['authorDisplayName'].toString()
-                      : post['author']?.toString() ?? '',
-                  username: post['author']?.toString(),
-                  size: compactAuthor ? 38 : 40,
-                  circular: true,
-                  showShadow: false,
-                  fetchProfileImage: !widget.api.isDemo,
+          if (post['topics'] is List || post['topic'] != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                ((post['topics'] as List?)?.whereType<String>().toList() ??
+                        [if (post['topic'] is String) post['topic'] as String])
+                    .map((name) => '# $name')
+                    .join('  '),
+                style: TextStyle(fontWeight: FontWeight.w600, color: muted),
+              ),
+            ),
+          if (post['communityName'] != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Cộng đồng · ${post['communityName']}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: muted,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
+          if (post['repostKind'] == 'quick')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  AppIcon(
+                    LucideIcons.repeat2,
+                    size: SocoTokens.iconSm,
+                    color: muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Đã đăng lại',
+                    style: TextStyle(
+                      fontSize: SocoTokens.caption,
+                      color: muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                key: ValueKey('feed-post-author-${post['id']}'),
+                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                borderRadius: BorderRadius.circular(50),
+                child: SizedBox.square(
+                  dimension: compactAuthor ? SocoTokens.touch : 40,
+                  child: Center(
+                    child: UserAvatar(
+                      name:
+                          post['authorDisplayName']?.toString().isNotEmpty ==
+                              true
+                          ? post['authorDisplayName'].toString()
+                          : post['author']?.toString() ?? '',
+                      username: post['author']?.toString(),
+                      size: compactAuthor ? 38 : 40,
+                      circular: true,
+                      showShadow: false,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: compactAuthor ? 8 : 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FeedPostAuthorLine(
+                      stacked:
+                          compactAuthor &&
+                          MediaQuery.sizeOf(context).width < 360,
+                      name:
+                          post['authorDisplayName']?.toString().isNotEmpty ==
+                              true
+                          ? post['authorDisplayName'].toString()
+                          : post['author']?.toString() ?? '',
+                      time: _feedRelativeTime(
+                        post['createdAt'],
+                      ).replaceFirst(' trước', ''),
+                      visibility: post['visibility']?.toString(),
+                      onAuthorTap: () =>
+                          _openVisitor(post['author']?.toString() ?? ''),
+                      onTimeTap: () => _openPostDetail(post),
+                    ),
+                    PublicPostLocationLink(post: post),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: ValueKey('feed-post-options-${post['id']}'),
+                tooltip: tr(context, 'feed.postOptions'),
+                icon: AppIcon(
+                  LucideIcons.ellipsis,
+                  color: muted,
+                  size: SocoTokens.iconSm,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  minimumSize: Size.square(
+                    compactAuthor ? SocoTokens.touch : SocoTokens.controlMd,
+                  ),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => _showPostOptions(post),
+              ),
+            ],
           ),
-          SizedBox(width: compactAuthor ? 8 : 12),
-          Expanded(
+          Padding(
+            padding: EdgeInsets.only(
+              left: compactAuthor && MediaQuery.sizeOf(context).width >= 360
+                  ? 52
+                  : 0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PostPlaceLink(
-                  api: widget.api,
-                  post: post,
-                  onOpenPost: (id) => _openOriginalPost({'id': id}),
-                ),
-                TopicLinks(post: post, onOpen: _openDiscovery),
-                if (post['communityName'] != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      'Cộng đồng · ${post['communityName']}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.sovo.text2,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                if (post['repostKind'] == 'quick')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        AppIcon(
-                          LucideIcons.repeat2,
-                          size: SocoTokens.iconSm,
-                          color: context.sovo.text2,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Đã đăng lại',
-                          style: TextStyle(
-                            fontSize: SocoTokens.caption,
-                            color: context.sovo.text2,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FeedPostAuthorLine(
-                            stacked: compactAuthor,
-                            name:
-                                post['authorDisplayName']
-                                        ?.toString()
-                                        .isNotEmpty ==
-                                    true
-                                ? post['authorDisplayName'].toString()
-                                : post['author']?.toString() ?? '',
-                            time: _feedRelativeTime(
-                              post['createdAt'],
-                            ).replaceFirst(' trước', ''),
-                            visibility: post['visibility']?.toString(),
-                            onAuthorTap: () =>
-                                _openVisitor(post['author']?.toString() ?? ''),
-                            onTimeTap: () => _openPostDetail(post),
-                          ),
-                          PublicPostLocationLink(post: post),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('feed-post-options-${post['id']}'),
-                      tooltip: tr(context, 'feed.postOptions'),
-                      icon: AppIcon(
-                        LucideIcons.ellipsis,
-                        color: context.sovo.text2,
-                        size: SocoTokens.iconMd,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        minimumSize: Size.square(
-                          compactAuthor
-                              ? SocoTokens.touch
-                              : SocoTokens.controlMd,
-                        ),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => _showPostOptions(post),
-                    ),
-                  ],
-                ),
                 if (postContentWithoutLocation(post).isNotEmpty) ...[
-                  const SizedBox(height: 8),
                   Padding(
                     padding: EdgeInsets.zero,
                     child: Container(
@@ -2261,12 +3008,19 @@ class _FeedScreenState extends _FeedScreenBase
                         text: postContentWithoutLocation(post),
                         api: widget.api,
                         cache: _postTranslationCache,
+                        fontSize: 15,
                         target:
                             ref
-                                .watch(preferencesProvider)
-                                .value
-                                ?.targetLanguage ??
-                            '',
+                                    .watch(preferencesProvider)
+                                    .value
+                                    ?.autoTranslate ==
+                                false
+                            ? ''
+                            : ref
+                                      .watch(preferencesProvider)
+                                      .value
+                                      ?.targetLanguage ??
+                                  '',
                         onOpen: () => _openPostDetail(post),
                         colored:
                             post['background']?.toString().isNotEmpty ?? false,
@@ -2311,11 +3065,16 @@ class _FeedScreenState extends _FeedScreenBase
                       onTap: () => _openOriginalPost(original),
                       borderRadius: BorderRadius.circular(13),
                       child: Container(
+                        key: ValueKey("feed-original-surface-${post['id']}"),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          border: Border.all(color: context.sovo.line),
+                          border: Border.all(
+                            color: dark ? colors.outlineVariant : socoLine,
+                          ),
                           borderRadius: BorderRadius.circular(13),
-                          color: context.sovo.surface2,
+                          color: dark
+                              ? colors.surfaceContainer
+                              : const Color(0xFFF8FAFE),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2328,7 +3087,7 @@ class _FeedScreenState extends _FeedScreenBase
                                   ? original['authorDisplayName'].toString()
                                   : original['author']?.toString() ?? '',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             const SizedBox(height: 5),
@@ -2427,8 +3186,8 @@ class _FeedScreenState extends _FeedScreenBase
                               LucideIcons.heart,
                               selected: liked || post['myReaction'] != null,
                               color: liked || post['myReaction'] != null
-                                  ? context.sovo.like
-                                  : context.sovo.text2,
+                                  ? SocoTokens.reactionLike
+                                  : muted,
                             ),
                             label: Text(likes > 0 ? _compactCount(likes) : ''),
                           ),
@@ -2467,7 +3226,7 @@ class _FeedScreenState extends _FeedScreenBase
                       key: ValueKey('feed-post-send-${post['id']}'),
                       tooltip: tr(context, 'feed.share'),
                       onPressed: () => _postAction(post, 'share'),
-                      icon: AppIcon(LucideIcons.send, color: context.sovo.text2),
+                      icon: AppIcon(LucideIcons.send, color: muted),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         minimumSize: const Size(
@@ -2490,7 +3249,7 @@ class _FeedScreenState extends _FeedScreenBase
                       icon: AppIcon(
                         LucideIcons.bookmark,
                         selected: post['saved'] == true,
-                        color: context.sovo.text2,
+                        color: muted,
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
@@ -2537,5 +3296,108 @@ class _FeedScreenState extends _FeedScreenBase
     if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
     if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
     return displayDateTime(value);
+  }
+}
+
+const _feedStoryFrameSize = 50.0;
+const _feedStoryLabelGap = 3.0;
+const _feedStoryLabelSize = 11.0;
+const _feedStoryLabelLineHeight = 1.18;
+
+class _StoryCard extends StatelessWidget {
+  const _StoryCard({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.author,
+    required this.displayName,
+    this.create = false,
+    this.busy = false,
+    this.unseen = false,
+    this.demo = false,
+    this.attachment,
+    this.text,
+    this.background,
+  });
+
+  final String label, author, displayName;
+  final VoidCallback? onTap;
+  final bool create, busy, unseen, demo;
+  final Json? attachment;
+  final String? text, background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: create ? 54 : _feedStoryFrameSize,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (create)
+                Container(
+                  width: _feedStoryFrameSize,
+                  height: _feedStoryFrameSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: socoSoftBlue,
+                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
+                  ),
+                  child: busy
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const AppIcon(
+                          LucideIcons.plus,
+                          color: socoBlue,
+                          size: 24,
+                        ),
+                )
+              else
+                SizedBox.square(
+                  dimension: _feedStoryFrameSize,
+                  child: Center(
+                    child: UserAvatar(
+                      name: displayName,
+                      username: author,
+                      size: 40,
+                      circular: true,
+                      storyStatus: unseen
+                          ? AvatarStoryStatus.unseen
+                          : AvatarStoryStatus.seen,
+                      fetchProfileImage: !demo,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: _feedStoryLabelGap),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: _feedStoryLabelSize,
+                  height: _feedStoryLabelLineHeight,
+                  fontWeight: create || unseen
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? (create
+                            ? Theme.of(context).colorScheme.secondary
+                            : Theme.of(context).colorScheme.onSurface)
+                      : (create ? socoBlue : socoText),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

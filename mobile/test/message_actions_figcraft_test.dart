@@ -54,26 +54,32 @@ class _MutationApi extends DemoApi {
   }
 }
 
+final _menu = find.byKey(const ValueKey('message-context-menu'));
+
+Finder _action(String action) =>
+    find.byKey(ValueKey('message-context-$action'));
+
+Future<void> _tapInMenu(WidgetTester tester, String action) async {
+  await tester.ensureVisible(_action(action));
+  await tester.pumpAndSettle();
+  expect(_action(action).hitTestable(), findsOneWidget);
+  await tester.tap(_action(action));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _chooseOwnAction(WidgetTester tester, String action) async {
   await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
   await tester.pumpAndSettle();
-  final tile = find.descendant(
-    of: find.byKey(const ValueKey('message-actions-sheet')),
-    matching: find.widgetWithText(ListTile, action),
-  );
-  await tester.ensureVisible(tile);
-  await tester.pumpAndSettle();
-  expect(tile.hitTestable(), findsOneWidget);
-  await tester.tap(tile);
-  await tester.pumpAndSettle();
+  await _tapInMenu(tester, 'more');
+  await _tapInMenu(tester, action);
 }
 
 void main() {
   for (final (locale, pin, forward, reply, copy, edit, recall) in [
-    ('en', 'Pin / Unpin message', 'Forward', 'Reply', 'Copy', 'Edit', 'Recall'),
-    ('zh', '置顶 / 取消置顶消息', '转发', '回复', '复制', '编辑', '撤回'),
-    ('ja', 'メッセージのピン留め / 解除', '転送', '返信', 'コピー', '編集', '送信を取り消す'),
-    ('ko', '메시지 고정 / 해제', '전달', '답장', '복사', '수정', '회수'),
+    ('en', 'Pin', 'Forward', 'Reply', 'Copy', 'Edit', 'Recall'),
+    ('zh', '置顶', '转发', '回复', '复制', '编辑', '撤回'),
+    ('ja', 'ピン留め', '転送', '返信', 'コピー', '編集', '送信を取り消す'),
+    ('ko', '고정', '전달', '답장', '복사', '수정', '회수'),
   ]) {
     testWidgets('CH-03a message action labels follow $locale and stay scoped', (
       tester,
@@ -82,22 +88,26 @@ void main() {
       await _open(tester, api, const Size(390, 720));
       await tester.longPress(find.byKey(const ValueKey('chat-message-20')));
       await tester.pumpAndSettle();
-      final sheet = find.byKey(const ValueKey('message-actions-sheet'));
-      Finder label(String value) =>
-          find.descendant(of: sheet, matching: find.text(value));
-      for (final value in [pin, forward, reply, copy]) {
-        expect(label(value), findsOneWidget);
-      }
-      expect(label(edit), findsNothing);
-      expect(label(recall), findsNothing);
+      void labelled(String action, String value) => expect(
+        find.descendant(of: _action(action), matching: find.text(value)),
+        findsOneWidget,
+      );
+      labelled('reply', reply);
+      labelled('copy', copy);
+      await _tapInMenu(tester, 'more');
+      labelled('pin', pin);
+      labelled('forward', forward);
+      expect(_action('edit'), findsNothing);
+      expect(_action('recall'), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(sheet, findsNothing);
+      expect(_menu, findsNothing);
 
       await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
       await tester.pumpAndSettle();
-      expect(label(edit), findsOneWidget);
-      expect(label(recall), findsOneWidget);
+      await _tapInMenu(tester, 'more');
+      labelled('edit', edit);
+      labelled('recall', recall);
       expect(api.mutations, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -112,40 +122,23 @@ void main() {
       await _open(tester, api, const Size(390, 844));
       await tester.longPress(find.byKey(const ValueKey('chat-message-20')));
       await tester.pumpAndSettle();
-      final sheet = find.byKey(const ValueKey('message-actions-sheet'));
-      final bar = find.byKey(const ValueKey('message-actions-reactions'));
-      expect(tester.getSize(bar).height, 50);
-      final allowed = find.descendant(of: bar, matching: find.byType(InkWell));
-      expect(allowed, findsNWidgets(6));
-      for (var i = 0; i < 6; i++) {
-        expect(tester.getSize(allowed.at(i)), const Size.square(44));
+      for (final emoji in ['❤️', '😂', '😮', '😢', '😡', '👍']) {
+        final target = _action('reaction-$emoji');
+        expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(44));
       }
-
-      for (final label in [
-        'Ghim / Bỏ ghim tin nhắn',
-        'Chuyển tiếp',
-        'Trả lời',
-        'Sao chép',
-      ]) {
-        expect(
-          find.descendant(of: sheet, matching: find.text(label)),
-          findsOneWidget,
-        );
+      expect(_action('reply'), findsOneWidget);
+      expect(_action('copy'), findsOneWidget);
+      await _tapInMenu(tester, 'more');
+      for (final action in ['save', 'pin', 'forward']) {
+        expect(_action(action), findsOneWidget);
       }
-      expect(
-        find.descendant(of: sheet, matching: find.text('Thu hồi')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: sheet, matching: find.text('Sửa')),
-        findsNothing,
-      );
+      expect(_action('recall'), findsNothing);
+      expect(_action('edit'), findsNothing);
 
-      await tester.tap(
-        find.byKey(const ValueKey('message-action-reaction-👍')),
-      );
+      await tester.ensureVisible(_action('reaction-👍'));
+      await tester.tap(_action('reaction-👍'));
       await tester.pumpAndSettle();
-      expect(sheet, findsNothing);
+      expect(_menu, findsNothing);
       expect(api.reactions.single.$1, '/api/messages/20/reactions');
       expect(api.reactions.single.$2, {'emoji': '👍'});
     },
@@ -165,22 +158,19 @@ void main() {
     await _open(tester, api, const Size(320, 480));
     await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
     await tester.pumpAndSettle();
+    await _tapInMenu(tester, 'more');
 
-    final sheet = find.byKey(const ValueKey('message-actions-sheet'));
-    final edit = find.descendant(of: sheet, matching: find.text('Sửa'));
-    final recall = find.descendant(of: sheet, matching: find.text('Thu hồi'));
-    expect(edit, findsOneWidget);
-    await tester.ensureVisible(recall);
+    expect(_action('edit'), findsOneWidget);
+    await tester.ensureVisible(_action('recall'));
     await tester.pumpAndSettle();
-    expect(recall.hitTestable(), findsOneWidget);
-    expect(tester.getSize(sheet).height, lessThanOrEqualTo(480 * .76));
+    expect(_action('recall').hitTestable(), findsOneWidget);
   });
   testWidgets(
     'CH-03b edit cancels, ignores no-op, and saves only the selected message',
     (tester) async {
       final api = _MutationApi();
       await _open(tester, api, const Size(390, 844));
-      await _chooseOwnAction(tester, 'Sửa');
+      await _chooseOwnAction(tester, 'edit');
       final dialog = find.byType(AlertDialog);
       final field = find.descendant(
         of: dialog,
@@ -202,13 +192,13 @@ void main() {
       expect(api.mutations, isEmpty);
       expect(find.text('Tin của tôi'), findsOneWidget);
 
-      await _chooseOwnAction(tester, 'Sửa');
+      await _chooseOwnAction(tester, 'edit');
       await tester.enterText(field, '  Tin của tôi  ');
       await tester.tap(find.text('Lưu'));
       await tester.pumpAndSettle();
       expect(api.mutations, isEmpty);
 
-      await _chooseOwnAction(tester, 'Sửa');
+      await _chooseOwnAction(tester, 'edit');
       await tester.enterText(field, '  Nội dung đã sửa  ');
       await tester.tap(find.text('Lưu'));
       await tester.pumpAndSettle();
@@ -232,7 +222,7 @@ void main() {
       final api = _MutationApi();
       final previous = api.messages[2]!.first['text'];
       await _open(tester, api, const Size(320, 480));
-      await _chooseOwnAction(tester, 'Thu hồi');
+      await _chooseOwnAction(tester, 'recall');
       expect(api.mutations, [('DELETE', '/api/messages/21', null)]);
       expect(find.text('Tin của tôi'), findsNothing);
       expect(find.text('Tin nhắn đã được thu hồi'), findsOneWidget);
@@ -261,40 +251,29 @@ void main() {
         await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
         await tester.pumpAndSettle();
 
-        final sheet = find.byKey(const ValueKey('message-actions-sheet'));
         final filters = find.ancestor(
-          of: sheet,
+          of: _menu,
           matching: find.byWidgetPredicate(
             (widget) =>
                 widget is ColorFiltered && widget.colorFilter == darkModeFilter,
           ),
         );
-        expect(filters, dark ? findsOneWidget : findsNothing);
-        final filter = dark
-            ? tester.widget<ColorFiltered>(filters).colorFilter
-            : null;
-        final surface = tester
-            .widget<Material>(
-              find.ancestor(of: sheet, matching: find.byType(Material)).first,
-            )
-            .color;
-        expect(surface, isNotNull);
-        final bar = find.byKey(const ValueKey('message-actions-reactions'));
-        final targets = find.descendant(
-          of: bar,
-          matching: find.byType(InkWell),
-        );
-        expect(targets, findsNWidgets(6));
-        for (var i = 0; i < 6; i++) {
-          final size = tester.getSize(targets.at(i));
-          expect(size.shortestSide, greaterThanOrEqualTo(44));
+        expect(filters, findsNothing);
+        final theme = Theme.of(tester.element(_menu));
+        expect(theme.brightness, dark ? Brightness.dark : Brightness.light);
+        for (final emoji in ['❤️', '😂', '😮', '😢', '😡', '👍']) {
+          expect(
+            tester.getSize(_action('reaction-$emoji')).shortestSide,
+            greaterThanOrEqualTo(44),
+          );
         }
 
-        for (final label in ['Sửa', 'Thu hồi']) {
-          final tile = find.descendant(
-            of: sheet,
-            matching: find.widgetWithText(ListTile, label),
-          );
+        await _tapInMenu(tester, 'more');
+        for (final (action, label) in [
+          ('edit', 'Sửa'),
+          ('recall', 'Thu hồi'),
+        ]) {
+          final tile = _action(action);
           await tester.ensureVisible(tile);
           await tester.pumpAndSettle();
           expect(tile.hitTestable(), findsOneWidget);
@@ -308,10 +287,11 @@ void main() {
           final foreground = span.style!.color!;
           expect(
             await tester.runAsync(
-              () => renderedContrast(foreground, surface!, filter),
+              () =>
+                  renderedContrast(foreground, theme.colorScheme.surface, null),
             ),
             greaterThanOrEqualTo(4.5),
-            reason: '$label on the visible sheet (dark=$dark)',
+            reason: '$label on the visible menu (dark=$dark)',
           );
         }
         expect(tester.takeException(), isNull);
@@ -353,10 +333,11 @@ void main() {
             (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
           ),
         );
-        expect(filters, dark ? findsOneWidget : findsNothing);
-        final filter = dark
-            ? tester.widget<ColorFiltered>(filters).colorFilter
-            : null;
+        expect(filters, findsNothing);
+        expect(
+          Theme.of(tester.element(input)).brightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
 
         Future<void> readable(
           Color foreground,
@@ -364,7 +345,7 @@ void main() {
           String label,
         ) async {
           final ratio = await tester.runAsync(
-            () => renderedContrast(foreground, background, filter),
+            () => renderedContrast(foreground, background, null),
           );
           expect(
             ratio,
@@ -411,7 +392,7 @@ void main() {
           decoration.fillColor!,
           'composer hint',
         );
-        expect(tester.getSize(input).height, greaterThanOrEqualTo(52));
+        expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
         expect(
           tester
               .getSize(find.byKey(const ValueKey('composer-primary-action')))

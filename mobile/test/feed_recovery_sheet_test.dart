@@ -113,36 +113,19 @@ void main() {
         },
       ),
     );
-    final discard = find.byKey(const ValueKey('feed-recovery-discard-$key'));
-    final dialog = find.byType(AlertDialog);
-    Future<void> openConfirmation() async {
-      await tester.tap(discard);
-      // The pending action shows an indeterminate progress bar behind the dialog.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(dialog, findsOneWidget);
-      expect(discards, 0);
-    }
-
-    await openConfirmation();
-    await tester.tap(
-      find.descendant(
-        of: dialog,
-        matching: find.widgetWithText(TextButton, 'Đóng'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(dialog, findsNothing);
-    expect(discard, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('feed-recovery-discard-$key')));
+    await tester.pump();
+    // The sheet shows a busy indicator while the confirmation is open.
+    await tester.pump(const Duration(milliseconds: 300));
     expect(discards, 0);
-
-    await openConfirmation();
-    await tester.tap(
-      find.descendant(
-        of: dialog,
-        matching: find.widgetWithText(TextButton, 'Hủy thao tác'),
-      ),
+    final dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget);
+    final confirm = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(TextButton, 'Hủy thao tác'),
     );
+    expect(confirm.hitTestable(), findsOneWidget);
+    await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(discards, 1);
     expect(find.text('Đã xóa thao tác chưa gửi.'), findsOneWidget);

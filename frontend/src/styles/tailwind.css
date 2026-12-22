@@ -6,6 +6,11 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* Declared first so app-mobile/app-desktop keep winning over these, as they did over max-[...] variants. */
+@custom-variant profile-below-1200 (@media (width < 1200px));
+@custom-variant profile-below-940 (@media (width < 940px));
+@custom-variant profile-below-601 (@media (width < 601px));
+
 /* App layout breakpoint: mobile <= 760px, desktop >= 761px. Prefer these over min-[761px]/max-[760px]. */
 @custom-variant app-mobile (@media (max-width: 760px));
 @custom-variant app-desktop (@media (min-width: 761px));
@@ -14,9 +19,22 @@
 
 @custom-variant profile-narrow (@media (max-width: 340px));
 @custom-variant story-narrow (@media (max-width: 720px));
+@custom-variant profile-editor-stacked (@media (min-width: 761px) and (max-width: 1380px));
+@custom-variant overlay-compact (@media (max-width: 480px));
+
+@custom-variant notifications-medium (@media (min-width: 761px) and (max-width: 1160px));
+@custom-variant notifications-narrow (@media (max-width: 390px));
+@custom-variant settings-compact (@media (min-width: 761px) and (max-width: 1040px));
+@custom-variant settings-stacked (@media (min-width: 761px) and (max-width: 870px));
 
 @theme inline {
   --container-feed-column: 700px;
+  --animate-journey-shimmer: journey-shimmer 1.8s ease-in-out infinite;
+  @keyframes journey-shimmer {
+    100% { transform: translateX(100%); }
+  }
+  --z-index-feed-overlay: 99999;
+  --z-index-heart-burst: 100000;
   --text-chat-badge: 10px;
   --text-reaction-glyph: 32px;
   --text-reaction-glyph-desktop: 40px;
@@ -80,6 +98,17 @@
   --color-story-action: #f1f5ff; /* design-debt-ignore: token definition */
   --color-story-action-foreground: #385c9a; /* design-debt-ignore: token definition */
   --color-story-action-border: #e4ecfb; /* design-debt-ignore: token definition */
+  --color-thread-like: rgb(239 68 68); /* design-debt-ignore: token definition */
+  --color-post-violet-from: #536be9; /* design-debt-ignore: post content palette */
+  --color-post-violet-to: #ad52d5; /* design-debt-ignore: post content palette */
+  --color-post-blue-from: #1d70e9; /* design-debt-ignore: post content palette */
+  --color-post-blue-to: #19bad1; /* design-debt-ignore: post content palette */
+  --color-post-sunset-from: #ec668f; /* design-debt-ignore: post content palette */
+  --color-post-sunset-to: #feae5e; /* design-debt-ignore: post content palette */
+  --color-post-mint-from: #0d9488; /* design-debt-ignore: post content palette */
+  --color-post-mint-to: #5ba6e9; /* design-debt-ignore: post content palette */
+  --color-post-night-from: #121d3d; /* design-debt-ignore: post content palette */
+  --color-post-night-to: #49527c; /* design-debt-ignore: post content palette */
   --font-sans: var(--soco-font-sans);
   --font-mono: var(--soco-font-mono);
   --text-ui-caption: var(--soco-type-caption);
@@ -155,3 +184,29 @@
 [data-story-background="indigo"] { background-image: linear-gradient(145deg, #4229a7, #245a9d); } /* design-debt-ignore: story content palette */
 [data-story-background="teal"] { background-image: linear-gradient(155deg, #134e62, #11705d); } /* design-debt-ignore: story content palette */
 [data-story-background="sunset"] { background-image: linear-gradient(155deg, #8a350b, #9e2956); } /* design-debt-ignore: story content palette */
+
+/* Desktop settings has to override unlayered legacy profile and settings rules, which layered utilities cannot.
+ * The extra class in each selector replaces the old load-order precedence. */
+@media (min-width: 761px) {
+  /* Keep the settings navigation outside the hover-expanding app rail. */
+  main.modern-shell:has(.settings-workspace-open) { padding-left: 250px; }
+  .modern-shell .simple-view.profile-view.settings-workspace-open {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 18px clamp(16px, 2.6vw, 38px) 32px;
+    overflow: auto;
+    background: var(--soco-surface-page);
+  }
+  .modern-shell .profile-view.settings-workspace-open > :not(.settings-workspace):not(.locale-picker-overlay) { display: none; }
+}
+.settings-workspace .settings-workspace-content .settings-card { width: 100%; border: 0; box-shadow: none; background: transparent; margin: 0; }
+.settings-workspace .settings-workspace-content .settings-row { box-sizing: border-box; min-width: 0; min-height: 67px; padding: 15px 8px; border-bottom: 1px solid var(--soco-border-subtle); }
+.settings-workspace .settings-workspace-content .settings-row > div { min-width: 0; }
+.settings-workspace .settings-workspace-content .settings-row strong { font-size: var(--soco-type-label); }
+.settings-workspace .settings-workspace-content .settings-row small { font-size: 11px; line-height: 1.6; }
+.settings-workspace .settings-workspace-content .settings-row-button { background: transparent; }
+.settings-workspace .settings-workspace-content .settings-row-button:hover { background: var(--soco-surface-page); }
+.modern-shell .settings-workspace select[aria-label] { border: 0; background: transparent; color: var(--soco-blue); }

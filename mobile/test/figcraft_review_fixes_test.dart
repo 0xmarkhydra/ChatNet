@@ -48,9 +48,113 @@ const _newKeys = [
   'market.decreaseQuantity',
   'market.increaseQuantity',
   'feed.refreshFailed',
+  'travel.overview',
+  'travel.unlocked',
+  'travel.locked',
+  'travel.all',
+  'travel.badgeDetails',
+  'travel.first_checkin',
+  'travel.ten_provinces',
+  'travel.three_countries',
+  'travel.all_vietnam',
+  'travel.five_shared_trips',
+  'travel.east_asia',
+  'travel.ten_countries',
+  'travel.food',
+  'travel.global',
+  'travel.share',
+  'travel.emptyBadges',
+  'travel.shareFailed',
+  'travel.mode',
+  'travel.badges',
+  'travel.current',
+  'travel.stop',
+  'travel.hub',
+  'travel.destination',
+  'travel.open',
+  'travel.tools',
+  'travel.explore',
+  'travel.filter',
+  'feed.followingTab',
+  'feed.forYouTab',
+  'chat.savedTitle',
+  'chat.localNote',
+  'chat.removeNote',
+  'chat.saveText',
+  'chat.localError',
+  'travel.tripsCount',
+  'travel.passportTitle',
 ];
 
 void main() {
+  testWidgets('Travel destination, saved notes and feed filters at 390', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi();
+    api.posts.first['content'] = '#travel';
+    api.session!['user']['demoPassport'] = {
+      'isOwner': true,
+      'geographyStatus': 'ready',
+      'provincesVisited': 18,
+      'provincesTotal': 34,
+      'countriesCount': 14,
+      'badges': ['first_checkin', 'ten_provinces'],
+      'tripsCount': 4,
+    };
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    Finder key(String id) => find.byKey(ValueKey(id));
+    Future<void> tap(Finder item) async {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(key('travel-mode'));
+    await tester.enterText(find.byType(TextFormField).last, 'Osaka');
+    await tap(find.byType(FilledButton).last);
+    expect(find.textContaining('Osaka'), findsOneWidget);
+    await tap(key('saved-messages'));
+    await tester.enterText(find.byType(TextField).last, 'pass 123');
+    await tap(key('saved-add'));
+    expect(find.text('pass 123'), findsWidgets);
+    await tap(find.byType(CloseButton).last);
+    expect(find.text('pass 123'), findsOneWidget);
+    await tap(key('saved-messages'));
+    await tap(find.byTooltip('Xóa ghi chú'));
+    await tap(find.byType(CloseButton).last);
+    expect(find.text('pass 123'), findsNothing);
+    await tap(key('nav-feed'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(key('feed-timeline-canvas'), findsOneWidget);
+    expect(key('filter-feed.forYouTab'), findsOneWidget);
+    await tester.drag(key('filter-feed.forYouTab'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('filter-travel.filter'));
+    await tester.pumpAndSettle();
+    await tap(key('filter-travel.filter'));
+    expect(key('feed-row-1'), findsOneWidget);
+    expect(key('feed-row-2'), findsNothing);
+    await tester.drag(key('filter-travel.filter'), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('filter-feed.followingTab'));
+    await tester.pumpAndSettle();
+    await tap(key('filter-feed.followingTab'));
+    expect(key('feed-row-1'), findsOneWidget);
+    await tap(key('nav-profile'));
+    expect(find.text('18 / 34'), findsOneWidget);
+    await tap(key('profile-passport-open'));
+    expect(key('travel-summary-provinces'), findsOneWidget);
+    await tap(key('passport-badges'));
+    await tap(key('badge-first_checkin'));
+    expect(find.text('Chi tiết Huy hiệu'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
     testWidgets('SOCCO-198 new UI keys are bundled for $locale', (
       tester,
@@ -97,7 +201,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('header-explore')));
+      await tester.tap(find.byKey(const ValueKey('nav-discover')));
       await tester.pumpAndSettle();
 
       final search = find.byKey(const ValueKey('explore-search'));

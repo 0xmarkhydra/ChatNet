@@ -37,7 +37,7 @@ function HeaderIconButton({ className, ...props }: React.ComponentProps<typeof B
 }
 
 function NotificationBadge({ count, text }: { count: number; text: string }) {
-  return count > 0 ? <span className="appbar-badge appbar-badge-count" aria-hidden="true">{text}</span> : null;
+  return count > 0 ? <span className="appbar-badge-count absolute -top-0.75 -right-1 z-1 box-border inline-flex h-4.75 min-w-4.75 items-center justify-center whitespace-nowrap rounded-full border-2 border-card bg-(--soco-orange) px-1 text-ui-micro font-extrabold leading-none text-primary-foreground" aria-hidden="true">{text}</span> : null;
 }
 
 function QuickCreateItem({ icon, title, hint, onClick }: { icon: ReactNode; title: string; hint: string; onClick: () => void }) {

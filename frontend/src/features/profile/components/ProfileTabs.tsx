@@ -1,4 +1,3 @@
-import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
@@ -44,8 +43,8 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
   }, [active, trUi])
 
   return (
-    <div className={cn("profile-page-tabbar sticky top-0 z-12 mx-auto box-border flex min-h-[61px] w-full max-w-[1060px] items-center gap-1 overflow-x-auto border-0 border-t border-solid border-border-subtle bg-card px-6 shadow-[0_2px_10px_rgba(30,51,96,.06)] app-mobile:min-h-[52px] app-mobile:px-2.5", className)} ref={tabbarRef} role="tablist" aria-label={trUi("common.ui.chooseProfileContent")}>
-      <span className="profile-page-tab-indicator" aria-hidden="true" />
+    <div className={cn("profile-page-tabbar sticky top-0 z-12 mx-auto box-border flex min-h-[61px] w-full max-w-[1060px] items-center gap-1 overflow-x-auto font-semibold border-0 border-t border-solid border-border-subtle bg-card px-6 shadow-[0_2px_10px_rgba(30,51,96,.06)] app-mobile:min-h-[52px] app-mobile:px-2.5", className)} ref={tabbarRef} role="tablist" aria-label={trUi("common.ui.chooseProfileContent")}>
+      <span className="profile-page-tab-indicator pointer-events-none absolute bottom-0 left-0 h-0.75 w-[var(--profile-tab-width,0px)] rounded-t-[--spacing(0.75)] bg-primary opacity-0 [transform:translateX(var(--profile-tab-x,0px))] [transition:transform_360ms_cubic-bezier(.22,1,.36,1),width_360ms_cubic-bezier(.22,1,.36,1)] motion-reduce:[transition:none] [.is-measured>&]:opacity-100" aria-hidden="true" />
       {tabs.map((tab, index) => (
         <button key={tab.id} type="button" role="tab" id={`${idPrefix}-tab-${tab.id}`}
           aria-selected={active === tab.id} aria-controls={`${idPrefix}-tab-content`}
@@ -92,8 +91,8 @@ export function ProfileMobileTabs<T extends string>({ tabs, active, onChange, ac
   }, [active, t])
   return (
     <div className={cn('sticky top-0 z-12 flex w-full min-w-0 shrink-0 items-center gap-ui-1 border-b border-border-subtle bg-card px-ui-4 py-ui-2 box-border', className)}>
-      <div ref={stripRef} role="group" aria-label={t('profile.profileContent')} className="flex min-w-0 flex-1 gap-ui-2 overflow-x-auto">
-        {tabs.map(tab => <Button key={tab.id} ref={active === tab.id ? activeRef : undefined} size="lg" variant={active === tab.id ? 'secondary' : 'ghost'} className="profile-mobile-tab min-h-control-touch shrink-0 whitespace-nowrap" aria-pressed={active === tab.id} onClick={() => onChange(tab.id)}>{tab.label}</Button>)}
+      <div ref={stripRef} role="group" aria-label={t('profile.profileContent')} className="flex min-w-0 flex-1 gap-ui-2 overflow-x-auto text-ui-body font-semibold">
+        {tabs.map(tab => <Button key={tab.id} ref={active === tab.id ? activeRef : undefined} size="lg" variant={active === tab.id ? 'secondary' : 'ghost'} className={cn('profile-mobile-tab min-h-control-touch shrink-0 whitespace-nowrap text-foreground [&.profile-mobile-tab]:rounded-full', active === tab.id && 'bg-profile-tab-selected text-primary hover:bg-profile-tab-selected')} aria-pressed={active === tab.id} onClick={() => onChange(tab.id)}><span className={cn('contents', active === tab.id && 'font-bold')}>{tab.label}</span></Button>)}
       </div>
       {action}
     </div>

@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/mobile_page_header.dart';
+import '../../../core/widgets/mobile_subtab_bar.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../public_post_location.dart';
 import 'journey_data.dart';
 import 'journey_visuals.dart';
+import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 
 const _tabs = [
   ('Overview', LucideIcons.compass),
   ('Map', LucideIcons.map),
   ('Trips', LucideIcons.route),
-  ('Collections', LucideIcons.images),
+  ('Collections', LucideIcons.bookmark),
   ('Memories', LucideIcons.images),
   ('Journal', LucideIcons.notebookPen),
   ('Badges', LucideIcons.award),
@@ -50,7 +55,7 @@ class _JourneyPageState extends State<JourneyPage> {
   final keys = List.generate(_tabs.length, (_) => GlobalKey());
   int index = 0;
   int tripRevision = 0;
-  bool loading = false, saving = false;
+  bool loading = false, saving = false, searching = false;
   String query = '';
   String t(String name) => tr(context, 'profile.travel$name');
   @override
@@ -98,10 +103,11 @@ class _JourneyPageState extends State<JourneyPage> {
     search.clear();
     setState(() {
       query = '';
+      searching = false;
       index = i;
     });
     final anchor = keys[i].currentContext;
-    if (anchor != null) {
+    if (anchor != null && MediaQuery.sizeOf(context).width > 760) {
       Scrollable.ensureVisible(
         anchor,
         alignment: 0.5,
@@ -137,59 +143,8 @@ class _JourneyPageState extends State<JourneyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = dark
-        ? theme.colorScheme
-        : theme.colorScheme.copyWith(
-            primary: const Color(0xff2563eb),
-            onPrimary: Colors.white,
-            surface: Colors.white,
-            onSurface: const Color(0xff17233d),
-            onSurfaceVariant: const Color(0xff51627e),
-            surfaceContainerLow: const Color(0xfff5f7fd),
-            surfaceContainerHighest: const Color(0xffeff4ff),
-          );
-    // Match the web prototype's system sans stack instead of the app-wide
-    // Be Vietnam Pro family. The native fallback supplies Vietnamese glyphs.
-    final platformText = Typography.material2021(platform: theme.platform);
-    final systemFamily =
-        platformText.black.bodyMedium?.fontFamily ?? 'sans-serif';
-    final text = theme.textTheme.apply(
-      fontFamily: systemFamily,
-      fontFamilyFallback: const ['Arial', 'sans-serif'],
-      bodyColor: colors.onSurface,
-      displayColor: colors.onSurface,
-    );
-    final actionText = TextStyle(
-      fontFamily: systemFamily,
-      fontFamilyFallback: const ['Arial', 'sans-serif'],
-      fontSize: 13,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0,
-      height: 1.3,
-    );
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: colors,
-        scaffoldBackgroundColor: dark ? null : const Color(0xfff5f7fd),
-        textTheme: text,
-        textButtonTheme: TextButtonThemeData(
-          style: TextButton.styleFrom(textStyle: actionText),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(textStyle: actionText),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(textStyle: actionText),
-        ),
-      ),
-      child: Builder(builder: buildJourney),
-    );
-  }
-
-  Widget buildJourney(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final s = context.sovo;
+    final compact = MediaQuery.sizeOf(context).width <= 760;
     final secondary = !primary.contains(index);
     final tripTab = index == 2 && widget.tripsSection != null && query.isEmpty;
     final section = {
@@ -198,128 +153,189 @@ class _JourneyPageState extends State<JourneyPage> {
       5: 'notes',
       8: 'invitations',
     }[index];
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        backgroundColor: colors.surface,
-        foregroundColor: colors.onSurface,
-        leading: secondary ? BackButton(onPressed: () => go(0)) : null,
-        title: Text(
-          t(secondary ? _tabs[index].$1 : 'Journey'),
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0,
-            height: 1.2,
+    final narrow = MediaQuery.sizeOf(context).width < 420;
+    final actions = <Widget>[
+      if (!tripTab && !secondary)
+        IconButton(
+          key: const ValueKey('journey-header-search'),
+          tooltip: t('Search'),
+          onPressed: toggleSearch,
+          isSelected: searching,
+          icon: AppIcon(searching ? LucideIcons.x : LucideIcons.search),
+        ),
+      if (tripTab)
+        Padding(
+          padding: EdgeInsetsDirectional.only(end: compact ? 0 : 12),
+          child: FilledButton.icon(
+            onPressed: () => createTrip(context),
+            style: journeyPillButton(context),
+            icon: const AppIcon(LucideIcons.plus, size: 17),
+            label: Text(t('CreateTripShort')),
           ),
         ),
-        actions: [
-          if (tripTab)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: FilledButton.icon(
-                onPressed: () => createTrip(context),
-                icon: const Icon(Icons.add, size: 17),
-                label: Text(t('CreateTripShort')),
-              ),
-            ),
-          if (!tripTab)
-            IconButton(
-              tooltip: t('Card'),
-              onPressed: () => go(9),
-              icon: const AppIcon(LucideIcons.bookOpen),
-            ),
-          if (!tripTab && widget.onCheckIn != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: FilledButton.icon(
+      if (!tripTab)
+        IconButton(
+          key: const ValueKey('journey-header-card'),
+          tooltip: t('Card'),
+          onPressed: () => go(9),
+          icon: const AppIcon(LucideIcons.bookOpen),
+        ),
+      if (!tripTab && widget.onCheckIn != null)
+        narrow
+            ? IconButton(
+                tooltip: t('CheckIn'),
+                style: MobilePageHeader.actionStyle(context, primary: true),
                 onPressed: widget.onCheckIn,
-                icon: const AppIcon(LucideIcons.mapPinPlus, size: 18),
-                label: Text(t('CheckIn')),
+                icon: const AppIcon(LucideIcons.mapPinPlus),
+              )
+            : Padding(
+                padding: EdgeInsetsDirectional.only(end: compact ? 0 : 12),
+                child: FilledButton.icon(
+                  onPressed: widget.onCheckIn,
+                  style: journeyPillButton(context),
+                  icon: const AppIcon(LucideIcons.mapPinPlus, size: 18),
+                  label: Text(t('CheckIn')),
+                ),
+              ),
+    ];
+    final leading = secondary ? BackButton(onPressed: () => go(0)) : null;
+    final title = t(secondary ? _tabs[index].$1 : 'Journey');
+    final searchField = searching && !tripTab
+        ? TextField(
+            key: const ValueKey('journey-search-field'),
+            controller: search,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+            style: TextStyle(fontSize: 15, color: s.text),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: s.surface,
+              hintText: t('Search'),
+              hintStyle: TextStyle(color: s.text3),
+              prefixIcon: AppIcon(LucideIcons.search, color: s.text3),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(22),
+                borderSide: BorderSide(color: s.line),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(22),
+                borderSide: BorderSide(color: s.line),
               ),
             ),
-        ],
-      ),
+          )
+        : null;
+    return Scaffold(
+      backgroundColor: s.bg,
+      appBar: compact
+          ? PreferredSize(
+              preferredSize: Size.fromHeight(
+                searchField == null
+                    ? MobilePageHeader.height
+                    : MobilePageHeader.withSearch,
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: MobilePageHeader(
+                  title: title,
+                  leading: leading,
+                  actions: actions,
+                  search: searchField,
+                ),
+              ),
+            )
+          : AppBar(
+              titleSpacing: 12,
+              backgroundColor: s.surface,
+              foregroundColor: s.text,
+              surfaceTintColor: Colors.transparent,
+              leading: leading,
+              title: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.3,
+                  height: 1.2,
+                  color: s.text,
+                ),
+              ),
+              actions: actions,
+            ),
       body: SafeArea(
         top: false,
         child: Column(
           children: [
-            if (!tripTab)
+            if (!compact && searchField != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                child: TextField(
-                  controller: search,
-                  onChanged: (s) =>
-                      setState(() => query = s.trim().toLowerCase()),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: t('Search'),
-                    prefixIcon: const AppIcon(LucideIcons.search),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).clearButtonTooltip,
-                            onPressed: () => go(index),
-                            icon: const AppIcon(LucideIcons.x),
-                          ),
-                  ),
-                ),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: searchField,
               ),
             if (!secondary)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  border: Border(
-                    bottom: BorderSide(color: colors.outlineVariant),
+              if (compact)
+                MobileSubtabBar(
+                  key: const ValueKey('journey-tabs'),
+                  labels: [for (final i in primary) t(_tabs[i].$1)],
+                  tabKeys: [
+                    for (final i in primary) ValueKey('journey-tab-$i'),
+                  ],
+                  selectedIndex: query.isEmpty ? primary.indexOf(index) : -1,
+                  onSelected: (i) => go(primary[i]),
+                )
+              else
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: s.surface,
+                    border: Border(bottom: BorderSide(color: s.line)),
                   ),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final i in primary)
-                          Semantics(
-                            selected: index == i && query.isEmpty,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    width: 3,
-                                    color: index == i && query.isEmpty
-                                        ? colors.primary
-                                        : Colors.transparent,
-                                  ),
-                                ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final i in primary)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 8,
                               ),
-                              child: TextButton(
-                                key: keys[i],
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(64, 44),
-                                  shape: const RoundedRectangleBorder(),
-                                  backgroundColor: index == i && query.isEmpty
-                                      ? colors.surfaceContainerHighest
-                                      : null,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
+                              child: Semantics(
+                                selected: index == i && query.isEmpty,
+                                child: TextButton(
+                                  key: keys[i],
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(64, 36),
+                                    shape: const StadiumBorder(),
+                                    backgroundColor: index == i && query.isEmpty
+                                        ? s.primary
+                                        : s.surface2,
+                                    foregroundColor: index == i && query.isEmpty
+                                        ? Colors.white
+                                        : s.text2,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                  foregroundColor: index == i && query.isEmpty
-                                      ? colors.primary
-                                      : colors.onSurfaceVariant,
+                                  onPressed: () => go(i),
+                                  child: Text(t(_tabs[i].$1)),
                                 ),
-                                onPressed: () => go(i),
-                                child: Text(t(_tabs[i].$1)),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             Expanded(
               child: tripTab
                   ? widget.tripsSection!(
@@ -339,37 +355,59 @@ class _JourneyPageState extends State<JourneyPage> {
     );
   }
 
-  Widget heading(BuildContext context, String name, [int? target]) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          t(name),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0,
-            height: 1.25,
-          ),
-        ),
-      ),
-      if (target != null)
-        TextButton(
-          onPressed: () => go(target),
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).brightness == Brightness.light
-                ? const Color(0xff2353d6)
-                : null,
-            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-              inherit: true,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0,
+  void toggleSearch() {
+    if (searching) {
+      search.clear();
+      setState(() {
+        searching = false;
+        query = '';
+      });
+    } else {
+      setState(() => searching = true);
+    }
+  }
+
+  Widget heading(
+    BuildContext context,
+    String name, {
+    int? target,
+    String? action,
+  }) {
+    final s = context.sovo;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              t(name),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.2,
+                height: 1.25,
+                color: s.text,
+              ),
             ),
           ),
-          child: Text(t(target == 7 ? 'Year' : 'ViewAll')),
-        ),
-    ],
-  );
+          if (target != null)
+            TextButton(
+              onPressed: () => go(target),
+              style: TextButton.styleFrom(
+                foregroundColor: s.accent,
+                minimumSize: const Size(44, 36),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: Text(t(action ?? 'ViewAll')),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> openTrip(
     BuildContext context,
     Json trip, [
@@ -396,134 +434,46 @@ class _JourneyPageState extends State<JourneyPage> {
     }
   }
 
+
   Widget overview(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final s = context.sovo;
     final current = data.passport['currentTrip'];
     final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
-    final upcoming = upcomingJourneyStages(data.stages, today);
-    final next = upcoming.firstOrNull;
-    final cover = _tripStagePhoto(data.stages);
-    final rawCover = current is Json ? current['cover'] : null;
-    final storedCover = rawCover is Json ? rawCover : null;
-    final hasCover = cover != null || TripCoverArt.available(storedCover);
-    final heroInk = hasCover ? Colors.white : colors.onPrimary;
+    final next = upcomingJourneyStages(data.stages, today).firstOrNull;
     final albums = journeyAlbums(data.media).take(8).toList();
-    Widget inset(Widget child) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: child,
-    );
-    final quietInk = theme.brightness == Brightness.light
-        ? const Color(0xff526582)
-        : colors.onSurfaceVariant;
-    Widget group(String key, List<(String, IconData, int, String)> entries) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ColoredBox(
-              color: colors.surfaceContainerLow,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-                child: Text(
-                  t(key),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: quietInk,
-                    fontSize: 13,
-                    height: 1.3,
-                    letterSpacing: 0,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+    final passportReady = data.pages.containsKey('passport');
+    final p = data.passport;
+    final upcoming =
+        data
+            .rows('trips')
+            .where(
+              (trip) =>
+                  (current is! Json || trip['id'] != current['id']) &&
+                  (trip['startDate'] ?? '').toString().compareTo(today) > 0,
+            )
+            .toList()
+          ..sort(
+            (a, b) => (a['startDate'] ?? '').toString().compareTo(
+              (b['startDate'] ?? '').toString(),
             ),
-            for (final (label, icon, target, description) in entries)
-              Material(
-                color: colors.surface,
-                child: InkWell(
-                  onTap: () => go(target),
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: theme.brightness == Brightness.light
-                              ? const Color(0xffe8ecf7)
-                              : colors.outlineVariant,
-                        ),
-                      ),
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 61),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                        child: Row(
-                          children: [
-                            DecoratedBox(
-                              key: ValueKey('journey-explore-icon-$target'),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: SizedBox.square(
-                                dimension: 36,
-                                child: Center(
-                                  child: AppIcon(
-                                    icon,
-                                    size: 19,
-                                    color: colors.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    t(label),
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                  Text(
-                                    t(description),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w400,
-                                      letterSpacing: 0,
-                                      height: 1.35,
-                                      color: quietInk,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 11),
-                            AppIcon(
-                              LucideIcons.chevronRight,
-                              size: 19,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          );
+    Widget card({required Widget child, EdgeInsetsGeometry? padding}) =>
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: padding,
+          decoration: BoxDecoration(
+            color: s.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: s.line),
+          ),
+          child: child,
         );
     return RefreshIndicator(
       onRefresh: refresh,
       child: ListView(
         key: const PageStorageKey('journey-overview'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 20),
+        padding: const EdgeInsets.only(top: 12, bottom: 28),
         children: [
           if (loading) const LinearProgressIndicator(),
           if (data.errors.isNotEmpty)
@@ -533,209 +483,376 @@ class _JourneyPageState extends State<JourneyPage> {
                 child: Text("${t('Failed')} · ${tr(context, 'common.retry')}"),
               ),
             ),
-          if (current is Json) ...[
-            Material(
-              color: colors.primary,
-              child: Stack(
-                fit: StackFit.passthrough,
+          if (current is Json)
+            currentTripCard(context, current, next, today)
+          else if (passportReady)
+            card(
+              padding: const EdgeInsets.all(16),
+              child: Row(
                 children: [
-                  if (hasCover) ...[
-                    Positioned.fill(
-                      child: TripCoverArt(
-                        cover: storedCover,
-                        fallbackUrl: cover,
-                      ),
-                    ),
-                    const Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0xe60f244b), Color(0xa60f244b)],
+                  JourneyIconTile(LucideIcons.compass, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t('NoCurrentTrip'),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: s.text,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                  Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: () => openTrip(context, current, next?['id']),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 20, 14, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              t('CurrentTrip'),
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: heroInk,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              (current['title'] ?? '').toString(),
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -.5,
-                                height: 1.2,
-                                color: heroInk,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              [
-                                    current['destination'],
-                                    current['startDate'],
-                                    current['endDate'],
-                                  ]
-                                  .whereType<String>()
-                                  .where((s) => s.isNotEmpty)
-                                  .join(' · '),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontSize: 13,
-                                letterSpacing: 0,
-                                color: heroInk,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                AppIcon(
-                                  LucideIcons.route,
-                                  size: 18,
-                                  color: heroInk,
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    tr(context, 'profile.previewItinerary'),
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontSize: 13,
-                                      letterSpacing: 0,
-                                      color: heroInk,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                        const SizedBox(height: 2),
+                        Text(
+                          t('First'),
+                          style: TextStyle(fontSize: 13, color: s.text2),
                         ),
-                      ),
+                      ],
                     ),
                   ),
+                  if (widget.onCheckIn != null) ...[
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: widget.onCheckIn,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: s.primarySoft,
+                        foregroundColor: s.onPrimarySoft,
+                        minimumSize: const Size(0, 40),
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: Text(t('CheckIn')),
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (next != null)
-              Material(
-                color: colors.surfaceContainerHighest,
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  leading: AppIcon(LucideIcons.mapPin, color: colors.primary),
-                  title: Text(
-                    t(next['day'] == today ? 'NextToday' : 'NextStop'),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
+          if (passportReady) ...[
+            heading(context, 'Footprints', target: 9, action: 'Card'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (final (i, (label, value)) in [
+                    (
+                      'Provinces',
+                      p['provincesTotal'] == null
+                          ? '${p['provincesVisited'] ?? 0}'
+                          : '${p['provincesVisited'] ?? 0}/${p['provincesTotal']}',
                     ),
-                  ),
-                  subtitle: Text(
-                    [
-                          next['placeName'],
-                          next['note'],
-                          if (next['day'] != today) next['day'],
-                        ]
-                        .whereType<String>()
-                        .where((s) => s.trim().isNotEmpty)
-                        .join(' · '),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0,
+                    ('Countries', '${p['countriesCount'] ?? 0}'),
+                    ('Checkins', '${data.places.length}'),
+                  ].indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: JourneyStatTile(
+                        key: ValueKey('journey-stat-$label'),
+                        value: value,
+                        label: t(label),
+                        onTap: () => go(9),
+                      ),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openTrip(context, current, next['id']),
-                ),
-              ),
-          ] else if (data.pages.containsKey('passport'))
-            ColoredBox(
-              color: colors.surface,
-              child: inset(
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t('NoCurrentTrip'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          if (widget.onCheckIn != null)
-                            FilledButton.tonal(
-                              onPressed: widget.onCheckIn,
-                              child: Text(t('CheckIn')),
-                            ),
-                          OutlinedButton.icon(
-                            onPressed: () => createTrip(context),
-                            icon: const AppIcon(LucideIcons.plus, size: 18),
-                            label: Text(t('CreateTrip')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                  ],
+                ],
               ),
             ),
+          ],
+          heading(
+            context,
+            'TripUpcoming',
+            target: upcoming.isEmpty ? null : 2,
+          ),
+          if (upcoming.isNotEmpty)
+            card(
+              child: Column(
+                children: [
+                  for (final (i, trip) in upcoming.take(3).indexed) ...[
+                    if (i > 0) Divider(height: 1, indent: 80, color: s.line),
+                    JourneyTripRow(
+                      trip: trip,
+                      today: today,
+                      onTap: () => openTrip(context, trip),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, upcoming.isEmpty ? 0 : 10, 16, 0),
+            child: JourneyDashedButton(
+              icon: LucideIcons.plus,
+              label: t('CreateTrip'),
+              onTap: () => createTrip(context),
+            ),
+          ),
           if (albums.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            ColoredBox(
-              color: colors.surface,
-              child: inset(heading(context, 'RecentMemories', 4)),
-            ),
+            heading(context, 'RecentMemories', target: 4),
             JourneyMemoryRail(
               albums: albums,
               onAlbum: (album) =>
                   openJourneyAlbum(context, album, widget.onOpenPost),
             ),
           ],
-          const SizedBox(height: 12),
-          ColoredBox(
-            color: colors.surface,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 11, 16, 10),
-              child: heading(context, 'ExploreMore'),
+          heading(context, 'KeepAndReview'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                const gap = 8.0;
+                final columns = box.maxWidth >= 600 ? 6 : 3;
+                final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final (label, icon, target) in const [
+                      ('Journal', LucideIcons.notebookPen, 5),
+                      ('Collections', LucideIcons.bookmark, 3),
+                      ('Card', LucideIcons.bookOpen, 9),
+                      ('Badges', LucideIcons.award, 6),
+                      ('Year', LucideIcons.calendarDays, 7),
+                      ('Invitations', LucideIcons.mail, 8),
+                    ])
+                      SizedBox(
+                        width: width,
+                        child: JourneyShortcutTile(
+                          iconKey: ValueKey('journey-explore-icon-$target'),
+                          icon: icon,
+                          label: t(label),
+                          onTap: () => go(target),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
-          group('KeepAndReview', const [
-            ('Journal', LucideIcons.notebookPen, 5, 'JournalDesc'),
-            ('Collections', LucideIcons.images, 3, 'CollectionsDesc'),
-            ('Card', LucideIcons.bookOpen, 9, 'PassportDesc'),
-          ]),
-          group('Activities', const [
-            ('Badges', LucideIcons.award, 6, 'BadgesDesc'),
-            ('Year', LucideIcons.calendarDays, 7, 'YearDesc'),
-            ('Invitations', LucideIcons.mail, 8, 'InvitationsDesc'),
-          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget currentTripCard(
+    BuildContext context,
+    Json current,
+    Json? next,
+    String today,
+  ) {
+    final s = context.sovo;
+    final cover = _tripStagePhoto(data.stages);
+    final rawCover = current['cover'];
+    final storedCover = rawCover is Json ? rawCover : null;
+    final hasCover = cover != null || TripCoverArt.available(storedCover);
+    final start = journeyDate(current['startDate']);
+    final end = journeyDate(current['endDate']);
+    final now = journeyDate(today);
+    final total = start != null && end != null && !end.isBefore(start)
+        ? end.difference(start).inDays + 1
+        : null;
+    final dayIndex = total != null && now != null
+        ? now.difference(start!).inDays + 1
+        : null;
+    final inRange = dayIndex != null && dayIndex >= 1 && dayIndex <= total!;
+    final status = [
+      t('TripActive'),
+      if (inRange)
+        t(
+          'TripDayOf',
+        ).replaceAll('{day}', '$dayIndex').replaceAll('{total}', '$total'),
+    ].join(' · ');
+    final meta = [
+      (current['destination'] ?? '').toString().trim(),
+      journeyDateRange(context, current['startDate'], current['endDate']),
+    ].where((v) => v.isNotEmpty).join(' · ');
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: s.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: s.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 188,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [Color(0xff3b6fe0), Color(0xff14284c)],
+                    ),
+                  ),
+                  child: hasCover
+                      ? TripCoverArt(cover: storedCover, fallbackUrl: cover)
+                      : null,
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x000b1020), Color(0xcc0b1020)],
+                      stops: [.35, 1],
+                    ),
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () => openTrip(context, current, next?['id']),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          JourneyCoverChip(status),
+                          const Spacer(),
+                          Text(
+                            (current['title'] ?? '').toString(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -.4,
+                              height: 1.2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xe6ffffff),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (inRange && total <= 31)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: Row(
+                children: [
+                  for (var d = 1; d <= total; d++) ...[
+                    if (d > 1) const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: d <= dayIndex ? s.primary : s.surface2,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (next != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Material(
+                color: s.primarySoft,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => openTrip(context, current, next['id']),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                    child: Row(
+                      children: [
+                        AppIcon(LucideIcons.mapPin, size: 20, color: s.accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t(
+                                  next['day'] == today
+                                      ? 'NextToday'
+                                      : 'NextStop',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: s.onPrimarySoft,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                [
+                                      next['placeName'],
+                                      next['note'],
+                                      if (next['day'] != today)
+                                        journeyShortDate(context, next['day']),
+                                    ]
+                                    .whereType<String>()
+                                    .where((v) => v.trim().isNotEmpty)
+                                    .join(' · '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: s.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        AppIcon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: s.text3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () => openTrip(context, current, next?['id']),
+                style: TextButton.styleFrom(
+                  foregroundColor: s.accent,
+                  minimumSize: const Size(44, 44),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                icon: const AppIcon(LucideIcons.route, size: 17),
+                label: Text(tr(context, 'profile.previewItinerary')),
+              ),
+            ),
+          ),
         ],
       ),
     );

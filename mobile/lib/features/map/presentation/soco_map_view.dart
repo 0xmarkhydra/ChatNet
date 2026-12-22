@@ -159,6 +159,15 @@ class _SocoMapViewState extends State<SocoMapView> {
   @override
   Widget build(BuildContext context) {
     final demo = widget.api.isDemo;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final panel = dark ? colors.surface : Colors.white;
+    final line = dark ? colors.outlineVariant : socoLine;
+    final ink = dark ? colors.onSurface : socoText;
+    final muted = dark ? colors.onSurfaceVariant : socoMuted;
+    final accent = dark ? colors.secondary : socoBlue;
+    final selectedChipColor = dark ? colors.primary : socoText;
     final visible = (demo ? _pins : const <_Pin>[])
         .where(
           (p) =>
@@ -233,8 +242,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                         ),
                       ),
                     ),
-                  // Demo pins are not a device position, so demo shows no own marker.
-                  if (_hasDevicePosition)
+                  if (demo || _hasDevicePosition)
                     Marker(
                       point: centre,
                       width: 24,
@@ -285,16 +293,16 @@ class _SocoMapViewState extends State<SocoMapView> {
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         alignment: Alignment.centerLeft,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: panel,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: socoLine),
+                          border: Border.all(color: line),
                         ),
                         child: Row(
                           children: [
-                            const AppIcon(
+                            AppIcon(
                               LucideIcons.mapPin,
                               size: 16,
-                              color: socoBlue,
+                              color: accent,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -302,9 +310,9 @@ class _SocoMapViewState extends State<SocoMapView> {
                                 tr(context, 'map.surfaceTitle'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: socoText,
+                                  color: ink,
                                 ),
                               ),
                             ),
@@ -320,16 +328,16 @@ class _SocoMapViewState extends State<SocoMapView> {
                           vertical: 9,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: panel,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: socoLine),
+                          border: Border.all(color: line),
                         ),
                         child: Text(
                           tr(context, 'map.illustration'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: socoText,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -363,20 +371,18 @@ class _SocoMapViewState extends State<SocoMapView> {
                             avatar: AppIcon(
                               f.$3,
                               size: 16,
-                              color: filter == f.$1 ? Colors.white : socoBlue,
+                              color: filter == f.$1 ? Colors.white : accent,
                             ),
                             label: Text(f.$2),
                             selected: filter == f.$1,
                             showCheckmark: false,
-                            selectedColor: socoText,
-                            backgroundColor: Colors.white,
-                            shape: const StadiumBorder(
-                              side: BorderSide(color: socoLine),
-                            ),
+                            selectedColor: selectedChipColor,
+                            backgroundColor: panel,
+                            shape: StadiumBorder(side: BorderSide(color: line)),
                             labelStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: filter == f.$1 ? Colors.white : socoText,
+                              color: filter == f.$1 ? Colors.white : ink,
                             ),
                             onSelected: (_) => setState(() => filter = f.$1),
                           ),
@@ -393,14 +399,14 @@ class _SocoMapViewState extends State<SocoMapView> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _RoundButton(
-                        key: const ValueKey('map-locate'),
+                        key: ValueKey('map-locate'),
                         icon: LucideIcons.locateFixed,
                         tooltip: tr(context, 'map.myLocation'),
                         onTap: _locate,
                       ),
                       const SizedBox(height: 8),
                       _RoundButton(
-                        key: const ValueKey('map-open-list'),
+                        key: ValueKey('map-open-list'),
                         icon: LucideIcons.slidersHorizontal,
                         tooltip: tr(context, 'map.listFilters'),
                         onTap: widget.onOpenList,
@@ -415,7 +421,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   child: Material(
-                    color: Colors.white,
+                    color: panel,
                     borderRadius: BorderRadius.circular(20),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -435,14 +441,14 @@ class _SocoMapViewState extends State<SocoMapView> {
                                         : 'map.locationUnavailable',
                                   ),
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(color: socoMuted),
+                                  style: TextStyle(color: muted),
                                 ),
                               ),
                             ),
                           Text(
                             tr(context, 'map.noNearbyData'),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: socoText),
+                            style: TextStyle(color: ink),
                           ),
                         ],
                       ),
@@ -615,16 +621,21 @@ class _RoundButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    onPressed: onTap,
-    style: IconButton.styleFrom(
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: socoLine),
-      minimumSize: const Size.square(40),
-    ),
-    icon: AppIcon(icon, color: socoText, size: 20),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        backgroundColor: dark ? scheme.surface : Colors.white,
+        side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+        minimumSize: const Size.square(40),
+      ),
+      icon: AppIcon(icon, color: dark ? scheme.onSurface : socoText, size: 20),
+    );
+  }
 }
 
 class _PinView extends StatelessWidget {

@@ -156,7 +156,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
   color: #2353d6;
   background: var(--soco-soft-blue);
 }
-.appbar-badge { background: var(--soco-orange); border-color: #fff; color: #0f172a; }
 
 /* Conversation list */
 .conversation-sidebar { background: #fff; border-right-color: var(--soco-line); }
@@ -363,37 +362,10 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
 .nearby-explorer .nearby-avatar { background: linear-gradient(135deg, #e9f4ff, #eeeaff); color: #315cdb; }
 
 /* News feed, story cards and user profile */
-.zalo-feed-view { padding: 13px 16px 22px; }
-.zalo-post-composer {
-  border: 1px solid var(--soco-line);
-  border-radius: var(--soco-radius-card);
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(29,50,106,.055);
-}
-.zalo-post-composer { margin-bottom: 14px; padding: 14px; }
-.composer-shortcuts button { background: #f0f4fe; color: #3754a7; }
-.composer-shortcuts button:hover { background: #e6edff; }
 @media (max-width: 430px) {
   /* Keep the recipient name readable when call, media and translation actions share the title row. */
   .modern-shell .chat-head .room-avatar { display: none; }
   /* Four compact actions fit on modern iPhones; smaller phones keep a readable 2x2 grid. */
-  .modern-shell .composer-shortcuts { flex-wrap: nowrap; gap: 5px; overflow-x: visible; }
-  .modern-shell .composer-shortcuts button {
-    min-width: 0;
-    box-sizing: border-box;
-    flex: 1 1 0;
-    justify-content: center;
-    gap: 4px;
-    min-height: 39px;
-    padding-inline: 4px;
-    font-size: 11px;
-    white-space: nowrap;
-  }
-  .modern-shell .composer-shortcuts button svg { width: 16px; height: 16px; flex-shrink: 0; }
-}
-@media (max-width: 360px) {
-  .modern-shell .composer-shortcuts { flex-wrap: wrap; }
-  .modern-shell .composer-shortcuts button { flex: 1 1 calc(50% - 5px); }
 }
 .feed-submit, .auth-submit {
   border: 0;
@@ -517,7 +489,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
   .simple-view-title { padding: 21px 17px 12px; }
   .simple-view-title strong { font-size: 23px; }
   .zalo-feed-view { padding: 10px 12px max(18px, env(safe-area-inset-bottom)); }
-  .zalo-post-composer { margin: 0 0 12px; border-radius: 19px; padding: 11px; }
   .profile-hero { margin: 10px 11px 0; border-radius: 20px; }
   .contact-shortcuts, .contacts-suggestions { margin-inline: 11px; border-radius: 19px; }
   .friend-search-panel.connect-modal {

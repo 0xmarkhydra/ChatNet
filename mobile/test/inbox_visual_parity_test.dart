@@ -1,8 +1,8 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/soco_story_ring.dart';
@@ -124,7 +124,6 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(find.text('NT'), findsOneWidget);
     expect(find.text('?'), findsOneWidget);
-    // Group fallbacks use the shared Lucide icon set.
     expect(find.byIcon(LucideIcons.users), findsOneWidget);
   });
 
@@ -227,10 +226,11 @@ void main() {
             (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
           ),
         );
-        expect(matches, dark ? findsOneWidget : findsNothing);
-        final filter = dark
-            ? tester.widget<ColorFiltered>(matches).colorFilter
-            : null;
+        expect(matches, findsNothing);
+        expect(
+          Theme.of(tester.element(row)).brightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
         final background = tester
             .widget<Material>(
               find
@@ -247,7 +247,7 @@ void main() {
         final ratios = <String, double>{};
         Future<void> readable(Color ink, Color paper, String label) async {
           final ratio = await tester.runAsync(
-            () => renderedContrast(ink, paper, filter),
+            () => renderedContrast(ink, paper, null),
           );
           ratios[label] = ratio!;
         }
@@ -293,7 +293,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('rail-room-3')),
-            matching: find.byIcon(LucideIcons.bellOff),
+            matching: find.byIcon(Icons.notifications_off_outlined),
           ),
           findsOneWidget,
         );

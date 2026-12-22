@@ -207,9 +207,7 @@ String postContentWithoutLocation(Map<String, dynamic> post) {
   // Preserve an explicitly entered extra check-in on a GPS-tagged public post.
   final checkIn = namedPostCheckIn(post);
   if (checkIn.isEmpty) return content;
-  if (post['place'] == null &&
-      post['visibility'] == 'public' &&
-      post['publishLocation'] is Map) {
+  if (post['visibility'] == 'public' && post['publishLocation'] is Map) {
     return content.replaceFirst(
       '📍 $checkIn',
       '📍 ${checkInDisplayName(checkIn)}',

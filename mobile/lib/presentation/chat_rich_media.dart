@@ -2,17 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
-
-import '../theme.dart';
-import '../core/audio/pcm_wav.dart';
 import '../core/widgets/app_icon.dart';
+import '../features/chat/models/contact_card_link.dart';
 import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
+import '../theme.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
 bool isGiphyMedia(String value) {
@@ -27,6 +25,9 @@ bool isGiphyMedia(String value) {
 
 String conversationMessagePreview(String text, {bool reply = false}) {
   final value = text.trim();
+  if (contactCardUsername(value) != null) {
+    return reply ? '[Danh thiếp]' : 'Đã gửi một danh thiếp';
+  }
   if (RegExp(r'\s').hasMatch(value) || !isGiphyMedia(value)) return text;
   return reply ? '[Sticker]' : 'Đã gửi một sticker';
 }
@@ -213,9 +214,8 @@ class ComposerPanelTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-    // Wrap, not Row: with the 12px+ type scale and large text the three
-    // chips no longer fit one line on a 320–390px phone.
     child: Wrap(
+      spacing: 8,
       runSpacing: 4,
       children: [
         for (final tab in const [
@@ -432,11 +432,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        AppIcon(
-                          LucideIcons.imagePlay,
-                          size: 56,
-                          color: context.sovo.text2,
-                        ),
+                        AppIcon(LucideIcons.film, size: 56, color: socoMuted),
                         SizedBox(height: 12),
                         Text(
                           tr(context, 'chat.giphyMissing'),
@@ -500,11 +496,11 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                 ),
               ),
             ],
-            Padding(
-              padding: const EdgeInsets.all(8),
+            const Padding(
+              padding: EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
-                style: TextStyle(fontSize: 12, color: context.sovo.text2),
+                style: TextStyle(fontSize: 11, color: socoMuted),
               ),
             ),
           ],
@@ -514,7 +510,31 @@ class _GiphyPickerState extends State<_GiphyPicker> {
   );
 }
 
-Uint8List pcmVoiceWav(Uint8List pcm) => pcmWav(pcm, sampleRate: 16000);
+/// Wrap PCM16 mono at 16 kHz into a portable WAV container.
+Uint8List pcmVoiceWav(Uint8List pcm) {
+  if (pcm.isEmpty || pcm.length.isOdd || pcm.length > 16000 * 2 * 120) {
+    throw ArgumentError('Bản ghi không hợp lệ');
+  }
+  final bytes = Uint8List(44 + pcm.length);
+  final data = ByteData.sublistView(bytes);
+  void tag(int offset, String value) =>
+      bytes.setRange(offset, offset + value.length, ascii.encode(value));
+  tag(0, 'RIFF');
+  data.setUint32(4, 36 + pcm.length, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  data.setUint32(16, 16, Endian.little);
+  data.setUint16(20, 1, Endian.little);
+  data.setUint16(22, 1, Endian.little);
+  data.setUint32(24, 16000, Endian.little);
+  data.setUint32(28, 32000, Endian.little);
+  data.setUint16(32, 2, Endian.little);
+  data.setUint16(34, 16, Endian.little);
+  tag(36, 'data');
+  data.setUint32(40, pcm.length, Endian.little);
+  bytes.setRange(44, bytes.length, pcm);
+  return bytes;
+}
 
 Future<Uint8List?> showVoiceRecorder(BuildContext context) =>
     showModalBottomSheet<Uint8List>(
@@ -718,10 +738,62 @@ class ChatAudioAttachment extends StatefulWidget {
   State<ChatAudioAttachment> createState() => _ChatAudioAttachmentState();
 }
 
+/// MSG-006: playback speeds offered for voice messages, in tap order.
+const voicePlaybackRates = <double>[1, 1.5, 2];
+
+double nextVoicePlaybackRate(double current) {
+  final index = voicePlaybackRates.indexOf(current);
+  return voicePlaybackRates[(index + 1) % voicePlaybackRates.length];
+}
+
+String voicePlaybackRateLabel(double rate) =>
+    '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
+
 class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   AudioPlayer? player;
   StreamSubscription<void>? completion;
+  StreamSubscription<Duration>? positionSub, durationSub;
+  Duration position = Duration.zero, duration = Duration.zero;
+  double? dragProgress;
+  double rate = 1;
+
+  Future<void> _seek(double value) async {
+    try {
+      await player?.seek(duration * value);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'chat.voicePlaybackUnavailable'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => dragProgress = null);
+    }
+  }
+
+  String _clock(Duration time) =>
+      '${time.inMinutes}:${time.inSeconds.remainder(60).toString().padLeft(2, '0')}';
   bool playing = false, busy = false;
+
+  void _listen(AudioPlayer p) {
+    positionSub ??= p.onPositionChanged.listen((value) {
+      if (mounted) setState(() => position = value);
+    });
+    durationSub ??= p.onDurationChanged.listen((value) {
+      if (mounted) setState(() => duration = value);
+    });
+  }
+
+  Future<void> _cycleRate() async {
+    final next = nextVoicePlaybackRate(rate);
+    setState(() => rate = next);
+    try {
+      await player?.setPlaybackRate(next);
+    } catch (_) {
+      /* Some platforms ignore playback rate; the label stays as chosen. */
+    }
+  }
+
   Future<void> _toggle() async {
     if (busy) return;
     final uri = Uri.tryParse(widget.url);
@@ -730,8 +802,14 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     try {
       final p = player ??= AudioPlayer();
       completion ??= p.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => playing = false);
+        if (mounted) {
+          setState(() {
+            playing = false;
+            position = Duration.zero;
+          });
+        }
       });
+      _listen(p);
       if (playing) {
         await p.pause();
         if (mounted) setState(() => playing = false);
@@ -741,6 +819,7 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
         } else {
           await p.play(UrlSource(widget.url));
         }
+        if (rate != 1) await p.setPlaybackRate(rate);
         if (mounted) setState(() => playing = true);
       }
     } catch (_) {
@@ -757,6 +836,8 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   @override
   void dispose() {
     unawaited(completion?.cancel() ?? Future<void>.value());
+    unawaited(positionSub?.cancel() ?? Future<void>.value());
+    unawaited(durationSub?.cancel() ?? Future<void>.value());
     unawaited(player?.dispose() ?? Future<void>.value());
     super.dispose();
   }
@@ -769,6 +850,79 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
       playing ? 'chat.voicePlaybackPause' : 'chat.voicePlaybackPlay',
     );
     final name = widget.name?.trim();
+    final button = _playbackButton(context, colors, title, name);
+    if (!playing &&
+        player?.state != PlayerState.paused &&
+        position == Duration.zero) {
+      return button;
+    }
+    final progress = duration.inMilliseconds <= 0
+        ? null
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    final rateLabel = voicePlaybackRateLabel(rate);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button,
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: tr(context, 'chat.voicePlaybackProgress'),
+                child: SizedBox(
+                  height: 48,
+                  child: progress == null
+                      ? const Center(
+                          child: LinearProgressIndicator(minHeight: 4),
+                        )
+                      : SliderTheme(
+                          data: SliderTheme.of(
+                            context,
+                          ).copyWith(trackHeight: 4),
+                          child: Slider(
+                            key: const ValueKey('chat-audio-progress'),
+                            value: dragProgress ?? progress,
+                            onChanged: (v) => setState(() => dragProgress = v),
+                            onChangeEnd: _seek,
+                            semanticFormatterCallback: (v) =>
+                                _clock(duration * v),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Semantics(
+              button: true,
+              label: tr(
+                context,
+                'chat.voicePlaybackSpeed',
+              ).replaceAll('{rate}', rateLabel),
+              excludeSemantics: true,
+              child: TextButton(
+                key: const ValueKey('chat-audio-speed'),
+                onPressed: _cycleRate,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(rateLabel),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _playbackButton(
+    BuildContext context,
+    ColorScheme colors,
+    String title,
+    String? name,
+  ) {
     return OutlinedButton(
       key: const ValueKey('chat-audio-playback'),
       onPressed: busy ? null : _toggle,
@@ -791,6 +945,41 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      for (final height in const [
+                        6,
+                        12,
+                        8,
+                        16,
+                        20,
+                        10,
+                        6,
+                        14,
+                        18,
+                        8,
+                        12,
+                        6,
+                        16,
+                        10,
+                        4,
+                      ])
+                        Container(
+                          width: 3,
+                          height: height.toDouble(),
+                          margin: const EdgeInsets.only(right: 2),
+                          color: colors.primary,
+                        ),
+                      if (duration > Duration.zero)
+                        Text(
+                          '${_clock(dragProgress == null ? position : duration * dragProgress!)} / ${_clock(duration)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
                 if (name != null && name.isNotEmpty)
                   Text(
                     name,

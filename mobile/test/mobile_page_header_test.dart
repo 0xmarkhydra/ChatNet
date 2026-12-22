@@ -51,7 +51,7 @@ void main() {
   }
 
   for (final width in [320.0, 390.0]) {
-    testWidgets('Mobile headers share one toolbar at width $width', (
+    testWidgets('FigCraft headers keep actions accessible at width $width', (
       tester,
     ) async {
       tester.view.physicalSize = Size(width, 760);
@@ -60,41 +60,41 @@ void main() {
       await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pumpAndSettle();
 
-      final header = find.byKey(const ValueKey('web-appbar'));
-      for (final destination in [
-        'nav-chat',
-        'nav-contacts',
-        'nav-feed',
-        'nav-profile',
-        'nav-market',
-        'market-header-explore',
+      Finder key(String id) => find.byKey(ValueKey(id));
+      for (final (destination, action, height) in [
+        ('nav-chat', 'header-notifications', 170.0),
+        ('nav-contacts', 'contacts-search-open', null),
+        ('nav-feed', 'feed-communities-toggle', 112.0),
+        ('nav-profile', 'profile-settings-open', 60.0),
+        ('nav-travel', 'journey-header-card', 60.0),
+        ('nav-discover', 'explore-compact-search', 112.0),
+        ('explore-market', 'market-header-cart', 60.0),
       ]) {
-        await tester.tap(find.byKey(ValueKey(destination)));
+        await tester.tap(key(destination).hitTestable());
         await tester.pumpAndSettle();
-        expect(header, findsOneWidget, reason: destination);
-        expect(tester.getSize(header), Size(width, 52), reason: destination);
-        expect(tester.getTopLeft(header).dy, 0, reason: destination);
-        final buttons = find.descendant(
-          of: header,
-          matching: find.byType(IconButton),
+        expect(
+          find.byType(MobilePageHeader),
+          findsOneWidget,
+          reason: destination,
         );
-        expect(buttons, findsWidgets, reason: destination);
-        for (final button in tester.widgetList<IconButton>(buttons)) {
-          // Chat's quick-create is the one filled primary action; every
-          // other header action shares the neutral style.
-          if (button.key != const ValueKey('quick-create')) {
-            expect(
-              button.style,
-              same(MobilePageHeader.actionStyle),
-              reason: destination,
-            );
-          }
+        final header = key('web-appbar');
+        if (height != null) {
+          expect(header, findsOneWidget, reason: destination);
           expect(
-            tester.getSize(find.byWidget(button)),
-            const Size.square(44),
+            tester.getSize(header),
+            Size(width, height),
             reason: destination,
           );
+          expect(tester.getTopLeft(header).dy, 0, reason: destination);
         }
+        final target = key(action).hitTestable();
+        expect(target, findsOneWidget, reason: action);
+        expect(
+          tester.getSize(target).shortestSide,
+          greaterThanOrEqualTo(44),
+          reason: action,
+        );
+        expect(tester.takeException(), isNull);
       }
     });
   }

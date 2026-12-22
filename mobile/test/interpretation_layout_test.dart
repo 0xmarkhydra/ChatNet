@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
-import 'package:soco/app.dart';
-import 'package:soco/demo.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
+import 'package:soco/localization.dart';
 
 class _NoInterpretationNetwork extends DemoApi {
   final requests = <String>[];
@@ -74,114 +75,44 @@ Future<_NoInterpretationNetwork> _mountSavedInterpretation(
 }
 
 void main() {
-  testWidgets('drag, switch tabs and resize before tapping the interpreter', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: DemoApi()));
-    await tester.pumpAndSettle();
-    Finder key(String value) => find.byKey(ValueKey(value));
-    final shortcut = key('global-interpretation-shortcut');
-    final start = tester.getCenter(shortcut);
-    const nudge = Offset(-10, -2);
-    await tester.drag(shortcut, nudge);
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(shortcut), start + nudge);
-    expect(key('live-microphone'), findsNothing);
-    const delta = Offset(-137, -212);
-    await tester.drag(shortcut, delta);
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(shortcut), start + nudge + delta);
-    expect(key('live-microphone'), findsNothing);
-    await tester.tap(key('nav-contacts'));
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(shortcut), start + nudge + delta);
-    await tester.drag(shortcut, const Offset(-900, -900));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(shortcut).dx, 12);
-    expect(tester.getTopLeft(shortcut).dy, greaterThanOrEqualTo(52));
-    await tester.drag(shortcut, const Offset(900, 900));
-    await tester.pumpAndSettle();
-    tester.view.physicalSize = const Size(640, 320);
-    tester.view.padding = const FakeViewPadding(
-      left: 32,
-      right: 32,
-      bottom: 12,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getBottomRight(shortcut).dy,
-      lessThan(tester.getTopLeft(key('bottom-navigation')).dy),
-    );
-    expect(tester.getTopLeft(shortcut).dx, greaterThanOrEqualTo(32));
-    tester.view.resetPadding();
-    tester.view.physicalSize = const Size(320, 600);
-    await tester.pumpAndSettle();
-    expect(tester.getBottomRight(shortcut).dx, lessThanOrEqualTo(308));
-    expect(
-      tester.getBottomRight(shortcut).dy,
-      lessThan(tester.getTopLeft(key('bottom-navigation')).dy),
-    );
-    expect(key('live-microphone'), findsNothing);
-    await tester.tap(shortcut);
-    await tester.pumpAndSettle();
-    expect(key('live-microphone'), findsOneWidget);
-    expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
-    expect(find.text('Dừng nghe'), findsNothing);
-    expect(find.byTooltip('Âm thanh bản dịch'), findsOneWidget);
-    expect(find.byIcon(LucideIcons.settings), findsNothing);
-    await tester.tap(key('live-audio'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(LucideIcons.volumeX), findsOneWidget);
-    await tester.tap(key('live-language-swap'));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: key('interpretation-language-source'),
-        matching: find.text('Tiếng Việt'),
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(key('live-close'));
-    await tester.pumpAndSettle();
-    expect(key('live-microphone'), findsNothing);
-    expect(key('contacts-tab-0'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  // Interpreter preferences persist on the device; start each case clean.
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  testWidgets('live language preference and controls fit a short landscape', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(640, 320);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: InterpretationScreen(
-            api: DemoApi(),
-            visible: true,
-            liveTarget: 'en',
-          ),
+  testWidgets(
+    'DM-09 swap and transcript indicators use a readable OLED accent',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _NoInterpretationNetwork();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('interpretation-language-target')),
-        matching: find.text('English'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('live-microphone')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      final swap = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'Đổi ngôn ngữ',
+        ),
+      );
+      expect(
+        swap.style?.foregroundColor?.resolve({}),
+        SocoDarkColors.accentText,
+      );
+      final emptyIcon = tester.widget<AppIcon>(
+        find.byKey(const ValueKey('interpretation-transcript-empty-icon')),
+      );
+      expect(emptyIcon.color, SocoDarkColors.accentText);
+      final fg = SocoDarkColors.accentText.computeLuminance();
+      final bg = SocoDarkColors.surface.computeLuminance();
+      expect(fg + .05, greaterThanOrEqualTo(4.5 * (bg + .05)));
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final size in [
     const Size(320, 490),
@@ -628,6 +559,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AI-09 history timestamps follow five UI languages', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final time = DateTime(2026, 3, 14, 16, 7, 9).millisecondsSinceEpoch;
+    const expected = {
+      'vi': '14/03/2026 16:07:09',
+      'en': '03/14/2026 16:07:09',
+      'zh': '2026/03/14 16:07:09',
+      'ja': '2026/03/14 16:07:09',
+      'ko': '2026. 03. 14. 16:07:09',
+    };
+    for (final entry in expected.entries) {
+      final api = _NoInterpretationNetwork();
+      FlutterSecureStorage.setMockInitialValues({
+        'chatnet.interpretation.history.${api.user['id']}': jsonEncode([
+          {'time': time, 'segments': const []},
+        ]),
+      });
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: entry.key,
+          messages: const {'calls.historyShort': 'Fixture history'},
+          child: MaterialApp(
+            key: ValueKey(entry.key),
+            home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scope = tester.element(find.byType(InterpretationScreen));
+      final history = find.byTooltip(tr(scope, 'calls.historyShort'));
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      await tester.scrollUntilVisible(
+        history,
+        130,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(history.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(
+        find.byTooltip('${tr(scope, 'common.clear')} · ${entry.value}'),
+        findsOneWidget,
+      );
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      api.dispose();
+    }
+  });
+
   testWidgets(
     'AI-09 local history delete identifies and removes only one entry',
     (tester) async {
@@ -666,9 +654,13 @@ void main() {
       await tester.tap(history.hitTestable());
       await tester.pumpAndSettle();
 
-      String stamp(int time) => DateTime.fromMillisecondsSinceEpoch(
-        time,
-      ).toLocal().toString().split('.').first;
+      String stamp(int time) {
+        final local = DateTime.fromMillisecondsSinceEpoch(time);
+        String two(int value) => value.toString().padLeft(2, '0');
+        return '${two(local.day)}/${two(local.month)}/${local.year} '
+            '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+      }
+
       final removeOlder = find.byTooltip('Xóa · ${stamp(older)}');
       final removeNewer = find.byTooltip('Xóa · ${stamp(newer)}');
       expect(removeOlder.hitTestable(), findsOneWidget);

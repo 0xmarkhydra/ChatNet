@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
+import 'package:soco/features/chat/presentation/widgets/swipe_to_reply.dart';
+
+import 'support/chat_gesture_harness.dart';
+
+class _LateMemberApi extends RecordingApi {
+  int memberLoads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final result = await super.request(method, path, body);
+    if (method == 'GET' && path == '/api/conversations/1/members') {
+      memberLoads++;
+      if (memberLoads == 1) {
+        return (result as List).where((item) => item['id'] != 3).toList();
+      }
+    }
+    return result;
+  }
+}
+
+void main() {
+  testWidgets('a reader who joined after member load gets an avatar', (
+    tester,
+  ) async {
+    final api = _LateMemberApi();
+    api.rooms.firstWhere((item) => item['id'] == 1)['hasTopics'] = false;
+    api.channels[1]!.removeWhere((channel) => channel['id'] != 0);
+    api.messages[1] = [
+      row(api, 301, 1, DateTime(2026, 1, 12, 9), room: 1, readBy: [3]),
+    ];
+    await openChat(tester, api, room: 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-seen-301')), findsOneWidget);
+    expect(api.memberLoads, 2);
+    await closeChat(tester);
+  });
+
+  testWidgets('search results keep text status instead of seen avatars', (
+    tester,
+  ) async {
+    final api = RecordingApi();
+    final start = DateTime(2026, 1, 12, 9);
+    api.messages[2] = [
+      row(api, 201, 1, start, readBy: [2]),
+      row(api, 202, 1, start.add(const Duration(minutes: 10)), readBy: [2]),
+    ];
+    await openChat(tester, api);
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tìm tin nhắn'));
+    await tester.tap(find.text('Tìm tin nhắn'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('conversation-message-search')),
+      'Tin 201',
+    );
+    await tester.pumpAndSettle();
+    expect(message(201), findsOneWidget);
+    expect(message(202), findsNothing);
+    expect(find.byKey(const ValueKey('chat-seen-201')), findsNothing);
+    expect(find.text('Đã xem'), findsOneWidget);
+    await closeChat(tester);
+  });
+
+  testWidgets('switching conversation hides a tapped time', (tester) async {
+    final api = RecordingApi();
+    api.messages[2] = [row(api, 201, 2, DateTime(2026, 1, 12, 9, 7))];
+    await openChat(tester, api);
+    await tester.tap(find.text('Tin 201'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('chat-time-201')), findsOneWidget);
+    for (final room in [3, 2]) {
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('rail-room-$room')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+    expect(message(201), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-time-201')), findsNothing);
+    await closeChat(tester);
+  });
+
+  testWidgets('disabling reply mid swipe resets the bubble', (tester) async {
+    Widget host(VoidCallback? onReply) => MaterialApp(
+      home: Center(
+        child: SwipeToReply(
+          label: 'reply',
+          onReply: onReply,
+          child: const SizedBox(width: 200, height: 50, child: Text('bubble')),
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(() {}));
+    final origin = tester.getTopLeft(find.text('bubble'));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('bubble')),
+    );
+    await gesture.moveBy(const Offset(40, 0));
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('bubble')).dx, greaterThan(origin.dx));
+    await tester.pumpWidget(host(null));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('bubble')), origin);
+  });
+}

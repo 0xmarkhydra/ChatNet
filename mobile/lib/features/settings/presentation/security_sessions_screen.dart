@@ -1,9 +1,9 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
-import '../../../core/widgets/app_icon.dart';
 
 /// 11b Security, sessions and translation preferences.
 class SecuritySessionsScreen extends StatefulWidget {
@@ -228,7 +228,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     return ListTile(
       key: ValueKey('security-session-${s['id']}'),
       leading: AppIcon(
-        current ? LucideIcons.smartphone : LucideIcons.laptop,
+        current ? LucideIcons.smartphone : LucideIcons.monitorSmartphone,
         color: socoBlue,
       ),
       title: Text(

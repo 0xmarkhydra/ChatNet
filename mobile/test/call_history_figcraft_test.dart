@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/call_history_screen.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/demo.dart';
@@ -55,9 +56,13 @@ Future<void> _openHistory(
   await tester.tap(_key('nav-contacts'));
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
-  await tester.tap(_key('contacts-sections-menu'));
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is PopupMenuButton<int> && widget.tooltip == 'Thêm',
+    ),
+  );
   await tester.pumpAndSettle();
-  await tester.tap(_key('contacts-section-3'));
+  await tester.tap(find.text('Cuộc gọi'));
   await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
@@ -106,6 +111,7 @@ void main() {
             locale: locale,
             messages: const {},
             child: MaterialApp(
+              theme: locale == 'en' ? buildSocoDarkTheme() : null,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(
                   context,
@@ -125,6 +131,34 @@ void main() {
       await tester.pumpAndSettle();
       await _tapVisible(tester, _key('call-history-row-demo-call-1'));
       final dialog = _key('call-details-dialog');
+      if (locale == 'en') {
+        final dialogWidget = tester.widget<Dialog>(
+          find.ancestor(of: dialog, matching: find.byType(Dialog)),
+        );
+        expect(dialogWidget.backgroundColor, SocoDarkColors.surface);
+        final facts = tester.widget<Container>(_key('call-details-facts'));
+        expect(
+          (facts.decoration! as BoxDecoration).color,
+          SocoDarkColors.surfaceSoft,
+        );
+        expect(
+          tester.widget<Text>(find.text(title)).style!.color,
+          SocoDarkColors.ink,
+        );
+        expect(
+          tester.widget<Text>(find.text(duration)).style!.color,
+          SocoDarkColors.muted,
+        );
+        final audio = tester.widget<IconButton>(_key('call-details-audio'));
+        expect(
+          audio.style!.backgroundColor!.resolve({WidgetState.disabled}),
+          SocoDarkColors.surfaceSoft,
+        );
+        expect(
+          tester.getSize(_key('call-details-close')),
+          const Size.square(44),
+        );
+      }
       for (final label in [title, duration, participants, callType]) {
         expect(
           find.descendant(of: dialog, matching: find.text(label)),

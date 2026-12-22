@@ -24,7 +24,7 @@ export default function PlaceSuggestions({query, disabled, onSelect}: {
   }, [query, disabled, request])
   if (!items.length) return null
   return <div className="grid min-w-0 gap-1">
-    <small>{t('discover.placeTip')}</small>
+    <small className="text-[0.6875rem] leading-[1.35] text-muted-foreground">{t('discover.placeTip')}</small>
     <div className="flex min-w-0 gap-2 overflow-x-auto pb-1">
       {items.map(({id, name, province}) => <button type="button" key={id} disabled={disabled}
         className="inline-flex min-h-control-touch shrink-0 items-center gap-1 rounded-xl bg-secondary px-3 text-sm text-primary hover:underline"

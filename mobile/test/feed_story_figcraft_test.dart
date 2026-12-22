@@ -74,6 +74,7 @@ Future<void> _showStory(
   Size size,
   double scale, {
   DemoApi? fixture,
+  bool pause = true,
   DateTime Function() replyNow = DateTime.now,
   String locale = 'vi',
   List<Json> stories = const [
@@ -126,7 +127,9 @@ Future<void> _showStory(
   await tester.tap(find.text('Open story'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
-  await tester.tap(find.byKey(const ValueKey('story-pause')));
+  if (pause) {
+    await tester.tap(find.byKey(const ValueKey('story-pause')));
+  }
   await tester.pump();
 }
 
@@ -258,6 +261,7 @@ void main() {
       await _showStory(tester, const Size(320, 568), 1.5, stories: data);
       final next = find.bySemanticsLabel('Tin tiếp theo');
       final previous = find.bySemanticsLabel('Tin trước');
+      final finish = find.bySemanticsLabel('Kết thúc xem tin');
       final close = find.byKey(const ValueKey('feed-story-viewer-close'));
 
       Future<void> activate(Finder target) async {
@@ -271,6 +275,7 @@ void main() {
 
       expect(find.text('Story page 1'), findsOneWidget);
       expect(previous, findsNothing);
+      expect(finish, findsNothing);
       await activate(next);
       expect(find.text('Story page 2'), findsOneWidget);
       await activate(previous);
@@ -289,9 +294,7 @@ void main() {
       expect(next, findsNothing);
       expect(previous, findsOneWidget);
       expect(close, findsOneWidget);
-      await tester.tap(close);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await activate(finish);
       expect(find.byType(FeedStoryViewer), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -308,6 +311,7 @@ void main() {
           const Size(320, 568),
           1.5,
           fixture: api,
+          pause: !expired,
           stories: [
             {
               'id': 901,
@@ -323,6 +327,16 @@ void main() {
             },
           ],
         );
+        if (expired) {
+          expect(find.byKey(const ValueKey('story-expired')), findsOneWidget);
+          expect(find.byType(TextField), findsNothing);
+          expect(find.text('Synthetic reply story'), findsNothing);
+          expect(api.recipientReads, 0);
+          expect(api.messageWrites, 0);
+          expect(find.text('Tin này không còn nhận phản hồi.'), findsOneWidget);
+          await tester.pumpWidget(const SizedBox.shrink());
+          return;
+        }
         final field = find.byType(TextField);
         const draft = 'Nội dung phản hồi thử nghiệm';
         await tester.enterText(field, draft);

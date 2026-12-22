@@ -85,10 +85,11 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := authx.Middleware("nearpost-test", http.HandlerFunc((&server{db: db}).nearbyPosts))
+	query := ""
 	find := func(radius float64, cursor *nearbyPostCursor) ([]nearbyPost, *nearbyPostCursor) {
 		t.Helper()
 		lat, lon := -78.0, 30.0
-		body, _ := json.Marshal(nearbyPostsInput{Latitude: &lat, Longitude: &lon, RadiusKm: radius, Limit: 2, Cursor: cursor})
+		body, _ := json.Marshal(nearbyPostsInput{Latitude: &lat, Longitude: &lon, RadiusKm: radius, Limit: 2, Cursor: cursor, Query: query})
 		req := httptest.NewRequest(http.MethodPost, "/api/posts/nearby", strings.NewReader(string(body)))
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
@@ -126,5 +127,14 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 	page, next = find(10, next)
 	if len(page) != 2 || page[0].ID != farther || page[1].ID != withinTen || next != nil {
 		t.Fatalf("unexpected second 10km page: %+v", page)
+	}
+
+	if _, err := db.Exec(ctx, "UPDATE posts SET place_id='wd-Q25281',topic_names=ARRAY['travel'] WHERE id=$1", farther); err != nil {
+		t.Fatal(err)
+	}
+	query = "da lat"
+	page, next = find(5, nil)
+	if len(page) != 1 || page[0].ID != farther || next != nil || page[0].Place == nil || page[0].CreatedAt.IsZero() || len(page[0].Topics) != 1 {
+		t.Fatalf("nearby metadata/search: %+v", page)
 	}
 }

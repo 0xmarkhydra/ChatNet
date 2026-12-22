@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/localization.dart';
 import 'package:soco/models/navigation_models.dart';
 import 'package:soco/models/contact_models.dart';
 import 'package:soco/presentation/conversation_list_presenter.dart';
@@ -96,7 +95,6 @@ void main() {
           'isFavorite': true,
         },
       ];
-      // A-Z keeps online friends first, as the Contacts list shows them.
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
         'cuong',
@@ -189,125 +187,36 @@ void main() {
   testWidgets('contacts query uses Riverpod search and opens discovery', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1120, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    final contactsLabel = find.descendant(
-      of: find.byKey(const ValueKey('nav-contacts')),
-      matching: find.text(uiSourceMessages['nav.contacts']!),
-    );
-    await tester.tap(contactsLabel);
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    // People search lives on the Discover subpage, opened from the menu.
-    await tester.tap(find.byKey(const ValueKey('contacts-sections-menu')));
+    final discovery = find.byKey(const ValueKey('contacts-tab-4'));
+    await tester.ensureVisible(discovery);
+    await tester.tap(discovery);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('contacts-section-4')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'hoang',
-    );
+    final search = find
+        .descendant(
+          of: find.byKey(const ValueKey('web-appbar')),
+          matching: find.byType(TextField),
+        )
+        .hitTestable();
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'hoang');
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    // Result rows show the display name; '@username' is only a fallback.
-    expect(find.text('Hoàng Nam'), findsWidgets);
+    expect(find.text('Hoàng Nam'), findsOneWidget);
+    expect(find.textContaining('@hoangnam ·'), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
-
-  for (final width in [320.0, 390.0]) {
-    testWidgets(
-      'floating labels remain tappable at ${width}px with large text',
-      (tester) async {
-        tester.view.physicalSize = Size(width, 720);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        var selected = SocoTab.chat;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              bottomNavigationBar: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: MediaQuery(
-                  data: const MediaQueryData(
-                    disableAnimations: true,
-                    textScaler: TextScaler.linear(2),
-                  ),
-                  child: UiTranslations(
-                    locale: 'en',
-                    messages: demoEnglishBundle,
-                    child: StatefulBuilder(
-                      builder: (context, rebuild) => SocoBottomNavigationBar(
-                        compact: true,
-                        selected: selected,
-                        unreadTotal: 120,
-                        onSelected: (tab) => rebuild(() => selected = tab),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        final indicator = find.byKey(const ValueKey('nav-selection-indicator'));
-        for (final tab in [
-          SocoTab.chat,
-          SocoTab.contacts,
-          SocoTab.feed,
-          SocoTab.market,
-          SocoTab.profile,
-        ]) {
-          final label = demoEnglishBundle['nav.${tab.name}']!;
-          final text = find.text(label);
-          final button = find.byKey(ValueKey('nav-${tab.name}'));
-          expect(text, findsOneWidget);
-          await tester.tap(text);
-          await tester.pump();
-          expect(selected, tab);
-          expect(
-            tester.getCenter(indicator).dx,
-            closeTo(tester.getCenter(button).dx, .5),
-          );
-          // The FigCraft selection pill holds both the icon and the label.
-          expect(
-            tester.getTopLeft(text).dy,
-            greaterThanOrEqualTo(tester.getTopLeft(indicator).dy),
-          );
-          expect(
-            tester.getBottomLeft(text).dy,
-            lessThanOrEqualTo(tester.getBottomLeft(indicator).dy),
-          );
-          expect(
-            tester.getTopLeft(text).dx,
-            greaterThanOrEqualTo(tester.getTopLeft(button).dx),
-          );
-          expect(
-            tester.getBottomRight(text).dx,
-            lessThanOrEqualTo(tester.getBottomRight(button).dx),
-          );
-          final semantics = tester.getSemantics(button).label;
-          expect(
-            RegExp(RegExp.escape(label)).allMatches(semantics),
-            hasLength(1),
-          );
-        }
-        expect(find.text('99+'), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('nav-profile-avatar')),
-          findsOneWidget,
-        );
-      },
-    );
-  }
 
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',

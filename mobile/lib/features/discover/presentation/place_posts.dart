@@ -199,14 +199,23 @@ class _PlacePostsState extends State<PlacePosts> {
             children: [
               TextField(
                 controller: feedback,
+                enabled: !sending,
                 maxLength: 500,
                 decoration: InputDecoration(
                   hintText: tr(context, 'discover.placeNote'),
                 ),
               ),
-              TextButton(
-                onPressed: sending ? null : () => _send(0),
-                child: Text(tr(context, 'discover.sendPlace')),
+              ValueListenableBuilder(
+                valueListenable: feedback,
+                builder: (context, value, _) {
+                  final length = value.text.trim().runes.length;
+                  return TextButton(
+                    onPressed: sending || length < 5 || length > 500
+                        ? null
+                        : () => _send(0),
+                    child: Text(tr(context, 'discover.sendPlace')),
+                  );
+                },
               ),
             ],
           ),

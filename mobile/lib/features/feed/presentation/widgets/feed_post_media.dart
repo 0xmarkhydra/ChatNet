@@ -32,7 +32,6 @@ class FeedPostMedia extends StatefulWidget {
 class _FeedPostMediaState extends State<FeedPostMedia> {
   late List<Json> _items;
   late Widget _media;
-  final _failedImageUrls = <int, String>{};
   ValueNotifier<Json>? _viewerPost;
   bool _opening = false;
 
@@ -71,37 +70,9 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
       });
     }
     if (!_sameMedia(_items, widget.items)) {
-      _failedImageUrls.clear();
       _items = widget.items.map((item) => {...item}).toList();
       _media = _buildMedia();
-      return;
     }
-    // A signature rotation should only replace a preview that already failed.
-    var retry = false;
-    _failedImageUrls.removeWhere((index, failedUrl) {
-      final latest = widget.items[index];
-      if (!_canRetryImage(_items[index], latest, failedUrl)) return false;
-      _items[index] = {...latest};
-      retry = true;
-      return true;
-    });
-    if (retry) _media = _buildMedia();
-  }
-
-  static bool _canRetryImage(Json previous, Json latest, String failedUrl) {
-    final ref = previous['storageRef'];
-    if (ref is! String ||
-        ref.isEmpty ||
-        latest['storageRef'] != ref ||
-        latest['kind'] != 'image') {
-      return false;
-    }
-    final url = feedAttachmentImageUrl(latest['url']?.toString() ?? '');
-    if (url == feedAttachmentImageUrl(failedUrl)) return false;
-    final uri = Uri.tryParse(url);
-    return uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty;
   }
 
   Future<void> _open(BuildContext context, int index) async {
@@ -184,35 +155,21 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                   attachment: item,
                   fit: fit,
                   errorBuilder: (_, _, _) {
-                    final url = item['url']?.toString() ?? '';
-                    void markFailed(String failedUrl) {
-                      if (index < _items.length &&
-                          identical(_items[index], item)) {
-                        _failedImageUrls[index] = failedUrl;
-                      }
-                    }
-
-                    final latest = index < widget.items.length
-                        ? widget.items[index]
-                        : null;
-                    if (latest != null && _canRetryImage(item, latest, url)) {
+                    final latestUrl = widget.items.length > index
+                        ? widget.items[index]['url']?.toString() ?? ''
+                        : '';
+                    if (latestUrl.isNotEmpty && latestUrl != item['url']) {
                       return FeedAttachmentImage(
-                        attachment: latest,
+                        attachment: widget.items[index],
                         fit: fit,
-                        errorBuilder: (_, _, _) {
-                          markFailed(latest['url']?.toString() ?? '');
-                          return const Icon(Icons.broken_image_outlined);
-                        },
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.broken_image_outlined),
                       );
                     }
-                    markFailed(url);
-                    return SizedBox(
+                    return const SizedBox(
                       height: 120,
                       child: Center(
-                        child: AppIcon(
-                          LucideIcons.imageOff,
-                          color: context.sovo.text2,
-                        ),
+                        child: AppIcon(LucideIcons.imageOff, color: socoMuted),
                       ),
                     );
                   },
@@ -226,8 +183,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                   height: 200,
                   width: double.infinity,
                   child: ColoredBox(
-                    // Video placeholder stays dark in both modes.
-                    color: Color(0xFF0F172A),
+                    color: socoNavy,
                     child: Center(
                       child: AppIcon(
                         LucideIcons.play,
@@ -260,13 +216,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
     return LayoutBuilder(
       builder: (_, constraints) => SizedBox(
-        height: 224,
+        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .85,
+            width: constraints.maxWidth * .74,
             child: tile(index, BoxFit.cover),
           ),
         ),
@@ -597,18 +553,25 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     final canToggle = translated != null && translated != widget.text;
     final visible = original ? widget.text : translated ?? widget.text;
     final style = TextStyle(
       fontSize: widget.fontSize,
       height: 1.4,
-      color: widget.colored ? Colors.white : context.sovo.text,
+      color: widget.colored
+          ? Colors.white
+          : (dark ? colors.onSurface : socoText),
       fontWeight: widget.colored ? FontWeight.w700 : FontWeight.normal,
     );
     final linkStyle = TextStyle(
       fontSize: widget.linkFontSize,
       fontWeight: FontWeight.w500,
-      color: widget.colored ? Colors.white70 : context.sovo.text2,
+      color: widget.colored
+          ? Colors.white70
+          : (dark ? colors.onSurfaceVariant : socoMuted),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

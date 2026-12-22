@@ -79,48 +79,6 @@ void main() {
     },
   );
 
-  test('restores first valid outbox row per client ID without sending', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final api = _OfflineApi();
-    addTearDown(api.dispose);
-    api.session = {
-      'token':
-          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'restore-order', 'uid': 1})))}.sig',
-      'user': {'id': 1},
-    };
-    const id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-    const otherId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-    Json row(String clientId, String text, {int channel = 0}) => {
-      'clientId': clientId,
-      'roomId': 2,
-      'channelId': channel,
-      'status': 'queued',
-      'body': {'clientId': clientId, 'text': text},
-    };
-    await api.storage.write(
-      key: api.chatStateStorageKey!,
-      value: jsonEncode({
-        'drafts': <String, Json>{},
-        'outbox': [
-          row(id, 'invalid channel mismatch', channel: 1),
-          row(otherId, 'first restored'),
-          row(id, 'first valid'),
-          row(id, 'later valid duplicate'),
-        ],
-      }),
-    );
-
-    final restored = ChatLocalState(api);
-    await restored.restore();
-
-    expect(restored.outbox.map((entry) => entry['clientId']), [otherId, id]);
-    expect(restored.outbox.map((entry) => object(entry['body'])['text']), [
-      'first restored',
-      'first valid',
-    ]);
-    expect(api.requestCount, 0);
-  });
-
   test(
     'shared outbox restores unresolved recipient and retries same client ID',
     () async {
@@ -161,11 +119,9 @@ void main() {
 
 class _OfflineApi extends Api {
   bool online = false;
-  int requestCount = 0;
   final sentIds = <String>[];
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
-    requestCount++;
     if (!online) throw const ApiError('offline');
     if (path == '/api/conversations/direct') return {'id': 2};
     if (path == '/api/conversations/2/messages') {

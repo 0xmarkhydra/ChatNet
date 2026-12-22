@@ -30,7 +30,6 @@ List<UiBundlePayload> uiBundlePayloads({
     'messages': messages,
   };
   final envelopeBytes = _bytes(jsonEncode(payload({})));
-  final wireEncoder = JsonUtf8Encoder();
   var bodyBytes = envelopeBytes;
   for (final key in source.keys.toList()..sort()) {
     final value = source[key]!;
@@ -43,7 +42,7 @@ List<UiBundlePayload> uiBundlePayloads({
       throw ArgumentError('Invalid UI bundle entry: $key');
     }
     // A single-entry object's braces are already counted in the envelope.
-    final pairBytes = wireEncoder.convert({key: value}).length - 2;
+    final pairBytes = _bytes(jsonEncode({key: value})) - 2;
     if (batch.length >= _maxMessages ||
         textBytes + keyBytes + valueBytes > _maxTextBytes ||
         bodyBytes + pairBytes + (batch.isEmpty ? 0 : 1) > _maxBodyBytes) {

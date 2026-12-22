@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/mobile_subtab_bar.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
@@ -48,6 +50,89 @@ class _ExploreSuggestionsDemoApi extends DemoApi {
 }
 
 void main() {
+  testWidgets(
+    'DM-03 compact Explore suggestions have OLED contrast and still filter',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _ExploreSuggestionsDemoApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(
+            body: ExploreScreen(api: api, query: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.fling(
+        key('explore-compact-all'),
+        const Offset(-220, 0),
+        1000,
+      );
+      await settleNav(tester);
+      final scroll = key('explore-horizontal-tabs');
+      final strip = tester.widget<Container>(
+        find.ancestor(of: scroll, matching: find.byType(Container)).first,
+      );
+      expect(
+        (strip.decoration! as BoxDecoration).color,
+        SocoDarkColors.surface,
+      );
+      final selected = key('explore-tab-people');
+      final pill = tester.widget<AnimatedContainer>(selected);
+      expect(
+        (pill.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      final title = tester.widget<Text>(
+        find.descendant(of: selected, matching: find.byType(Text)),
+      );
+      expect(title.style!.color, SocoDarkColors.accentText);
+      final contrast =
+          (SocoDarkColors.accentText.computeLuminance() + .05) /
+          (SocoDarkColors.surfaceSoft.computeLuminance() + .05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+      await tap(tester, 'explore-tab-posts');
+      final chosen = tester.widget<AnimatedContainer>(key('explore-tab-posts'));
+      expect(
+        (chosen.decoration! as BoxDecoration).color,
+        SocoDarkColors.surfaceSoft,
+      );
+      await tap(tester, 'explore-tab-all');
+
+      final input = key('explore-compact-search');
+      expect(
+        tester.widget<TextField>(input).decoration!.fillColor,
+        SocoDarkColors.surface,
+      );
+      final people = key('explore-compact-people-card');
+      final card =
+          tester.widget<Container>(people).decoration! as BoxDecoration;
+      expect(card.color, SocoDarkColors.surface);
+      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(
+        tester.widget<Text>(find.text('fixtureperson0')).style!.color,
+        SocoDarkColors.ink,
+      );
+      expect(
+        tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
+        SocoDarkColors.muted,
+      );
+      await tester.enterText(input, 'query-not-matching-anyone');
+      await tester.pumpAndSettle();
+      expect(people, findsNothing);
+      await tester.enterText(input, '');
+      await tester.pumpAndSettle();
+      expect(people, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('filter pills and badges stay centered with equal heights', (
     tester,
   ) async {
@@ -70,6 +155,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildSocoDarkTheme(),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -90,14 +176,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('test-strip'));
+    final background = tester.widget<Container>(
+      find
+          .ancestor(
+            of: key('test-strip-scroll'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect((background.decoration! as BoxDecoration).color, Colors.transparent);
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
     expect(tester.getSize(strip).height, 46);
-    // Filter chips are 34px tall in the Sovo refresh.
-    expect(tester.getSize(all).height, 34);
-    expect(tester.getSize(unread).height, 34);
-    expect(tester.getSize(group).height, 34);
+    expect(tester.getSize(all).height, 30);
+    expect(tester.getSize(unread).height, 30);
+    expect(tester.getSize(group).height, 30);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -119,6 +213,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Compact destinations reuse the inbox tab strip', (tester) async {
+    await open(tester, DemoApi());
+    for (final (nav, bar, tab) in [
+      ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
+      ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
+      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
+      ('nav-travel', 'journey-tabs', 'journey-tab-2'),
+      ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
+    ]) {
+      await tap(tester, nav);
+      final strip = key(bar);
+      expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
+      expect(tester.getSize(strip).height, 46, reason: nav);
+      expect(tester.getSize(key(tab)).height, 30, reason: nav);
+      await tap(tester, tab);
+      final selected = tester.widget<MobileSubtabBar>(strip);
+      expect(
+        selected.tabKeys[selected.selectedIndex],
+        ValueKey(tab),
+        reason: nav,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('chat filter stays at 46px after vertical scroll', (
     tester,
   ) async {
@@ -140,9 +258,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
     expect(tester.getSize(filters).height, 46);
-    // Sovo chips are wider, so "Nhóm" starts past the 390px edge of the
-    // horizontally scrolling strip: scroll it into view, then tap.
-    await tap(tester, 'chat-folder-groups');
+    await tester.tap(key('chat-folder-groups'));
+    await tester.pumpAndSettle();
     expect(tester.getSize(filters).height, 46);
     expect(tester.takeException(), isNull);
   });
@@ -173,10 +290,10 @@ void main() {
       final friends = key('contacts-tab-0');
       final invites = key('contacts-tab-2');
       final scroll = key('contacts-friends-scroll');
-      final more = key('contacts-sections-menu');
+      final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 36);
+      expect(friendsRect.height, 30);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);
@@ -193,9 +310,16 @@ void main() {
         tester.state<ScrollableState>(scroller).position.pixels,
         greaterThan(0),
       );
+      expect(friends.hitTestable(), findsOneWidget);
+      expect(invites.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(friends).dy, lessThan(friendsRect.top));
+      expect(tester.getTopLeft(invites).dy, tester.getTopLeft(friends).dy);
+      expect(key('nav-contacts').hitTestable(), findsNothing);
+
+      await tester.drag(scroll, const Offset(0, 90));
+      await settleNav(tester);
       expect(tester.getRect(friends), friendsRect);
       expect(tester.getRect(invites), invitesRect);
-      expect(key('nav-contacts').hitTestable(), findsNothing);
 
       final moreY = tester.getTopLeft(more).dy;
       final groups = key('contacts-groups-screen');
@@ -219,36 +343,46 @@ void main() {
   );
 
   testWidgets(
-    'Explore keeps category tabs fixed and isolates overview search',
+    'Explore keeps category tabs fixed and shares the query across categories',
     (tester) async {
       await open(tester, _ExploreSuggestionsDemoApi());
-      await tap(tester, 'header-explore');
+      await tap(tester, 'nav-discover');
       await settleNav(tester);
       final overview = key('explore-compact-all');
       final search = key('explore-compact-search');
       final strip = key('explore-fixed-tabs');
+      // IA-001: Khám phá is a bottom tab, so it shows the market entry and
+      // no back button.
       final back = key('explore-back');
+      final market = key('explore-market');
       final people = key('explore-scroll-people');
       final posts = key('explore-scroll-posts');
 
       expect(overview.hitTestable(), findsOneWidget);
-      expect(back.hitTestable(), findsOneWidget);
-      // Main keeps the category strip on the overview too, so the live
-      // interpretation tab stays one tap away.
-      expect(tester.getSize(strip).height, 46);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsOneWidget);
+      expect(strip.hitTestable(), findsOneWidget);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsNothing);
-      expect(find.textContaining('Chưa có gợi ý kết nối.'), findsOneWidget);
+      expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
 
       await tester.fling(overview, const Offset(-220, 0), 1000);
       await settleNav(tester);
       expect(people.hitTestable(), findsOneWidget);
-      expect(search, findsNothing);
+      expect(search, findsOneWidget);
+      expect(find.text('Fixture Person 0'), findsNothing);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'query-not-matching-anyone',
+      );
+      await tap(tester, 'explore-clear');
+      await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);
-      expect(back.hitTestable(), findsOneWidget);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsNothing);
       final peopleScroller = find
           .descendant(of: people, matching: find.byType(Scrollable))
           .first;
@@ -265,7 +399,7 @@ void main() {
       await settleNav(tester);
       expect(posts.hitTestable(), findsOneWidget);
       expect(people, findsNothing);
-      expect(search, findsNothing);
+      expect(search, findsOneWidget);
       expect(tester.getSize(strip).height, 46);
       expect(tester.takeException(), isNull);
     },

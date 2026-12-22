@@ -17,6 +17,7 @@ class _PaginationApi extends DemoApi {
     );
   }
 
+  bool captureOlder = false;
   final olderReads = <String>[];
   final olderResponse = Completer<List<Json>>();
 
@@ -26,7 +27,8 @@ class _PaginationApi extends DemoApi {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     final uri = Uri.parse(path);
-    if (method == 'GET' &&
+    if (captureOlder &&
+        method == 'GET' &&
         uri.path == '/api/conversations/2/messages' &&
         uri.queryParameters.containsKey('before')) {
       olderReads.add(path);
@@ -43,8 +45,14 @@ void main() {
       (tester) async {
         final api = _PaginationApi();
         addTearDown(api.dispose);
+        tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
         await openMobile(tester, api);
         await openDirectChat(tester);
+        api.captureOlder = true;
         final timeline = find.byKey(const ValueKey('timeline-2-0-latest'));
         expect(timeline, findsOneWidget);
 
@@ -55,7 +63,7 @@ void main() {
           attempt++
         ) {
           await tester.drag(timeline, const Offset(0, 2200));
-          await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 160));
         }
         expect(api.olderReads, hasLength(1));
         final query = Uri.parse(api.olderReads.single).queryParameters;
@@ -64,15 +72,15 @@ void main() {
         expect(query['channelId'], '0');
         for (var attempt = 0; attempt < 3; attempt++) {
           await tester.drag(timeline, const Offset(0, -150));
-          await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 160));
           await tester.drag(timeline, const Offset(0, 2200));
-          await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 160));
         }
         expect(api.olderReads, hasLength(1));
         final loading = find.text('Đang tải…');
         expect(loading, findsOneWidget);
         await tester.tap(loading);
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 160));
         expect(api.olderReads, hasLength(1));
 
         api.olderResponse.complete(

@@ -26,6 +26,15 @@ class FeedAttachmentImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = feedAttachmentImageUrl(attachment['url']?.toString() ?? '');
+    if (url == 'asset:skyline' || url == 'asset:coast') {
+      return Image.asset(
+        url == 'asset:coast'
+            ? 'assets/travel/coast.jpg'
+            : 'assets/travel/skyline.jpg',
+        fit: fit,
+        errorBuilder: errorBuilder,
+      );
+    }
     if (url.isEmpty) {
       return errorBuilder(
         context,

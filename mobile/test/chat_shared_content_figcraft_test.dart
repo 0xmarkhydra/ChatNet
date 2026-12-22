@@ -1,12 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/group_tools.dart';
 import 'package:soco/media_viewer.dart';
+import 'package:soco/presentation/chat_information_sheet.dart';
+
+class _RetrySharedPreviewApi extends DemoApi {
+  final calls = <(String, String)>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    calls.add((method, path));
+    if (calls.length == 1) throw StateError('fixture preview unavailable');
+    return {'items': <Json>[]};
+  }
+}
 
 class _SharedApi extends DemoApi {
   final requests = <Uri>[];
@@ -76,6 +91,59 @@ class _SharedApi extends DemoApi {
   }
 }
 
+class _PagedSharedApi extends DemoApi {
+  _PagedSharedApi({this.failFirstAppend = false});
+
+  final bool failFirstAppend;
+  final requests = <Uri>[];
+  final arrival = Completer<void>();
+  int appendAttempts = 0;
+
+  static Json _message(int id, String name) => {
+    'id': id,
+    'attachments': [
+      {'kind': 'file', 'name': name, 'url': 'https://fixture.invalid/$id.pdf'},
+    ],
+  };
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    expect(method, 'GET');
+    expect(uri.path, '/api/conversations/22/shared');
+    expect(uri.queryParameters['channelId'], '7');
+    requests.add(uri);
+    if (uri.queryParameters['kind'] != 'files') return {'items': <Json>[]};
+    final first = _message(100, 'Current fixture.pdf');
+    final before = uri.queryParameters['before'];
+    if (before == null) {
+      return {
+        'items': [first],
+        'nextBefore': 100,
+      };
+    }
+    expect(before, '100');
+    appendAttempts++;
+    if (failFirstAppend && appendAttempts == 1) {
+      throw StateError('fixture-only raw diagnostic');
+    }
+    if (!failFirstAppend) await arrival.future;
+    return {
+      'items': [first, _message(99, 'Older fixture.pdf')],
+      'nextBefore': 100,
+    };
+  }
+}
+
+Future<void> _tapSharedTab(WidgetTester tester, String kind) async {
+  final tab = find.byKey(ValueKey('chat-shared-tab-$kind'));
+  await tester.ensureVisible(tab);
+  await tester.pumpAndSettle();
+  expect(tab.hitTestable(), findsOneWidget);
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
 Finder _tile(int index) => find.byKey(ValueKey('chat-shared-media-$index'));
 
 void _expectGrid(WidgetTester tester) {
@@ -101,8 +169,12 @@ void _expectGrid(WidgetTester tester) {
   );
 }
 
-Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
-  tester.view.physicalSize = const Size(320, 420);
+Future<void> _openLinks(
+  WidgetTester tester,
+  DemoApi api, {
+  double height = 420,
+}) async {
+  tester.view.physicalSize = Size(320, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final dispatcher = tester.binding.platformDispatcher;
@@ -123,12 +195,282 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
   );
   await tester.tap(find.text('Open links'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Liên kết'));
+  await _tapSharedTab(tester, 'links');
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('CH-06c opens shared media and keeps the three real tabs', (
+  testWidgets('MSG-008 loads older shared files once and deduplicates', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi();
+    addTearDown(api.dispose);
+    await _openLinks(tester, api, height: 568);
+    await _tapSharedTab(tester, 'files');
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(next).onPressed, isNull);
+    await tester.tap(next, warnIfMissed: false);
+    expect(api.appendAttempts, 1);
+
+    api.arrival.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(find.text('Older fixture.pdf'), findsOneWidget);
+    expect(next, findsNothing);
+    await _tapSharedTab(tester, 'audio');
+    await _tapSharedTab(tester, 'files');
+    expect(
+      api.requests.where((uri) => uri.queryParameters['kind'] == 'files'),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('MSG-008 keeps loaded files when older paging needs retry', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi(failFirstAppend: true);
+    addTearDown(api.dispose);
+    await _openLinks(tester, api, height: 568);
+    await _tapSharedTab(tester, 'files');
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Current fixture.pdf'), findsOneWidget);
+    expect(find.text('fixture-only raw diagnostic'), findsNothing);
+    expect(
+      find.descendant(of: next, matching: find.text('Thử lại')),
+      findsOneWidget,
+    );
+
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(api.appendAttempts, 2);
+    expect(find.text('Older fixture.pdf'), findsOneWidget);
+    expect(next, findsNothing);
+  });
+
+  testWidgets('MSG-008 scrolls the paging button into view at 320x420', (
+    tester,
+  ) async {
+    final api = _PagedSharedApi(failFirstAppend: true);
+    addTearDown(api.dispose);
+    await _openLinks(tester, api);
+    await _tapSharedTab(tester, 'files');
+
+    final page = find.byKey(const ValueKey('chat-shared-page-files'));
+    final next = find.byKey(const ValueKey('chat-shared-load-more-files'));
+    await tester.scrollUntilVisible(
+      next,
+      36,
+      scrollable: find.descendant(of: page, matching: find.byType(Scrollable)),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(api.appendAttempts, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('DM-12 preview status keeps the intended palette: dark=$dark', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RetrySharedPreviewApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? buildSocoDarkTheme() : ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showChatInformationSheet(
+                  context,
+                  api: api,
+                  conversation: {'id': 22, 'name': 'Fixture chat'},
+                  channelId: 0,
+                  isDemo: true,
+                ),
+                child: const Text('Open fixture'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open fixture'));
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('chat-info-panel'));
+      final panelColor = tester.widget<Material>(panel).color!;
+      expect(panelColor, dark ? SocoDarkColors.surface : Colors.white);
+      final panelTitle = tester.widget<Text>(find.text('Thông tin hội thoại'));
+      final panelInk = panelTitle.style!.color!;
+      expect(panelInk, dark ? SocoDarkColors.ink : const Color(0xFF1A2D4B));
+      final close = find.byKey(const ValueKey('chat-info-close'));
+      expect(close.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(close).style!.backgroundColor!.resolve({}),
+        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF0F4FD),
+      );
+      final panelContrast =
+          (panelInk.computeLuminance() + .05) /
+          (panelColor.computeLuminance() + .05);
+      if (dark) expect(panelContrast, greaterThanOrEqualTo(4.5));
+
+      final shell = find.byKey(const ValueKey('chat-info-shared-preview'));
+      final status = find.byKey(
+        const ValueKey('chat-info-shared-preview-status'),
+      );
+      await tester.ensureVisible(status);
+      await tester.pumpAndSettle();
+      final container = tester.widget<Container>(status);
+      final background = (container.decoration! as BoxDecoration).color!;
+      final label = find.descendant(of: status, matching: find.byType(Text));
+      final text = tester.widget<Text>(label);
+      expect(text.data, contains('tải được ảnh xem trước'));
+      final ink = text.style!.color!;
+      expect(
+        (tester.widget<Container>(shell).decoration! as BoxDecoration).color,
+        dark ? SocoDarkColors.surface : const Color(0xFFFAFCFF),
+      );
+      expect(
+        background,
+        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF5F8FD),
+      );
+      expect(ink, dark ? SocoDarkColors.muted : const Color(0xFF8193AE));
+      if (dark) {
+        final contrast =
+            (ink.computeLuminance() + .05) /
+            (background.computeLuminance() + .05);
+        expect(contrast, greaterThanOrEqualTo(4.5));
+      }
+      expect(api.calls, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('DM-12 shared-media preview retries once and stays open', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _RetrySharedPreviewApi();
+    addTearDown(api.dispose);
+    ChatInfoAction? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                chosen = await showChatInformationSheet(
+                  context,
+                  api: api,
+                  conversation: {
+                    'id': 22,
+                    'name': 'Fixture team',
+                    'type': 'group',
+                  },
+                  channelId: 7,
+                  isDemo: true,
+                );
+              },
+              child: const Text('Open fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open fixture'));
+    await tester.pumpAndSettle();
+    final preview = find.byKey(const ValueKey('chat-info-shared-preview'));
+    final retry = find.descendant(
+      of: preview,
+      matching: find.textContaining('tải được ảnh xem trước'),
+    );
+    expect(retry, findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(preview, findsOneWidget);
+    expect(retry, findsNothing);
+    expect(chosen, isNull);
+    const request = (
+      'GET',
+      '/api/conversations/22/shared?kind=media&limit=24&channelId=7',
+    );
+    expect(api.calls, [request, request]);
+  });
+
+  testWidgets('DM-12 search filters loaded files without extra requests', (
+    tester,
+  ) async {
+    final api = _SharedApi();
+    addTearDown(api.dispose);
+    tester.view.physicalSize = const Size(320, 580);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 7),
+              child: const Text('Open search fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open search fixture'));
+    await tester.pumpAndSettle();
+    await _tapSharedTab(tester, 'files');
+    expect(find.byKey(const ValueKey('chat-shared-file-0')), findsOneWidget);
+    final count = api.requests.length;
+    final toggle = find.byKey(const ValueKey('chat-shared-search-toggle'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('chat-shared-search-field'));
+    await tester.enterText(search, ' FIXTURE.INVALID ');
+    await tester.pumpAndSettle();
+    expect(find.text(_SharedApi.longName), findsOneWidget);
+    await tester.enterText(search, 'missing-fixture-name');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('chat-shared-search-no-matches')),
+      findsOneWidget,
+    );
+    expect(find.text(_SharedApi.longName), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text(_SharedApi.longName), findsOneWidget);
+    expect(api.requests, hasLength(count));
+    expect(
+      api.requests.every((uri) => uri.queryParameters['channelId'] == '7'),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('CH-06c opens shared media and keeps the four real tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -147,7 +489,7 @@ void main() {
     await tester.tap(entry.hitTestable());
     await tester.pumpAndSettle();
     _expectGrid(tester);
-    expect(find.text('Ghi âm'), findsNothing);
+    expect(find.byType(Tab), findsNWidgets(4));
 
     await tester.tap(_tile(0));
     await tester.pumpAndSettle();
@@ -157,11 +499,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AttachmentView), findsNothing);
 
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
     expect(find.text('Kế hoạch.pdf'), findsOneWidget);
     expect(find.text('240 KB · fixture.invalid'), findsOneWidget);
-    await tester.tap(find.text('Liên kết'));
+    await _tapSharedTab(tester, 'links');
     await tester.pumpAndSettle();
     expect(find.text('https://fixture.invalid/article'), findsOneWidget);
     final collection = api.requests.where(
@@ -247,13 +589,20 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
 
     for (var index = 0; index < 6; index++) {
       final row = find.byKey(ValueKey('chat-shared-file-$index'));
       if (row.evaluate().isEmpty) {
-        await tester.scrollUntilVisible(row, 60);
+        await tester.scrollUntilVisible(
+          row,
+          60,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('chat-shared-page-files')),
+            matching: find.byType(Scrollable),
+          ),
+        );
         await tester.pumpAndSettle();
       }
       expect(
@@ -306,7 +655,7 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('chat-shared-file-1'));
     final title = find.descendant(
@@ -322,12 +671,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('ticket=synthetic'), findsNothing);
-    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    expect(find.text('Ghi chú thoại.m4a'), findsNothing);
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(launched, [_SharedApi.longUrl]);
-    expect(api.requests.last.queryParameters['channelId'], '7');
-    expect(api.requests.last.queryParameters['kind'], 'files');
+    final audioTab = find.byKey(const ValueKey('chat-shared-tab-audio'));
+    await tester.ensureVisible(audioTab);
+    await tester.pumpAndSettle();
+    await tester.tap(audioTab);
+    await tester.pumpAndSettle();
+    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    expect(find.text(_SharedApi.longName), findsNothing);
+    final filesRequests = api.requests.where(
+      (request) => request.queryParameters['kind'] == 'files',
+    );
+    expect(filesRequests, hasLength(1));
+    expect(filesRequests.single.queryParameters['channelId'], '7');
   });
   testWidgets(
     'CH-06c links preserve their exact destination on a narrow screen',

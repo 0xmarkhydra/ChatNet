@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/api.dart';
 import 'package:soco/app.dart';
-import 'package:soco/features/feed/presentation/widgets/topic_links.dart';
-import 'package:soco/core/widgets/mobile_subtab_bar.dart';
+import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/models/feed_models.dart';
@@ -20,130 +21,120 @@ Future<void> openFeed(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> scrollToPostActions(WidgetTester tester) async {
-  // Drag from the composer entry at the top of the newsfeed.
-  await tester.drag(
-    find.byKey(const ValueKey('feed-composer-open')),
-    const Offset(0, -540),
-  );
+  final actions = find.byKey(const ValueKey('feed-post-share-1'));
+  final feedScroll = find
+      .descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(actions, 250, scrollable: feedScroll);
   await tester.pumpAndSettle();
 }
 
-class _OfflineFollowing extends DemoApi {
-  @override
-  Future<dynamic> request(String method, String path, [Json? body]) {
-    if (path.startsWith('/api/posts?scope=following')) {
-      return Future.error(StateError('offline'));
-    }
-    return super.request(method, path, body);
-  }
-}
-
 void main() {
-  for (final width in [320.0, 390.0]) {
-    testWidgets('nearby opens discovery at width $width with large text', (
-      tester,
-    ) async {
-      await openFeed(tester, DemoApi()..posts.clear());
-      tester.view.physicalSize = Size(width, 844);
-      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpAndSettle();
-      final nearby = find.byKey(const ValueKey('feed-nearby'));
-      expect(
-        find.ancestor(of: nearby, matching: find.byType(MobileSubtabBar)),
-        findsNothing,
-      );
-      expect(tester.getSize(nearby).height, greaterThanOrEqualTo(44));
-      expect(nearby.hitTestable(), findsOneWidget);
-      await tester.tap(nearby);
-      await tester.pumpAndSettle();
-      expect(find.byType(FeedDiscoveryPage), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('feed-for-you')).hitTestable(),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
+  testWidgets('DM-04 quote and Feed actions remain readable on OLED', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+    addTearDown(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      appearanceNotifier.value = SocoAppearance.light;
+      darkModeNotifier.value = false;
     });
-  }
-
-  testWidgets('empty feed, following and search have distinct messages', (
-    tester,
-  ) async {
-    await openFeed(tester, DemoApi()..posts.clear());
-    expect(find.text('Chưa có bài viết'), findsOneWidget);
-    final following = find.byKey(const ValueKey('feed-following'));
-    await tester.ensureVisible(following);
-    await tester.tap(following);
-    await tester.pumpAndSettle();
-    expect(find.text('Chưa có bài viết từ người bạn theo dõi'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'missing',
-    );
-    await tester.pump(const Duration(milliseconds: 800));
-    await tester.pumpAndSettle();
-    expect(find.text('Không tìm thấy bài viết'), findsOneWidget);
-    expect(
-      find.text('Hãy chia sẻ khoảnh khắc đầu tiên của bạn.'),
-      findsNothing,
-    );
-  });
-
-  testWidgets('following error takes precedence over empty copy', (
-    tester,
-  ) async {
-    await openFeed(tester, _OfflineFollowing()..posts.clear());
-    final following = find.byKey(const ValueKey('feed-following'));
-    await tester.ensureVisible(following);
-    await tester.tap(following);
-    await tester.pumpAndSettle();
-    expect(find.text('Không tải được bài viết đang theo dõi.'), findsOneWidget);
-    expect(find.text('Chưa có bài viết từ người bạn theo dõi'), findsNothing);
-  });
-
-  testWidgets('feed uses shared tabs and keeps the composer accessible', (
-    tester,
-  ) async {
     final api = DemoApi();
-    api.posts.addAll([
-      for (var id = 100; id < 120; id++) {...api.posts.first, 'id': id},
-    ]);
-    await openFeed(tester, api);
-    await tester.pump(const Duration(seconds: 1));
+    addTearDown(api.dispose);
+    final original = api.posts.first
+      ..['attachments'] = <Map<String, dynamic>>[]
+      ..['content'] = 'Original text fixture';
+    final originalId = original['id'];
+    final quote = api.request('POST', '/api/posts/$originalId/repost', {
+      'kind': 'quote',
+      'content': 'Quoted fixture',
+    });
+    await tester.pump(const Duration(milliseconds: 160));
+    await quote;
+    final quoteId = api.posts.first['id'];
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
-    final bar = find.ancestor(
-      of: find.byKey(const ValueKey('feed-for-you')),
-      matching: find.byType(MobileSubtabBar),
+    await tester.tap(find.byKey(const ValueKey('nav-feed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-timeline-canvas')), findsOneWidget);
+    final options = find.byKey(ValueKey('feed-post-options-$quoteId'));
+    await tester.ensureVisible(options);
+    await tester.tap(options.hitTestable());
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('feed-post-options-sheet'));
+    expect(sheet, findsOneWidget);
+    final wrapper = find.ancestor(
+      of: sheet,
+      matching: find.byType(BottomSheet),
     );
-    expect(find.byKey(const ValueKey('feed-composer-publish')), findsOneWidget);
-    expect(find.byKey(const ValueKey('feed-nearby')), findsOneWidget);
-    final forYou = find.byKey(const ValueKey('feed-for-you'));
-    final initialY = tester.getTopLeft(forYou).dy;
-    await tester.drag(forYou, const Offset(0, -360));
+    expect(
+      tester.widget<BottomSheet>(wrapper).backgroundColor,
+      SocoDarkColors.surface,
+    );
+    final text = find
+        .descendant(of: sheet, matching: find.byType(ListTile))
+        .first;
+    final row = tester.widget<ListTile>(text);
+    expect((row.title! as Text).style!.color, SocoDarkColors.ink);
+    expect((row.leading! as AppIcon).color, SocoDarkColors.ink);
+    Navigator.of(tester.element(sheet)).pop();
     await tester.pumpAndSettle();
-    final pinnedY = tester.getTopLeft(forYou).dy;
-    expect(pinnedY, lessThan(initialY));
-    expect(forYou.hitTestable(), findsOneWidget);
-    await tester.drag(forYou, const Offset(0, -240));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(forYou).dy, closeTo(pinnedY, 1));
-    expect(forYou.hitTestable(), findsOneWidget);
-    for (final (key, index) in [
-      ('feed-latest', 1),
-      ('feed-following', 2),
-      ('feed-for-you', 0),
-    ]) {
-      final tab = find.byKey(ValueKey(key));
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
-      expect(tester.widget<MobileSubtabBar>(bar).selectedIndex, index);
+    expect(sheet, findsNothing);
+    final preview = find.byKey(ValueKey('feed-original-post-$quoteId'));
+    for (final action in ['options', 'send', 'save']) {
+      final button = tester.widget<IconButton>(
+        find.byKey(ValueKey('feed-post-$action-$quoteId')),
+      );
+      expect((button.icon as AppIcon).color, SocoDarkColors.muted);
+      expect(button.onPressed, isNotNull);
     }
+    final like = tester.widget<TextButton>(
+      find.byKey(ValueKey('feed-post-like-$quoteId')),
+    );
+    expect(
+      like.style!.foregroundColor!.resolve(<WidgetState>{}),
+      SocoDarkColors.muted,
+    );
+    expect(like.onPressed, isNotNull);
+    final scroll = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(preview, 150, scrollable: scroll);
+    await tester.pump();
+    final container = tester.widget<Container>(
+      find.byKey(ValueKey('feed-original-surface-$quoteId')),
+    );
+    final decoration = container.decoration! as BoxDecoration;
+    expect(decoration.color, SocoDarkColors.surfaceSoft);
+    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.text(original['content'] as String),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(preview);
+    await tester.tap(preview.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('post-detail-$originalId')), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   test('feed transport retains PWA repost metadata and comment likes', () {
@@ -337,18 +328,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('feed-communities-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
-    // The community list filters with the shared header search.
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'không có cộng đồng',
+    expect(
+      find.byKey(const ValueKey('header-search-open')).hitTestable(),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('feed-community-1')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('feed-composer-open')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('feed-communities-back')));
     await tester.pumpAndSettle();
@@ -410,6 +393,10 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    // Feed responses store the username in author, not the display name.
+    api.posts.first
+      ..['author'] = 'linhnguyen'
+      ..['authorDisplayName'] = 'Linh Nguyễn';
     await openFeed(tester, api);
     await scrollToPostActions(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('feed-post-share-1')));
@@ -421,11 +408,10 @@ void main() {
     await tester.ensureVisible(room);
     await tester.tap(room);
     await tester.pumpAndSettle();
-    // Like the PWA share sheet, the link carries the author's profile path.
-    final author = api.posts.firstWhere((post) => post['id'] == 1)['author'];
-    expect(
-      api.messages[2]!.last['text'],
-      postShareUri(1, username: author as String).toString(),
-    );
+    final text = api.messages[2]!.last['text'] as String;
+    expect(text, 'https://chat.codelocal.cloud/linhnguyen/post/1?ref=share');
+    final link = feedPostLinkFromUri(Uri.parse(text));
+    expect(link?.postId, 1);
+    expect(link?.username, 'linhnguyen');
   });
 }

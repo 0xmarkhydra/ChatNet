@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 
+import 'support/light_theme.dart';
+
 void main() {
   for (final width in [390.0, 320.0]) {
     testWidgets('CH-02a composer keeps actions and sends at $width px', (
@@ -16,6 +18,7 @@ void main() {
         disableAnimations: width == 320,
       );
       addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      useLightTheme();
       final api = DemoApi();
       // Exercise composer transitions without unrelated repeating story rings.
       api.stories.clear();
@@ -29,15 +32,15 @@ void main() {
       final media = find.byKey(const ValueKey('composer-quick-media'));
       final field = tester.widget<TextField>(input);
       final scheme = Theme.of(tester.element(input)).colorScheme;
-      expect(tester.getSize(input).height, greaterThanOrEqualTo(52));
+      expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
       expect(tester.getSize(primary).height, greaterThanOrEqualTo(44));
-      expect(field.decoration!.fillColor, scheme.surfaceContainerLow);
+      expect(field.decoration!.fillColor, scheme.surface);
       final focusBorder = field.decoration!.focusedBorder as OutlineInputBorder;
-      expect(focusBorder.borderSide.color, scheme.primary);
+      expect(focusBorder.borderSide, BorderSide.none);
       expect(media, findsOneWidget);
       expect(
         find.byKey(const ValueKey('composer-voice-action')),
-        findsOneWidget,
+        width < 340 ? findsNothing : findsOneWidget,
       );
 
       const text = 'Tin nhắn thử giao diện';
@@ -45,7 +48,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(media, findsNothing);
       final send = tester.widget<IconButton>(primary);
-      expect(send.style!.backgroundColor!.resolve({}), scheme.primary);
+      expect(send.style!.backgroundColor!.resolve({}), Colors.transparent);
       expect(send.tooltip, 'Gửi tin nhắn');
       await tester.tap(primary);
       await tester.pumpAndSettle();

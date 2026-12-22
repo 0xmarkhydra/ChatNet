@@ -125,7 +125,6 @@ h1 {
 
 .profile-field input,
 .composer input,
-.post-box textarea,
 .comment-box input,
 .chat-head select {
   border: 1px solid #dbe2ec;
@@ -137,7 +136,6 @@ h1 {
 
 .profile-field input:focus,
 .composer input:focus,
-.post-box textarea:focus,
 .comment-box input:focus,
 .chat-head select:focus {
   border-color: #dbe2ec;
@@ -364,53 +362,12 @@ button:disabled {
   cursor: default;
 }
 
-.feed-view {
-  overflow-y: auto;
-  background: #f5f7fb;
-  padding: 16px;
-}
 
-.feed-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 3px 3px 14px;
-}
 
-.feed-title > div {
-  display: grid;
-  gap: 3px;
-}
 
-.feed-title > span {
-  font-size: 24px;
-}
 
-.post-box {
-  background: white;
-  border: 1px solid #e5eaf1;
-  border-radius: 20px;
-  box-shadow: 0 6px 20px rgba(30, 48, 77, .05);
-}
 
-.post-box {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  margin-bottom: 14px;
-}
 
-.post-prompt {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.post-box textarea {
-  flex: 1;
-  resize: vertical;
-  min-height: 78px;
-}
 
 .post-actions {
   display: flex;

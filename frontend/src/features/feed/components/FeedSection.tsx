@@ -148,7 +148,7 @@ export default function FeedSection({
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
       <div
-            className={`feed-view zalo-feed-view social-feed app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]! ${hidden ? "hidden!" : ""}`}
+            className={`feed-view zalo-feed-view social-feed box-border app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]! ${hidden ? "hidden!" : ""}`}
             inert={hidden}
             aria-hidden={hidden || undefined}
             ref={feedViewRef}
@@ -228,7 +228,7 @@ export default function FeedSection({
                     : renderPosts(collapseQuickReposts(searchedPosts), isProfileDesktop, undefined, "thread")}
 
                   {feedPagingError && (
-                    <div role="alert" className="soco-feed-load-more">
+                    <div role="alert" className="soco-feed-load-more app-desktop:rounded-ui-md app-desktop:border app-desktop:border-solid app-desktop:border-border-subtle app-desktop:bg-card app-desktop:p-3.5 app-desktop:text-center app-desktop:text-ui-caption app-desktop:text-muted-foreground">
                       <span>
                         {feedFilter === "nearby" ? nearbyFeed?.error : feedSearchActive
                           ? postSearch.error
@@ -262,7 +262,7 @@ export default function FeedSection({
                     !(feedSearchActive && postSearch.loading) &&
                     !(feedFilter === "following" && followingFeed.loading) &&
                     !feedPagingError && (
-                      <div className="feed-empty">
+                      <div className="feed-empty my-3 mb-6.5 rounded-[1.25rem] border border-solid border-border-subtle bg-card px-4.5 py-10.5 text-center text-muted-foreground app-desktop:rounded-[0.9375rem]">
                         <SocoEmptyState
                           title={
                             normalizedSearch

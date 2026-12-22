@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Hash, MapPin, MessagesSquare } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { sideCardClass, sideCardHeadingClass } from '@/shared/ui/sideCardStyles'
 
 const shortcuts = [
   { to: '/discover?tab=places', label: 'feed.discoverPlaces', hint: 'feed.discoverPlacesHint', icon: MapPin, tone: 'bg-composer-location/10 text-composer-location' },
@@ -11,8 +12,8 @@ const shortcuts = [
 /** Sidebar bridge from Feed to Discover. A nav landmark keeps the section list untouched. */
 export default function FeedDiscoverCard() {
   const trUi = useUiTranslation()
-  return <nav className="social-feed-side-card grid min-w-0 gap-ui-2" aria-label={trUi('feed.discoverTitle')}>
-    <h2 className="flex min-w-0 items-center justify-between gap-ui-2 text-ui-body font-semibold text-foreground">
+  return <nav className={`social-feed-side-card grid min-w-0 gap-ui-2 ${sideCardClass}`} aria-label={trUi('feed.discoverTitle')}>
+    <h2 className={`flex min-w-0 items-center justify-between gap-ui-2 ${sideCardHeadingClass}`}>
       {trUi('feed.discoverTitle')}
       <Link to="/discover" className="inline-flex items-center gap-1 rounded-ui-sm text-ui-caption font-semibold text-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-ring">
         {trUi('feed.openDiscover')}<ArrowRight size={14} aria-hidden="true" />

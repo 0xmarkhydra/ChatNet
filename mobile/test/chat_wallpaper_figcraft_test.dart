@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
+import 'package:soco/presentation/chat_information_sheet.dart';
+
+import 'support/light_theme.dart';
 
 class _WallpaperApi extends DemoApi {
   final writes = <(String, Json?)>[];
@@ -58,6 +63,62 @@ void _expectBackground(Color color) {
 }
 
 void main() {
+  testWidgets('DM-17 wallpaper sheet title remains readable on OLED', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 580);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? selection;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSocoDarkTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                selection = await showChatWallpaperSheet(
+                  context,
+                  options: const [
+                    (
+                      value: 'default',
+                      label: 'Default',
+                      color: Color(0xFFF0F2F5),
+                    ),
+                    (value: 'green', label: 'Green', color: Color(0xFFDCEEE2)),
+                  ],
+                  selected: 'default',
+                );
+              },
+              child: const Text('Open wallpaper fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open wallpaper fixture'));
+    await tester.pumpAndSettle();
+    final header = tester.widget<ChatSheetHeader>(find.byType(ChatSheetHeader));
+    final title = tester.widget<Text>(find.text(header.title));
+    expect(title.style?.color, SocoDarkColors.ink);
+    final colors = Theme.of(
+      tester.element(find.byType(ChatSheetHeader)),
+    ).colorScheme;
+    expect(
+      (SocoDarkColors.ink.computeLuminance() + .05) /
+          (colors.surface.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      tester.widget<Semantics>(_tile('default')).properties.selected,
+      isTrue,
+    );
+    await tester.tap(_tile('green'));
+    await tester.pumpAndSettle();
+    expect(selection, 'green');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [320.0, 390.0]) {
     testWidgets(
       'ST-02a previews five options and updates only room 2 at $width',
@@ -71,6 +132,7 @@ void main() {
             tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
           );
         }
+        useLightTheme();
         final api = _WallpaperApi()..stories.clear();
         await tester.pumpWidget(SocoApp(api: api));
         await tester.pumpAndSettle();

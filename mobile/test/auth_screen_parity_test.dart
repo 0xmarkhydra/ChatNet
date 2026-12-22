@@ -1,8 +1,8 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/api.dart';
 import 'package:soco/auth_screen.dart';
 import 'package:soco/demo.dart';
@@ -85,10 +85,12 @@ void main() {
           widget is DropdownButton<String> &&
           widget.items?.any((entry) => entry.value == 'ko') == true,
     );
-    final scrollable = find.descendant(
-      of: find.byType(CustomScrollView),
-      matching: find.byType(Scrollable),
-    ).first;
+    final scrollable = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     await tester.scrollUntilVisible(picker, 140, scrollable: scrollable);
     await tester.pumpAndSettle();
     expect(picker, findsOneWidget);

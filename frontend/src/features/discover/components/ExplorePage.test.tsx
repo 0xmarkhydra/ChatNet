@@ -79,8 +79,13 @@ it('puts communities in the main column and people plus nearby card in the rail'
   expect(view.host.querySelector('.explore-main-column .explore-communities')).not.toBeNull()
   expect(view.host.querySelector('.explore-rail .explore-people')).not.toBeNull()
   expect(view.host.querySelector('.explore-rail .explore-near')).not.toBeNull()
-  await act(async () => view.button('Quét người gần đây')?.click())
+  await act(async () => view.button('Tìm người quanh bạn')?.click())
   expect(view.route()).toBe('/discover?tab=recent')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  await act(async () => { await import('./NearbyExplorer') })
+  const visibility = view.host.querySelector<HTMLInputElement>('[role="switch"]')
+  expect(visibility?.checked).toBe(false)
+  await act(async () => visibility?.click())
   expect(view.props.findNearby).toHaveBeenCalledTimes(1)
   expect(view.props.setGlobalSearch).toHaveBeenCalledWith('')
   expect(view.host.querySelector('.explore-content-layout')).toBeNull()
@@ -219,11 +224,8 @@ it('derives unique topic chips from loaded community data and filters without re
   expect(chips[0].getAttribute('aria-pressed')).toBe('true')
   expect(view.host.querySelectorAll('.explore-community-card:not(.explore-skeleton)')).toHaveLength(2)
   expect(view.host.textContent).not.toContain('Nhóm Sách')
-  await act(async () => view.button('Cộng đồng')?.click())
-  const selected = view.host.querySelector<HTMLButtonElement>('.explore-topic-list [aria-pressed="true"]')!
-  expect(selected.textContent).toBe('Ảnh')
-  await act(async () => selected.click())
-  expect(selected.getAttribute('aria-pressed')).toBe('false')
+  await act(async () => chips[0].click())
+  expect(chips[0].getAttribute('aria-pressed')).toBe('false')
   expect(view.host.querySelectorAll('.explore-community-card:not(.explore-skeleton)')).toHaveLength(4)
   expect(request.mock.calls.filter(([path]) => String(path).startsWith('/api/groups/public'))).toHaveLength(1)
 })
@@ -269,13 +271,9 @@ it('shows the guide only when communities and people are both empty', async () =
   expect(withCommunity.host.textContent).toContain('Nhóm thật')
 })
 
-it('opens destinations without asking for location and keeps nearby scanning explicit', async () => {
+it('navigation opens the community, post and nearby views without implicit GPS sharing', async () => {
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
-  await act(async () => view.button('Tìm điểm đến')?.click())
-  expect(view.route()).toBe('/discover?tab=places')
-  expect(view.props.findNearby).not.toHaveBeenCalled()
-  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
   await act(async () => view.button('Cộng đồng')?.click())
   expect(view.route()).toBe('/discover?tab=communities')
   await act(async () => view.button('Tất cả')?.click())
@@ -283,9 +281,9 @@ it('opens destinations without asking for location and keeps nearby scanning exp
   expect(view.route()).toBe('/discover?tab=posts')
   const nearby = mount(vi.fn(async () => ok([])))
   await nearby.render()
-  await act(async () => nearby.button('Quét người gần đây')?.click())
+  await act(async () => nearby.button('Quanh bạn')?.click())
   expect(nearby.route()).toBe('/discover?tab=recent')
-  expect(nearby.props.findNearby).toHaveBeenCalledTimes(1)
+  expect(nearby.props.findNearby).not.toHaveBeenCalled()
 })
 
 it('guide buttons navigate to the correct tabs and keep the nearby rail on All', async () => {
@@ -296,7 +294,7 @@ it('guide buttons navigate to the correct tabs and keep the nearby rail on All',
   expect(view.route()).toBe('/discover?tab=communities')
   expect(view.host.querySelector('.explore-rail')).toBeNull()
   await act(async () => view.button('Tất cả')?.click())
-  await act(async () => view.button('Quét người gần đây')?.click())
+  await act(async () => view.button('Tìm người quanh bạn')?.click())
   expect(view.route()).toBe('/discover?tab=recent')
 })
 
@@ -333,34 +331,36 @@ it('ignores malformed community topics without hiding valid public communities',
 })
 
 it('loads real suggestions without location and supports friend actions', async () => {
-  const user = { id: 41, username: 'linh', displayName: 'Bạn Linh', online: false }
+  const user = { id: 41, username: 'linh', displayName: 'Bạn Linh', online: false, mutualGroups: 3 }
   const request = vi.fn(async (path: string) => ok(path === '/api/users/suggestions' ? [user] : []))
   const view = mount(request, '/discover?tab=people')
   await view.render()
   expect(view.host.textContent).toContain('Bạn Linh')
+  expect(view.host.textContent).toContain('Nhóm chung · 3')
   expect(view.props.findNearby).not.toHaveBeenCalled()
   await act(async () => view.button('Kết bạn')?.click())
   expect(view.props.actOnFriend).toHaveBeenCalledWith(user)
 })
 
-it('only searches after consent and shows public posts within the selected radius', async () => {
+it('only searches by location after consent and shows public posts within the selected radius', async () => {
   const posts = [
     { id: 42, author: 'linh', content: 'Bài viết thật', visibility: 'public', distanceMeters: 1200 },
     { id: 43, author: 'linh', content: 'Riêng tư', visibility: 'private', distanceMeters: 100 },
     { id: 44, author: 'linh', content: 'Ngoài bán kính', visibility: 'public', distanceMeters: 6000 },
   ]
-  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
-    ? ({ ok: true, json: async () => ({ posts, nextCursor: null }) } as Response)
-    : ok([]))
+  const request = vi.fn(async (_path: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ posts, nextCursor: null }) }) as Response)
   const view = mount(request, '/discover?tab=posts')
   await view.render()
-  const nearbyCalls = () => request.mock.calls.filter(([path]) => String(path) === '/api/posts/nearby')
-  expect(nearbyCalls()).toHaveLength(0)
+  expect(request.mock.calls.map(([path])=>path)).toEqual(['/api/feed/discover/posts?q='])
+  expect(request.mock.calls[0][1]?.body).toBeUndefined()
   expect(getCurrentPositionSmart).not.toHaveBeenCalled()
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
-  expect(nearbyCalls()).toHaveLength(1)
-  expect(JSON.parse(String(nearbyCalls()[0]?.[1]?.body))).toMatchObject({ latitude: 21, longitude: 105, radiusKm: 5 })
+  expect(request.mock.calls[1]?.[0]).toBe('/api/posts/nearby')
+  expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({ latitude: 21, longitude: 105, radiusKm: 5 })
   expect(view.host.textContent).toContain('Bài viết thật')
+  await act(async () => view.button('Xem dạng lưới')?.click())
+  expect(view.button('Xem danh sách')).toBeDefined()
+  expect(request).toHaveBeenCalledTimes(2)
   expect(view.host.textContent).toContain('1,2 km')
   expect(view.host.textContent).not.toContain('Riêng tư')
   expect(view.host.textContent).not.toContain('Ngoài bán kính')
@@ -373,28 +373,8 @@ it('only searches after consent and shows public posts within the selected radiu
   await act(async () => options.find(option => option.textContent?.trim() === '10 km')?.click())
   expect(radius.textContent).toContain('10 km')
   expect(document.querySelector('[role="menu"]')).toBeNull()
-  expect(nearbyCalls()).toHaveLength(2)
-  expect(JSON.parse(String(nearbyCalls()[1]?.[1]?.body)).radiusKm).toBe(10)
+  expect(JSON.parse(String(request.mock.calls[2]?.[1]?.body)).radiusKm).toBe(10)
   expect(view.host.textContent).toContain('Ngoài bán kính')
-})
-
-it('loads public travel stories without geolocation and paginates older ones', async () => {
-  const story = (id: number) => ({
-    id, author: 'an', authorDisplayName: 'An', content: 'Chuyến đi ' + id, visibility: 'public',
-    createdAt: '2026-01-01T00:00:00Z', likes: 3, commentCount: 2, topics: ['Đà Nẵng'],
-  })
-  const request = vi.fn(async (path: string) => path.startsWith('/api/posts?')
-    ? ok(path.includes('before=') ? [story(1)] : Array.from({ length: 10 }, (_, index) => story(10 - index)))
-    : ok([]))
-  const view = mount(request, '/discover?tab=posts')
-  await view.render()
-  expect(String(request.mock.calls[0]?.[0])).toContain('scope=public')
-  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
-  expect(view.host.textContent).toContain('Chuyến đi 10')
-  expect(view.host.querySelector('a[href="/an/post/10"]')).not.toBeNull()
-  await act(async () => view.button('Tải thêm câu chuyện')?.click())
-  expect(view.host.textContent).toContain('Chuyến đi 1')
-  expect(String(request.mock.calls.at(-1)?.[0])).toContain('before=1')
 })
 
 it('loads the fixed 10 km feed on open and excludes posts beyond its radius', async () => {
@@ -421,8 +401,7 @@ it('paginates nearby posts by distance and id and retries without duplication', 
   const last = { id: 15, author: 'an', content: 'Bài xa hơn', visibility: 'public', distanceMeters: 400 }
   const cursor = { id: 16, distanceMeters: 340 }
   let attempts = 0
-  const request = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path !== '/api/posts/nearby') return ok([])
+  const request = vi.fn(async (_path: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body))
     if (body.cursor) {
       expect(body.cursor).toEqual(cursor)
@@ -448,7 +427,7 @@ it('does not start sharing location just by opening the recent tab', async () =>
   expect(view.props.findNearby).not.toHaveBeenCalled()
 })
 
-it('opens every quick shortcut and displays its dedicated content', async () => {
+it('opens each discovery category and displays its dedicated content', async () => {
   const request = vi.fn(async (path: string) => {
     if (path.startsWith('/api/groups/public')) return ok([{ id: 1, name: 'Nhóm thử', visibility: 'public' }])
     if (path.startsWith('/api/users/suggestions')) return ok([{ id: 2, username: 'an', displayName: 'Bạn An', online: false }])
@@ -456,16 +435,15 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
   })
   const view = mount(request)
   await view.render()
-  for (const [index, tab, selector] of [
-    [0, 'topics', '.explore-communities'],
-    [1, 'people', '.explore-main-column .explore-people'],
-    [2, 'posts', '[aria-labelledby="explore-posts-title"]'],
-    [3, 'communities', '.explore-main-column .explore-communities'],
-    [4, 'recent', '[aria-label="Khám phá quanh đây"]'],
-    [5, 'interpretation', '.explore-feature'],
+  for (const [tab, selector] of [
+    ['people', '.explore-main-column .explore-people'],
+    ['posts', '[aria-labelledby="explore-posts-title"]'],
+    ['communities', '.explore-main-column .explore-communities'],
+    ['recent', '[aria-label="Khám phá quanh đây"]'],
+    ['interpretation', '#explore-feature-title'],
   ] as const) {
     await act(async () => view.button('Tất cả')?.click())
-    await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[index]?.click())
+    await act(async () => view.host.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.click())
     expect(view.route()).toBe(tab === 'interpretation' ? '/discover?interpretation=1' : '/discover?tab=' + tab)
     expect(view.host.querySelector('.explore-tabs [aria-current="page"]')).not.toBeNull()
     if (tab !== 'recent') expect(view.host.querySelector(selector)).not.toBeNull()
@@ -474,12 +452,12 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
 })
 
 it('keeps post tab open and explains a missing nearby posts API', async () => {
-  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
+  const request = vi.fn(async (path: string) => path.startsWith('/api/posts')
     ? ({ ok: false, status: 404 }) as Response
     : ok([]))
   const view = mount(request)
   await view.render()
-  await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[2]?.click())
+  await act(async () => view.button('Bài viết')?.click())
   expect(view.route()).toBe('/discover?tab=posts')
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
   expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('404')
@@ -509,11 +487,9 @@ it('excludes accepted friends from both suggestion and nearby sources and update
   expect(view.host.textContent).not.toContain('Bạn đã kết nối gần đây')
 })
 
-it('renders nearby post extras as separate metadata and opens media in post detail', async () => {
+it('renders nearby post extras as separate metadata and opens a quick view without losing the post list', async () => {
   const post = { id: 42, author: 'linh', content: '👥 Cùng với @an\n😌 Đang cảm thấy bình yên\nMột buổi sáng', visibility: 'public', distanceMeters: 1200, attachments: [{ kind: 'image', name: 'Ảnh núi', url: 'https://example.invalid/mountain.jpg', storageRef: 'mountain', sizeBytes: 123, contentType: 'image/jpeg' }] }
-  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
-    ? ({ ok: true, json: async () => ({ posts: [post], nextCursor: null }) } as Response)
-    : ok([]))
+  const request = vi.fn(async () => ({ ok: true, json: async () => ({ posts: [post], nextCursor: null }) }) as Response)
   const view = mount(request, '/discover?tab=posts')
   await view.render()
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
@@ -524,6 +500,10 @@ it('renders nearby post extras as separate metadata and opens media in post deta
   expect(card.querySelector('img[alt="Ảnh núi"]')).not.toBeNull()
   expect(card.querySelector('a[href="/linh/post/42"]')).not.toBeNull()
   await act(async () => card.querySelector<HTMLButtonElement>('button[aria-label="Xem bài viết có ảnh Ảnh núi"]')?.click())
+  expect(view.route()).toBe('/discover?tab=posts')
+  const dialog=document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Một buổi sáng')
+  await act(async()=>dialog.querySelector<HTMLAnchorElement>('a[href="/linh/post/42"]')!.click())
   expect(view.route()).toBe('/linh/post/42')
 })
 
@@ -531,36 +511,18 @@ it('localizes discover banner, tabs and nearby post actions for all five languag
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
   for (const [locale, heading, tab, action] of [
-    ['vi','Hôm nay mình đi đâu?','Mọi người','Tìm bài viết gần tôi'],
-    ['en','Where to today?','People','Find posts near me'],
-    ['zh','今天去哪儿？','用户','查找我附近的帖子'],
-    ['ja','今日はどこへ行こう？','ユーザー','近くの投稿を探す'],
-    ['ko','오늘은 어디로 떠날까요?','사람','내 주변 게시물 찾기'],
+    ['vi','Hôm nay bạn muốn khám phá gì?','Mọi người','Tìm bài viết gần tôi'],
+    ['en','What would you like to discover today?','People','Find posts near me'],
+    ['zh','今天想探索什么？','用户','查找我附近的帖子'],
+    ['ja','今日は何を発見しますか？','ユーザー','近くの投稿を探す'],
+    ['ko','오늘 무엇을 탐색할까요?','사람','내 주변 게시물 찾기'],
   ]) {
     await view.setLocale(locale)
     expect(view.host.querySelector('#explore-feature-title')?.textContent).toBe(heading)
-    expect(view.host.querySelector('.explore-feature-primary')?.textContent).toBe({
-      vi: 'Tìm điểm đến', en: 'Explore destinations', zh: '探索目的地', ja: '行き先を探す', ko: '여행지 찾기',
-    }[locale])
     expect(view.button(tab)).toBeTruthy()
     expect(view.button(action)).toBeTruthy()
     expect(view.props.findNearby).not.toHaveBeenCalled()
   }
-})
-
-it('brings the active category into view without losing its position on a language switch', async () => {
-  const view = mount(vi.fn(async () => ok([])))
-  await view.render()
-  const main = view.host.querySelector('main')!
-  main.scrollTop = 350
-  await act(async () => view.button('Mọi người')?.click())
-  expect(main.scrollTop).toBe(0)
-  expect(main.querySelector('header h2')?.textContent).toBe('Gặp những người bạn mới')
-  main.scrollTop = 140
-  await view.setLocale('en')
-  expect(main.scrollTop).toBe(140)
-  expect(main.querySelector('header h2')?.textContent).toBe('Meet new people')
-  expect(view.props.findNearby).not.toHaveBeenCalled()
 })
 
 it('keeps connection actions readable and preserves relationships across locale changes', async () => {
@@ -591,9 +553,254 @@ it('requests the shared Live Interpretation modal without replacing Explore', as
   await view.render()
   await act(async () => view.button('Phiên dịch')?.click())
   expect(view.route()).toBe('/discover?interpretation=1')
-  expect(view.host.querySelector('.explore-feature')).not.toBeNull()
+  expect(view.host.querySelector('#explore-feature-title')).not.toBeNull()
   expect(view.props.findNearby).not.toHaveBeenCalled()
   expect(view.host.querySelector('#ambient-interpretation-title')).toBeNull()
+})
+
+it('shows only real catalogue matches and preserves filters across a visit to a place', async () => {
+  const place = { id: 'wd-Q190128', name: 'Vịnh Hạ Long', province: 'Quảng Ninh', kind: 'area', latitude: 20.9, longitude: 107, saved: true }
+  const other = { ...place, id: 'unknown', name: 'Another place', saved: false }
+  const request = vi.fn(async (path: string) => ok(path.startsWith('/api/feed/places?') ? [other, place] : []))
+  const view = mount(request)
+  await view.render()
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  const url = request.mock.calls.find(([path]) => path.startsWith('/api/feed/places?'))?.[0]
+  const params = new URL(url!, 'https://example.invalid').searchParams
+  expect(params.get('sort')).toBe('discover')
+  expect(params.get('limit')).toBe('3')
+  expect(params.get('rotation')).toMatch(/^\d+$/)
+  expect(view.host.querySelector('main a')?.getAttribute('href')).toContain('place=unknown')
+  expect(view.host.querySelector('main img')?.getAttribute('src')).toBe('/places/Q190128.jpg')
+  expect(view.host.querySelector('a[href*="place=unknown"] img')).toBeNull()
+  expect(view.host.textContent).not.toContain('Phú Quốc')
+  await act(async () => { await import('./PlaceDiscovery') })
+  await act(async () => view.button('Địa điểm')?.click())
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  await act(async () => view.button('Đã lưu')?.click())
+  expect(view.route()).toContain('bookmarks=1')
+  expect(view.host.querySelectorAll('article')).toHaveLength(1)
+  await act(async () => view.host.querySelector<HTMLAnchorElement>('#place-wd-Q190128')?.click())
+  expect(view.host.querySelector('header h2')?.textContent).toBe(place.name)
+  await act(async () => view.host.querySelector<HTMLAnchorElement>('main a')?.click())
+  expect(view.route()).toContain('bookmarks=1')
+  await act(async () => view.button('Xóa bộ lọc')?.click())
+  expect(view.host.querySelectorAll('article')).toHaveLength(2)
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})
+
+it('uses public covers only on matching places and falls back without substituting another image', async () => {
+  const place = {id:'vn-01', name:'Hà Nội', kind:'province', latitude:21, longitude:105, saved:false}
+  const rows = [
+    {...place, coverUrl:'https://media.example.invalid/hanoi.jpg'},
+    {...place, id:'vn-02', coverUrl:'data:text/html,invalid'},
+    {...place, id:'wd-Q25281', coverUrl:'https://media.example.invalid/other.jpg'},
+  ]
+  const view = mount(vi.fn(async (path:string) => ok(path.startsWith('/api/feed/places?') ? rows : [])))
+  await view.render()
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  const photos = () => [...view.host.querySelectorAll('main img')].map(img => img.getAttribute('src'))
+  expect(photos()).toEqual([rows[0].coverUrl, '/places/Q25281.jpg'])
+  await act(async () => { view.host.querySelector('main img')!.dispatchEvent(new Event('error')) })
+  expect(photos()).toEqual(['/places/Q25281.jpg'])
+  await act(async () => { view.host.querySelector('main img')!.dispatchEvent(new Event('error')) })
+  expect(photos()).toEqual([rows[2].coverUrl])
+  await act(async () => { view.host.querySelector('main img')!.dispatchEvent(new Event('error')) })
+  expect(photos()).toEqual([])
+})
+it('browses global posts without GPS and preserves pagination while previewing and closing',async()=>{
+  const request=vi.fn(async(path:string)=>{
+    const item={id:8,author:'mai',content:'Sapa',visibility:'public'}
+    return Response.json(path.includes('before=8') ? {items:[{...item,id:7,content:'Da Nang'}],nextCursor:null}
+      : {items:[item,{...item,id:9,visibility:'private',content:'Hidden'}],nextCursor:8})
+  })
+  const view=mount(request,'/discover?tab=posts','en')
+  await view.render()
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  expect(view.host.textContent).not.toContain('Hidden')
+  await act(async()=>view.button('Load more posts')!.click())
+  expect(view.host.querySelectorAll('article')).toHaveLength(2)
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('article button')!.click())
+  const dialog=document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Sapa')
+  await act(async()=>dialog.querySelector<HTMLButtonElement>('[aria-label="Next post"]')!.click())
+  expect(dialog.textContent).toContain('Da Nang')
+  await act(async()=>dialog.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))
+  expect(document.querySelector('[role=dialog]')).toBeNull()
+  expect(view.host.querySelectorAll('article')).toHaveLength(2)
+  expect(request).toHaveBeenCalledTimes(2)
+})
+it('finds opt-in companions, reuses friend actions and never starts a location scan',async()=>{
+  const user={id:9,username:'mai',displayName:'Mai'}
+  const request=vi.fn(async(_path:string)=>Response.json({items:[{...user,destination:'Hội An',startDate:'2026-07-01',endDate:'2026-07-02'}],nextCursor:null}))
+  const view=mount(request,'/discover?tab=companions')
+  await view.render()
+  expect(request.mock.calls[0][0]).toBe('/api/feed/travel/companions?q=')
+  expect(view.host.querySelector('article')?.textContent).toContain('Hội An')
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('article button')!.click())
+  expect(view.props.actOnFriend).toHaveBeenCalledWith({...user,online:false})
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  for(const locale of ['en','vi','zh','ja','ko']){
+    await view.setLocale(locale)
+    expect(view.host.querySelector('#companion-heading')?.textContent).not.toMatch(/discover\./)
+  }
+  expect(request).toHaveBeenCalledTimes(1)
+})
+it('loads the next suggested community page and filters the combined results by topic',async()=>{
+  const request=vi.fn(async(path:string)=>ok(path.includes('before=2')?[{id:1,name:'Hoi An',topic:'Travel',visibility:'public'}]
+    :Array.from({length:30},(_,i)=>({id:31-i,name:'Art '+i,topic:'Art',visibility:'public'}))))
+  const view=mount(request,'/discover?tab=communities','en')
+  await view.render()
+  expect(request.mock.calls[0][0]).toContain('suggested=1')
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('.explore-communities > button')!.click())
+  expect(view.host.querySelectorAll('article')).toHaveLength(31)
+  await act(async()=>view.button('Travel')!.click())
+  expect(view.host.querySelectorAll('article')).toHaveLength(1)
+  expect(view.host.textContent).toContain('Hoi An')
+})
+it('keeps topic filters on return and keeps the preview independent',async()=>{
+  const topic={key:'food',name:'Food trip',postCount:2,authorCount:1}
+  const request=vi.fn(async(path:string)=>{
+    if(path.startsWith('/api/feed/topics?limit=')) return Response.json({items:[topic],hasMore:false})
+    return ok([])
+  })
+  const view=mount(request,'/discover?tab=topics','en')
+  await view.render()
+  await act(async()=>view.button('Food')!.click())
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('.explore-community-card')!.click())
+  expect(view.route()).toContain('topic=food')
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('.explore-section-heading button:last-child')!.click())
+  expect(view.button('Food')?.getAttribute('aria-pressed')).toBe('true')
+  expect(request.mock.calls.at(-1)?.[0]).toContain('category=food')
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('[data-tab=all]')!.click())
+  const preview = request.mock.calls.filter(([path])=>path.includes('/feed/topics?limit=')).at(-1)?.[0]
+  expect(preview).toContain('limit=4&')
+  expect(preview).not.toContain('category=food')
+})
+
+it('retains nearby results if refreshing GPS fails and does not request worldwide posts again',async()=>{
+  const request=vi.fn(async(path:string)=>Response.json(path.includes('/nearby')?
+    {posts:[{id:2,author:'linh',content:'Near here',visibility:'public',distanceMeters:400}],nextCursor:null}:{items:[],nextCursor:null}))
+  const view=mount(request,'/discover?tab=posts','en')
+  await view.render()
+  await act(async()=>view.button('Find posts near me')!.click())
+  vi.mocked(getCurrentPositionSmart).mockRejectedValueOnce(Error('denied'))
+  await act(async()=>view.button('Update location')!.click())
+  expect(view.host.textContent).toContain('Near here')
+  expect(view.host.querySelector('[role=alert]')).not.toBeNull()
+  expect(request.mock.calls.filter(([path])=>path.includes('/discover/posts'))).toHaveLength(1)
+})
+
+it('keeps the Discover menu usable by keyboard while posts are loading', async () => {
+  let complete!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { complete = resolve })
+  const view = mount(() => pending, '/discover?tab=posts', 'en')
+  await view.render()
+  expect(view.host.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+  const first = view.host.querySelector<HTMLButtonElement>('[data-tab="all"]')!
+  const menu = view.host.querySelector<HTMLButtonElement>('nav button[aria-expanded]')!
+  first.focus()
+  first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  expect(document.activeElement).toBe(view.host.querySelector('[data-tab="places"]'))
+  await act(async () => menu.click())
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  await act(async () => { first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(menu)
+  await act(async () => complete(Response.json({ items: [], nextCursor: null })))
+  expect(view.host.querySelector('[data-slot="skeleton"]')).toBeNull()
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})
+it('restricts the preview and can select a community topic beyond the first page', async () => {
+  const groups=Array.from({length:30},(_,i)=>({id:i+2,name:'Art '+i,topic:'Art',visibility:'public'}))
+  const request=vi.fn(async(path:string)=>{
+    if (!path.startsWith('/api/groups/public')) return ok([])
+    const items=path.includes('topic=Travel')?[{id:1,name:'Da Lat',topic:'Travel',visibility:'public'}]:groups
+    return Response.json({items,topics:['Art','Travel']})
+  })
+  const view=mount(request,'/discover','en')
+  await view.render()
+  expect(view.host.querySelectorAll('.explore-communities article')).toHaveLength(4)
+  await act(async()=>view.host.querySelector<HTMLButtonElement>('[data-tab=communities]')!.click())
+  expect(view.host.querySelectorAll('.explore-communities article')).toHaveLength(30)
+  await act(async()=>view.button('Travel')!.click())
+  expect(view.host.querySelector('.explore-communities')?.textContent).toContain('Da Lat')
+  expect(view.host.querySelectorAll('.explore-communities article')).toHaveLength(1)
+})
+
+it('uses the server query for nearby results and renders matching place and topic metadata', async()=>{
+  const request=vi.fn(async(path:string,init?:RequestInit)=>{
+    if(!path.includes('/nearby'))return Response.json({items:[],nextCursor:null})
+    const {q}=JSON.parse(String(init?.body))
+    const post={id:8,author:'linh',content:'Weekend',visibility:'public',distanceMeters:60,
+      place:{id:'wd-Q25281',name:'Đà Lạt'}, topics:['Travel'],createdAt:'2026-01-01T00:00:00Z'}
+    return Response.json({posts:q==='da lat'?[post]:[],nextCursor:null})
+  })
+  const view=mount(request,'/discover?tab=posts','en')
+  view.props.scopedHeaderSearch=true
+  view.props.globalSearch='da lat'
+  await view.render()
+  await act(async()=>view.button('Find posts near me')!.click())
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,300))})
+  expect(view.host.textContent).toContain('Weekend')
+  await act(async()=>view.button('Quick view')!.click())
+  const dialog=document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Đà Lạt')
+  expect(dialog.textContent).toContain('#Travel')
+  expect(dialog.querySelector('time')).toBeTruthy()
+})
+
+it('translates a failed people request when the locale changes',async()=>{
+  const view=mount(async()=>Response.json({}, {status:503}),'/discover?tab=people','en')
+  await view.render()
+  const alert=()=>view.host.querySelector('[role=alert]')?.textContent
+  expect(alert()).toContain('Could not load suggested people')
+  await view.setLocale('vi')
+  expect(alert()).toContain('Không tải được gợi ý kết nối')
+})
+
+
+it('opens destinations without asking for location and keeps nearby scanning explicit', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  await act(async () => view.button('Tìm điểm đến')?.click())
+  expect(view.route()).toBe('/discover?tab=places')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})
+
+it('loads public travel stories without geolocation and paginates older ones', async () => {
+  const story = (id: number) => ({
+    id, author: 'an', authorDisplayName: 'An', content: 'Chuyến đi ' + id, visibility: 'public',
+    createdAt: '2026-01-01T00:00:00Z', likes: 3, commentCount: 2, topics: ['Đà Nẵng'],
+  })
+  const request = vi.fn(async (path: string) => path.startsWith('/api/feed/discover/posts?')
+    ? Response.json(path.includes('before=') ? {items: [story(1)], nextCursor: null} : {items: [story(10), story(2)], nextCursor: 2})
+    : ok([]))
+  const view = mount(request, '/discover?tab=posts')
+  await view.render()
+  expect(String(request.mock.calls[0]?.[0])).toContain('/api/feed/discover/posts?')
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  expect(view.host.textContent).toContain('Chuyến đi 10')
+  expect(view.host.querySelector('a[href="/an/post/10"]')).not.toBeNull()
+  await act(async () => view.button('Tải thêm bài viết')?.click())
+  expect(view.host.querySelector('a[href="/an/post/1"]')).not.toBeNull()
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain('before=2')
+})
+
+it('brings the active category into view without losing its position on a language switch', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  const main = view.host.querySelector('main')!
+  main.scrollTop = 350
+  await act(async () => view.button('Mọi người')?.click())
+  expect(main.scrollTop).toBe(0)
+  expect(main.querySelector('header h2')?.textContent).toBe('Gặp những người bạn mới')
+  main.scrollTop = 140
+  await view.setLocale('en')
+  expect(main.scrollTop).toBe(140)
+  expect(main.querySelector('header h2')?.textContent).toBe('Meet new people')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
 })
 
 it('keeps the community tab active for group links and paginates public groups', async () => {

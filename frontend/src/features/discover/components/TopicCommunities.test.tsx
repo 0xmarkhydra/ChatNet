@@ -95,3 +95,12 @@ it('retries a failed next page at the same offset and deduplicates within a page
   expect(request.mock.calls[2][0]).toContain('offset=1')
   expect(host.querySelectorAll('.explore-community-card')).toHaveLength(2)
 })
+it('filters the topic catalogue by a real category and shows activity for the last week',async()=>{
+  mount()
+  const request=vi.fn(async(_path:string)=>response({items:[{...topic(1),recentCount:3}],hasMore:false}))
+  await render(request)
+  const food=[...host.querySelectorAll('button')].find(b=>b.textContent==='Food')!
+  await act(async()=>food.click())
+  expect(request.mock.calls.at(-1)?.[0]).toContain('category=food')
+  expect(host.textContent).toContain('3 posts in 7 days')
+})

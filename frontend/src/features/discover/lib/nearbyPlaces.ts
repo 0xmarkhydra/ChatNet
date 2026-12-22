@@ -22,6 +22,11 @@ export type NearbyPlace = {
   website?: string
 }
 
+// Leave the starting point to Google Maps so the URL only contains the destination.
+export function googleMapsDirections({ latitude, longitude }: Pick<NearbyPlace, 'latitude' | 'longitude'>) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(latitude + ',' + longitude)
+}
+
 type OverpassElement = {
   type: 'node' | 'way' | 'relation'
   id: number

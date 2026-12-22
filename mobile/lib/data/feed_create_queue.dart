@@ -330,13 +330,6 @@ class FeedCreateQueue {
                 422,
               ].contains(status),
             );
-            // The attempt and default backoff are already durable.
-            if (latest.createdAt == updated.createdAt &&
-                latest.nextAttemptAt == updated.nextAttemptAt &&
-                latest.requiresReview == updated.requiresReview &&
-                latest.confirmedId == updated.confirmedId) {
-              return;
-            }
             await _write(rows.map((r) => r.key == key ? updated : r).toList());
           });
           rethrow;

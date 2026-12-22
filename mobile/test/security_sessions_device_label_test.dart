@@ -108,7 +108,10 @@ void main() {
       find.text('Không thể xác nhận thay đổi. Hãy kiểm tra lại cài đặt.'),
       findsOneWidget,
     );
-    expect(find.textContaining('internal-session-action-fixture'), findsNothing);
+    expect(
+      find.textContaining('internal-session-action-fixture'),
+      findsNothing,
+    );
   });
 
   for (final (size, locale, scale, unknown) in [

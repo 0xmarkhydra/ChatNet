@@ -25,10 +25,7 @@ class ChatLocalState {
   final storyReplyInFlight = <int>{};
   final outbox = <Json>[];
   Future<void> _writes = Future.value();
-  bool get current =>
-      api.generation == generation &&
-      api.session != null &&
-      api.chatStateStorageKey == key;
+  bool get current => api.generation == generation && api.session != null;
   static String scope(dynamic room, int channel) => '$room:$channel';
   static String clientId() {
     final random = Random.secure();
@@ -68,12 +65,12 @@ class ChatLocalState {
       final resolved = row['roomId'] is num && (row['roomId'] as num) > 0;
       if (id is! String ||
           !RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+          !ids.add(id) ||
           body['clientId'] != id ||
           (!unresolved && !resolved) ||
           row['channelId'] is! num ||
           (body['channelId'] != null && body['channelId'] is! num) ||
-          (body['channelId'] ?? 0) != row['channelId'] ||
-          !ids.add(id)) {
+          (body['channelId'] ?? 0) != row['channelId']) {
         continue;
       }
       outbox.add({

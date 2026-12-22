@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
@@ -12,7 +13,9 @@ class SocoCollapsedFeedNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final expand = tr(context, 'nav.expand');
     return SizedBox(
       width: 190,
@@ -22,7 +25,11 @@ class SocoCollapsedFeedNavigation extends StatelessWidget {
         child: Material(
           color: colors.surface,
           elevation: 2,
-          shape: StadiumBorder(side: BorderSide(color: colors.outline)),
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: dark ? SocoDarkColors.line : colors.outline,
+            ),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onExpand,
@@ -39,7 +46,7 @@ class SocoCollapsedFeedNavigation extends StatelessWidget {
                     SocoNavIcon(
                       tab: SocoTab.feed,
                       size: 20,
-                      color: colors.primary,
+                      color: dark ? SocoDarkColors.accentText : colors.primary,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

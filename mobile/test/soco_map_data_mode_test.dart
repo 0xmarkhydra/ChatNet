@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/map/presentation/soco_map_view.dart';
 
@@ -51,68 +52,89 @@ class _MapLocationFixture extends GeolocatorPlatform {
 }
 
 void main() {
-  for (final (demo, permission) in [
-    (false, LocationPermission.deniedForever),
-    (false, LocationPermission.whileInUse),
-    (true, LocationPermission.deniedForever),
+  for (final (demo, permission, dark) in [
+    (false, LocationPermission.deniedForever, false),
+    (false, LocationPermission.whileInUse, false),
+    (true, LocationPermission.deniedForever, false),
+    (true, LocationPermission.deniedForever, true),
   ]) {
-    testWidgets('DC-01 map data (demo: $demo, permission: $permission)', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final previous = GeolocatorPlatform.instance;
-      final locator = _MapLocationFixture(permission);
-      final tracksPosition =
-          !demo && permission == LocationPermission.whileInUse;
-      GeolocatorPlatform.instance = locator;
-      addTearDown(() => GeolocatorPlatform.instance = previous);
-      var lists = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SocoMapView(
-              api: demo ? DemoApi() : Api(),
-              onBack: () {},
-              onOpenList: () => lists++,
+    testWidgets(
+      'DC-01 map data (demo: $demo, permission: $permission, OLED: $dark)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final previous = GeolocatorPlatform.instance;
+        final locator = _MapLocationFixture(permission);
+        final tracksPosition =
+            !demo && permission == LocationPermission.whileInUse;
+        GeolocatorPlatform.instance = locator;
+        addTearDown(() => GeolocatorPlatform.instance = previous);
+        var lists = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? buildSocoDarkTheme() : null,
+            home: Scaffold(
+              body: SocoMapView(
+                api: demo ? DemoApi() : Api(),
+                onBack: () {},
+                onOpenList: () => lists++,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-
-      final sample = find.text('Alex Trần');
-      final sampleFilter = find.byKey(const ValueKey('map-filter-friends'));
-      if (demo) {
-        expect(sample, findsOneWidget);
-        expect(sampleFilter, findsOneWidget);
-        expect(find.text('Bản minh họa'), findsOneWidget);
-      } else {
-        expect(sample, findsNothing);
-        expect(sampleFilter, findsNothing);
-        expect(find.text('Bản đồ Sovo'), findsOneWidget);
-        expect(find.text('Đang bật'), findsNothing);
-        expect(
-          find.byKey(const ValueKey('map-own-position')),
-          tracksPosition ? findsOneWidget : findsNothing,
         );
-        expect(find.text('Chưa có dữ liệu địa điểm gần bạn.'), findsOneWidget);
-        expect(
-          find.text('Không lấy được vị trí hiện tại.'),
-          tracksPosition ? findsNothing : findsOneWidget,
-        );
-      }
+        await tester.pump();
 
-      final openList = find.byTooltip('Danh sách & bộ lọc');
-      expect(openList.hitTestable(), findsOneWidget);
-      await tester.tap(openList);
-      expect(lists, 1);
-      expect(locator.checks, demo ? 0 : 1);
-      expect(locator.requests, 0);
-      expect(locator.reads, tracksPosition ? 1 : 0);
-      expect(tester.takeException(), isNull);
-    });
+        final sample = find.text('Alex Trần');
+        final sampleFilter = find.byKey(const ValueKey('map-filter-friends'));
+        if (demo) {
+          expect(sample, findsOneWidget);
+          expect(sampleFilter, findsOneWidget);
+          final chip = tester.widget<ChoiceChip>(sampleFilter);
+          if (dark) {
+            expect(chip.backgroundColor, SocoDarkColors.surface);
+            expect(chip.selectedColor, SocoDarkColors.primary);
+            final locate = tester.widget<IconButton>(
+              find.descendant(
+                of: find.byKey(const ValueKey('map-locate')),
+                matching: find.byType(IconButton),
+              ),
+            );
+            expect(
+              locate.style?.backgroundColor?.resolve({}),
+              SocoDarkColors.surface,
+            );
+          }
+          expect(find.text('Bản minh họa'), findsOneWidget);
+        } else {
+          expect(sample, findsNothing);
+          expect(sampleFilter, findsNothing);
+          expect(find.text('Bản đồ Sovo'), findsOneWidget);
+          expect(find.text('Đang bật'), findsNothing);
+          expect(
+            find.byKey(const ValueKey('map-own-position')),
+            tracksPosition ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text('Chưa có dữ liệu địa điểm gần bạn.'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Không lấy được vị trí hiện tại.'),
+            tracksPosition ? findsNothing : findsOneWidget,
+          );
+        }
+
+        final openList = find.byTooltip('Danh sách & bộ lọc');
+        expect(openList.hitTestable(), findsOneWidget);
+        await tester.tap(openList);
+        expect(lists, 1);
+        expect(locator.checks, demo ? 0 : 1);
+        expect(locator.requests, 0);
+        expect(locator.reads, tracksPosition ? 1 : 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('DC-01 keeps the last marker only for a temporary read failure', (

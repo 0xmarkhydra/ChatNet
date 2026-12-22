@@ -130,36 +130,31 @@ void main() {
     },
   );
 
-  testWidgets(
-    'own avatar is the change-image action and has no camera overlay',
-    (tester) async {
-      final api = DemoApi();
-      await openProfile(tester, api);
-      // The overview avatar is display-only; changing it happens in the
-      // profile editor, which keeps the camera badge off the hero.
-      final hero = find.byKey(const ValueKey('profile-avatar-wrap'));
-      expect(hero, findsOneWidget);
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byIcon(Icons.camera_alt_outlined),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byKey(const ValueKey('profile-presence-dot')),
-        ),
-        findsOneWidget,
-      );
-      final edit = find.byKey(const ValueKey('profile-edit-open'));
-      await tester.ensureVisible(edit);
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
-      final avatar = find.byKey(const ValueKey('profile-avatar-edit'));
-      expect(avatar, findsOneWidget);
-      expect(tester.widget<GestureDetector>(avatar).onTap, isNotNull);
-    },
-  );
+  testWidgets('own avatar is read-only until opening Edit Profile', (
+    tester,
+  ) async {
+    await openProfile(tester, DemoApi());
+    final avatar = find.byKey(const ValueKey('profile-avatar-wrap'));
+    expect(avatar, findsOneWidget);
+    expect(
+      find.descendant(
+        of: avatar,
+        matching: find.byKey(const ValueKey('profile-presence-dot')),
+      ),
+      findsOneWidget,
+    );
+    final editAvatar = find.byKey(const ValueKey('profile-avatar-edit'));
+    expect(editAvatar, findsNothing);
+    await tester.tap(avatar, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(editAvatar, findsNothing);
+    expect(avatar, findsOneWidget);
+    final edit = find.byKey(const ValueKey('profile-edit-open'));
+    await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(edit.hitTestable());
+    await tester.pumpAndSettle();
+    expect(editAvatar.hitTestable(), findsOneWidget);
+    expect(tester.widget<GestureDetector>(editAvatar).onTap, isNotNull);
+  });
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/features/market/presentation/market_screen.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/features/market/market.dart';
 
 class _MarketBrowseFixture extends Api {
   _MarketBrowseFixture({this.demo = false});
@@ -56,6 +57,137 @@ class _RetryMarketFixture extends _MarketBrowseFixture {
 }
 
 void main() {
+  testWidgets('DM-06 seller OLED uses real catalog data without demo claims', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      UiTranslations(
+        locale: 'en',
+        messages: const {},
+        child: MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(body: MarketScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sổ tay'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View shop'));
+    await tester.pumpAndSettle();
+    final shop = find.byKey(const ValueKey('market-shop-canvas'));
+    expect(
+      tester.widget<Scaffold>(shop).backgroundColor,
+      SocoDarkColors.canvas,
+    );
+    final panel = find.byKey(const ValueKey('market-shop-seller-panel'));
+    final decoration =
+        tester.widget<Container>(panel).decoration! as BoxDecoration;
+    expect(decoration.color, SocoDarkColors.surface);
+    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(find.text('Theo dõi shop'), findsNothing);
+    expect(find.textContaining('4,9'), findsNothing);
+    expect(find.text('Product photo unavailable'), findsOneWidget);
+    Navigator.of(tester.element(shop)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-detail-canvas')), findsOneWidget);
+    expect(api.calls.every((c) => c.$1 == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DM-06 opens a read-only OLED product detail', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      UiTranslations(
+        locale: 'en',
+        messages: const {},
+        child: MaterialApp(
+          theme: buildSocoDarkTheme(),
+          home: Scaffold(body: MarketScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sổ tay'));
+    await tester.pumpAndSettle();
+    final detail = find.byKey(const ValueKey('market-detail-canvas'));
+    expect(
+      tester.widget<Scaffold>(detail).backgroundColor,
+      SocoDarkColors.canvas,
+    );
+    final photo = find.byKey(const ValueKey('market-detail-photo-placeholder'));
+    expect(tester.widget<ColoredBox>(photo).color, SocoDarkColors.surfaceSoft);
+    expect(find.text('Product photo unavailable'), findsOneWidget);
+    final actions = find.byKey(const ValueKey('market-detail-actions-surface'));
+    expect(
+      (tester.widget<Container>(actions).decoration! as BoxDecoration).color,
+      SocoDarkColors.surface,
+    );
+    expect(
+      find.byKey(const ValueKey('detail-add-cart')).hitTestable(),
+      findsOneWidget,
+    );
+    Navigator.of(tester.element(detail)).pop();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('market-card-surface-81')),
+      findsOneWidget,
+    );
+    expect(api.calls.every((c) => c.$1 == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('DM-06 catalog preserves its surfaces (dark=$dark)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _MarketBrowseFixture();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: 'en',
+          messages: const {},
+          child: MaterialApp(
+            theme: dark ? buildSocoDarkTheme() : ThemeData.light(),
+            home: Scaffold(body: MarketScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('market-card-surface-81'));
+      final surface =
+          tester.widget<Container>(card).decoration! as BoxDecoration;
+      expect(surface.color, dark ? SocoDarkColors.surface : Colors.white);
+      if (dark) {
+        expect((surface.border! as Border).top.color, SocoDarkColors.line);
+        final text = tester.widget<Text>(
+          find.descendant(of: card, matching: find.text('Sổ tay')),
+        );
+        expect(text.style!.color, SocoDarkColors.ink);
+        final price = tester.widget<Text>(
+          find.descendant(of: card, matching: find.textContaining('32')),
+        );
+        expect(price.style!.color, SocoDarkColors.accentText);
+      }
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('Product photo unavailable'), findsOneWidget);
+      expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (locale, heading, retry, stock) in [
     (
       'en',

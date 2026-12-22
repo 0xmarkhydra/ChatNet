@@ -84,7 +84,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
+      expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('profile-passport-open')),
+        findsOneWidget,
+      );
       final edit = find.descendant(
         of: card,
         matching: find.byKey(const ValueKey('profile-edit-open')),

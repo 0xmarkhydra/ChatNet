@@ -15,7 +15,8 @@ void main() {
     final cache = PaintingBinding.instance.imageCache;
     cache.putIfAbsent(
       provider,
-      () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image!))),
+      () =>
+          OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image!))),
     );
     addTearDown(() => cache.evict(provider));
 
@@ -23,9 +24,7 @@ void main() {
       darkModeNotifier.value = dark;
       await tester.pumpWidget(
         const MaterialApp(
-          // Market is still a legacy screen: Sovo keeps the inversion filter
-          // only inside LegacyDarkScope (it replaced the app-wide scope).
-          home: LegacyDarkScope(
+          home: DarkModeScope(
             child: Column(
               children: [
                 MarketProductImage(product: {'imageUrl': url}),

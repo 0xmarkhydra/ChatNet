@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/state/app_providers.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/feed_post_detail.dart';
 import 'package:soco/widgets.dart' show UserAvatar;
@@ -11,6 +12,7 @@ void main() {
   Future<void> openDetail(
     WidgetTester tester, {
     bool quick = false,
+    bool dark = false,
     List<Map<String, Object?>> comments = const [],
     Size size = const Size(390, 844),
   }) async {
@@ -22,6 +24,7 @@ void main() {
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
         child: MaterialApp(
+          theme: dark ? buildSocoDarkTheme() : null,
           home: FeedPostDetail(
             api: api,
             initialPost: {
@@ -45,13 +48,44 @@ void main() {
     // does not drain a timer that has not scheduled a frame yet.
     await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
-    // Demo preferences finish on the fake clock, even without another frame.
-    await tester.pump(const Duration(milliseconds: 160));
-    await tester.pumpAndSettle();
-    // Let DemoApi's simulated 160ms latency finish so no timer is pending.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'DM-13 comment metadata uses readable colors on the OLED surface',
+    (tester) async {
+      await openDetail(
+        tester,
+        dark: true,
+        comments: const [
+          {
+            'id': 71,
+            'author': 'root-user',
+            'content': 'Thread root',
+            'likes': 3,
+          },
+        ],
+      );
+      final row = find.byKey(const ValueKey('post-comment-71'));
+      final count = tester.widget<Text>(
+        find.descendant(of: row, matching: find.text('3')),
+      );
+      final overflow = tester.widget<PopupMenuButton<String>>(
+        find.byKey(const ValueKey('post-comment-menu-71')),
+      );
+      expect(count.style?.color, SocoDarkColors.muted);
+      expect(
+        overflow.style?.foregroundColor?.resolve({}),
+        SocoDarkColors.muted,
+      );
+      final foreground = count.style!.color!.computeLuminance();
+      final background = SocoDarkColors.surface.computeLuminance();
+      expect(
+        (foreground + .05) / (background + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('thread shows total comment count and heart reaction', (
     tester,

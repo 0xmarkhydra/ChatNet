@@ -181,6 +181,11 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       if (!append) {
         posts = [];
         more = false;
+        if (topic == null) {
+          topics = [];
+          offset = 0;
+          topicsMore = false;
+        }
       }
     });
     try {
@@ -256,7 +261,6 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
           leading: widget.initialTopic != null
               ? null
               : IconButton(
-                  tooltip: tr(context, 'common.back'),
                   icon: const AppIcon(LucideIcons.arrowLeft),
                   onPressed: () => _open(null),
                 ),
@@ -347,7 +351,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       if (failed)
         TextButton(
           onPressed: () => _load(append: failedAppend),
-          child: Text(tr(context, 'ui.retry')),
+          child: Text(tr(context, 'topic.loadRetry')),
         ),
     ],
   );

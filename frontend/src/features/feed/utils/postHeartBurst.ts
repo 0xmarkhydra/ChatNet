@@ -15,7 +15,7 @@ export function burstPostHearts(button: HTMLButtonElement) {
   const x = bounds.left + bounds.width / 2
   const y = bounds.top + bounds.height / 2
   const burst = doc.createElement('span')
-  burst.className = 'feed-heart-burst'
+  burst.className = 'feed-heart-burst pointer-events-none fixed z-heart-burst size-0 motion-reduce:hidden'
   burst.setAttribute('aria-hidden', 'true')
   burst.style.left = `${x}px`
   burst.style.top = `${y}px`
@@ -32,7 +32,7 @@ export function burstPostHearts(button: HTMLButtonElement) {
     const phase = between(0, Math.PI * 2)
     const waves = between(1, 1.5)
     const tilt = between(8, 24)
-    heart.className = 'feed-heart-particle'
+    heart.className = 'feed-heart-particle absolute top-0 left-0 leading-none text-rose-500 opacity-0 [text-shadow:0_2px_7px_rgb(190_24_93/0.25)] nth-[3n+2]:text-rose-400 nth-[3n]:text-rose-600'
     heart.textContent = '♥'
     heart.style.fontSize = `${size.toFixed(1)}px`
     burst.append(heart)

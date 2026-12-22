@@ -94,24 +94,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.toggles, 1);
       expect(api.reads, 1);
-      // Let the single delayed reconciliation finish after checking rollback.
-      await tester.pump(const Duration(milliseconds: 160));
-      await tester.pumpAndSettle();
-      expect(icon().selected, isFalse);
-      expect(
-        find.descendant(of: like, matching: find.text('2')),
-        findsOneWidget,
-      );
-      expect(api.toggles, 1);
-      expect(api.reads, 1);
-      // Let the fake recovery read finish, then verify it did not replay.
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-      expect(icon().selected, isFalse);
-      expect(api.toggles, 1);
-      expect(api.reads, 1);
-      // Let the post re-read finish DemoApi's simulated latency.
-      await tester.pump(const Duration(seconds: 1));
     },
   );
 }

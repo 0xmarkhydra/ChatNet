@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../call_surface.dart';
+import '../core/widgets/app_icon.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -42,6 +43,10 @@ class ContactFriendProfileSheet extends StatelessWidget {
         person['blockedByMe'] == true || person['blockedByOther'] == true;
     final note = metadata['note']?.toString() ?? '';
     final favorite = metadata['favorite'] == true;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Color tone(Color light, Color oled) =>
+        theme.brightness == Brightness.dark ? oled : light;
 
     Widget actionButton({
       required IconData icon,
@@ -53,11 +58,11 @@ class ContactFriendProfileSheet extends StatelessWidget {
       style: IconButton.styleFrom(
         fixedSize: const Size(44, 44),
         backgroundColor: icon == Icons.chat_bubble_outline_rounded
-            ? socoBlue
-            : const Color(0xFFEDF2FF),
+            ? tone(socoBlue, scheme.primary)
+            : tone(const Color(0xFFEDF2FF), scheme.surfaceContainer),
         foregroundColor: icon == Icons.chat_bubble_outline_rounded
-            ? Colors.white
-            : socoBlue,
+            ? tone(Colors.white, scheme.onPrimary)
+            : tone(socoBlue, scheme.secondary),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
       icon: Icon(icon, size: 20),
@@ -66,8 +71,11 @@ class ContactFriendProfileSheet extends StatelessWidget {
     Widget option({required String title, required VoidCallback onTap}) =>
         TextButton(
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF7185A9),
-            minimumSize: const Size(0, 32),
+            foregroundColor: tone(
+              const Color(0xFF7185A9),
+              scheme.onSurfaceVariant,
+            ),
+            minimumSize: const Size(44, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             textStyle: const TextStyle(fontSize: 11),
@@ -78,7 +86,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
 
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
-      backgroundColor: Colors.white,
+      backgroundColor: tone(Colors.white, scheme.surface),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ConstrainedBox(
         key: const ValueKey('friend-profile-dialog'),
@@ -90,13 +98,13 @@ class ContactFriendProfileSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(13, 12, 13, 10),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Thông tin bạn bè',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
-                        color: Color(0xFF182947),
+                        color: tone(const Color(0xFF182947), scheme.onSurface),
                       ),
                     ),
                   ),
@@ -104,10 +112,16 @@ class ContactFriendProfileSheet extends StatelessWidget {
                     key: const ValueKey('friend-profile-close'),
                     tooltip: 'Đóng hồ sơ bạn bè',
                     style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFEEF2FA),
-                      foregroundColor: const Color(0xFF415679),
-                      fixedSize: const Size(32, 32),
-                      minimumSize: const Size(32, 32),
+                      backgroundColor: tone(
+                        const Color(0xFFEEF2FA),
+                        scheme.surfaceContainer,
+                      ),
+                      foregroundColor: tone(
+                        const Color(0xFF415679),
+                        scheme.onSurfaceVariant,
+                      ),
+                      fixedSize: const Size(44, 44),
+                      minimumSize: const Size(44, 44),
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -130,8 +144,10 @@ class ContactFriendProfileSheet extends StatelessWidget {
                       vertical: 18,
                     ),
                     decoration: BoxDecoration(
-                      color: socoSurfaceMuted,
-                      border: Border.all(color: socoLine),
+                      color: tone(socoSurfaceMuted, scheme.surfaceContainer),
+                      border: Border.all(
+                        color: tone(socoLine, scheme.outlineVariant),
+                      ),
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Column(
@@ -148,8 +164,8 @@ class ContactFriendProfileSheet extends StatelessWidget {
                         const SizedBox(height: 7),
                         Text(
                           name,
-                          style: const TextStyle(
-                            color: socoNavy,
+                          style: TextStyle(
+                            color: tone(socoNavy, scheme.onSurface),
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
                           ),
@@ -171,8 +187,11 @@ class ContactFriendProfileSheet extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             color: person['online'] == true && !blocked
-                                ? const Color(0xFF00A86E)
-                                : const Color(0xFF798AAB),
+                                ? tone(const Color(0xFF00A86E), scheme.tertiary)
+                                : tone(
+                                    const Color(0xFF798AAB),
+                                    scheme.onSurfaceVariant,
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -192,15 +211,6 @@ class ContactFriendProfileSheet extends StatelessWidget {
                                   ? null
                                   : () async {
                                       try {
-                                        if (!api.isDemo) {
-                                          await showCallSurface(
-                                            context,
-                                            api: api,
-                                            conversation: const {},
-                                            video: false,
-                                          );
-                                          return;
-                                        }
                                         final conversation = object(
                                           await api.request(
                                             'POST',
@@ -232,40 +242,52 @@ class ContactFriendProfileSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Divider(color: Color(0xFFE7EDF7), height: 1),
+                  Divider(
+                    color: tone(const Color(0xFFE7EDF7), scheme.outlineVariant),
+                    height: 1,
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Thông tin bạn bè',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
-                            color: Color(0xFF182947),
+                            color: tone(
+                              const Color(0xFF182947),
+                              scheme.onSurface,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 9),
                         _info(
+                          context,
                           Icons.person_outline,
                           '@${person['username'] ?? ''}',
                         ),
                         if (person['mutualGroups'] is num) ...[
                           const SizedBox(height: 9),
                           _info(
+                            context,
                             Icons.people_outline,
                             '${person['mutualGroups']} nhóm chung',
                           ),
                         ],
                         if (note.isNotEmpty) ...[
                           const SizedBox(height: 9),
-                          _info(Icons.favorite_border, note),
+                          _info(context, Icons.favorite_border, note),
                         ],
                         const SizedBox(height: 9),
                         InkWell(
                           onTap: onViewProfile,
-                          child: _info(Icons.person_outline, 'Xem hồ sơ'),
+                          child: _info(
+                            context,
+                            Icons.person_outline,
+                            'Xem hồ sơ',
+                          ),
                         ),
                       ],
                     ),
@@ -274,20 +296,26 @@ class ContactFriendProfileSheet extends StatelessWidget {
                     margin: const EdgeInsets.only(top: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5F7FB),
+                      color: tone(
+                        const Color(0xFFF5F7FB),
+                        scheme.surfaceContainer,
+                      ),
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(
                               Icons.more_horiz,
                               size: 20,
-                              color: Color(0xFF697EA4),
+                              color: tone(
+                                const Color(0xFF697EA4),
+                                scheme.onSurfaceVariant,
+                              ),
                             ),
-                            SizedBox(width: 9),
+                            const SizedBox(width: 9),
                             Text(
                               'Tùy chọn',
                               style: TextStyle(
@@ -337,16 +365,29 @@ class ContactFriendProfileSheet extends StatelessWidget {
     );
   }
 
-  Widget _info(IconData icon, String label) => Row(
-    children: [
-      Icon(icon, size: 19, color: socoBlue),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: Color(0xFF30415F)),
+  Widget _info(BuildContext context, IconData icon, String label) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Row(
+      children: [
+        AppIcon(
+          icon,
+          size: 19,
+          color: dark ? theme.colorScheme.secondary : socoBlue,
         ),
-      ),
-    ],
-  );
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: dark
+                  ? theme.colorScheme.onSurface
+                  : const Color(0xFF30415F),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

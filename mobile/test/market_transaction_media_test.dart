@@ -1,8 +1,8 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/features/market/presentation/market_screen.dart';
-import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/features/market/market.dart';
 
 class _TransactionBrowseFixture extends Api {
   _TransactionBrowseFixture(this.demo);

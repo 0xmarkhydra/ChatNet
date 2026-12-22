@@ -288,7 +288,6 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final checkedUsername = match;
     return AlertDialog(
       insetPadding: mode == 'mine'
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
@@ -406,13 +405,6 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                 TextField(
                   controller: controller,
                   keyboardType: TextInputType.url,
-                  onChanged: (_) {
-                    if (match.isEmpty && message.isEmpty) return;
-                    setState(() {
-                      match = '';
-                      message = '';
-                    });
-                  },
                   onSubmitted: (_) => _read(),
                   decoration: InputDecoration(
                     labelText: 'Link hồ sơ Sovo',
@@ -427,7 +419,7 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
-                  child: checkedUsername.isEmpty
+                  child: match.isEmpty
                       ? FilledButton.icon(
                           onPressed: _read,
                           icon: const Icon(Icons.search_rounded),
@@ -435,12 +427,11 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                         )
                       : FilledButton.icon(
                           onPressed: () {
-                            if (match != checkedUsername) return;
                             Navigator.pop(context);
-                            widget.onConnect(checkedUsername);
+                            widget.onConnect(match);
                           },
                           icon: const Icon(Icons.person_add_alt_1_rounded),
-                          label: Text('Kết nối @$checkedUsername'),
+                          label: Text('Kết nối @$match'),
                         ),
                 ),
               ],

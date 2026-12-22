@@ -72,6 +72,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
+	mux.Handle("GET /api/feed/discover/posts", session(s.discoverPosts))
 	mux.Handle("POST /api/posts/nearby", session(s.nearbyPosts))
 	mux.Handle("PUT /api/feed/topics/merge", session(s.mergeTopic))
 	mux.Handle("GET /api/feed/topics", session(s.listTopics))

@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -5,7 +6,6 @@ import '../localization.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
 import 'chat_rich_media.dart';
-import '../core/widgets/app_icon.dart';
 
 /// Topic list beneath the shared group header. The parent owns search,
 /// permission checks and conversation navigation.

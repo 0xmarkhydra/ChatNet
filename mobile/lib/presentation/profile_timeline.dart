@@ -157,7 +157,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     ];
     return Container(
       key: const ValueKey('profile-timeline'),
-      color: Colors.white,
+      color: Theme.of(context).brightness == Brightness.dark
+          ? Theme.of(context).scaffoldBackgroundColor
+          : Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,7 +330,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       style: OutlinedButton.styleFrom(
                         alignment: Alignment.centerLeft,
                         foregroundColor: socoMuted,
-                        side: const BorderSide(color: socoLine),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                         shape: const StadiumBorder(),
                       ),
                       child: Text(tr(context, 'feed.threadPrompt')),
@@ -400,7 +404,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   key: ValueKey('profile-post-${post['id']}'),
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 10),
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(
                     side: const BorderSide(color: socoLine),
                     borderRadius: BorderRadius.circular(14),
@@ -584,17 +588,25 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
           (item['url']?.toString().isNotEmpty ?? false),
       orElse: () => const <String, dynamic>{},
     );
-    const fallback = ColoredBox(
-      color: socoSoftBlue,
-      child: Center(child: AppIcon(LucideIcons.bookmark, color: socoBlue)),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final fallback = ColoredBox(
+      color: dark ? colors.surfaceContainer : socoSoftBlue,
+      child: Center(
+        child: AppIcon(
+          LucideIcons.bookmark,
+          color: dark ? colors.secondary : socoBlue,
+        ),
+      ),
     );
 
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      color: Colors.white,
+      color: dark ? colors.surface : Colors.white,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: socoLine),
+        side: BorderSide(color: dark ? colors.outlineVariant : socoLine),
         borderRadius: BorderRadius.circular(14),
       ),
       clipBehavior: Clip.antiAlias,
@@ -631,16 +643,19 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                           : content,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: socoNavy,
+                        color: dark ? colors.onSurface : socoNavy,
                       ),
                     ),
                     Text(
                       author,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: socoMuted),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: dark ? colors.onSurfaceVariant : socoMuted,
+                      ),
                     ),
                   ],
                 ),

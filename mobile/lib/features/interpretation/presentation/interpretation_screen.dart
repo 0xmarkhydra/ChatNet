@@ -6,10 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
-import '../../../core/widgets/app_icon.dart';
 import '../data/interpretation_speech.dart';
 import '../data/ambient_live.dart';
 import '../data/interpretation_playback.dart';
@@ -17,7 +17,51 @@ import '../data/interpretation_languages.dart';
 import '../data/interpretation_preview.dart';
 
 part 'live_interpretation.dart';
-part 'interpretation_transcript.dart';
+
+const _languages = interpretationLanguages;
+
+class _Segment {
+  _Segment(
+    this.original,
+    this.source,
+    this.target,
+    this.self, {
+    this.translation,
+    this.unknown = false,
+    this.byLanguage = false,
+  });
+  String original;
+  String source, target;
+  bool self, unknown;
+  final bool byLanguage;
+  String? translation;
+  bool failed = false;
+  Json toJson() => {
+    'original': original,
+    'source': source,
+    'target': target,
+    'self': self,
+    'byLanguage': byLanguage,
+    'translation': translation,
+  };
+  static _Segment? fromJson(dynamic raw) {
+    if (raw is! Map ||
+        raw['original'] is! String ||
+        raw['translation'] is! String ||
+        !_languages.containsKey(raw['source']) ||
+        !_languages.containsKey(raw['target'])) {
+      return null;
+    }
+    return _Segment(
+      raw['original'] as String,
+      raw['source'] as String,
+      raw['target'] as String,
+      raw['self'] == true,
+      translation: raw['translation'] as String,
+      byLanguage: raw['byLanguage'] == true,
+    );
+  }
+}
 
 /// The in-person interpreter is independent from call translation settings.
 /// Device recognition is turn-based; continuous mode restarts short sessions.
@@ -56,6 +100,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   bool get _voiceSupported => canDistinguishSpeakers(_source, _target);
   bool get _voiceMode => _auto && _preferVoice && _voiceSupported;
   String? _calibration;
+  String get _calibrationKey => switch (_calibration) {
+    'self' => 'calls.ambientVoiceSelf',
+    'other' => 'calls.ambientVoiceOther',
+    'checking' => 'calls.ambientVoiceChecking',
+    'uncertain' => 'calls.ambientVoiceUncertain',
+    _ => 'calls.ambientVoiceReady',
+  };
   bool _active = false, _speaking = false, _self = false, _connecting = false;
   AmbientLive? _live;
   final _liveOpen = <String, _Segment>{};
@@ -82,6 +133,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return id is int && id > 0 ? 'chatnet.interpretation.history.$id' : null;
   }
 
+  double _readSpeed = 1;
+
+  /// AI-003: the chosen mode and language pair survive the next session.
+  String? get _prefsKey {
+    final id = widget.api.user['id'];
+    return id is int && id > 0 ? 'chatnet.interpretation.prefs.$id' : null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +156,55 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _target = pair.$2;
     }
     WidgetsBinding.instance.addObserver(this);
+    if (!_liveDialog) unawaited(_restorePrefs());
+  }
+
+  bool get _settingsLocked =>
+      _active || _speaking || _connecting || _stopping != null;
+
+  Future<void> _restorePrefs() async {
+    final key = _prefsKey;
+    if (key == null) return;
+    try {
+      final raw = await widget.api.storage.read(key: key);
+      if (raw == null || !mounted || _disposed || _settingsLocked) return;
+      final saved = jsonDecode(raw);
+      if (saved is! Map) return;
+      final mode = saved['mode'];
+      const modes = ['auto', 'conversation', 'listen'];
+      if (mode is! String || !modes.contains(mode)) return;
+      final source = saved['source'], target = saved['target'];
+      if (source is! String || target is! String) return;
+      final pair = interpretationPair(mode, source, target);
+      final speed = (saved['readSpeed'] as num?)?.toDouble();
+      _update(() {
+        _mode = mode;
+        _source = pair.$1;
+        _target = pair.$2;
+        if (interpretationReadSpeeds.contains(speed)) _readSpeed = speed!;
+      });
+    } catch (_) {
+      /* Defaults stay when local storage is unavailable or malformed. */
+    }
+  }
+
+  void _savePrefs() {
+    if (_liveDialog) return;
+    final key = _prefsKey;
+    if (key == null) return;
+    unawaited(
+      widget.api.storage
+          .write(
+            key: key,
+            value: jsonEncode({
+              'mode': _mode,
+              'source': _source,
+              'target': _target,
+              'readSpeed': _readSpeed,
+            }),
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   void _update(VoidCallback fn, {bool followTranscript = false}) {
@@ -246,6 +354,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             'speaker_calibration' ||
             'speaker_sample_timeout' => 'calls.ambientVoiceCalibrationError',
             'speaker_busy' => 'calls.ambientBusy',
+            // AI-014/016: say plainly that a usage limit was reached.
+            'rate_limited' || 'quota_exceeded' => 'calls.ambientLimit',
             'speaker_provider' ||
             'provider_unavailable' ||
             'backend_missing' => 'calls.ambientVoiceProviderError',
@@ -459,9 +569,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       if (_pending.contains(item) && _segments.contains(item)) {
         _update(() => item.translation = text, followTranscript: true);
       }
-    } catch (_) {
+    } catch (error) {
       if (_pending.contains(item) && _segments.contains(item)) {
-        _update(() => item.failed = true);
+        _update(() {
+          item.failed = true;
+          if (error is ApiError && error.status == 429) {
+            _error = 'calls.ambientLimit';
+          }
+        });
       }
     } finally {
       _pending.remove(item);
@@ -512,6 +627,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         throw StateError('Voice unavailable');
       }
       await _tts.setLanguage(language);
+      await _tts.setSpeechRate(interpretationTtsRate(_readSpeed));
       if (!mounted || !widget.visible || generation != _playGeneration) return;
       await _tts.speak(item.translation!);
     } catch (_) {
@@ -576,6 +692,24 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     } catch (_) {
       _update(() => _error = 'calls.ambientActionError');
     }
+  }
+
+  String _historyTimestamp(Json item) {
+    final stored = item['time'];
+    final timestamp = DateTime.fromMillisecondsSinceEpoch(
+      stored is int ? stored : 0,
+    );
+    String two(int number) => number.toString().padLeft(2, '0');
+    final year = timestamp.year.toString().padLeft(4, '0');
+    final month = two(timestamp.month);
+    final day = two(timestamp.day);
+    final date = switch (UiTranslations.localeOf(context)) {
+      'en' => '$month/$day/$year',
+      'zh' || 'ja' => '$year/$month/$day',
+      'ko' => '$year. $month. $day.',
+      _ => '$day/$month/$year',
+    };
+    return '$date ${two(timestamp.hour)}:${two(timestamp.minute)}:${two(timestamp.second)}';
   }
 
   Future<void> _showHistory() async {
@@ -665,6 +799,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     }
   }
 
+  String _shortCode(String code) => switch (code) {
+    'zh-hant' => 'ZH-T',
+    'pt-pt' => 'PT-PT',
+    'tl' => 'FIL',
+    _ => code.toUpperCase(),
+  };
   bool get _canSwap =>
       interpretationOptions(_mode, true).contains(_target) &&
       interpretationOptions(_mode, false).contains(_source);
@@ -676,6 +816,25 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _target = pair.$2;
       _error = null;
     });
+    _savePrefs();
+  }
+
+  String _foldLanguage(String text) {
+    const groups = [
+      'àáạảãâầấậẩẫăằắặẳẵ',
+      'èéẹẻẽêềếệểễ',
+      'ìíịỉĩ',
+      'òóọỏõôồốộổỗơờớợởỡ',
+      'ùúụủũưừứựửữ',
+      'ỳýỵỷỹ',
+      'đ',
+    ];
+    const replacements = ['a', 'e', 'i', 'o', 'u', 'y', 'd'];
+    var folded = text.toLowerCase();
+    for (var i = 0; i < groups.length; i++) {
+      folded = folded.replaceAll(RegExp('[${groups[i]}]'), replacements[i]);
+    }
+    return folded;
   }
 
   Future<void> _pickLanguage(String label, String value, bool source) async {
@@ -923,6 +1082,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         _target = picked;
       }
     });
+    _savePrefs();
   }
 
   Widget _language(String value, String label, bool source) {
@@ -1010,7 +1170,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         ? 'calls.ambientConnecting'
         : _active
         ? (_voiceMode
-              ? _calibrationKeyFor(_calibration)
+              ? _calibrationKey
               : _auto
               ? 'calls.ambientAutoListening'
               : 'calls.listening')
@@ -1534,7 +1694,34 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       IconButton(
                         tooltip: t('calls.ambientRead'),
                         onPressed: _speaking ? null : () => _read(item),
-                        icon: const Icon(Icons.volume_up_outlined, size: 18),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                        ),
+                        icon: const AppIcon(LucideIcons.volume2, size: 18),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: t('calls.ambientReadSpeed').replaceAll(
+                          '{rate}',
+                          interpretationReadSpeedLabel(_readSpeed),
+                        ),
+                        excludeSemantics: true,
+                        child: TextButton(
+                          key: const ValueKey('interpretation-read-speed'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(44, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          onPressed: () {
+                            _update(
+                              () => _readSpeed = nextInterpretationReadSpeed(
+                                _readSpeed,
+                              ),
+                            );
+                            _savePrefs();
+                          },
+                          child: Text(interpretationReadSpeedLabel(_readSpeed)),
+                        ),
                       ),
                     ],
                   )
@@ -1548,6 +1735,19 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
     );
   }
 
@@ -1600,7 +1800,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       tooltip: t('calls.ambientSwap'),
       style: IconButton.styleFrom(
         backgroundColor: colors.surfaceContainerLow,
-        foregroundColor: colors.primary,
+        foregroundColor: colors.brightness == Brightness.dark
+            ? colors.secondary
+            : colors.primary,
         fixedSize: const Size(40, 40),
         minimumSize: const Size(40, 40),
         padding: EdgeInsets.zero,
@@ -1613,15 +1815,17 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       onPressed:
           _active || _speaking || _connecting || _stopping != null || !_canSwap
           ? null
-          : () => _update(() {
-              final source = _source;
-              _source = _target;
-              _target = source;
-            }),
+          : () {
+              _update(() {
+                final source = _source;
+                _source = _target;
+                _target = source;
+              });
+              _savePrefs();
+            },
       icon: Icon(wide ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded),
     );
     return _panel(
-      context,
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1845,7 +2049,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(0, 30),
+                minimumSize: const Size(44, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: _privacy,
@@ -1868,6 +2072,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     double minBodyHeight = 120,
   }) {
     final colors = Theme.of(context).colorScheme;
+    final accent = colors.brightness == Brightness.dark
+        ? colors.secondary
+        : colors.primary;
     final body = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: ColoredBox(
@@ -1889,10 +2096,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             color: colors.primary.withValues(alpha: .14),
                           ),
                         ),
-                        child: Icon(
+                        child: AppIcon(
                           Icons.translate_rounded,
+                          key: const ValueKey(
+                            'interpretation-transcript-empty-icon',
+                          ),
                           size: wide ? 46 : 28,
-                          color: colors.primary,
+                          color: accent,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1942,7 +2152,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           Text(
                             t('calls.listening'),
                             style: TextStyle(
-                              color: colors.primary,
+                              color: accent,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1978,7 +2188,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       ),
     );
     return _panel(
-      context,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2103,7 +2312,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       ),
     );
     return _panel(
-      context,
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2151,7 +2359,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (_liveDialog) return _liveView();
+    if (widget.liveTarget != null) return _liveView();
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2163,7 +2371,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             MediaQuery.textScalerOf(context).scale(14) >= 21;
         final padding = wide ? 12.0 : 6.0;
         final header = _panel(
-          context,
           Row(
             children: [
               Container(
@@ -2302,6 +2509,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                               _settingsExpanded
                                                   ? LucideIcons.chevronUp
                                                   : LucideIcons.chevronDown,
+                                              size: 18,
                                             ),
                                             label: Text(
                                               '${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}',
@@ -2340,7 +2548,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   @override
   void dispose() {
     _disposed = true;
-    _reconnect?.cancel();
     _preview.reset(notify: false);
     final live = _live;
     if (live != null) unawaited(live.stop());
@@ -2358,3 +2565,18 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     super.dispose();
   }
 }
+
+/// AI-011: read-aloud speeds shown to people, in tap order.
+const interpretationReadSpeeds = <double>[0.75, 1, 1.25];
+
+double nextInterpretationReadSpeed(double current) {
+  final index = interpretationReadSpeeds.indexOf(current);
+  final next = (index + 1) % interpretationReadSpeeds.length;
+  return interpretationReadSpeeds[next];
+}
+
+/// flutter_tts uses 0.5 as the normal rate on iOS and Android.
+double interpretationTtsRate(double speed) => 0.5 * speed;
+
+String interpretationReadSpeedLabel(double speed) =>
+    '${speed == speed.roundToDouble() ? speed.toInt() : speed}×';
