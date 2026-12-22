@@ -71,7 +71,7 @@ class _IsolatedInvitesApi extends DemoApi {
 }
 
 void main() {
-  testWidgets('friends scroll hides and restores the header and dock', (
+  testWidgets('friends controls slide while both tabs stay usable', (
     tester,
   ) async {
     final api = DemoApi();
@@ -87,19 +87,48 @@ void main() {
       });
     }
     await openContacts(tester, api);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
     final list = find.byKey(const ValueKey('contacts-friends-scroll'));
-    final header = find.byKey(const ValueKey('contacts-compact-header'));
+    final search = find.byKey(const ValueKey('contacts-search-open'));
+    final friends = find.byKey(const ValueKey('contacts-tab-0'));
+    final invites = find.byKey(const ValueKey('contacts-tab-2'));
+    final start = tester.getTopLeft(search).dy;
     final dock = find.byKey(const ValueKey('nav-contacts')).hitTestable();
-    expect(header, findsOneWidget);
     expect(dock, findsOneWidget);
     await tester.drag(list, const Offset(0, -240));
-    await tester.pumpAndSettle();
-    expect(header, findsNothing);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final middle = tester.getTopLeft(search).dy;
+    expect(middle, lessThan(start));
+    expect(friends.hitTestable(), findsOneWidget);
+    expect(invites.hitTestable(), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getTopLeft(search).dy, lessThan(middle));
+    expect(search.hitTestable(), findsNothing);
+    expect(friends.hitTestable(), findsOneWidget);
+    expect(invites.hitTestable(), findsOneWidget);
     expect(dock, findsNothing);
     await tester.drag(list, const Offset(0, 80));
-    await tester.pumpAndSettle();
-    expect(header, findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getTopLeft(search).dy, closeTo(start, 0.1));
     expect(dock, findsOneWidget);
+    await tester.drag(list, const Offset(0, -240));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(invites);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const ValueKey('invitation-sent')), findsOneWidget);
+    await tester.tap(friends);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(list, findsOneWidget);
   });
 
   testWidgets('Contacts stay usable when invitations need a retry', (

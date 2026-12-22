@@ -730,6 +730,29 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       );
     }
 
+    final collapsed = contactTab == 0 && widget.mobileChromeHidden;
+    Widget slidingControls(List<Widget> children) => ClipRect(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: collapsed ? 0.0 : 1.0),
+        builder: (context, value, child) => Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: value,
+          child: child,
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 540),
+        curve: Curves.easeInOutCubic,
+        child: IgnorePointer(
+          ignoring: collapsed,
+          child: ExcludeSemantics(
+            excluding: collapsed,
+            child: Column(mainAxisSize: MainAxisSize.min, children: children),
+          ),
+        ),
+      ),
+    );
+
     return ColoredBox(
       key: const ValueKey('contacts-compact-header'),
       color: canvas,
@@ -738,256 +761,263 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              height: 44,
-              child: Row(
-                children: [
-                  if (!primary)
-                    IconButton(
-                      tooltip: tr(context, 'ui.back'),
-                      onPressed: () => _selectContactTab(0),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      color: navy,
-                    ),
-                  Expanded(
-                    child: Text(
-                      primary
-                          ? tr(context, 'nav.contactsTab')
-                          : tabs[contactTab],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: navy,
-                        letterSpacing: -.4,
-                      ),
-                    ),
-                  ),
-                  if (primary)
-                    IconButton.outlined(
-                      style: IconButton.styleFrom(
-                        backgroundColor: panel,
-                        side: BorderSide(color: line),
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
-                      tooltip: tr(context, 'contacts.scanQr'),
-                      onPressed: widget.onScanQr,
-                      icon: AppIcon(LucideIcons.qrCode, size: 18, color: navy),
-                    ),
-                  PopupMenuButton<int>(
-                    tooltip: tr(context, 'ui.add'),
-                    offset: const Offset(0, 46),
-                    color: panel,
-                    surfaceTintColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    onSelected: _selectContactTab,
-                    itemBuilder: (_) => [
-                      for (final index in const [1, 3, 4, 5])
-                        PopupMenuItem<int>(
-                          value: index,
-                          child: Text(tabs[index]),
-                        ),
-                    ],
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: panel,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: line),
-                      ),
-                      child: const AppIcon(
-                        LucideIcons.compass,
-                        size: 20,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: tr(context, 'contacts.addFriend'),
-                    child: Semantics(
-                      button: true,
-                      child: Material(
-                        color: socoBlue,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          key: const ValueKey('contacts-add-friend'),
-                          customBorder: const CircleBorder(),
-                          onTap: widget.onAddFriend,
-                          child: const SizedBox.square(
-                            dimension: 44,
-                            child: AppIcon(
-                              Icons.person_add_alt_1_rounded,
-                              size: 19,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (primary) ...[
-              const SizedBox(height: 8),
-              InkWell(
-                key: const ValueKey('contacts-search-open'),
-                borderRadius: BorderRadius.circular(22),
-                onTap: widget.onSearchRequested,
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: panel,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: line),
-                  ),
-                  child: Row(
-                    children: [
-                      SocoIcon(SocoIconType.search, size: 19),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          tr(context, 'contacts.searchFriends'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, color: muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Row(
+            slidingControls([
+              SizedBox(
+                height: 44,
+                child: Row(
                   children: [
+                    if (!primary)
+                      IconButton(
+                        tooltip: tr(context, 'ui.back'),
+                        onPressed: () => _selectContactTab(0),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        color: navy,
+                      ),
                     Expanded(
                       child: Text(
-                        'Đang hoạt động (${onlineFriends.length})',
+                        primary
+                            ? tr(context, 'nav.contactsTab')
+                            : tabs[contactTab],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 24,
                           fontWeight: FontWeight.w800,
+                          color: navy,
+                          letterSpacing: -.4,
+                        ),
+                      ),
+                    ),
+                    if (primary)
+                      IconButton.outlined(
+                        style: IconButton.styleFrom(
+                          backgroundColor: panel,
+                          side: BorderSide(color: line),
+                        ),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 44,
+                          height: 44,
+                        ),
+                        tooltip: tr(context, 'contacts.scanQr'),
+                        onPressed: widget.onScanQr,
+                        icon: AppIcon(
+                          LucideIcons.qrCode,
+                          size: 18,
                           color: navy,
                         ),
                       ),
-                    ),
-                    InkWell(
-                      key: const ValueKey('contacts-online-all'),
-                      onTap: () => setState(
-                        () => friendFilter = FriendListFilter.online,
+                    PopupMenuButton<int>(
+                      tooltip: tr(context, 'ui.add'),
+                      offset: const Offset(0, 46),
+                      color: panel,
+                      surfaceTintColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Text(
-                        tr(context, 'ui.viewAll'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: accent,
+                      onSelected: _selectContactTab,
+                      itemBuilder: (_) => [
+                        for (final index in const [1, 3, 4, 5])
+                          PopupMenuItem<int>(
+                            value: index,
+                            child: Text(tabs[index]),
+                          ),
+                      ],
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: panel,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: line),
+                        ),
+                        child: const AppIcon(
+                          LucideIcons.compass,
+                          size: 20,
+                          color: socoBlue,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: tr(context, 'contacts.addFriend'),
+                      child: Semantics(
+                        button: true,
+                        child: Material(
+                          color: socoBlue,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: const ValueKey('contacts-add-friend'),
+                            customBorder: const CircleBorder(),
+                            onTap: widget.onAddFriend,
+                            child: const SizedBox.square(
+                              dimension: 44,
+                              child: AppIcon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 19,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
+              ),
+              if (primary) ...[
                 const SizedBox(height: 8),
-                SizedBox(
-                  height: 56 + MediaQuery.textScalerOf(context).scale(14),
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
+                InkWell(
+                  key: const ValueKey('contacts-search-open'),
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: widget.onSearchRequested,
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: panel,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: line),
+                    ),
+                    child: Row(
+                      children: [
+                        SocoIcon(SocoIconType.search, size: 19),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            tr(context, 'contacts.searchFriends'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14, color: muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 14),
-                        child: SizedBox(
-                          width: 52,
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: socoBlue,
-                                    width: 1.4,
-                                  ),
-                                ),
-                                child: const AppIcon(
-                                  LucideIcons.plus,
-                                  color: socoBlue,
-                                ),
-                              ),
-                              SizedBox(height: 3),
-                              Text(
-                                tr(context, 'contacts.addStory'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w700,
-                                  color: accent,
-                                ),
-                              ),
-                            ],
+                      Expanded(
+                        child: Text(
+                          'Đang hoạt động (${onlineFriends.length})',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: navy,
                           ),
                         ),
                       ),
-                      for (final f in onlineFriends)
+                      InkWell(
+                        key: const ValueKey('contacts-online-all'),
+                        onTap: () => setState(
+                          () => friendFilter = FriendListFilter.online,
+                        ),
+                        child: Text(
+                          tr(context, 'ui.viewAll'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 56 + MediaQuery.textScalerOf(context).scale(14),
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
                         Padding(
                           padding: const EdgeInsets.only(right: 14),
-                          child: InkWell(
-                            onTap: () => _message(f),
-                            child: SizedBox(
-                              width: 52,
-                              child: Column(
-                                children: [
-                                  UserAvatar(
-                                    name: f['displayName']?.toString() ?? '',
-                                    username: f['username']?.toString(),
-                                    imageUrl: f['avatarUrl']?.toString(),
-                                    circular: true,
-                                    size: 46,
-                                    fetchProfileImage: false,
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    (f['displayName']?.toString() ?? '')
-                                        .split(' ')
-                                        .last,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.2,
-                                      color: dark
-                                          ? SocoDarkColors.muted
-                                          : const Color(0xFF475569),
+                          child: SizedBox(
+                            width: 52,
+                            child: Column(
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: socoBlue,
+                                      width: 1.4,
                                     ),
                                   ),
-                                ],
-                              ),
+                                  child: const AppIcon(
+                                    LucideIcons.plus,
+                                    color: socoBlue,
+                                  ),
+                                ),
+                                SizedBox(height: 3),
+                                Text(
+                                  tr(context, 'contacts.addStory'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                    ],
+                        for (final f in onlineFriends)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 14),
+                            child: InkWell(
+                              onTap: () => _message(f),
+                              child: SizedBox(
+                                width: 52,
+                                child: Column(
+                                  children: [
+                                    UserAvatar(
+                                      name: f['displayName']?.toString() ?? '',
+                                      username: f['username']?.toString(),
+                                      imageUrl: f['avatarUrl']?.toString(),
+                                      circular: true,
+                                      size: 46,
+                                      fetchProfileImage: false,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      (f['displayName']?.toString() ?? '')
+                                          .split(' ')
+                                          .last,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.2,
+                                        color: dark
+                                            ? SocoDarkColors.muted
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
+                const SizedBox(height: 8),
               ],
-              const SizedBox(height: 8),
+            ]),
+            if (primary)
               Row(
                 children: [
                   segment('Bạn bè', 0, count: friends.length),
                   segment('Lời mời', 2, count: incomingCount, alert: true),
                 ],
               ),
-            ],
           ],
         ),
       ),
@@ -1022,10 +1052,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           : socoCanvas,
       child: Column(
         children: [
-          if (compact) ...[
-            if (contactTab != 0 || !widget.mobileChromeHidden)
-              _compactContactsHeader(tabs, incomingCount),
-          ] else
+          if (compact)
+            _compactContactsHeader(tabs, incomingCount)
+          else
             Container(
               width: double.infinity,
               padding: compact
