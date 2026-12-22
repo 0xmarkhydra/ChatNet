@@ -661,12 +661,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final navy = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
     final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
     final panel = dark ? SocoDarkColors.surface : Colors.white;
     final line = dark ? SocoDarkColors.line : const Color(0xFFE2E8F0);
-    final accent = dark ? SocoDarkColors.accentText : socoBlue;
-    final onlineFriends = friends.where((f) => f['online'] == true).toList();
     final primary = contactTab == 0 || contactTab == 2;
 
     final collapsed = contactTab == 0 && widget.mobileChromeHidden;
@@ -776,124 +773,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         )
                       : null,
                 ),
-                if (primary) ...[
-                  if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Đang hoạt động (${onlineFriends.length})',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: navy,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          key: const ValueKey('contacts-online-all'),
-                          onTap: () => setState(
-                            () => friendFilter = FriendListFilter.online,
-                          ),
-                          child: Text(
-                            tr(context, 'ui.viewAll'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: accent,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 56 + MediaQuery.textScalerOf(context).scale(14),
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 14),
-                            child: SizedBox(
-                              width: 52,
-                              child: Column(
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: socoBlue,
-                                        width: 1.4,
-                                      ),
-                                    ),
-                                    child: const AppIcon(
-                                      LucideIcons.plus,
-                                      color: socoBlue,
-                                    ),
-                                  ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    tr(context, 'contacts.addStory'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w700,
-                                      color: accent,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          for (final f in onlineFriends)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 14),
-                              child: InkWell(
-                                onTap: () => _message(f),
-                                child: SizedBox(
-                                  width: 52,
-                                  child: Column(
-                                    children: [
-                                      UserAvatar(
-                                        name:
-                                            f['displayName']?.toString() ?? '',
-                                        username: f['username']?.toString(),
-                                        imageUrl: f['avatarUrl']?.toString(),
-                                        circular: true,
-                                        size: 46,
-                                        fetchProfileImage: false,
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        (f['displayName']?.toString() ?? '')
-                                            .split(' ')
-                                            .last,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          height: 1.2,
-                                          color: dark
-                                              ? SocoDarkColors.muted
-                                              : const Color(0xFF475569),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                ],
+                if (primary) const SizedBox(height: 8),
               ]),
             ),
             if (primary)
