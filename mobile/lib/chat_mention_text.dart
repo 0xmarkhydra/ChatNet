@@ -116,6 +116,10 @@ class ChatMentionText extends StatelessWidget {
         children.addAll(_plainOrLinks(part.text));
       }
     }
-    return Text.rich(TextSpan(children: children), style: style);
+    return Text.rich(
+      TextSpan(children: children),
+      style: style,
+      textWidthBasis: TextWidthBasis.longestLine,
+    );
   }
 }

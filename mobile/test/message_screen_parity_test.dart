@@ -291,61 +291,61 @@ void main() {
     });
   }
 
-  testWidgets('chat keeps a distinct composer and identity opens information', (
-    tester,
-  ) async {
-    final api = DemoApi();
-    api.preferences['autoTranslate'] = false;
-    api.rooms.firstWhere((room) => room['id'] == 2)['wallpaper'] = 'sand';
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
-    await tester.pumpAndSettle();
-    final header = find.byKey(const ValueKey('conversation-header'));
-    final composer = find.byKey(const ValueKey('conversation-composer'));
-    expect(tester.widget<Container>(header).decoration, isNull);
-    final wallpaper = tester
-        .widget<ColoredBox>(
-          find.ancestor(of: header, matching: find.byType(ColoredBox)).first,
-        )
-        .color;
-    expect(wallpaper, const Color(0xFFF7ECDA));
-    final decoration =
-        tester.widget<Container>(composer).decoration as BoxDecoration;
-    expect(
-      decoration.color,
-      Theme.of(tester.element(composer)).colorScheme.surface,
-    );
-    expect(decoration.color, isNot(wallpaper));
-    expect(decoration.border, isNotNull);
-    final input = tester.widget<TextField>(
-      find.byKey(const ValueKey('composer-message-input')),
-    );
-    expect(input.decoration!.fillColor, isNot(wallpaper));
+  testWidgets(
+    'chat composer follows the wallpaper and identity opens information',
+    (tester) async {
+      final api = DemoApi();
+      api.preferences['autoTranslate'] = false;
+      api.rooms.firstWhere((room) => room['id'] == 2)['wallpaper'] = 'sand';
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('conversation-header'));
+      final composer = find.byKey(const ValueKey('conversation-composer'));
+      expect(tester.widget<Container>(header).decoration, isNull);
+      final wallpaper = tester
+          .widget<ColoredBox>(
+            find.ancestor(of: header, matching: find.byType(ColoredBox)).first,
+          )
+          .color;
+      expect(wallpaper, const Color(0xFFF7ECDA));
+      final decoration =
+          tester.widget<Container>(composer).decoration as BoxDecoration;
+      expect(decoration.color, wallpaper);
+      expect(decoration.border, isNull);
+      final input = tester.widget<TextField>(
+        find.byKey(const ValueKey('composer-message-input')),
+      );
+      expect(input.decoration!.fillColor, isNot(wallpaper));
 
-    final back = find.byTooltip('Quay lại').hitTestable();
-    expect(tester.getSize(back).width, greaterThanOrEqualTo(44));
-    expect(tester.getSize(back).height, greaterThanOrEqualTo(44));
-    final identity = find.byKey(const ValueKey('chat-more-actions'));
-    final avatar = find.descendant(
-      of: identity,
-      matching: find.byType(ConversationAvatarView),
-    );
-    expect(avatar, findsOneWidget);
-    expect(tester.getRect(back).overlaps(tester.getRect(avatar)), isFalse);
-    final name = find
-        .descendant(of: identity, matching: find.text('Linh Nguyễn'))
-        .hitTestable();
-    expect(tester.widget<InkWell>(identity).onTap, isNotNull);
-    expect(find.byKey(const ValueKey('composer-voice-action')), findsOneWidget);
-    await tester.tap(name);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('chat-info-panel')), findsOneWidget);
-    expect(tester.takeException(), isNull);
+      final back = find.byTooltip('Quay lại').hitTestable();
+      expect(tester.getSize(back).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(back).height, greaterThanOrEqualTo(44));
+      final identity = find.byKey(const ValueKey('chat-more-actions'));
+      final avatar = find.descendant(
+        of: identity,
+        matching: find.byType(ConversationAvatarView),
+      );
+      expect(avatar, findsOneWidget);
+      expect(tester.getRect(back).overlaps(tester.getRect(avatar)), isFalse);
+      final name = find
+          .descendant(of: identity, matching: find.text('Linh Nguyễn'))
+          .hitTestable();
+      expect(tester.widget<InkWell>(identity).onTap, isNotNull);
+      expect(
+        find.byKey(const ValueKey('composer-voice-action')),
+        findsOneWidget,
+      );
+      await tester.tap(name);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat-info-panel')), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-    // Unmount before letting outstanding DemoApi requests finish.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 350));
-  });
+      // Unmount before letting outstanding DemoApi requests finish.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
+    },
+  );
 
   testWidgets('channel photo editor removes only the selected channel avatar', (
     tester,
@@ -551,10 +551,7 @@ void main() {
           findsNothing,
         );
       }
-      expect(
-        find.descendant(of: bubble(22), matching: find.text('Đã xem')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('chat-seen-22')), findsOneWidget);
       final portrait = tester.widget<UserAvatar>(avatar(23));
       expect(portrait.circular, isTrue);
       expect(portrait.size, 28);
@@ -831,7 +828,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
-    expect(find.byKey(const ValueKey('composer-file-action')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-file-action')), findsNothing);
     await tester.tap(find.byTooltip('Tùy chọn khác'));
     await tester.pumpAndSettle();
     final menu = find.byKey(const ValueKey('composer-menu-panel'));

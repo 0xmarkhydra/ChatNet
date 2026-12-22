@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -771,6 +772,7 @@ void main() {
     await tester.ensureVisible(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
     final messageMember = find.widgetWithText(ListTile, 'Nhắn tin');
     expect(messageMember.hitTestable(), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../theme.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 
@@ -23,7 +24,7 @@ class PendingMessageDelivery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final color = failed ? SocoTokens.danger : style?.color;
+    final color = failed ? SocoTokens.danger : socoMuted;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
