@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/theme.dart';
 
 import 'support/chat_gesture_harness.dart';
+import 'support/light_theme.dart';
 
 const _input = ValueKey('composer-message-input');
 const _voice = ValueKey('composer-voice-action');
@@ -90,9 +91,8 @@ void main() {
     await closeChat(tester);
   });
 
-  testWidgets('status and sender name do not follow the dark theme text', (
-    tester,
-  ) async {
+  testWidgets('status and sender name use the muted colour', (tester) async {
+    useLightTheme();
     final api = RecordingApi();
     api.rooms.firstWhere((item) => item['id'] == 1)['hasTopics'] = false;
     api.channels[1]!.removeWhere((channel) => channel['id'] != 0);

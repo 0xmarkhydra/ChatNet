@@ -334,8 +334,10 @@ void main() {
           ),
         );
         expect(filters, findsNothing);
-        // The chat pane is light in both themes, and so is its composer.
-        expect(Theme.of(tester.element(input)).brightness, Brightness.light);
+        expect(
+          Theme.of(tester.element(input)).brightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
 
         Future<void> readable(
           Color foreground,

@@ -7,6 +7,7 @@ import 'package:soco/api.dart';
 import 'package:soco/presentation/channel_list_presenter.dart';
 import 'package:soco/presentation/conversation_avatar.dart';
 import 'package:soco/widgets.dart';
+import 'support/light_theme.dart';
 
 Future<void> openChatParityDemo(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -294,6 +295,7 @@ void main() {
   testWidgets(
     'chat composer follows the wallpaper and identity opens information',
     (tester) async {
+      useLightTheme();
       final api = DemoApi();
       api.preferences['autoTranslate'] = false;
       api.rooms.firstWhere((room) => room['id'] == 2)['wallpaper'] = 'sand';

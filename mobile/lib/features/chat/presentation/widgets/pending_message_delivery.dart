@@ -24,7 +24,11 @@ class PendingMessageDelivery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final color = failed ? SocoTokens.danger : socoMuted;
+    final color = failed
+        ? SocoTokens.danger
+        : context.sovo.isDark
+        ? context.sovo.text2
+        : socoMuted;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
