@@ -529,16 +529,20 @@ void main() {
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    expect(find.text('Ghim / Bỏ ghim tin nhắn'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ghim'), findsOneWidget);
     expect(find.text('Chuyển tiếp'), findsOneWidget);
 
-    await tester.tap(find.text('Ghim / Bỏ ghim tin nhắn'));
+    await tester.tap(find.byKey(const ValueKey('message-context-pin')));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
 
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chuyển tiếp'));
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-forward')));
     await tester.pumpAndSettle();
     expect(find.text('Tìm cá nhân hoặc nhóm'), findsOneWidget);
     await tester.tap(find.text('Alex Chen').last);

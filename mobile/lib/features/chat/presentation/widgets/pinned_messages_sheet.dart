@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../widgets.dart' show UserAvatar;
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../localization.dart';
 import 'message_pin_badge.dart';
 
 class PinnedMessagesSheet extends StatelessWidget {
@@ -22,7 +23,6 @@ class PinnedMessagesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final vi = Localizations.localeOf(context).languageCode == 'vi';
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: .68,
@@ -35,7 +35,7 @@ class PinnedMessagesSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               child: Text(
-                vi ? 'Tin nhắn đã ghim' : 'Pinned messages',
+                tr(context, 'chat.pins.title'),
                 style: Theme.of(
                   context,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -88,9 +88,10 @@ class PinnedMessagesSheet extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       message['forwarded'] == true
-                                          ? (vi
-                                                ? '$author đã chuyển tiếp một tin nhắn'
-                                                : '$author forwarded a message')
+                                          ? tr(
+                                              context,
+                                              'chat.pins.forwardedBy',
+                                            ).replaceFirst('{name}', author)
                                           : author,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -130,7 +131,7 @@ class PinnedMessagesSheet extends StatelessWidget {
                                     ),
                                     child: Text(
                                       text.isEmpty
-                                          ? (vi ? 'Tệp đính kèm' : 'Attachment')
+                                          ? tr(context, 'chat.pins.attachment')
                                           : text,
                                       maxLines: 12,
                                       overflow: TextOverflow.ellipsis,

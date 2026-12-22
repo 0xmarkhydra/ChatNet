@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/chat/presentation/widgets/pinned_messages_sheet.dart';
 
 class _PinApi extends DemoApi {
   final mutations = <(String, String)>[];
@@ -18,18 +19,26 @@ class _PinApi extends DemoApi {
   }
 }
 
+Future<void> _openRoom(WidgetTester tester, DemoApi api) async {
+  await tester.pumpWidget(SocoApp(api: api));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+  // DemoApi's independent pins read can outlast the route animation.
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  for (final (locale, expand, collapse, attachment, unpin) in [
+  for (final (locale, viewAll, title, attachment) in [
     (
       'en',
-      'View all 2 pinned messages',
-      'Collapse',
+      'View all pinned messages',
+      'Pinned messages',
       'Message with attachment',
-      'Unpin',
     ),
-    ('zh', '查看全部 2 条置顶消息', '收起', '带附件的消息', '取消置顶'),
-    ('ja', 'ピン留めした2件のメッセージをすべて表示', '折りたたむ', '添付ファイル付きメッセージ', 'ピン留めを解除'),
-    ('ko', '고정 메시지 2개 모두 보기', '접기', '첨부파일이 있는 메시지', '고정 해제'),
+    ('zh', '查看全部置顶消息', '置顶消息', '带附件的消息'),
+    ('ja', 'ピン留めをすべて表示', 'ピン留めメッセージ', '添付ファイル付きメッセージ'),
+    ('ko', '고정 메시지 모두 보기', '고정된 메시지', '첨부파일이 있는 메시지'),
   ]) {
     testWidgets('CH-02d pin controls follow $locale', (tester) async {
       tester.view.physicalSize = const Size(390, 650);
@@ -50,21 +59,23 @@ void main() {
         });
         api.pinnedMessageIds.add(id);
       }
-      await tester.pumpWidget(SocoApp(api: api));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
+      await _openRoom(tester, api);
       final panel = find.byKey(const ValueKey('conversation-pinned-panel'));
-      Finder inPanel(Finder target) =>
-          find.descendant(of: panel, matching: target);
-      expect(inPanel(find.text(expand)), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('conversation-pins-toggle')));
+      expect(
+        find.descendant(of: panel, matching: find.text(attachment)),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip(viewAll));
       await tester.pumpAndSettle();
-      expect(inPanel(find.text(collapse)), findsOneWidget);
-      expect(inPanel(find.text(attachment)), findsOneWidget);
-      expect(inPanel(find.text('Other channel pin')), findsNothing);
-      expect(inPanel(find.byTooltip(unpin)), findsNWidgets(2));
+      final sheet = find.byType(PinnedMessagesSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text(title)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Other channel pin')),
+        findsNothing,
+      );
       expect(api.mutations, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -72,71 +83,54 @@ void main() {
     });
   }
 
-  testWidgets(
-    'CH-02d pinned panel expands, scrolls, and unpins real messages',
-    (tester) async {
-      tester.view.physicalSize = const Size(320, 520);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final api = _PinApi();
-      final prototype = api.messages[2]!.first;
-      for (var i = 0; i < 9; i++) {
-        api.messages[2]!.add({
-          ...prototype,
-          'id': 70 + i,
-          'text': i == 8 ? 'Ghim của kênh khác' : 'Ghim thử ${i + 1}',
-          'channelId': i == 8 ? 7 : 0,
-        });
-        api.pinnedMessageIds.add(70 + i);
-      }
-      await tester.pumpWidget(SocoApp(api: api));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-      // DemoApi's independent pins read can outlast the route animation.
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
+  testWidgets('CH-02d pinned sheet jumps to a message and unpins it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _PinApi();
+    final prototype = api.messages[2]!.first;
+    for (var i = 0; i < 3; i++) {
+      api.messages[2]!.add({
+        ...prototype,
+        'id': 70 + i,
+        'text': 'Ghim thử ${i + 1}',
+        'channelId': 0,
+      });
+      api.pinnedMessageIds.add(70 + i);
+    }
+    await _openRoom(tester, api);
 
-      final panel = find.byKey(const ValueKey('conversation-pinned-panel'));
-      final toggle = find.byKey(const ValueKey('conversation-pins-toggle'));
-      Finder inPanel(String label) =>
-          find.descendant(of: panel, matching: find.text(label));
-      expect(inPanel('Xem tất cả 8 tin đã ghim'), findsOneWidget);
-      expect(inPanel('Ghim thử 1'), findsOneWidget);
-      expect(inPanel('Ghim thử 8'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('pinned-messages-expand')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pinned-sheet-message-71')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PinnedMessagesSheet), findsNothing);
+    final message = find.byKey(const ValueKey('chat-message-71'));
+    expect(message.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-pin-icon-71')), findsOneWidget);
+    // Jumping to a pin must not move the unread divider onto it.
+    expect(find.text('Tin nhắn chưa đọc'), findsNothing);
 
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(inPanel('Ghim của kênh khác'), findsNothing);
-      expect(tester.getSize(panel).height, lessThanOrEqualTo(520 * .36));
-      final last = inPanel('Ghim thử 8');
-      await tester.ensureVisible(last);
-      await tester.pumpAndSettle();
-      final row = find.ancestor(of: last, matching: find.byType(ListTile));
-      final unpin = find.descendant(
-        of: row,
-        matching: find.byTooltip('Bỏ ghim'),
-      );
-      expect(unpin.hitTestable(), findsOneWidget);
-      expect(tester.getSize(unpin).height, greaterThanOrEqualTo(44));
-      await tester.tap(unpin);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      expect(api.mutations, [('DELETE', '/api/messages/77/pin')]);
-      expect(api.pinnedMessageIds.contains(77), isFalse);
-      expect(api.pinnedMessageIds.contains(78), isTrue);
-      expect(last, findsNothing);
-
-      await tester.ensureVisible(toggle);
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(inPanel('Xem tất cả 7 tin đã ghim'), findsOneWidget);
-      expect(inPanel('Ghim thử 2'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('composer-message-input')),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 300));
-    },
-  );
+    await tester.longPress(message);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    final unpin = find.byKey(const ValueKey('message-context-pin'));
+    expect(
+      find.descendant(of: unpin, matching: find.text('Bỏ ghim')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(unpin);
+    await tester.tap(unpin);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(api.mutations, [('DELETE', '/api/messages/71/pin')]);
+    expect(api.pinnedMessageIds, {70, 72});
+    expect(find.byKey(const ValueKey('chat-pin-icon-71')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 }
