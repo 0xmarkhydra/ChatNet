@@ -727,61 +727,74 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileTabs(BuildContext context) => Material(
-    color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in [
-                    ('posts', 'profile.posts'),
-                    ('image', 'profile.photos'),
-                    ('video', 'profile.videos'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton(
-                        key: ValueKey('profile-tab-${tab.$1}'),
-                        onPressed: () {
-                          if (_profileTab == tab.$1) return;
-                          widget.onSearchScopeChanged?.call();
-                          setState(() => _profileTab = tab.$1);
-                        },
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          backgroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.surfaceSoft
-                                    : socoSoftBlue)
-                              : Colors.transparent,
-                          foregroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.accentText
-                                    : socoBlue)
-                              : _settingsInk(context),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+  Widget _buildProfileTabs(BuildContext context) {
+    final dark = _settingsUseOled(context);
+    final colors = Theme.of(context).colorScheme;
+    final activeColor = dark ? SocoDarkColors.accentText : socoBlue;
+    return Material(
+      color: dark ? SocoDarkColors.canvas : Colors.white,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        ),
+        child: SizedBox(
+          height: 46,
+          width: double.infinity,
+          child: Row(
+            children: [
+              for (final tab in const [
+                ('posts', 'profile.posts'),
+                ('image', 'profile.photos'),
+                ('video', 'profile.videos'),
+              ])
+                Expanded(
+                  child: Semantics(
+                    selected: _profileTab == tab.$1,
+                    button: true,
+                    child: InkWell(
+                      key: ValueKey('profile-tab-${tab.$1}'),
+                      onTap: () {
+                        if (_profileTab == tab.$1) return;
+                        widget.onSearchScopeChanged?.call();
+                        setState(() => _profileTab = tab.$1);
+                      },
+                      child: Container(
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: _profileTab == tab.$1
+                                  ? activeColor
+                                  : Colors.transparent,
+                              width: _profileTab == tab.$1 ? 2 : 0,
+                            ),
                           ),
                         ),
-                        child: Text(tr(context, tab.$2)),
+                        child: Text(
+                          tr(context, tab.$2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: _profileTab == tab.$1
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: _profileTab == tab.$1
+                                ? colors.onSurface
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -916,7 +929,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               final edit = FilledButton.tonalIcon(
                                 key: const ValueKey('profile-edit-open'),
                                 onPressed: _openEditor,
-                                icon: const Icon(Icons.edit_outlined, size: 17),
+                                icon: const AppIcon(
+                                  LucideIcons.pencil,
+                                  size: 16,
+                                ),
                                 label: Text(tr(context, 'profile.editProfile')),
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size(0, 44),
@@ -924,12 +940,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ? SocoDarkColors.surfaceSoft
                                       : socoLine,
                                   foregroundColor: _settingsInk(context),
+                                  side: dark
+                                      ? const BorderSide(
+                                          color: SocoDarkColors.line,
+                                        )
+                                      : BorderSide.none,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
+                                ),
+                              );
+                              final shareQr = IconButton(
+                                key: const ValueKey('profile-share-qr'),
+                                tooltip: tr(context, 'contacts.scanQr'),
+                                onPressed: _showQr,
+                                style: IconButton.styleFrom(
+                                  minimumSize: const Size.square(44),
+                                  maximumSize: const Size.square(44),
+                                  backgroundColor: dark
+                                      ? SocoDarkColors.surfaceSoft
+                                      : socoLine,
+                                  foregroundColor: dark
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue,
+                                  side: dark
+                                      ? const BorderSide(
+                                          color: SocoDarkColors.line,
+                                        )
+                                      : BorderSide.none,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const AppIcon(
+                                  LucideIcons.qrCode,
+                                  size: 18,
                                 ),
                               );
                               if (constraints.maxWidth < 308) {
@@ -939,7 +987,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   children: [
                                     story,
                                     const SizedBox(height: 8),
-                                    edit,
+                                    Row(
+                                      children: [
+                                        Expanded(child: edit),
+                                        const SizedBox(width: 8),
+                                        shareQr,
+                                      ],
+                                    ),
                                   ],
                                 );
                               }
@@ -948,6 +1002,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   Expanded(flex: 2, child: story),
                                   const SizedBox(width: 8),
                                   Expanded(flex: 3, child: edit),
+                                  const SizedBox(width: 8),
+                                  shareQr,
                                 ],
                               );
                             },

@@ -352,7 +352,13 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       onPressed: widget.onCreatePost,
                       style: OutlinedButton.styleFrom(
                         alignment: Alignment.centerLeft,
-                        foregroundColor: socoMuted,
+                        backgroundColor:
+                            Theme.of(context).brightness == Brightness.dark
+                            ? Theme.of(context).colorScheme.surface
+                            : Colors.transparent,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant,
                         side: BorderSide(
                           color: Theme.of(context).colorScheme.outlineVariant,
                         ),
