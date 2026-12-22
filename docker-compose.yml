@@ -68,9 +68,10 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        # Use the local Nginx proxy unless an API URL is explicitly provided.
-        VITE_API_URL: "${VITE_API_URL:-}"
-        VITE_API_PROXY: "1"
+        # Keep Docker preview on the same cloud account/data as chat.codelocal.cloud.
+        # An empty VITE_API_URL must not silently switch to the local demo backend.
+        VITE_API_URL: ${VITE_API_URL:-https://api-chat.codelocal.cloud}
+        VITE_API_PROXY: "0"
         VITE_JAMENDO_CLIENT_ID: ${VITE_JAMENDO_CLIENT_ID:-}
         VITE_STORY_REPLY_REFERENCE: ${VITE_STORY_REPLY_REFERENCE:-0}
     environment:
