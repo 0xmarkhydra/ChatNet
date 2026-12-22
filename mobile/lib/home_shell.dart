@@ -10,7 +10,7 @@ import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
-import 'presentation/interpretation_shortcut.dart';
+import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 

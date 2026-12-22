@@ -2,8 +2,8 @@ import 'package:flutter/gestures.dart'
     show DeviceGestureSettings, DragStartBehavior;
 import 'package:flutter/material.dart';
 
-import '../core/theme/sovo_colors.dart';
-import '../core/widgets/app_icon.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/app_icon.dart';
 
 /// Floating live-interpretation button. Drag it anywhere inside the shell;
 /// on release it settles against the nearest side edge so it never sits over
