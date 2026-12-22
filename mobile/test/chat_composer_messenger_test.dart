@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/theme.dart';
 
 import 'support/chat_gesture_harness.dart';
 import 'support/light_theme.dart';
@@ -34,7 +35,7 @@ void main() {
     expect(tester.getSize(find.byKey(_input)).height, 44);
 
     final plus = tester.widget<IconButton>(find.byKey(_plus));
-    expect(plus.style!.backgroundColor!.resolve({}), Colors.transparent);
+    expect(plus.style!.backgroundColor!.resolve({}), socoSoftBlue);
     expect(find.byKey(_media), findsOneWidget);
     expect(find.byKey(_voice), findsOneWidget);
     expect(find.byKey(_file), findsNothing);
