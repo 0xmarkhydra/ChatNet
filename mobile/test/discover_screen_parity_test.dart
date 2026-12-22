@@ -90,7 +90,28 @@ void main() {
       );
       expect(shortcut.hitTestable(), findsOneWidget);
       expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-      await tester.tap(shortcut);
+      // The shortcut opens the live modal; Explore keeps the full interpreter.
+      await tester.tap(
+        find.byKey(const ValueKey('nav-discover')).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      // On phones the category tabs show once the user swipes past "All".
+      await tester.fling(
+        find.byKey(const ValueKey('explore-compact-all')),
+        const Offset(-300, 0),
+        1200,
+      );
+      await tester.pumpAndSettle();
+      final interpretationTab = find.byKey(
+        const ValueKey('explore-tab-interpretation'),
+      );
+      await tester.dragUntilVisible(
+        interpretationTab,
+        find.byKey(const ValueKey('explore-horizontal-tabs')),
+        const Offset(-120, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(interpretationTab);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
