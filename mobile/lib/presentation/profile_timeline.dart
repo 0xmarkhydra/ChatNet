@@ -329,7 +329,13 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 const SizedBox(height: 18),
               ],
               if (widget.highlights != null) widget.highlights!,
-              const Divider(thickness: 6, color: socoCanvas),
+              Divider(
+                thickness: 1,
+                height: 20,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.outlineVariant
+                    : socoCanvas,
+              ),
               Row(
                 children: [
                   UserAvatar(
@@ -380,7 +386,13 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   ),
                 ],
               ),
-              const Divider(thickness: 6, color: socoCanvas),
+              Divider(
+                thickness: 1,
+                height: 20,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.outlineVariant
+                    : socoCanvas,
+              ),
             ] else
               Row(
                 children: [
