@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_detail.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/events_screen.dart';
@@ -445,13 +446,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               b['name']?.toString() ?? '',
             ),
           );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = dark ? SocoDarkColors.surface : Colors.white;
+    final borderColor = dark ? SocoDarkColors.line : socoLine;
+    final ink = dark ? SocoDarkColors.ink : socoNavy;
+    final muted = dark ? SocoDarkColors.muted : socoMuted;
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: socoLine),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -461,14 +467,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               IconButton(
                 key: const ValueKey('feed-communities-back'),
                 tooltip: 'Quay lại bảng tin',
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: Icon(Icons.arrow_back_rounded, color: ink),
                 onPressed: _openCommunities,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Cộng đồng',
                   style: TextStyle(
-                    color: socoNavy,
+                    color: ink,
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
                   ),
@@ -476,13 +482,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
               Text(
                 '${visible.length} cộng đồng',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: muted),
               ),
             ],
           ),
-          const Text(
+          Text(
             'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
-            style: TextStyle(fontSize: 13, color: socoMuted),
+            style: TextStyle(fontSize: 13, color: muted),
           ),
           const SizedBox(height: 10),
           if (loadingCommunities) const LinearProgressIndicator(),
@@ -501,6 +507,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 query.isEmpty
                     ? 'Bạn chưa tham gia cộng đồng nào.'
                     : 'Không tìm thấy cộng đồng phù hợp.',
+                style: TextStyle(color: muted),
               ),
             ),
           for (final room in visible)
@@ -519,6 +526,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   room['name']?.toString() ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -526,6 +534,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     Text(
                       '${room['memberCount'] ?? 0} thành viên'
                       '${((room['unreadCount'] as num?)?.toInt() ?? 0) > 0 ? ' · ${room['unreadCount']} tin chưa đọc' : ''}',
+                      style: TextStyle(color: muted),
                     ),
                     Text(
                       room['lastMessage']?.toString().isNotEmpty == true
@@ -533,12 +542,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           : 'Xem cuộc trò chuyện và các kênh của nhóm',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted),
                     ),
                   ],
                 ),
                 trailing: IconButton(
                   tooltip: 'Trò chuyện',
-                  icon: const Icon(Icons.chat_bubble_outline),
+                  icon: Icon(Icons.chat_bubble_outline, color: muted),
                   onPressed: () => widget.onOpenConversation?.call(room),
                 ),
                 onTap: () => _openCommunityFeed(room),

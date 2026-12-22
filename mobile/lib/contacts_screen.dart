@@ -89,7 +89,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     }
     if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty)
       contactTab = 4;
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
     if (contactTab == 4 && widget.query.trim().isNotEmpty)
       _scheduleSearch(widget.query);
   }
@@ -901,10 +903,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         .length;
     const selectedColor = Color(0xFF245DEB);
     const selectedBackground = Color(0xFFE9EFFF);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: contactTab == 2
-          ? _inviteTone(socoCanvas, SocoDarkColors.canvas)
-          : socoCanvas,
+      color: dark ? SocoDarkColors.canvas : socoCanvas,
       child: Column(
         children: [
           if (compact)
@@ -915,7 +916,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               padding: compact
                   ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
                   : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              color: Colors.white,
+              color: dark ? SocoDarkColors.surface : Colors.white,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -1575,8 +1576,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return _buildCompactFriends(filtered);
     }
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
-      color: socoCanvas,
+      color: dark ? SocoDarkColors.canvas : socoCanvas,
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
