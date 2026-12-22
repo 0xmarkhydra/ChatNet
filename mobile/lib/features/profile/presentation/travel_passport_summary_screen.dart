@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../models/travel_badge_level.dart';
 import 'travel_badge_gallery.dart';
 
 /// Owner-only, read-only summary. This route does not request location or
@@ -116,6 +117,7 @@ class _TravelPassportSummaryScreenState
                 if (_showBadges && summary.earned != null)
                   TravelBadgeGallery(
                     earned: summary.earned!,
+                    levels: summary.levels,
                     preview:
                         widget.api.isDemo &&
                         widget.api.user['demoPassport'] != null,
@@ -212,6 +214,7 @@ class _TravelCounts {
     required this.countries,
     required this.trips,
     required this.earned,
+    required this.levels,
     required this.current,
   });
 
@@ -236,6 +239,9 @@ class _TravelCounts {
       earned: showGeography && response['badges'] is List
           ? (response['badges'] as List).whereType<String>().toSet()
           : null,
+      levels: showGeography
+          ? TravelBadgeLevel.parse(response['badgeLevels'])
+          : const [],
       current: response['currentTrip'] is Json
           ? response['currentTrip'] as Json
           : null,
@@ -248,7 +254,10 @@ class _TravelCounts {
   final int? countries;
   final int? trips;
   final Set<String>? earned;
-  int? get badges => earned?.length;
+  final List<TravelBadgeLevel> levels;
+  int? get badges => earned == null
+      ? null
+      : earned!.length + levels.where((badge) => badge.level > 0).length;
   final Json? current;
 
   bool get hasGeography => provinces != null || countries != null;

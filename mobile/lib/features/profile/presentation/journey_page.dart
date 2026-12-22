@@ -7,9 +7,11 @@ import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../public_post_location.dart';
+import '../models/travel_badge_level.dart';
 import 'journey_data.dart';
 import 'journey_visuals.dart';
 import 'journey_widgets.dart';
+import 'travel_badge_gallery.dart';
 import 'trip_cover_art.dart';
 
 const _tabs = [
@@ -302,9 +304,7 @@ class _JourneyPageState extends State<JourneyPage> {
                         children: [
                           for (final i in primary)
                             Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                end: 8,
-                              ),
+                              padding: const EdgeInsetsDirectional.only(end: 8),
                               child: Semantics(
                                 selected: index == i && query.isEmpty,
                                 child: TextButton(
@@ -434,7 +434,6 @@ class _JourneyPageState extends State<JourneyPage> {
     }
   }
 
-
   Widget overview(BuildContext context) {
     final s = context.sovo;
     final current = data.passport['currentTrip'];
@@ -562,11 +561,7 @@ class _JourneyPageState extends State<JourneyPage> {
               ),
             ),
           ],
-          heading(
-            context,
-            'TripUpcoming',
-            target: upcoming.isEmpty ? null : 2,
-          ),
+          heading(context, 'TripUpcoming', target: upcoming.isEmpty ? null : 2),
           if (upcoming.isNotEmpty)
             card(
               child: Column(
@@ -864,6 +859,7 @@ class _JourneyPageState extends State<JourneyPage> {
     final media = data.media;
     final trips = data.rows('trips');
     final badges = (p['badges'] as List?) ?? [];
+    final badgeLevels = TravelBadgeLevel.parse(p['badgeLevels']);
     final active = query.isEmpty ? index : -1;
     final children = <Widget>[];
     if (active == 1) {
@@ -919,7 +915,18 @@ class _JourneyPageState extends State<JourneyPage> {
         );
       }
     }
-    if (active == 6) {
+    if (active == 6 && badgeLevels.isNotEmpty) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TravelBadgeGallery(
+            earned: badges.whereType<String>().toSet(),
+            levels: badgeLevels,
+            preview: false,
+          ),
+        ),
+      );
+    } else if (active == 6) {
       children.add(
         Padding(
           padding: const EdgeInsets.all(12),

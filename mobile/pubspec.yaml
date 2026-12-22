@@ -76,6 +76,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/travel/
+    - assets/travel/badges/
     - assets/auth-hero.jpg
     - assets/soco-mark.svg
     - assets/profile-cover.jpg
