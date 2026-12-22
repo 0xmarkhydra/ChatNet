@@ -8176,7 +8176,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       children: [
                         IconButton(
                           key: const ValueKey('composer-quick-media'),
-                          tooltip: 'Đính kèm ảnh hoặc video',
+                          tooltip: tr(context, 'ui.attachMedia'),
                           style: actionStyle,
                           onPressed: disabled
                               ? null
