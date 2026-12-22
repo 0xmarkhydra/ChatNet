@@ -23,6 +23,7 @@ import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
 import 'package:soco/features/market/market.dart';
+import 'features/profile/profile.dart' show TravelScreen;
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -566,6 +567,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.market => 'Tìm sản phẩm',
     SocoTab.discover => 'Tìm địa điểm quanh đây',
     SocoTab.profile => '',
+    SocoTab.travel => '',
   };
 
   // Screens that are neither shown nor just hidden keep their last built
@@ -776,6 +778,19 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.travel,
+          compact,
+          () => Padding(
+            // Keeps the page clear of the floating dock.
+            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
+            child: TravelScreen(
+              key: const ValueKey('travel'),
+              api: widget.api,
+              onOpenPost: openFeedPost,
+            ),
           ),
         ),
       ],
@@ -1455,7 +1470,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                       children: [
                         Column(
                           children: [
+                            // The journey page has its own app bar.
                             if (_showsHeader &&
+                                tab != SocoTab.travel &&
                                 !(compact &&
                                     (tab == SocoTab.chat ||
                                         tab == SocoTab.profile ||
@@ -1507,6 +1524,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                 onNotification: (notification) {
                                   if (compact &&
                                       tab != SocoTab.chat &&
+                                      tab != SocoTab.travel &&
                                       notification.depth == 0) {
                                     _onMobileScroll(notification);
                                   }
@@ -1530,6 +1548,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         ),
                         if (!compact &&
                             tab != SocoTab.profile &&
+                            tab != SocoTab.travel &&
                             !(tab == SocoTab.discover &&
                                 _exploreInterpretationSelected))
                           Positioned(

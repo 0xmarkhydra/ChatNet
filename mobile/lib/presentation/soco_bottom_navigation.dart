@@ -3,13 +3,14 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../core/theme/soco_dark_theme.dart';
+import '../core/widgets/app_icon.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_shell_state.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
 
-/// Native five-tab PWA navigation. A single animated indicator glides between
+/// Native six-tab, icon-only PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
 class SocoBottomNavigationBar extends StatelessWidget {
   const SocoBottomNavigationBar({
@@ -31,10 +32,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
   final String displayName;
   final String? avatarUrl;
 
-  /// IA-001: Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân, in this order.
+  /// Chat, Danh bạ, Khám phá, Hành trình, Bảng tin, Cá nhân, in this order.
   /// The market is reached inside Khám phá, so it highlights that tab.
   static const _destinations =
-      <({SocoTab tab, String label, SocoIconType icon})>[
+      <({SocoTab tab, String label, SocoIconType? icon})>[
         (tab: SocoTab.chat, label: 'nav.chat', icon: SocoIconType.chat),
         (
           tab: SocoTab.contacts,
@@ -46,6 +47,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
           label: 'nav.exploreTab',
           icon: SocoIconType.discover,
         ),
+        (tab: SocoTab.travel, label: 'profile.travelJourney', icon: null),
         (tab: SocoTab.feed, label: 'nav.feed', icon: SocoIconType.feed),
         (
           tab: SocoTab.profile,
@@ -99,7 +101,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
                     ? Duration.zero
                     : const Duration(milliseconds: 520),
                 curve: Curves.easeOutBack,
-                alignment: Alignment(-1 + index * .5, 0),
+                alignment: Alignment(
+                  -1 + 2 * index / (_destinations.length - 1),
+                  0,
+                ),
                 child: FractionallySizedBox(
                   widthFactor: 1 / _destinations.length,
                   child: Center(
@@ -137,8 +142,8 @@ class SocoBottomNavigationBar extends StatelessWidget {
                       },
                       child: Container(
                         key: const ValueKey('nav-selection-indicator'),
-                        // The PWA liquid pill wraps the entire tab, including
-                        // its icon and caption, rather than only the icon.
+                        // The PWA liquid pill wraps the entire tab rather than
+                        // only the icon.
                         width: double.infinity,
                         height: compact ? 63 : 68,
                         margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -188,7 +193,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                           ? _profileAvatar(
                                               selected: _current == item.tab,
                                             )
-                                          : SocoIcon(item.icon),
+                                          : item.icon == null
+                                          ? const AppIcon(LucideIcons.route)
+                                          : SocoIcon(item.icon!),
                                     ),
                                     if (item.tab == SocoTab.chat &&
                                         unreadTotal > 0)
@@ -230,31 +237,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                         ),
                                       ),
                                   ],
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    tr(context, item.label),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: compact ? 10 : 11,
-                                      height: 1.1,
-                                      color: _current == item.tab
-                                          ? activeColor
-                                          : dark
-                                          ? SocoDarkColors.navMuted
-                                          : socoMuted,
-                                      fontWeight: _current == item.tab
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                    ),
-                                  ),
                                 ),
                               ),
                             ],
@@ -348,7 +330,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                       children: [
                         if (index >= 0)
                           TweenAnimationBuilder<double>(
-                            tween: Tween(end: -1 + index * .5),
+                            tween: Tween(
+                              end: -1 + 2 * index / (_destinations.length - 1),
+                            ),
                             duration: reduceMotion
                                 ? Duration.zero
                                 : const Duration(milliseconds: 240),
@@ -358,7 +342,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               child: child,
                             ),
                             child: FractionallySizedBox(
-                              widthFactor: 1 / 5,
+                              widthFactor: 1 / _destinations.length,
                               child: DecoratedBox(
                                 key: const ValueKey('nav-selection-indicator'),
                                 decoration: BoxDecoration(
@@ -387,38 +371,12 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     key: ValueKey('nav-${item.tab.name}'),
                                     onTap: () => onSelected(item.tab),
                                     reducedMotion: reduceMotion,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        _navGlyph(
-                                          item.tab,
-                                          active: _current == item.tab,
-                                          inactive: inactive,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Flexible(
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 2,
-                                            ),
-                                            child: ExcludeSemantics(
-                                              child: Text(
-                                                tr(context, item.label),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: _current == item.tab
-                                                      ? Colors.white
-                                                      : inactive,
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                    child: Center(
+                                      child: _navGlyph(
+                                        item.tab,
+                                        active: _current == item.tab,
+                                        inactive: inactive,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -443,12 +401,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
     required Color inactive,
   }) {
     if (tab == SocoTab.profile) return _navAvatar(active: active);
-    final icon = SocoNavIcon(
-      tab: tab,
-      size: 23,
-      color: active ? Colors.white : inactive,
-      filled: active,
-    );
+    final color = active ? Colors.white : inactive;
+    final icon = tab == SocoTab.travel
+        ? AppIcon(LucideIcons.route, size: 23, color: color)
+        : SocoNavIcon(tab: tab, size: 23, color: color, filled: active);
     if (tab != SocoTab.chat || unreadTotal <= 0) return icon;
     return Stack(
       clipBehavior: Clip.none,
