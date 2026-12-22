@@ -43,12 +43,9 @@ class ProfileMasthead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
     const geometry = ProfileHeroGeometry.own;
-    final inline =
-        compactOwner &&
-        (coverUrl == null || coverUrl!.isEmpty) &&
-        coverAction == null;
     final avatar = KeyedSubtree(
       key: const ValueKey('profile-avatar-wrap'),
       child: Stack(
@@ -73,59 +70,54 @@ class ProfileMasthead extends StatelessWidget {
       ),
     );
     return ColoredBox(
-      color: inline
+      color: compactOwner
           ? Theme.of(context).scaffoldBackgroundColor
           : colors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (inline)
-            const SizedBox(height: 52)
-          else
-            SizedBox(
-              height: geometry.height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: geometry.imageHeight,
-                    child: ClipPath(
-                      clipper: const ProfileCoverWaveClipper(
-                        geometry: geometry,
-                      ),
-                      child: DecoratedBox(
-                        key: const ValueKey('profile-cover'),
-                        decoration: const BoxDecoration(gradient: socoGradient),
-                        child: coverUrl == null || coverUrl!.isEmpty
-                            ? null
-                            : FeedAttachmentImage(
-                                attachment: {'url': coverUrl!},
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.expand(),
-                              ),
-                      ),
+          SizedBox(
+            height: geometry.height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: geometry.imageHeight,
+                  child: ClipPath(
+                    clipper: const ProfileCoverWaveClipper(geometry: geometry),
+                    child: DecoratedBox(
+                      key: const ValueKey('profile-cover'),
+                      decoration: const BoxDecoration(gradient: socoGradient),
+                      child: coverUrl == null || coverUrl!.isEmpty
+                          ? null
+                          : FeedAttachmentImage(
+                              attachment: {'url': coverUrl!},
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.expand(),
+                            ),
                     ),
                   ),
+                ),
+                Positioned(
+                  left: ProfileHeroGeometry.avatarLeft,
+                  top: geometry.avatarTop,
+                  child: avatar,
+                ),
+                if (noteBubble != null)
                   Positioned(
-                    left: ProfileHeroGeometry.avatarLeft,
-                    top: geometry.avatarTop,
-                    child: avatar,
+                    left: ProfileHeroGeometry.avatarLeft - 4,
+                    bottom: (geometry.height - geometry.avatarTop) - 6,
+                    child: noteBubble!,
                   ),
-                  if (noteBubble != null)
-                    Positioned(
-                      left: ProfileHeroGeometry.avatarLeft - 4,
-                      bottom: (geometry.height - geometry.avatarTop) - 6,
-                      child: noteBubble!,
-                    ),
-                  if (coverAction != null)
-                    Positioned(top: 64, right: 16, child: coverAction!),
-                ],
-              ),
+                if (coverAction != null)
+                  Positioned(top: 64, right: 16, child: coverAction!),
+              ],
             ),
+          ),
           Container(
             key: compactOwner
                 ? const ValueKey('profile-owner-identity-card')
@@ -146,70 +138,43 @@ class ProfileMasthead extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (inline) ...[
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (noteBubble != null) ...[
-                            noteBubble!,
-                            const SizedBox(height: 2),
-                          ],
-                          SizedBox.square(
-                            dimension: 64,
-                            child: FittedBox(child: avatar),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayName,
-                            style: TextStyle(
-                              fontSize: compactOwner ? 20 : 24,
-                              fontWeight: FontWeight.w800,
-                              height: 1.25,
-                              color: compactOwner
-                                  ? colors.onSurface
-                                  : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '@$username',
-                            style: TextStyle(
-                              color: compactOwner
-                                  ? colors.onSurfaceVariant
-                                  : socoMuted,
-                              fontSize: compactOwner ? 14 : 13,
-                            ),
-                          ),
-                          if (friendCount != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              friendCount!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  displayName,
+                  style: TextStyle(
+                    fontSize: compactOwner ? 22 : 24,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                    color: compactOwner || dark
+                        ? colors.onSurface
+                        : const Color(0xFF0F172A),
+                  ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  '@$username',
+                  style: TextStyle(
+                    color: compactOwner || dark
+                        ? colors.onSurfaceVariant
+                        : socoMuted,
+                    fontSize: compactOwner ? 14 : 13,
+                  ),
+                ),
+                if (friendCount != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    friendCount!,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ],
                 if (bio.trim().isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
                     bio,
                     style: TextStyle(
-                      color: compactOwner
+                      color: compactOwner || dark
                           ? colors.onSurfaceVariant
                           : const Color(0xFF475569),
                       height: 1.4,
@@ -221,7 +186,9 @@ class ProfileMasthead extends StatelessWidget {
                   Text(
                     city,
                     style: TextStyle(
-                      color: compactOwner ? colors.onSurfaceVariant : socoMuted,
+                      color: compactOwner || dark
+                          ? colors.onSurfaceVariant
+                          : socoMuted,
                     ),
                   ),
                 ],
