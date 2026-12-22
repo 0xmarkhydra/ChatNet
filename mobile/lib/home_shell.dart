@@ -28,7 +28,6 @@ import 'feed_screen.dart';
 
 import 'package:soco/features/market/market.dart';
 
-import 'features/profile/profile.dart' show TravelScreen;
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -593,7 +592,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.market => 'Tìm sản phẩm',
     SocoTab.discover => 'Tìm địa điểm quanh đây',
     SocoTab.profile => '',
-    SocoTab.travel => '',
   };
 
   // Screens that are neither shown nor just hidden keep their last built
@@ -822,19 +820,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
-          ),
-        ),
-        _cachedScreen(
-          SocoTab.travel,
-          compact,
-          () => Padding(
-            // Keeps the page clear of the floating dock.
-            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
-            child: TravelScreen(
-              key: const ValueKey('travel'),
-              api: widget.api,
-              onOpenPost: openFeedPost,
-            ),
           ),
         ),
       ],
@@ -1321,7 +1306,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                   constraints: const BoxConstraints(maxWidth: 1440),
                   child: Container(
                     margin: framed ? const EdgeInsets.all(16) : EdgeInsets.zero,
-                    clipBehavior: Clip.antiAlias,
+                    // The phone nav paints its surface into the display insets.
+                    clipBehavior: framed ? Clip.antiAlias : Clip.none,
                     decoration: BoxDecoration(
                       color: _shellColor(Colors.white, SocoDarkColors.surface),
                       border: framed
@@ -1347,7 +1333,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         Column(
                           children: [
                             if (_showsHeader &&
-                                tab != SocoTab.travel &&
                                 (!compact ||
                                     tab == SocoTab.feed ||
                                     tab == SocoTab.market))
@@ -1396,7 +1381,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                 onNotification: (notification) {
                                   if (compact &&
                                       tab != SocoTab.chat &&
-                                      tab != SocoTab.travel &&
                                       !(tab == SocoTab.profile &&
                                           _profileFullscreen) &&
                                       notification.depth == 0) {
@@ -1416,14 +1400,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                 ),
                               ),
                             ),
-                            if (!compact && !hideBottomNav)
-                              _bottomNavigation(compact),
+                            if (!compact && !hideBottomNav) _bottomNavigation(),
                           ],
                         ),
                         if (!compact &&
                             !_liveInterpretationOpen &&
                             tab != SocoTab.profile &&
-                            tab != SocoTab.travel &&
                             !(tab == SocoTab.discover &&
                                 _exploreInterpretationSelected))
                           Positioned(
@@ -1453,7 +1435,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           Positioned.fill(
                             child: InterpretationShortcut(
                               topInset: headerHeight,
-                              bottomInset: navBottom + 74 + 4,
+                              bottomInset: SocoBottomNavigationBar.height + 4,
                               position: _shortcutPosition,
                               onMoved: (point) =>
                                   setState(() => _shortcutPosition = point),
@@ -1484,21 +1466,21 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             ),
                           ),
                         // Share scroll visibility with the header without resizing content.
-                        // Keep the dock clear of physical display insets.
                         if (compact && !hideBottomNav)
                           Positioned(
                             // Keyed so toggling the shortcut button above never
                             // re-pairs this slot and resets the nav animation.
                             key: const ValueKey('floating-navigation'),
-                            bottom: navBottom,
-                            left: navLeft,
-                            right: navRight,
-                            height: 74,
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            height: SocoBottomNavigationBar.height,
                             child: handoffFeedDock
                                 ? SocoFeedDockHandoff(
                                     collapsed: _chromeHidden,
-                                    travel: 74 + navBottom + 24,
-                                    dock: _bottomNavigation(true),
+                                    travel: SocoBottomNavigationBar.height + 24,
+                                    pillBottom: navBottom,
+                                    dock: _bottomNavigation(bleed: safeInsets),
                                     onExpand: () {
                                       if (_scrollChrome.reveal()) {
                                         setState(() {});
@@ -1511,7 +1493,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       duration: chromeDuration,
                                       curve: chromeCurve,
                                       offset: _chromeHidden
-                                          ? Offset(0, 1 + (navBottom + 24) / 74)
+                                          ? const Offset(
+                                              0,
+                                              1 +
+                                                  24 /
+                                                      SocoBottomNavigationBar
+                                                          .height,
+                                            )
                                           : Offset.zero,
                                       child: AnimatedOpacity(
                                         duration: chromeDuration,
@@ -1519,7 +1507,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                         opacity: _chromeHidden ? 0 : 1,
                                         child: ExcludeSemantics(
                                           excluding: _chromeHidden,
-                                          child: _bottomNavigation(true),
+                                          child: _bottomNavigation(
+                                            bleed: safeInsets,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -1537,13 +1527,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  Widget _bottomNavigation(bool compact) {
+  Widget _bottomNavigation({EdgeInsets bleed = EdgeInsets.zero}) {
     final user = widget.api.user;
     final username = user['username']?.toString() ?? '';
     final displayName = user['displayName']?.toString() ?? username;
     return SocoBottomNavigationBar(
-      key: compact ? _compactDockContentKey : null,
-      compact: compact,
+      key: _compactDockContentKey,
+      bleed: bleed,
       selected: tab,
       unreadTotal: unreadTotal,
       username: username,

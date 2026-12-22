@@ -219,7 +219,6 @@ void main() {
       ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
       ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
       ('nav-profile', 'profile-tabs', 'profile-tab-image'),
-      ('nav-travel', 'journey-tabs', 'journey-tab-2'),
       ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
     ]) {
       await tap(tester, nav);
