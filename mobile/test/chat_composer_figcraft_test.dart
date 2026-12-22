@@ -5,7 +5,7 @@ import 'package:soco/demo.dart';
 
 void main() {
   for (final width in [390.0, 320.0]) {
-    testWidgets('CH-02a composer keeps actions and sends at $width px', (
+    testWidgets('CH-02a composer keeps only + and sends at $width px', (
       tester,
     ) async {
       tester.view.physicalSize = Size(width, 680);
@@ -34,11 +34,35 @@ void main() {
       expect(field.decoration!.fillColor, scheme.surfaceContainerLow);
       final focusBorder = field.decoration!.focusedBorder as OutlineInputBorder;
       expect(focusBorder.borderSide.color, scheme.primary);
-      expect(media, findsOneWidget);
+      // Only + sits beside the field; media, file, voice and emoji are in
+      // the + menu.
       expect(
-        find.byKey(const ValueKey('composer-voice-action')),
+        find.byKey(const ValueKey('composer-plus-action')),
         findsOneWidget,
       );
+      for (final key in [
+        'composer-quick-media',
+        'composer-file-action',
+        'composer-voice-action',
+        'composer-emoji-action',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+      }
+      expect(field.decoration!.suffixIcon, isNull);
+      await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
+      await tester.pumpAndSettle();
+      final menu = find.byKey(const ValueKey('composer-menu-panel'));
+      expect(menu, findsOneWidget);
+      for (final label in ['Ảnh / video', 'Tệp', 'Ghi âm', 'Emoji']) {
+        expect(
+          find.descendant(of: menu, matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
 
       const text = 'Tin nhắn thử giao diện';
       await tester.enterText(input, text);
