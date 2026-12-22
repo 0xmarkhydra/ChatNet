@@ -1,6 +1,7 @@
 import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -3050,205 +3051,591 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
   );
 
-  Future<void> _messageActions(Json message) async {
-    final mine = message['senderId'] == widget.api.user['id'];
-    await showModalBottomSheet<void>(
+  String? _activeReactionFor(Json message) {
+    final myId = widget.api.user['id'];
+    final raw = message['reactions'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          if (item['reacted'] == true || item['mine'] == true) {
+            return item['emoji']?.toString();
+          }
+          final userIds = item['userIds'];
+          if (userIds is List && myId != null && userIds.contains(myId)) {
+            return item['emoji']?.toString();
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openExtraReactions(Json message) async {
+    const extra = [
+      '🙏',
+      '🔥',
+      '🎉',
+      '💯',
+      '😍',
+      '👏',
+      '🤝',
+      '🤔',
+      '👀',
+      '🥳',
+      '✨',
+      '🫡',
+    ];
+    final chosen = await showModalBottomSheet<String>(
       context: context,
-      isScrollControlled: true,
-      builder: (context) {
-        String actionLabel(String key) => tr(context, 'chat.actions.$key');
-        final scheme = Theme.of(context).colorScheme;
+      builder: (ctx) {
+        final dark = Theme.of(ctx).brightness == Brightness.dark;
         return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .76,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final emoji in extra)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => Navigator.pop(ctx, emoji),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? SocoDarkColors.surfaceSoft
+                            : Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                    ),
+                  ),
+              ],
             ),
-            child: SingleChildScrollView(
-              key: const ValueKey('message-actions-sheet'),
-              child: ListTileTheme(
-                data: const ListTileThemeData(minTileHeight: 44),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                      child: Material(
-                        key: const ValueKey('message-actions-reactions'),
-                        color: scheme.surfaceContainerLow,
-                        shape: StadiumBorder(
-                          side: BorderSide(color: scheme.outlineVariant),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: [
-                              for (final emoji in const [
-                                '❤️',
-                                '👍',
-                                '😂',
-                                '😮',
-                                '😢',
-                                '🙏',
-                              ])
-                                InkWell(
-                                  key: ValueKey(
-                                    'message-action-reaction-$emoji',
+          ),
+        );
+      },
+    );
+    if (chosen != null && mounted) {
+      _react(message, chosen);
+    }
+  }
+
+  Future<void> _messageActions(Json message) async {
+    HapticFeedback.mediumImpact();
+    final mine = message['senderId'] == widget.api.user['id'];
+    final activeReaction = _activeReactionFor(message);
+    final rawText = message['text']?.toString() ?? '';
+    final hasText = rawText.isNotEmpty;
+    final rawId = message['id'];
+    final messageId = rawId is num
+        ? rawId.toInt()
+        : int.tryParse(rawId?.toString() ?? '');
+    final canSaveText =
+        _notesReady &&
+        message['deleted'] != true &&
+        message['expiresAt'] == null &&
+        rawText.trim().isNotEmpty;
+    final canTranslate = _canTranslateMessage(message);
+    final senderLabel = mine
+        ? (widget.api.user['displayName']?.toString() ?? '')
+        : (message['sender']?.toString() ?? '');
+    final createdAt = DateTime.tryParse(
+      message['createdAt']?.toString() ?? '',
+    )?.toLocal();
+    final timeLabel = createdAt == null
+        ? ''
+        : '${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
+    final previewMeta = [
+      if (senderLabel.isNotEmpty) senderLabel,
+      if (timeLabel.isNotEmpty) timeLabel,
+    ].join(' · ');
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: tr(context, 'common.close'),
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        String actionLabel(String key) =>
+            tr(dialogContext, 'chat.actions.$key');
+        final theme = Theme.of(dialogContext);
+        final scheme = theme.colorScheme;
+        final dark = theme.brightness == Brightness.dark;
+        final screen = MediaQuery.sizeOf(dialogContext);
+        final barBg = dark ? const Color(0xD816223C) : const Color(0xF0FFFFFF);
+        final barBorder = dark
+            ? Colors.white.withValues(alpha: 0.18)
+            : const Color(0x1F0F172A);
+        final menuBg = dark ? const Color(0xE616223C) : const Color(0xF5F8FAFC);
+        final menuBorder = dark
+            ? Colors.white.withValues(alpha: 0.16)
+            : const Color(0x1A0F172A);
+        final dividerColor = dark
+            ? const Color(0xFF23314E)
+            : const Color(0xFFE2E8F0);
+        final ink = dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+        final accent = dark ? const Color(0xFF60A5FA) : scheme.primary;
+        final destructive = dark
+            ? const Color(0xFFF87171)
+            : const Color(0xFFB91C1C);
+        final previewBg = mine
+            ? scheme.primary
+            : (dark ? const Color(0xFF18243E) : Colors.white);
+        final previewText = mine ? Colors.white : ink;
+        final previewSub = mine
+            ? Colors.white.withValues(alpha: 0.85)
+            : (dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB));
+        final maxMenuHeight = screen.height * 0.76;
+
+        Widget menuDivider() =>
+            Divider(height: 1, thickness: 1, color: dividerColor);
+
+        Widget menuTile({
+          required IconData icon,
+          required String label,
+          required VoidCallback onTap,
+          Color? iconColor,
+          Color? textColor,
+          Widget? trailing,
+        }) => ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+          leading: AppIcon(icon, size: 19, color: iconColor ?? ink),
+          title: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: textColor ?? ink,
+            ),
+          ),
+          trailing: trailing,
+          onTap: onTap,
+        );
+
+        final group1 = <Widget>[
+          menuTile(
+            icon: LucideIcons.reply,
+            iconColor: accent,
+            label: actionLabel('reply'),
+            onTap: () {
+              Navigator.pop(dialogContext);
+              setState(() => replyingTo = message);
+              _saveDraftSoon();
+            },
+          ),
+          if (mine && hasText)
+            menuTile(
+              icon: LucideIcons.pencil,
+              label: actionLabel('edit'),
+              onTap: () {
+                Navigator.pop(dialogContext);
+                _edit(message);
+              },
+            ),
+          if (hasText)
+            menuTile(
+              icon: LucideIcons.copy,
+              label: actionLabel('copy'),
+              onTap: () async {
+                final copied = actionLabel('copied');
+                Navigator.pop(dialogContext);
+                await Clipboard.setData(ClipboardData(text: rawText));
+                _show(copied);
+              },
+            ),
+          menuTile(
+            icon: LucideIcons.forward,
+            label: actionLabel('forward'),
+            onTap: () {
+              Navigator.pop(dialogContext);
+              _forwardMessage(message);
+            },
+          ),
+          if (canTranslate)
+            menuTile(
+              icon: LucideIcons.languages,
+              label: _showsTranslation(message)
+                  ? actionLabel('original')
+                  : _hasDistinctTranslation(message)
+                  ? actionLabel('translation')
+                  : actionLabel('translate'),
+              trailing: Text(
+                'AI',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: dark
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF64748B),
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(dialogContext);
+                if (messageId == null) return;
+                if (_showsTranslation(message)) {
+                  setState(() => _originalMessageIds.add(messageId));
+                } else if (_hasDistinctTranslation(message)) {
+                  setState(() {
+                    _manualTranslationIds.add(messageId);
+                    _originalMessageIds.remove(messageId);
+                  });
+                } else {
+                  _translate(message);
+                }
+              },
+            ),
+        ];
+
+        final group2 = <Widget>[
+          menuTile(
+            icon: LucideIcons.pin,
+            label: actionLabel('pin'),
+            onTap: () {
+              Navigator.pop(dialogContext);
+              _toggleMessagePin(message);
+            },
+          ),
+          if (canSaveText)
+            menuTile(
+              icon: LucideIcons.bookmark,
+              label: tr(dialogContext, 'chat.saveText'),
+              onTap: () async {
+                Navigator.pop(dialogContext);
+                if (await _writeNotes([rawText, ..._notes]) && mounted) {
+                  _show(tr(this.context, 'common.saved'));
+                }
+              },
+            ),
+          if (messageId != null)
+            menuTile(
+              icon: LucideIcons.checkSquare,
+              label: tr(
+                dialogContext,
+                'chat.selectedCount',
+              ).replaceAll('{count}', '1'),
+              onTap: () {
+                Navigator.pop(dialogContext);
+                setState(() => _selectedMessageIds.add(messageId));
+              },
+            ),
+        ];
+
+        return Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.pop(dialogContext),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: ColoredBox(
+                      color: dark
+                          ? const Color(0x99020617)
+                          : const Color(0x520F172A),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 16,
+                  ),
+                  child: Align(
+                    alignment: mine
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: screen.height * 0.9,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: mine
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            key: const ValueKey('message-actions-reactions'),
+                            height: 50,
+                            decoration: BoxDecoration(
+                              color: barBg,
+                              borderRadius: BorderRadius.circular(25),
+                              border: Border.all(color: barBorder, width: 1.2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.35 : 0.14,
                                   ),
-                                  customBorder: const CircleBorder(),
-                                  onTap: () {
-                                    Navigator.pop(context);
-                                    _react(message, emoji);
-                                  },
-                                  child: SizedBox.square(
-                                    dimension: 44,
-                                    child: Center(
-                                      child: Text(
-                                        emoji,
-                                        style: const TextStyle(fontSize: 21),
+                                  blurRadius: 28,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(25),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final emoji in const [
+                                      '❤️',
+                                      '👍',
+                                      '😂',
+                                      '😮',
+                                      '😢',
+                                      '😡',
+                                    ])
+                                      InkWell(
+                                        key: ValueKey(
+                                          'message-action-reaction-$emoji',
+                                        ),
+                                        customBorder: const CircleBorder(),
+                                        onTap: () {
+                                          Navigator.pop(dialogContext);
+                                          _react(message, emoji);
+                                        },
+                                        child: Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: activeReaction == emoji
+                                              ? BoxDecoration(
+                                                  color: dark
+                                                      ? const Color(0x701E3A8A)
+                                                      : scheme.primary
+                                                            .withValues(
+                                                              alpha: 0.14,
+                                                            ),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: dark
+                                                        ? const Color(
+                                                            0xFF3B82F6,
+                                                          )
+                                                        : scheme.primary,
+                                                    width: 1.5,
+                                                  ),
+                                                )
+                                              : null,
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            emoji,
+                                            style: const TextStyle(
+                                              fontSize: 21,
+                                            ),
+                                          ),
+                                        ),
                                       ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      child: Semantics(
+                                        button: true,
+                                        label: tr(
+                                          dialogContext,
+                                          'chat.actions.more',
+                                        ),
+                                        child: GestureDetector(
+                                          key: const ValueKey(
+                                            'message-action-reaction-more',
+                                          ),
+                                          onTap: () {
+                                            Navigator.pop(dialogContext);
+                                            _openExtraReactions(message);
+                                          },
+                                          child: Container(
+                                            width: 32,
+                                            height: 32,
+                                            decoration: BoxDecoration(
+                                              color: dark
+                                                  ? Colors.white.withValues(
+                                                      alpha: 0.1,
+                                                    )
+                                                  : const Color(0xFFE2E8F0),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: dark
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.14,
+                                                      )
+                                                    : const Color(0x140F172A),
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: AppIcon(
+                                              LucideIcons.plus,
+                                              size: 16,
+                                              color: ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (hasText && screen.height >= 540) ...[
+                            Container(
+                              constraints: BoxConstraints(
+                                maxWidth: (screen.width - 40).clamp(180, 310),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: previewBg,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(18),
+                                  topRight: const Radius.circular(18),
+                                  bottomLeft: Radius.circular(mine ? 18 : 6),
+                                  bottomRight: Radius.circular(mine ? 6 : 18),
+                                ),
+                                border: mine
+                                    ? null
+                                    : Border.all(
+                                        color: const Color(0xFF3B82F6),
+                                        width: 1.5,
+                                      ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: dark ? 0.5 : 0.18,
+                                    ),
+                                    blurRadius: 28,
+                                    offset: const Offset(0, 12),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rawText,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      height: 1.38,
+                                      color: previewText,
+                                    ),
+                                  ),
+                                  if (previewMeta.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      previewMeta,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: previewSub,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Flexible(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: (screen.width - 36).clamp(220, 268),
+                                maxHeight: maxMenuHeight,
+                              ),
+                              child: Material(
+                                color: menuBg,
+                                clipBehavior: Clip.antiAlias,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                  side: BorderSide(
+                                    color: menuBorder,
+                                    width: 1.2,
+                                  ),
+                                ),
+                                elevation: 12,
+                                shadowColor: Colors.black.withValues(
+                                  alpha: dark ? 0.45 : 0.22,
+                                ),
+                                child: SingleChildScrollView(
+                                  key: const ValueKey('message-actions-sheet'),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: ListTileTheme(
+                                    data: const ListTileThemeData(
+                                      minTileHeight: 44,
+                                      horizontalTitleGap: 12,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ...group1,
+                                        if (group2.isNotEmpty) ...[
+                                          menuDivider(),
+                                          ...group2,
+                                        ],
+                                        if (mine) ...[
+                                          menuDivider(),
+                                          menuTile(
+                                            icon: LucideIcons.undo2,
+                                            iconColor: destructive,
+                                            textColor: destructive,
+                                            label: actionLabel('recall'),
+                                            onTap: () {
+                                              Navigator.pop(dialogContext);
+                                              _recall(message);
+                                            },
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.push_pin_outlined),
-                      title: Text(actionLabel('pin')),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _toggleMessagePin(message);
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.forward_rounded),
-                      title: Text(actionLabel('forward')),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _forwardMessage(message);
-                      },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.reply_rounded),
-                      title: Text(actionLabel('reply')),
-                      onTap: () {
-                        Navigator.pop(context);
-                        setState(() => replyingTo = message);
-                        _saveDraftSoon();
-                      },
-                    ),
-                    if ((message['id'] as num?) != null)
-                      ListTile(
-                        leading: const AppIcon(
-                          LucideIcons.checkSquare,
-                          size: 20,
-                        ),
-                        title: Text(
-                          tr(
-                            context,
-                            'chat.selectedCount',
-                          ).replaceAll('{count}', '1'),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(
-                            () => _selectedMessageIds.add(
-                              (message['id'] as num).toInt(),
+                              ),
                             ),
-                          );
-                        },
+                          ),
+                        ],
                       ),
-                    if (_notesReady &&
-                        message['deleted'] != true &&
-                        message['expiresAt'] == null &&
-                        (message['text']?.toString().trim().isNotEmpty ??
-                            false))
-                      ListTile(
-                        leading: const AppIcon(LucideIcons.bookmark),
-                        title: Text(tr(context, 'chat.saveText')),
-                        onTap: () async {
-                          Navigator.pop(context);
-                          if (await _writeNotes([
-                                message['text'].toString(),
-                                ..._notes,
-                              ]) &&
-                              mounted) {
-                            _show(tr(this.context, 'common.saved'));
-                          }
-                        },
-                      ),
-                    if (message['text']?.toString().isNotEmpty ?? false)
-                      ListTile(
-                        leading: const Icon(Icons.copy_rounded),
-                        title: Text(actionLabel('copy')),
-                        onTap: () async {
-                          final copied = actionLabel('copied');
-                          Navigator.pop(context);
-                          await Clipboard.setData(
-                            ClipboardData(text: message['text'].toString()),
-                          );
-                          _show(copied);
-                        },
-                      ),
-                    if (_canTranslateMessage(message))
-                      ListTile(
-                        leading: const AppIcon(LucideIcons.languages),
-                        title: Text(
-                          _showsTranslation(message)
-                              ? actionLabel('original')
-                              : _hasDistinctTranslation(message)
-                              ? actionLabel('translation')
-                              : actionLabel('translate'),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          final id = (message['id'] as num).toInt();
-                          if (_showsTranslation(message)) {
-                            setState(() => _originalMessageIds.add(id));
-                          } else if (_hasDistinctTranslation(message)) {
-                            setState(() {
-                              _manualTranslationIds.add(id);
-                              _originalMessageIds.remove(id);
-                            });
-                          } else {
-                            _translate(message);
-                          }
-                        },
-                      ),
-                    if (mine &&
-                        (message['text']?.toString().isNotEmpty ?? false))
-                      ListTile(
-                        leading: const Icon(Icons.edit_outlined),
-                        title: Text(actionLabel('edit')),
-                        onTap: () {
-                          Navigator.pop(context);
-                          _edit(message);
-                        },
-                      ),
-                    if (mine)
-                      ListTile(
-                        leading: Icon(
-                          Icons.delete_outline_rounded,
-                          color: scheme.error,
-                        ),
-                        title: Text(
-                          actionLabel('recall'),
-                          style: TextStyle(color: scheme.error),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          _recall(message);
-                        },
-                      ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+            child: child,
           ),
         );
       },
