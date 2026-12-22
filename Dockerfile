@@ -18,7 +18,7 @@ RUN npm run build \
     && npm run check:onesignal \
     && npm run check:call-live
 
-FROM golang:1.23-alpine AS gateway-build
+FROM golang:1.27.5-alpine AS gateway-build
 WORKDIR /src/backend
 COPY backend/go.mod ./
 RUN go mod download
