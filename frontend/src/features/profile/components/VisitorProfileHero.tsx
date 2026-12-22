@@ -1,4 +1,3 @@
-import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, MessageCircle, UserPlus, UserMinus, UserCheck } from 'lucide-react'
@@ -7,6 +6,7 @@ import { userLabel } from '../../../shared/utils/userLabel'
 import type { FriendSearchResult } from '../../contacts'
 import ProfileNote from './ProfileNote'
 import ProfileHero from './ProfileHero'
+import { profileButtonWrapClass, profilePresenceClass, profilePrimaryClass, profileSecondaryClass } from './profilePageStyles'
 
 export type VisitorProfileData = FriendSearchResult & {
   avatarSet: boolean
@@ -54,21 +54,23 @@ export default function VisitorProfileHero({
 
   const displayName = userLabel(profile.displayName, profile.username)
   const buttonClass = 'flex min-h-control-touch w-full min-w-0 items-center justify-center gap-ui-1 rounded-ui-md border-0 px-ui-2 text-ui-body font-bold whitespace-normal disabled:opacity-50'
-  const primary = mobile ? buttonClass + ' bg-primary text-white' : 'profile-page-primary'
-  const secondary = mobile ? buttonClass + ' bg-secondary text-foreground' : 'profile-page-secondary'
+  const primary = mobile ? buttonClass + ' bg-primary text-white' : profilePrimaryClass
+  const secondary = mobile ? buttonClass + ' bg-secondary text-foreground' : profileSecondaryClass
+  const buttonWrap = mobile ? 'contents' : profileButtonWrapClass
   return <ProfileHero centered={mobile} desktopMasthead={!mobile} bio={profile.bio} fallbackCoverTone={mobile ? avatarTone(displayName) : undefined}
     note={mobile ? <ProfileNote username={profile.username} request={request} refreshKey={relation} /> : undefined} displayName={displayName} username={profile.username} city={profile.city}
     workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount}
     coverUrl={profile.coverSet ? profileAssetUrl(profile.username, 'cover', profile.updatedAt) : undefined}
     avatar={<>
-      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar profile-visitor-mobile-avatar text-5xl font-bold [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online} />
+      <UserAvatar username={profile.username} name={displayName} className={mobile ? "profile-hero-avatar profile-visitor-mobile-avatar size-full rounded-full text-5xl font-black [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar rounded-full [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online}
+        presenceClassName={profilePresenceClass} />
       {online && <span className="sr-only">{trUi("profile.active")}</span>}
       {!mobile && <ProfileNote username={profile.username} request={request} refreshKey={relation} />}
     </>}
-    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint">{trUi('profile.friendRequestsDisabled')}</small>}
+    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint text-[length:--spacing(3.25)] text-muted-foreground">{trUi('profile.friendRequestsDisabled')}</small>}
     actions={<>
           {relation === 'accepted' ? (
-            <div className="visitor-friend-menu" ref={friendMenuRef}
+            <div className="visitor-friend-menu relative" ref={friendMenuRef}
               onBlur={event => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenuForUserId(null)
               }}
@@ -79,14 +81,14 @@ export default function VisitorProfileHero({
                 setMenuForUserId(null)
                 friendMenuTrigger.current?.focus()
               }}>
-              <button ref={friendMenuTrigger} type="button" className={secondary}
+              <span className={buttonWrap}><button ref={friendMenuTrigger} type="button" className={secondary}
                 aria-haspopup="menu" aria-expanded={friendMenuOpen} disabled={friendBusy === profile.id}
                 onClick={() => setMenuForUserId(current => current === profile.id ? null : profile.id)}>
                 <UserCheck size={18} aria-hidden="true" />{trUi("contacts.friends")}<ChevronDown size={16} aria-hidden="true" />
-              </button>
+              </button></span>
               {friendMenuOpen && (
-                <div className="visitor-friend-popover" role="menu" aria-label={trUi("common.ui.friendOptions")}>
-                  <button role="menuitem" type="button" disabled={friendBusy === profile.id} onClick={() => {
+                <div className="visitor-friend-popover absolute top-[calc(100%+6px)] left-0 z-10 min-w-45 rounded-xl border border-border bg-card p-1 [box-shadow:var(--soco-shadow)]" role="menu" aria-label={trUi("common.ui.friendOptions")}>
+                  <button role="menuitem" type="button" className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-3 py-0 text-danger hover:bg-[color-mix(in_srgb,var(--soco-danger)_8%,var(--soco-surface))]" disabled={friendBusy === profile.id} onClick={() => {
                     setMenuForUserId(null)
                     onRemoveFriendAction()
                   }}><UserMinus size={18} aria-hidden="true" />{trUi("contacts.unfriend")}</button>
@@ -94,14 +96,14 @@ export default function VisitorProfileHero({
               )}
             </div>
           ) : (
-            <button type="button" className={relation === 'outgoing' ? secondary : primary}
+            <span className={buttonWrap}><button type="button" className={relation === 'outgoing' ? secondary : primary}
               disabled={friendBusy === profile.id || (!profile.allowFriendRequests && relation === 'none')}
               onClick={onFriendAction}>
               {relation === 'outgoing' ? <UserMinus size={18} aria-hidden="true" /> : relation === 'incoming' ? <UserCheck size={18} aria-hidden="true" /> : <UserPlus size={18} aria-hidden="true" />}
               {action}
-            </button>
+            </button></span>
           )}
-          <button type="button" className={relation === 'accepted' || relation === 'outgoing' ? primary : secondary} onClick={() => void onMessage(profile.username)}>
-            <MessageCircle size={18} aria-hidden="true" />{trUi("chat.message")}</button>
+          <span className={buttonWrap}><button type="button" className={relation === 'accepted' || relation === 'outgoing' ? primary : secondary} onClick={() => void onMessage(profile.username)}>
+            <MessageCircle size={18} aria-hidden="true" />{trUi("chat.message")}</button></span>
     </>} />
 }

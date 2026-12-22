@@ -22,9 +22,11 @@ describe('post composer CSS ownership', () => {
 
   it('keeps page-level button states off the shared launcher', () => {
     const feedCss = readSource('../src/features/feed/styles/social-feed.css')
-    const profileCss = readSource('../src/features/profile/styles/profile-page.css')
+    const profileSources = readSource('../src/features/profile/components/ProfilePage.tsx')
+      + readSource('../src/features/profile/components/profilePageStyles.ts')
     expect(feedCss).not.toMatch(/\.social-feed\s+button:(?:focus-visible|disabled)/)
-    expect(profileCss).not.toMatch(/\.profile-page\s+button:(?:focus-visible|disabled)/)
-    expect(profileCss).not.toContain('.profile-page-composer button')
+    expect(profileSources).not.toMatch(/\[&[_>]button[^\]]*\]:|(?:focus-visible|disabled):\[&[_>]button/)
+    expect(profileSources).not.toMatch(/(?:focus-visible|disabled)[^\s"'`]*\[&[_>][^\]]*button/)
+    expect(profileSources).not.toContain('profile-page-composer')
   })
 })
