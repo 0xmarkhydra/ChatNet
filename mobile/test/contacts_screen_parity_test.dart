@@ -262,9 +262,18 @@ void main() {
   ) async {
     await openContacts(tester, DemoApi());
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
+    expect(find.byKey(const ValueKey('contacts-online-all')), findsNothing);
+    expect(find.textContaining('Đang hoạt động ('), findsNothing);
+    expect(find.text('Thêm tin'), findsNothing);
     final row = find.byKey(const ValueKey('friend-row-2'));
     final add = find.byKey(const ValueKey('contacts-add-friend'));
-    expect(tester.getSize(tab).height, 44);
+    expect(tester.getSize(tab).height, 30);
+    expect(
+      tester
+          .getSize(find.ancestor(of: tab, matching: find.byType(InkWell)).first)
+          .height,
+      44,
+    );
     expect(tester.getSize(row), const Size(355, 60));
     expect(tester.getSize(add), const Size.square(44));
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);

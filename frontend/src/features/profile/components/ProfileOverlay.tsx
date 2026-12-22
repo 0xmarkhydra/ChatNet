@@ -5,7 +5,6 @@ import { X } from 'lucide-react'
 type Props = {
   title: string
   compactComposer?: boolean
-  drawer?: boolean
   fullScreenBrand?: boolean
   busy?: boolean
   closeLabel?: string
@@ -13,7 +12,7 @@ type Props = {
   children: ReactNode
 }
 
-export default function ProfileOverlay({ title, compactComposer = false, drawer = false, fullScreenBrand = false, busy = false, closeLabel, onClose, children }: Props) {
+export default function ProfileOverlay({ title, compactComposer = false, fullScreenBrand = false, busy = false, closeLabel, onClose, children }: Props) {
   const trUi = useUiTranslation()
 
   const dialog = useRef<HTMLDialogElement>(null)
@@ -30,7 +29,7 @@ export default function ProfileOverlay({ title, compactComposer = false, drawer 
 
   return (
     <dialog ref={dialog} data-slot={fullScreenBrand ? 'newsfeed-fullscreen-composer' : compactComposer ? 'post-composer-dialog' : undefined}
-      className={fullScreenBrand ? 'profile-post-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card p-0 text-foreground open:flex backdrop:bg-card' : compactComposer ? 'fixed inset-0 m-auto max-h-[calc(100dvh-24px)] w-[calc(100dvw-24px)] max-w-140 flex-col overflow-hidden rounded-ui-lg border border-border bg-card p-0 text-foreground shadow-lg open:flex backdrop:bg-black/35' : drawer ? 'profile-overlay profile-edit-drawer' : 'profile-overlay profile-post-dialog'}
+      className={fullScreenBrand ? 'profile-post-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card p-0 text-foreground open:flex backdrop:bg-card' : compactComposer ? 'fixed inset-0 m-auto max-h-[calc(100dvh-24px)] w-[calc(100dvw-24px)] max-w-140 flex-col overflow-hidden rounded-ui-lg border border-border bg-card p-0 text-foreground shadow-lg open:flex backdrop:bg-black/35' : 'profile-overlay profile-post-dialog box-border max-h-[calc(100dvh-40px)] w-[min(660px,calc(100dvw-28px))] flex-col overflow-hidden rounded-ui-lg border border-border bg-card p-0 text-foreground shadow-[0_24px_76px_rgba(18,34,65,0.2)] open:flex backdrop:bg-background/80 overlay-compact:max-h-[calc(100dvh-16px)] overlay-compact:w-[calc(100vw-16px)] overlay-compact:max-w-[calc(100vw-16px)]'}
       aria-label={title} aria-modal="true"
       onCancel={event => {
         // The native file picker dispatches a bubbling `cancel` event on its input
@@ -55,11 +54,11 @@ export default function ProfileOverlay({ title, compactComposer = false, drawer 
         <span aria-hidden="true" />
         <h2 className="m-0 text-center text-ui-section font-semibold text-foreground">{title}</h2>
         <button data-slot="composer-close" type="button" disabled={busy} onClick={onClose} aria-label={closeLabel ?? trUi("common.ui.closePostComposer")} className="grid size-10 place-items-center rounded-full border-0 bg-transparent text-muted-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"><X size={20} aria-hidden="true" /></button>
-      </header> : <header className="profile-overlay-heading">
-        <h2>{title}</h2>
-        <button type="button" disabled={busy} onClick={onClose} aria-label={closeLabel ?? (drawer ? trUi("common.ui.closeProfileEdit") : trUi("common.ui.closePostComposer"))}><X size={23} /></button>
+      </header> : <header className="profile-overlay-heading relative flex min-h-15.5 shrink-0 items-center justify-center border-0 border-b border-solid border-border px-15.5 py-3 overlay-compact:min-h-14.75 overlay-compact:px-13 overlay-compact:py-2.5">
+        <h2 className="m-0 text-center text-[1.1875rem] font-bold tracking-[-0.015625rem] text-(--soco-navy) overlay-compact:text-ui-section">{title}</h2>
+        <button type="button" className="absolute top-3.25 right-3.5 grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-background p-0 text-muted-foreground overlay-compact:top-2.75 overlay-compact:right-2.75" disabled={busy} onClick={onClose} aria-label={closeLabel ?? trUi("common.ui.closePostComposer")}><X size={20} aria-hidden="true" /></button>
       </header>}
-      <div className={fullScreenBrand ? 'profile-overlay-body flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))]' : compactComposer ? 'flex min-h-0 flex-col overflow-y-auto' : 'profile-overlay-body'}>{children}</div>
+      <div className={fullScreenBrand ? 'profile-overlay-body flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))] overlay-compact:min-w-0 overlay-compact:overflow-x-hidden' : compactComposer ? 'flex min-h-0 flex-col overflow-y-auto' : 'profile-overlay-body min-h-0 overflow-y-auto overscroll-contain overlay-compact:min-w-0 overlay-compact:overflow-x-hidden'}>{children}</div>
     </dialog>
   )
 }

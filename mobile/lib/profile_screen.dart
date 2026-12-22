@@ -1,8 +1,11 @@
-import 'features/profile/presentation/travel_screen.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'core/widgets/mobile_subtab_bar.dart';
+import 'core/widgets/mobile_page_header.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
@@ -672,61 +675,78 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileTabs(BuildContext context) => Material(
-    color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in [
-                    ('posts', 'profile.posts'),
-                    ('image', 'profile.photos'),
-                    ('video', 'profile.videos'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton(
-                        key: ValueKey('profile-tab-${tab.$1}'),
-                        onPressed: () {
-                          if (_profileTab == tab.$1) return;
-                          widget.onSearchScopeChanged?.call();
-                          setState(() => _profileTab = tab.$1);
-                        },
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          backgroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.surfaceSoft
-                                    : socoSoftBlue)
-                              : Colors.transparent,
-                          foregroundColor: _profileTab == tab.$1
-                              ? (_settingsUseOled(context)
-                                    ? SocoDarkColors.accentText
-                                    : socoBlue)
-                              : _settingsInk(context),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+  Widget _buildProfileTabs(BuildContext context) {
+    const tabs = [
+      ('posts', 'profile.posts'),
+      ('image', 'profile.photos'),
+      ('video', 'profile.videos'),
+    ];
+    void select(String id) {
+      if (_profileTab == id) return;
+      widget.onSearchScopeChanged?.call();
+      setState(() => _profileTab = id);
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return Material(
+        color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('profile-tabs'),
+          labels: [for (final tab in tabs) tr(context, tab.$2)],
+          tabKeys: [for (final tab in tabs) ValueKey('profile-tab-${tab.$1}')],
+          selectedIndex: tabs.indexWhere((tab) => tab.$1 == _profileTab),
+          onSelected: (i) => select(tabs[i].$1),
+        ),
+      );
+    }
+    return Material(
+      color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final tab in tabs)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: TextButton(
+                          key: ValueKey('profile-tab-${tab.$1}'),
+                          onPressed: () => select(tab.$1),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            backgroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.surfaceSoft
+                                      : socoSoftBlue)
+                                : Colors.transparent,
+                            foregroundColor: _profileTab == tab.$1
+                                ? (_settingsUseOled(context)
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue)
+                                : _settingsInk(context),
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: Text(tr(context, tab.$2)),
                         ),
-                        child: Text(tr(context, tab.$2)),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -773,6 +793,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           (coverUrl == null || coverUrl.isEmpty);
       final solidBar = dark ? SocoDarkColors.surface : Colors.white;
       final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
+      final compact = MediaQuery.sizeOf(context).width <= 760;
+      final barHeight = compact ? MobilePageHeader.height : 48.0;
+      final actions = <Widget>[
+        IconButton(
+          tooltip: tr(context, 'profile.qr'),
+          onPressed: _showQr,
+          icon: const AppIcon(Icons.qr_code_2_rounded),
+        ),
+        if (widget.onSearchRequested != null)
+          IconButton(
+            key: const ValueKey('header-search-open'),
+            tooltip: tr(context, 'common.search'),
+            onPressed: widget.onSearchRequested,
+            icon: const AppIcon(Icons.search_rounded),
+          ),
+        IconButton(
+          key: const ValueKey('profile-settings-open'),
+          tooltip: tr(context, 'profile.settings'),
+          onPressed: () => _changeSection('settings'),
+          icon: const AppIcon(LucideIcons.settings),
+        ),
+      ];
       return ColoredBox(
         color: dark ? SocoDarkColors.canvas : Colors.white,
         child: Center(
@@ -802,7 +844,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ancestor: viewport,
                                     )
                                     .dy <=
-                                48;
+                                barHeight;
                         if (solid != _coverHeaderSolid ||
                             pinned != _profileTabsPinned) {
                           setState(() {
@@ -919,7 +961,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         child: SizedBox(
                           key: _profileTabsKey,
                           child: _profileTabsPinned
-                              ? const SizedBox(height: 56)
+                              ? SizedBox(
+                                  height: compact ? MobileSubtabBar.height : 52,
+                                )
                               : _buildProfileTabs(context),
                         ),
                       ),
@@ -958,7 +1002,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 if (_profileTabsPinned)
                   Positioned(
-                    top: 48,
+                    top: barHeight,
                     left: 0,
                     right: 0,
                     child: _buildProfileTabs(context),
@@ -970,85 +1014,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: AnimatedContainer(
                     key: const ValueKey('profile-appearance-topbar'),
                     duration: const Duration(milliseconds: 120),
-                    height: 48,
+                    height: barHeight,
                     color:
                         inline ||
                             _coverHeaderSolid ||
                             widget.headerSearch != null
                         ? solidBar
                         : Colors.transparent,
-                    child: widget.headerSearch != null
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: widget.headerSearch!,
+                    child: compact
+                        ? MobilePageHeader(
+                            title: '@$username',
+                            expandedSearch: widget.headerSearch,
+                            actions: actions,
                           )
-                        : Row(
-                            children: [
-                              if (inline)
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 18),
-                                    child: Text(
-                                      '@$username',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: solidIcon,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              else
-                                const Spacer(),
-                              IconButton(
-                                tooltip: tr(context, 'profile.qr'),
-                                onPressed: _showQr,
-                                color: inline || _coverHeaderSolid
-                                    ? solidIcon
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const AppIcon(
-                                  Icons.qr_code_2_rounded,
-                                  size: 24,
-                                ),
-                              ),
-                              if (widget.onSearchRequested != null)
-                                IconButton(
-                                  key: const ValueKey('header-search-open'),
-                                  tooltip: tr(context, 'common.search'),
-                                  onPressed: widget.onSearchRequested,
-                                  color: inline || _coverHeaderSolid
+                        : widget.headerSearch ??
+                              IconTheme(
+                                data: IconThemeData(
+                                  color: _coverHeaderSolid
                                       ? solidIcon
                                       : Colors.white,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                  ),
-                                  icon: const AppIcon(
-                                    Icons.search_rounded,
-                                    size: 24,
-                                  ),
                                 ),
-                              IconButton(
-                                key: const ValueKey('profile-settings-open'),
-                                tooltip: tr(context, 'profile.settings'),
-                                onPressed: () => _changeSection('settings'),
-                                color: inline || _coverHeaderSolid
-                                    ? solidIcon
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const AppIcon(
-                                  LucideIcons.settings,
-                                  size: 22,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: actions,
                                 ),
                               ),
-                            ],
-                          ),
                   ),
                 ),
               ],

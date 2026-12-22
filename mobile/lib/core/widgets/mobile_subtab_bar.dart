@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// A compact, independently scrollable filter strip shared by the mobile
-/// inbox, contacts directory and Explore. It is placed outside the body scroll.
+/// Inbox-style tabs shared by compact primary screens.
 class MobileSubtabBar extends StatefulWidget {
   const MobileSubtabBar({
     super.key,
@@ -15,6 +14,9 @@ class MobileSubtabBar extends StatefulWidget {
     this.useDarkPalette = false,
   }) : assert(labels.length == tabKeys.length);
 
+  static const _touchHeight = 44.0;
+  static const _verticalInset = 1.0;
+  static const height = _touchHeight + 2 * _verticalInset;
   final List<String> labels;
   final List<Key> tabKeys;
   final int selectedIndex;
@@ -75,8 +77,11 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
       final target =
           _anchors[widget.tabKeys[widget.selectedIndex]]?.currentContext;
       if (target == null) return;
-      Scrollable.ensureVisible(
-        target,
+      // Keep the enclosing vertical page at its current offset.
+      final box = target.findRenderObject();
+      if (box == null || !box.attached) return;
+      Scrollable.of(target, axis: Axis.horizontal).position.ensureVisible(
+        box,
         alignmentPolicy: policy,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -94,13 +99,16 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: MobileSubtabBar._verticalInset,
+      ),
       child: Container(
         decoration: BoxDecoration(
           color: widget.useDarkPalette ? colors.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
         ),
-        height: 44,
+        height: MobileSubtabBar._touchHeight,
         width: double.infinity,
         child: SingleChildScrollView(
           key: widget.scrollKey,

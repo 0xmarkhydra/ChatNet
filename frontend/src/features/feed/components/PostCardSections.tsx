@@ -42,23 +42,23 @@ export function PostCardHeader({
   const trUi = useUiTranslation()
   const locale = useUiLocale()
   const hasLocation = postLocationTags(post).length > 0
-  const classicDate = layout !== 'thread' && <small className={hasLocation ? "ml-2 inline text-sm text-muted-foreground" : "post-classic-date"}>
-    <button type="button" className="feed-post-open-date hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
+  const classicDate = layout !== 'thread' && <small className={hasLocation ? "ml-2 inline text-sm text-muted-foreground" : "post-classic-date block text-ui-caption text-muted-foreground"}>
+    <button type="button" className="feed-post-open-date inline min-h-0 border-0 bg-transparent p-0 text-inherit hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
     {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
     <PublicPostSnapBadge post={post} />
   </small>
 
   return (
-    <header className={`${layout === 'thread' ? 'col-start-2 flex min-w-0 items-start gap-2' : 'feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]'}${layout === 'thread' || hasLocation ? ' [&_.feed-actions-root]:flex [&_.post-more]:min-h-7!' : ''}`}>
-      {layout !== 'thread' && <UserAvatar username={post.author} name={authorLabel} className="avatar post-author-avatar" />}
+    <header className={`${layout === 'thread' ? 'col-start-2 flex min-w-0 items-start gap-2' : 'feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]'}${layout === 'thread' || hasLocation ? ' [&_.feed-actions-root]:flex [&_.post-more]:min-h-7' : ''}`}>
+      {layout !== 'thread' && <UserAvatar username={post.author} name={authorLabel} className="post-author-avatar size-control-md basis-control-md rounded-full font-black" />}
       <div className={layout === 'thread' ? "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1" : "feed-post-author grid min-h-10 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1"}>
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-[3px]">
           <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
-            <strong>
-              {onAuthorOpen ? <button type="button" className="visitor-name-link" onClick={() => onAuthorOpen(post.author)}>{authorLabel}</button> : authorLabel}
+            <strong className="inline text-ui-subtitle font-semibold text-foreground">
+              {onAuthorOpen ? <button type="button" className="visitor-name-link inline" onClick={() => onAuthorOpen(post.author)}><span className="font-semibold">{authorLabel}</span></button> : authorLabel}
             </strong>
             <PostExtrasView inline hideLocation extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
-            {layout === 'thread' && <button type="button" className="post-thread-date ml-2" onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>}
+            {layout === 'thread' && <button type="button" className="post-thread-date ml-2 inline border-0 bg-transparent p-0 text-muted-foreground" onClick={openPost}><span className="text-ui-body font-normal">{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span></button>}
             {layout === 'thread' && <PublicPostSnapBadge post={post} />}
             {hasLocation && classicDate}
           </div>
@@ -92,7 +92,7 @@ function PostReactionSummary({ post, onReactionUsers }: {
     .sort((a, b) => b.count - a.count).slice(0, 3)
   const icons = reactions.length ? reactions.map(reaction => reaction.emoji) : ['👍']
   return (
-    <button type="button" className="post-reaction-summary -space-x-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
+    <button type="button" className="post-reaction-summary ml-auto inline-flex min-h-control-touch w-auto flex-none items-center justify-end border-0 bg-transparent p-0 -space-x-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
       aria-label={trUi("common.ui.viewReactionsCount", { v1: String(post.likes) })} onClick={() => onReactionUsers(post)}>
       {icons.map((emoji, index) => (
         <span key={emoji} aria-hidden="true" className={`relative grid size-6 shrink-0 place-items-center rounded-full ring-1 ring-card text-xl leading-none ${index === 0 ? "z-20" : index === 1 ? "z-10" : "z-0"} ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : 'bg-transparent'}`}>
@@ -120,8 +120,8 @@ export function PostCardToolbar({
   const actionClass = thread ? threadPostActionClassName : compactPostActionClassName
   return (
     <>
-      <div data-slot="post-compact-actions" className={layout === 'thread' ? "post-actions-thread flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-0 -ml-1.5 text-muted-foreground" : "post-actions-classic flex w-full min-w-0 flex-nowrap items-center gap-x-0 gap-y-0"}>
-        {layout === 'thread' ? <button type="button" className={`${threadPostActionClassName} post-thread-like`} aria-label={trUi(post.liked || post.myReaction ? 'common.ui.unlikePost' : 'common.ui.likePost')} aria-pressed={Boolean(post.liked || post.myReaction)} disabled={busy}
+      <div data-slot="post-compact-actions" className={layout === 'thread' ? "post-actions-thread justify-start flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-0 -ml-1.5 text-muted-foreground" : "post-actions-classic pl-0 pr-ui-3 app-desktop:pr-ui-4 flex w-full min-w-0 flex-nowrap items-center gap-x-0 gap-y-0"}>
+        {layout === 'thread' ? <button type="button" className={`${threadPostActionClassName} post-thread-like aria-pressed:text-thread-like`} aria-label={trUi(post.liked || post.myReaction ? 'common.ui.unlikePost' : 'common.ui.likePost')} aria-pressed={Boolean(post.liked || post.myReaction)} disabled={busy}
           onClick={() => void like(post, post.myReaction || (post.liked ? '👍' : '❤️'))}>
           <Heart size={20} fill={post.liked || post.myReaction ? 'currentColor' : 'none'} aria-hidden="true" />{Boolean(post.likes) && <span>{formatPostActionCount(post.likes ?? 0, locale)}</span>}
         </button> : <FeedLikeButton post={post} busy={busy} count={post.likes ?? 0} onLike={(emoji) => void like(post, emoji)} />}
@@ -135,7 +135,7 @@ export function PostCardToolbar({
         {thread && <FeedPostActions saveOnly post={post} mine={false} request={actions.apiFetch} onUpdated={actions.syncFeedPost} onDeleted={actions.removeFeedPost} onFeedback={actions.setNotice} />}
       </div>
       {discussion && (
-        <section className="feed-inline-comments min-w-0" aria-label={trUi("common.ui.commentField")}>
+        <section className="feed-inline-comments min-w-0 border-0 py-ui-2" aria-label={trUi("common.ui.commentField")}>
           {discussion}
         </section>
       )}
