@@ -191,6 +191,45 @@ func TestTravelPassportPrivacyIntegration(t *testing.T) {
 	if _, err = db.Exec(ctx, "DELETE FROM posts WHERE id IN ($1,$2)", manualID, devicePost); err != nil {
 		t.Fatal(err)
 	}
+	// Levels use the same evidence: distinct days, photos and accepted companions.
+	pho := insert(0, "public", 21, 105, false)
+	if _, err = db.Exec(ctx, "UPDATE posts SET content=$1 WHERE id=$2", "📍 Ha Noi [map:21.000000,105.000000]\nĂn phở. "+strings.Repeat("a", 200), pho); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://test/pho.jpg','pho.jpg','image/jpeg',1024,'image')", pho); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,'65089e8a-3990-47b4-a044-6683992ec722',$2,true)", ids[0], ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	earned := func(p travelPassport) string {
+		codes := []string{}
+		for _, badge := range p.BadgeLevels {
+			if badge.Level > 0 {
+				codes = append(codes, badge.Code)
+			}
+		}
+		return strings.Join(codes, " ")
+	}
+	if got = load(0); len(got.BadgeLevels) != 30 || earned(got) != "pho story moment friends" {
+		t.Fatalf("owner badge levels: %+v", got.BadgeLevels)
+	}
+	if got = load(1); len(got.BadgeLevels) != 4 || earned(got) != "pho story moment friends" {
+		t.Fatalf("visitor badge levels: %+v", got.BadgeLevels)
+	}
+	for _, hidden := range []string{"counts", "private"} {
+		request(0, "PUT", settings, `{"visibility":"`+hidden+`"}`, 200)
+		if got = load(1); got.BadgeLevels != nil {
+			t.Fatalf("%s passport leaked badge levels", hidden)
+		}
+	}
+	request(0, "PUT", settings, `{"visibility":"details"}`, 200)
+	if _, err = db.Exec(ctx, "DELETE FROM posts WHERE id=$1", pho); err != nil {
+		t.Fatal(err)
+	}
+	if got = load(0); earned(got) != "friends" {
+		t.Fatalf("deleted check-in kept a badge: %s", earned(got))
+	}
 	// A visitor cannot delete someone else's trip even with the UUID.
 	request(1, "DELETE", tripPath, "", 204)
 	if got := load(0); got.TripsCount == nil || *got.TripsCount != 1 {

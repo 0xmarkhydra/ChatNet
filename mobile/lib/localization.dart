@@ -1,4 +1,5 @@
 import 'core/i18n/screen_messages.dart';
+import 'core/i18n/travel_badge_messages.dart';
 import 'package:flutter/material.dart';
 
 const uiBundleVersion = '2026-12-14.contact-card';
@@ -3420,7 +3421,9 @@ class UiTranslations extends InheritedWidget {
         .dependOnInheritedWidgetOfExactType<UiTranslations>();
     return _localControlMessages[translations?.locale ?? 'vi']?[key] ??
         screenMessages[translations?.locale ?? 'vi']?[key] ??
+        travelBadgeMessages[translations?.locale ?? 'vi']?[key] ??
         screenMessages['vi']?[key] ??
+        travelBadgeMessages['vi']?[key] ??
         _localControlMessages['vi']?[key] ??
         translations?.messages[key] ??
         _securityFallback[translations?.locale ?? 'vi']?[key] ??
