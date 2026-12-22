@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'features/profile/data/travel_badge_demo.dart';
 
 class DemoApi extends Api {
   DemoApi() {
@@ -17,6 +18,7 @@ class DemoApi extends Api {
   @override
   bool get isDemo => true;
   int serial = 100;
+  final _travelBadges = TravelBadgeDemo();
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
@@ -407,6 +409,8 @@ class DemoApi extends Api {
     }
     final uri = Uri.parse(path);
     final parts = uri.path.split('/').where((s) => s.isNotEmpty).toList();
+    final travel = _travelBadges.handle(method, path, body ?? {}, '${user['username']}');
+    if (travel != null) return travel;
     final publicCommunities = _demoPublicCommunities(method, uri, parts);
     if (publicCommunities != null) return publicCommunities;
     final data = body ?? {};

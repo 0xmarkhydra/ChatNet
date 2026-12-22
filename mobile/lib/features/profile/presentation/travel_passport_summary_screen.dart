@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import 'screens/travel_badges_screen.dart';
 
 /// Owner-only, read-only summary. This route does not request location or
 /// change any passport visibility or trip data.
@@ -128,6 +130,21 @@ class _TravelPassportSummaryScreenState
                     tr(context, 'travel.sharedTrips'),
                     '$count',
                   ),
+                Card(
+                  color: theme.colorScheme.surface,
+                  child: ListTile(
+                    key: const ValueKey('travel-summary-badges'),
+                    minTileHeight: 52,
+                    title: Text(tr(context, 'travel.badges.title')),
+                    subtitle: Text(tr(context, 'travel.badges.open')),
+                    trailing: const AppIcon(LucideIcons.chevronRight),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TravelBadgesScreen(api: widget.api),
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Text(
                   tr(context, 'travel.readOnly'),
