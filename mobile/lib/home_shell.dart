@@ -10,6 +10,7 @@ import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
@@ -56,7 +57,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
   bool _topicPickerOpen = false;
   // Where the user left the floating interpretation button (null = default).
   Offset? _shortcutPosition;
-  int _interpretationRequest = 0;
+  // The live interpreter modal is up; the shortcut steps aside meanwhile.
+  bool _liveInterpretationOpen = false;
+  final int _interpretationRequest = 0;
   bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
@@ -507,12 +510,28 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  void _openInterpretation() {
-    _select(SocoTab.discover.index);
-    setState(() {
-      _interpretationRequest++;
-      _exploreInterpretationSelected = true;
-    });
+  /// Like the web app, the interpreter opens as a modal over the current
+  /// page, so closing it returns the user to where they were.
+  Future<void> _openInterpretation() async {
+    if (_liveInterpretationOpen) return;
+    final preferred = ref
+        .read(preferencesProvider)
+        .value
+        ?.targetLanguage
+        .trim()
+        .toLowerCase();
+    setState(() => _liveInterpretationOpen = true);
+    try {
+      await showLiveInterpretation(
+        context,
+        widget.api,
+        initialTarget: preferred == null || preferred.isEmpty
+            ? 'vi'
+            : preferred,
+      );
+    } finally {
+      if (mounted) setState(() => _liveInterpretationOpen = false);
+    }
   }
 
   void _openChat(Json room) {
@@ -1520,6 +1539,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           ],
                         ),
                         if (!compact &&
+                            !_liveInterpretationOpen &&
                             tab != SocoTab.profile &&
                             !(tab == SocoTab.discover &&
                                 _exploreInterpretationSelected))
@@ -1542,6 +1562,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         // scrolls down to read, and stays off Profile and open
                         // chats so it never covers a conversation.
                         if (compact &&
+                            !_liveInterpretationOpen &&
                             tab != SocoTab.profile &&
                             !(tab == SocoTab.chat && conversationOpen) &&
                             !(tab == SocoTab.discover &&

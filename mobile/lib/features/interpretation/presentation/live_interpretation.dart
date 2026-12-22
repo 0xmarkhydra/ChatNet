@@ -15,7 +15,8 @@ Future<void> showLiveInterpretation(
       liveTarget: initialTarget,
     );
     if (MediaQuery.sizeOf(context).width <= 760) {
-      return Dialog.fullscreen(child: screen);
+      // Full screen on phones, kept clear of the notch and home indicator.
+      return Dialog.fullscreen(child: SafeArea(child: screen));
     }
     return Dialog(
       clipBehavior: Clip.antiAlias,
@@ -227,16 +228,33 @@ extension _LiveView on _InterpretationScreenState {
                       ),
                     ),
                   ),
-                if (_error != null || _audioUnavailable)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      t(_error ?? 'calls.ambientAudioUnavailable'),
-                      style: TextStyle(color: colors.error),
-                    ),
-                  ),
               ],
             );
+            // As on the web, problems show by the controls, not in the log.
+            final notices = [
+              if (_error != null)
+                Semantics(
+                  key: const ValueKey('live-error'),
+                  liveRegion: true,
+                  child: Text(
+                    t(_error!),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: colors.error),
+                  ),
+                ),
+              if (_audioUnavailable)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    t('calls.ambientAudioUnavailable'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -247,13 +265,21 @@ extension _LiveView on _InterpretationScreenState {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colors.outlineVariant),
                     ),
-                    child: body,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: body,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 6),
                 status,
+                for (final notice in notices) ...[
+                  const SizedBox(height: 4),
+                  notice,
+                ],
                 const SizedBox(height: 6),
                 Center(
                   child: ConstrainedBox(

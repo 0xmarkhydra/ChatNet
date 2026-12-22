@@ -98,6 +98,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the button opens the web-style interpreter over the page', (
+    tester,
+  ) async {
+    await mountPhone(tester);
+    final chatList = find.byKey(const ValueKey('rail-room-2'));
+    expect(chatList, findsOneWidget);
+
+    await tester.tap(find.byKey(shortcutKey));
+    await tester.pumpAndSettle();
+    final modal = find.byKey(const ValueKey('ambient-interpretation-screen'));
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: modal),
+      findsOneWidget,
+    );
+    // Same controls as the web modal: both languages, swap, sound and mic.
+    for (final key in [
+      'interpretation-language-source',
+      'live-language-swap',
+      'interpretation-language-target',
+      'live-audio',
+      'live-microphone',
+      'live-close',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    // Full screen on a phone.
+    expect(tester.getRect(find.byType(Dialog)).width, 390);
+
+    await tester.tap(find.byKey(const ValueKey('live-close')));
+    await tester.pumpAndSettle();
+    // Closing returns to the page underneath, and the button comes back.
+    expect(modal, findsNothing);
+    expect(chatList.hitTestable(), findsOneWidget);
+    expect(find.byKey(shortcutKey).hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an open conversation has no floating interpreter button', (
     tester,
   ) async {
