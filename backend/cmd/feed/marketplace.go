@@ -15,8 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const marketPaymentPending = "awaiting_payment_configuration"
-
 var marketKey = regexp.MustCompile("^[A-Za-z0-9_-]{8,100}$")
 var marketUnit = regexp.MustCompile("^[A-Z]{2,16}$")
 
@@ -35,12 +33,15 @@ type marketCartLine struct {
 	Quantity int `json:"quantity"`
 }
 type marketOrder struct {
-	ID          int64  `json:"id"`
-	SellerID    int64  `json:"sellerId"`
-	AmountTotal int64  `json:"amountTotal"`
-	PriceUnit   string `json:"priceUnit"`
-	Status      string `json:"status"`
-	CreatedAt   string `json:"createdAt"`
+	BuyerID           int64  `json:"buyerId"`
+	TrackingCode      string `json:"trackingCode,omitempty"`
+	InventoryReserved bool   `json:"inventoryReserved"`
+	ID                int64  `json:"id"`
+	SellerID          int64  `json:"sellerId"`
+	AmountTotal       int64  `json:"amountTotal"`
+	PriceUnit         string `json:"priceUnit"`
+	Status            string `json:"status"`
+	CreatedAt         string `json:"createdAt"`
 }
 
 func (s *server) mountMarketplace(mux *http.ServeMux) {
@@ -54,8 +55,14 @@ func (s *server) mountMarketplace(mux *http.ServeMux) {
 	add("GET", "/api/marketplace/cart", s.marketCart)
 	add("PUT", "/api/marketplace/cart/{id}", s.marketPutCart)
 	add("DELETE", "/api/marketplace/cart/{id}", s.marketDeleteCart)
-	add("POST", "/api/marketplace/orders", s.marketCheckout)
-	add("GET", "/api/marketplace/orders", s.marketOrders)
+	order := func(method, path string, h http.HandlerFunc) {
+		mux.Handle(method+" "+path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
+	}
+	order("POST", "/api/marketplace/orders", s.marketCheckout)
+	order("GET", "/api/marketplace/orders", s.marketOrders)
+	order("GET", "/api/marketplace/orders/seller", s.marketSellerOrders)
+	order("GET", "/api/marketplace/orders/{id}", s.marketOrderDetail)
+	order("PUT", "/api/marketplace/orders/{id}/status", s.marketOrderStatus)
 }
 func marketUser(r *http.Request) int64 {
 	c, _ := authx.ClaimsFromContext(r.Context())
@@ -279,6 +286,7 @@ func marketQuote(lines []marketQuoteLine) (int64, string, error) {
 	return total, unit, nil
 }
 func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	var b struct {
 		SellerID       int64  `json:"sellerId"`
 		IdempotencyKey string `json:"idempotencyKey"`
@@ -294,112 +302,126 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		httpx.Error(w, 500, "checkout unavailable")
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
 	defer tx.Rollback(ctx)
-	var existing int64
-	err = tx.QueryRow(ctx, `SELECT id FROM market_orders WHERE buyer_id=$1 AND idempotency_key=$2`, buyer, b.IdempotencyKey).Scan(&existing)
-	if err == nil {
-		if tx.Commit(ctx) != nil {
-			httpx.Error(w, 500, "checkout unavailable")
-			return
-		}
-		httpx.JSON(w, 200, map[string]any{"id": existing, "status": marketPaymentPending})
+	// Serialize duplicate keys before touching the stock, including retries
+	// whose original order has since been confirmed or cancelled.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('chatnet:market-checkout:' || $1::bigint::text || ':' || $2,0))`, buyer, b.IdempotencyKey); err != nil {
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	if err != pgx.ErrNoRows {
-		httpx.Error(w, 500, "checkout unavailable")
+	var existing, seller int64
+	var total int64
+	var status, unit string
+	var reserved bool
+	err = tx.QueryRow(ctx, `SELECT id,seller_id,amount_total,price_unit,status,inventory_reserved FROM market_orders WHERE buyer_id=$1 AND idempotency_key=$2`, buyer, b.IdempotencyKey).Scan(&existing, &seller, &total, &unit, &status, &reserved)
+	if err == nil {
+		if seller != b.SellerID {
+			httpx.Error(w, 409, "checkout key already used")
+			return
+		}
+		if tx.Commit(ctx) != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"id": existing, "amountTotal": total, "priceUnit": unit, "status": status, "inventoryReserved": reserved, "notice": "No money collected in app."})
+		return
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
 	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity
  FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
  WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published'
- ORDER BY p.id FOR SHARE OF p`, buyer, b.SellerID)
+ ORDER BY p.id FOR UPDATE OF p`, buyer, b.SellerID)
 	if err != nil {
-		httpx.Error(w, 500, "checkout unavailable")
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	lines := make([]marketQuoteLine, 0)
+	lines := []marketQuoteLine{}
 	for rows.Next() {
 		var l marketQuoteLine
 		if err = rows.Scan(&l.ID, &l.Title, &l.Price, &l.Unit, &l.Stock, &l.Quantity); err != nil {
-			break
+			rows.Close()
+			httpx.Error(w, 503, "checkout unavailable")
+			return
 		}
 		lines = append(lines, l)
 	}
-	if rows.Err() != nil {
-		err = rows.Err()
-	}
+	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		httpx.Error(w, 500, "checkout unavailable")
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	total, unit, err := marketQuote(lines)
+	total, unit, err = marketQuote(lines)
 	if err != nil {
 		httpx.Error(w, 409, "invalid cart or price unit mismatch")
 		return
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,status)
- VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(buyer_id,idempotency_key) DO NOTHING RETURNING id`, buyer, b.SellerID, b.IdempotencyKey, total, unit, marketPaymentPending).Scan(&id)
-	if err == pgx.ErrNoRows {
-		err = tx.QueryRow(ctx, `SELECT id FROM market_orders WHERE buyer_id=$1 AND idempotency_key=$2`, buyer, b.IdempotencyKey).Scan(&id)
-		if err == nil && tx.Commit(ctx) == nil {
-			httpx.JSON(w, 200, map[string]any{"id": id, "status": marketPaymentPending})
-			return
-		}
-		httpx.Error(w, 409, "duplicate checkout")
-		return
-	}
+	err = tx.QueryRow(ctx, `INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,status,inventory_reserved)
+ VALUES($1,$2,$3,$4,$5,$6,true) RETURNING id`, buyer, b.SellerID, b.IdempotencyKey, total, unit, marketOrderPending).Scan(&id)
 	if err != nil {
-		httpx.Error(w, 500, "checkout unavailable")
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
 	for _, l := range lines {
-		_, err = tx.Exec(ctx, `INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity)
- VALUES($1,$2,$3,$4,$5)`, id, l.ID, l.Title, l.Price, l.Quantity)
+		tag, err := tx.Exec(ctx, "UPDATE market_products SET stock=stock-$2,updated_at=NOW() WHERE id=$1 AND stock >= $2", l.ID, l.Quantity)
 		if err != nil {
-			httpx.Error(w, 500, "checkout unavailable")
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			httpx.Error(w, 409, "product unavailable")
+			return
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) VALUES($1,$2,$3,$4,$5)`, id, l.ID, l.Title, l.Price, l.Quantity); err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
 	}
-	if tx.Commit(ctx) != nil {
-		httpx.Error(w, 500, "checkout unavailable")
+	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil || tx.Commit(ctx) != nil {
+		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	// Preview-only until owner chooses Coin/VND/other, provider, stock reservation and refunds.
-	httpx.JSON(w, 201, map[string]any{
-		"id": id, "amountTotal": total, "priceUnit": unit, "status": marketPaymentPending,
-		"notice": "Payment not configured. No money collected, inventory reserved or seller order placed.",
-	})
+	httpx.JSON(w, 201, map[string]any{"id": id, "amountTotal": total, "priceUnit": unit, "status": marketOrderPending, "inventoryReserved": true, "notice": "No money collected in app. Inventory reserved; confirm with the seller."})
 }
+
 func (s *server) marketOrders(w http.ResponseWriter, r *http.Request) {
+	s.marketListOrders(w, r, false)
+}
+func (s *server) marketSellerOrders(w http.ResponseWriter, r *http.Request) {
+	s.marketListOrders(w, r, true)
+}
+func (s *server) marketListOrders(w http.ResponseWriter, r *http.Request, seller bool) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	before, limit, ok := marketPage(r)
 	if !ok {
 		httpx.Error(w, 400, "invalid pagination")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT id,seller_id,amount_total,price_unit,status,created_at::text
- FROM market_orders WHERE buyer_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit)
+	rows, err := s.db.Query(r.Context(), `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved
+ FROM market_orders WHERE (($4 AND seller_id=$1) OR (NOT $4 AND buyer_id=$1)) AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit, seller)
 	if err != nil {
-		httpx.Error(w, 500, "unable to load orders")
+		httpx.Error(w, 503, "unable to load orders")
 		return
 	}
 	defer rows.Close()
-	orders := make([]marketOrder, 0)
+	orders := []marketOrder{}
 	for rows.Next() {
 		var o marketOrder
-		if rows.Scan(&o.ID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt) != nil {
-			httpx.Error(w, 500, "unable to load orders")
+		if err = rows.Scan(&o.ID, &o.BuyerID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt, &o.TrackingCode, &o.InventoryReserved); err != nil {
+			httpx.Error(w, 503, "unable to load orders")
 			return
 		}
 		orders = append(orders, o)
 	}
 	if rows.Err() != nil {
-		httpx.Error(w, 500, "unable to load orders")
+		httpx.Error(w, 503, "unable to load orders")
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"orders": orders})

@@ -242,6 +242,9 @@ var postInsightsSQL string
 //go:embed migrations/077_story_hidden_viewers.sql
 var storyHiddenViewersSQL string
 
+//go:embed migrations/078_market_order_lifecycle.sql
+var marketOrderLifecycleSQL string
+
 //go:embed migrations/079_account_data_exports.sql
 var accountDataExportsSQL string
 
@@ -492,6 +495,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, storyHiddenViewersSQL); err != nil {
 		return fmt.Errorf("migration 077 story hidden viewers: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketOrderLifecycleSQL); err != nil {
+		return fmt.Errorf("migration 078 market order lifecycle: %w", err)
 	}
 	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
 		return fmt.Errorf("apply account data exports migration: %w", err)
