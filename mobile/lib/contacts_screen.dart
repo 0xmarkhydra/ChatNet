@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:soco/core/theme/sovo_font.dart';
+import 'package:soco/core/theme/sovo_tokens.dart';
+import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_page_header.dart';
 import 'presentation/mobile_header_search.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +28,6 @@ import 'localization.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
-import 'theme.dart';
 import 'widgets.dart';
 
 enum _InviteStatus { idle, loading, ready, failed }
@@ -463,7 +462,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(action, style: const TextStyle(color: Colors.red)),
+                child: Text(
+                  action,
+                  style: TextStyle(color: context.sovo.danger),
+                ),
               ),
             ],
           ),
@@ -662,10 +664,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : const Color(0xFFE2E8F0);
+    final c = context.sovo;
+    final canvas = c.bg;
+    final panel = c.surface;
+    final line = c.line;
     final primary = contactTab == 0 || contactTab == 2;
 
     final collapsed = contactTab == 0 && widget.mobileChromeHidden;
@@ -751,10 +753,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           shape: BoxShape.circle,
                           border: Border.all(color: line),
                         ),
-                        child: const AppIcon(
+                        child: AppIcon(
                           LucideIcons.compass,
                           size: 20,
-                          color: socoBlue,
+                          color: c.accent,
                         ),
                       ),
                     ),
@@ -793,8 +795,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   if (incomingCount > 0)
                     1: Badge(
                       key: const ValueKey('contacts-invitation-count'),
-                      backgroundColor: const Color(0xFFEF4466),
-                      textColor: Colors.white,
+                      backgroundColor: c.badge,
+                      textColor: c.onPrimary,
                       label: Text(
                         incomingCount > 99 ? '99+' : '$incomingCount',
                       ),
@@ -827,12 +829,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final incomingCount = requests
         .where((request) => request['direction'] == 'incoming')
         .length;
-    const selectedColor = Color(0xFF245DEB);
-    const selectedBackground = Color(0xFFE9EFFF);
+    final c = context.sovo;
+    final selectedColor = c.primary;
+    final selectedBackground = c.primarySoft;
     return Material(
-      color: contactTab == 2
-          ? _inviteTone(socoCanvas, SocoDarkColors.canvas)
-          : socoCanvas,
+      // Every tab follows the theme; before, only Invitations turned dark.
+      color: c.bg,
       child: Column(
         children: [
           if (compact)
@@ -843,7 +845,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               padding: compact
                   ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
                   : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              color: Colors.white,
+              color: c.surface,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -883,7 +885,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                             : FontWeight.w500,
                                         color: contactTab == index
                                             ? selectedColor
-                                            : const Color(0xFF64799E),
+                                            : c.text2,
                                       ),
                                     ),
                                     if (index == 2 && incomingCount > 0) ...[
@@ -901,7 +903,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                           horizontal: 5,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFFE94164),
+                                          color: c.badge,
                                           borderRadius: BorderRadius.circular(
                                             12,
                                           ),
@@ -910,8 +912,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                           incomingCount > 99
                                               ? '99+'
                                               : '$incomingCount',
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: c.onPrimary,
                                             fontSize: 11,
                                           ),
                                         ),
@@ -962,10 +964,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
-  bool get _invitesOled => Theme.of(context).brightness == Brightness.dark;
-
-  Color _inviteTone(Color light, Color oled) => _invitesOled ? oled : light;
-
   Widget _buildInvites() {
     final incoming = requests
         .where(
@@ -990,10 +988,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: _inviteTone(
-                      const Color(0xFFF1F4FB),
-                      SocoDarkColors.surfaceSoft,
-                    ),
+                    color: context.sovo.surface2,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -1017,18 +1012,15 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: invitationTab == entry.$1
-                                    ? _inviteTone(
-                                        Colors.white,
-                                        SocoDarkColors.surface,
-                                      )
+                                    ? context.sovo.surface
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: invitationTab == entry.$1
-                                    ? const [
+                                    ? [
                                         BoxShadow(
-                                          color: Color(0x160F3370),
+                                          color: context.sovo.elevatedShadow,
                                           blurRadius: 5,
-                                          offset: Offset(0, 2),
+                                          offset: const Offset(0, 2),
                                         ),
                                       ]
                                     : null,
@@ -1046,14 +1038,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                       ? FontWeight.w800
                                       : FontWeight.w600,
                                   color: invitationTab == entry.$1
-                                      ? _inviteTone(
-                                          socoBlue,
-                                          SocoDarkColors.accentText,
-                                        )
-                                      : _inviteTone(
-                                          socoMuted,
-                                          SocoDarkColors.muted,
-                                        ),
+                                      ? context.sovo.accent
+                                      : context.sovo.text2,
                                 ),
                               ),
                             ),
@@ -1124,8 +1110,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
     padding: const EdgeInsets.symmetric(vertical: 8),
     decoration: BoxDecoration(
-      color: _inviteTone(Colors.white, SocoDarkColors.surface),
-      border: Border.all(color: _inviteTone(socoLine, SocoDarkColors.line)),
+      color: context.sovo.surface,
+      border: Border.all(color: context.sovo.line),
       borderRadius: BorderRadius.circular(19),
     ),
     child: Column(
@@ -1135,10 +1121,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: Text(
             hint,
-            style: TextStyle(
-              color: _inviteTone(socoMuted, SocoDarkColors.muted),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: context.sovo.text2, fontSize: 12),
           ),
         ),
         if (rows.isEmpty)
@@ -1147,14 +1130,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             child: Center(
               child: Column(
                 children: [
-                  AppIcon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
+                  AppIcon(emptyIcon, size: 44, color: context.sovo.text3),
                   const SizedBox(height: 10),
-                  Text(
-                    emptyText,
-                    style: TextStyle(
-                      color: _inviteTone(socoMuted, SocoDarkColors.muted),
-                    ),
-                  ),
+                  Text(emptyText, style: TextStyle(color: context.sovo.text2)),
                 ],
               ),
             ),
@@ -1166,111 +1144,109 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   );
 
   Widget _connectionQrPanel() {
-    final mutedInk = _inviteTone(socoMuted, SocoDarkColors.muted);
-    final accent = _inviteTone(socoBlue, SocoDarkColors.accentText);
+    final c = context.sovo;
+    final mutedInk = c.text2;
+    final accent = c.accent;
     final username = widget.api.user['username']?.toString() ?? '';
     final url = username.isEmpty
         ? ''
         : '${Api.siteUrl}/?connect=${Uri.encodeQueryComponent(username)}';
-    return _section(
-      'Mã QR của tôi',
-      [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+    return _section('Mã QR của tôi', [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Text(
+          'Chia sẻ mã QR cá nhân để bạn bè dễ dàng kết nối.',
+          style: TextStyle(fontSize: 12, color: mutedInk),
+        ),
+      ),
+      Center(
+        child: Container(
+          key: const ValueKey('contacts-own-qr-mat'),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            // A QR code needs a light mat to scan, also in dark mode.
+            color: url.isEmpty
+                ? c.surface2
+                : c.isDark
+                ? SovoLight.surface
+                : c.bg,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: url.isEmpty
+              ? const Text('Chưa có liên kết kết bạn.')
+              : QrImageView(
+                  key: const ValueKey('contacts-own-qr'),
+                  data: url,
+                  size: 180,
+                  errorCorrectionLevel: QrErrorCorrectLevel.M,
+                  backgroundColor: SovoLight.surface,
+                ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Center(
           child: Text(
-            'Chia sẻ mã QR cá nhân để bạn bè dễ dàng kết nối.',
-            style: TextStyle(fontSize: 12, color: mutedInk),
+            'Mã QR kết bạn của bạn',
+            style: TextStyle(fontSize: 11, color: mutedInk),
           ),
         ),
-        Center(
-          child: Container(
-            key: const ValueKey('contacts-own-qr-mat'),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: _inviteTone(
-                const Color(0xFFF7F9FC),
-                url.isEmpty ? SocoDarkColors.surfaceSoft : Colors.white,
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('contacts-copy-qr-link'),
+                onPressed: url.isEmpty
+                    ? null
+                    : () async {
+                        try {
+                          await Clipboard.setData(ClipboardData(text: url));
+                          _show('Đã sao chép liên kết kết bạn.');
+                        } catch (_) {
+                          _show('Không thể sao chép liên kết.');
+                        }
+                      },
+                icon: const Icon(Icons.copy_outlined, size: 16),
+                label: const Text(
+                  'Sao chép link',
+                  style: TextStyle(fontSize: 11),
+                ),
               ),
-              borderRadius: BorderRadius.circular(15),
             ),
-            child: url.isEmpty
-                ? const Text('Chưa có liên kết kết bạn.')
-                : QrImageView(
-                    key: const ValueKey('contacts-own-qr'),
-                    data: url,
-                    size: 180,
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    backgroundColor: Colors.white,
-                  ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Center(
-            child: Text(
-              'Mã QR kết bạn của bạn',
-              style: TextStyle(fontSize: 11, color: mutedInk),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.icon(
+                key: const ValueKey('invitations-scan-qr'),
+                onPressed: widget.onScanQr,
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
+                label: Text(
+                  tr(context, 'contacts.scanQr'),
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const ValueKey('contacts-copy-qr-link'),
-                  onPressed: url.isEmpty
-                      ? null
-                      : () async {
-                          try {
-                            await Clipboard.setData(ClipboardData(text: url));
-                            _show('Đã sao chép liên kết kết bạn.');
-                          } catch (_) {
-                            _show('Không thể sao chép liên kết.');
-                          }
-                        },
-                  icon: const Icon(Icons.copy_outlined, size: 16),
-                  label: const Text(
-                    'Sao chép link',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Row(
+          children: [
+            AppIcon(Icons.shield_outlined, color: accent, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'An toàn khi kết nối: bạn quyết định ai có thể gửi yêu cầu.',
+                style: TextStyle(fontSize: 11, color: mutedInk),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  key: const ValueKey('invitations-scan-qr'),
-                  onPressed: widget.onScanQr,
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
-                  label: Text(
-                    tr(context, 'contacts.scanQr'),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Row(
-            children: [
-              AppIcon(Icons.shield_outlined, color: accent, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'An toàn khi kết nối: bạn quyết định ai có thể gửi yêu cầu.',
-                  style: TextStyle(fontSize: 11, color: mutedInk),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-      surfaceKey: const ValueKey('contacts-own-qr-section'),
-      oled: _invitesOled,
-    );
+      ),
+    ], surfaceKey: const ValueKey('contacts-own-qr-section'));
   }
 
   void _openPersonProfile(Json person) => Navigator.push(
@@ -1291,7 +1267,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     required VoidCallback onTap,
   }) => Expanded(
     child: Card(
-      color: Colors.white,
+      color: context.sovo.surface,
       margin: const EdgeInsets.symmetric(horizontal: 3),
       child: InkWell(
         onTap: onTap,
@@ -1300,21 +1276,21 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 5),
           child: Column(
             children: [
-              Icon(icon, color: socoBlue, size: 22),
+              AppIcon(icon, color: context.sovo.accent, size: 22),
               const SizedBox(height: 5),
               Text(
                 count,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: socoNavy,
+                  color: context.sovo.text,
                 ),
               ),
               Text(
                 label,
                 textAlign: TextAlign.center,
                 maxLines: 2,
-                style: const TextStyle(fontSize: 10, color: socoMuted),
+                style: TextStyle(fontSize: 10, color: context.sovo.text2),
               ),
             ],
           ),
@@ -1364,11 +1340,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 : 'Kết quả tìm kiếm',
             filtered.isEmpty
                 ? [
-                    const Padding(
-                      padding: EdgeInsets.all(20),
+                    Padding(
+                      padding: const EdgeInsets.all(20),
                       child: Text(
                         'Chưa có gợi ý mới phù hợp.',
-                        style: TextStyle(color: socoMuted),
+                        style: TextStyle(color: context.sovo.text2),
                       ),
                     ),
                   ]
@@ -1422,11 +1398,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           ),
           _section('Lời mời kết bạn', [
             if (requests.where((r) => r['direction'] == 'incoming').isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(18),
+              Padding(
+                padding: const EdgeInsets.all(18),
                 child: Text(
                   'Bạn chưa có lời mời mới.',
-                  style: TextStyle(color: socoMuted),
+                  style: TextStyle(color: context.sovo.text2),
                 ),
               ),
             for (final person
@@ -1451,7 +1427,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           _section('Kết nối thêm bạn bè', [
             ListTile(
               dense: true,
-              leading: const AppIcon(LucideIcons.compass, color: socoBlue),
+              leading: AppIcon(LucideIcons.compass, color: context.sovo.accent),
               title: const Text('Khám phá'),
               subtitle: const Text('Tìm bạn bè trong danh bạ'),
               trailing: const Icon(Icons.arrow_forward_rounded, size: 17),
@@ -1460,27 +1436,30 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           ]),
           _connectionQrPanel(),
           _section('Quyền riêng tư', [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
                 'Bạn kiểm soát ai có thể kết nối với mình.',
-                style: TextStyle(color: socoMuted, fontSize: 12),
+                style: TextStyle(color: context.sovo.text2, fontSize: 12),
               ),
             ),
             if (widget.onOpenSettings != null)
               ListTile(
                 dense: true,
                 key: const ValueKey('discover-privacy-settings'),
-                leading: const Icon(Icons.shield_outlined, color: socoBlue),
+                leading: AppIcon(
+                  Icons.shield_outlined,
+                  color: context.sovo.accent,
+                ),
                 title: const Text('Kiểm soát quyền riêng tư'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: widget.onOpenSettings,
               ),
             ListTile(
               dense: true,
-              leading: const Icon(
+              leading: AppIcon(
                 Icons.person_add_alt_1_outlined,
-                color: socoBlue,
+                color: context.sovo.accent,
               ),
               title: const Text('Quản lý lời mời'),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -1505,8 +1484,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: _buildCompactFriends(filtered),
       );
     }
+    final c = context.sovo;
     return ColoredBox(
-      color: socoCanvas,
+      color: c.bg,
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -1520,8 +1500,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 key: const ValueKey('friends-add-button'),
                 onPressed: () => _selectContactTab(2),
                 style: FilledButton.styleFrom(
-                  backgroundColor: socoBlue,
-                  foregroundColor: Colors.white,
+                  backgroundColor: c.primary,
+                  foregroundColor: c.onPrimary,
                   minimumSize: const Size(44, 44),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.standard,
@@ -1544,16 +1524,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             Container(
               padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
               decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: const Color(0xFFEDF0F8)),
+                color: c.surface,
+                border: Border.all(color: c.line),
                 borderRadius: BorderRadius.circular(17),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x081D3364),
-                    blurRadius: 25,
-                    offset: Offset(0, 5),
-                  ),
-                ],
+                boxShadow: SovoShadow.card(context),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1568,11 +1542,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                             children: [
                               Text(
                                 'Tất cả bạn bè',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 18,
                                   height: 1.35,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF182947),
+                                  color: c.text,
                                 ),
                               ),
                             ],
@@ -1580,10 +1554,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                         Text(
                           '${friends.length} người',
-                          style: const TextStyle(
-                            color: Color(0xFF7384A6),
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: c.text3, fontSize: 12),
                         ),
                         const SizedBox(width: 8),
                         IconButton(
@@ -1595,7 +1566,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           ),
                           padding: EdgeInsets.zero,
                           style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFFEDF3FF),
+                            backgroundColor: c.primarySoft,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(9),
                             ),
@@ -1607,9 +1578,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(
+                              : AppIcon(
                                   Icons.refresh_rounded,
-                                  color: socoBlue,
+                                  color: c.accent,
                                   size: 17,
                                 ),
                         ),
@@ -1635,13 +1606,13 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                             },
                             style: TextButton.styleFrom(
                               foregroundColor: friendFilter == entry.$1
-                                  ? const Color(0xFF2465EB)
-                                  : const Color(0xFF64789C),
+                                  ? c.primary
+                                  : c.text2,
                               minimumSize: const Size(44, 44),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.standard,
                               backgroundColor: friendFilter == entry.$1
-                                  ? const Color(0xFFEBF0FF)
+                                  ? c.primarySoft
                                   : Colors.transparent,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -1669,8 +1640,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       margin: const EdgeInsets.fromLTRB(7, 5, 7, 12),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF5F5),
-                        border: Border.all(color: const Color(0xFFF7C8C8)),
+                        color: c.danger.withValues(alpha: .08),
+                        border: Border.all(
+                          color: c.danger.withValues(alpha: .3),
+                        ),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -1678,10 +1651,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           Expanded(
                             child: Text(
                               error,
-                              style: const TextStyle(
-                                color: Color(0xFFA23535),
-                                fontSize: 12,
-                              ),
+                              style: TextStyle(color: c.danger, fontSize: 12),
                             ),
                           ),
                           TextButton(
@@ -1705,10 +1675,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               ? 'Bạn chưa có bạn bè. Nhấn Kết bạn mới để kết nối.'
                               : 'Không có bạn bè phù hợp.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Color(0xFF8795AD),
-                            fontSize: 13,
-                          ),
+                          style: TextStyle(color: c.text3, fontSize: 13),
                         ),
                       ),
                     )
@@ -1751,9 +1718,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                           '',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14,
-                                        color: Color(0xFF1B2D4C),
+                                        color: c.text,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -1774,9 +1741,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                       ].join(' · '),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
-                                        color: Color(0xFF8190AD),
+                                        color: c.text3,
                                       ),
                                     ),
                                   ],
@@ -1803,16 +1770,16 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       '';
 
   Widget _buildCompactFriends(List<Json> filtered) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : socoLine;
-    final ink = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
-    final actionInk = dark ? SocoDarkColors.ink : socoNavy;
-    final actionAccent = dark ? SocoDarkColors.accentText : socoBlue;
-    final actionSoft = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
-    final online = dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A);
-    final offline = dark ? SocoDarkColors.muted : const Color(0xFF94A3B8);
+    final c = context.sovo;
+    final canvas = c.bg;
+    final panel = c.surface;
+    final line = c.line;
+    final ink = c.text;
+    final actionInk = c.text;
+    final actionAccent = c.accent;
+    final actionSoft = c.primarySoft;
+    final online = c.success;
+    final offline = c.text3;
     Widget action(
       Key key,
       IconData icon,
@@ -1860,7 +1827,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: ListView(
           key: const ValueKey('contacts-friends-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(17.5, 4, 17.5, 110),
+          padding: EdgeInsets.fromLTRB(
+            17.5,
+            4,
+            17.5,
+            SocoNavClearance.of(context),
+          ),
           children: [
             if (error.isNotEmpty)
               Padding(
@@ -1870,12 +1842,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     Expanded(
                       child: Text(
                         error,
-                        style: TextStyle(
-                          color: dark
-                              ? SocoDarkColors.reactionLike
-                              : const Color(0xFFA23535),
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: c.danger, fontSize: 12),
                       ),
                     ),
                     TextButton(
@@ -1905,12 +1872,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ? 'Bạn chưa có bạn bè. Nhấn nút thêm bạn để kết nối.'
                         : 'Không có bạn bè phù hợp.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: dark
-                          ? SocoDarkColors.muted
-                          : const Color(0xFF8795AD),
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: c.text3, fontSize: 13),
                   ),
                 ),
               ),
@@ -2016,9 +1978,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _buildGroups() {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
+    final c = context.sovo;
     final query = widget.query.trim().toLowerCase();
     bool matches(Json room) =>
         query.isEmpty ||
@@ -2048,7 +2008,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             : room['online'] == true
             ? 'Đang hoạt động'
             : 'Trò chuyện riêng',
-        style: TextStyle(color: dark ? colors.onSurfaceVariant : socoMuted),
+        style: TextStyle(color: c.text2),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2067,10 +2027,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ),
                 padding: EdgeInsets.zero,
                 style: IconButton.styleFrom(
-                  backgroundColor: dark
-                      ? colors.surfaceContainer
-                      : const Color(0xFFEDF3FF),
-                  foregroundColor: dark ? colors.secondary : socoBlue,
+                  backgroundColor: c.primarySoft,
+                  foregroundColor: c.accent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(9),
                   ),
@@ -2109,12 +2067,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               child: Center(child: CircularProgressIndicator()),
             ),
           if (groupError.isNotEmpty) ...[
-            Text(
-              groupError,
-              style: TextStyle(
-                color: dark ? colors.error : const Color(0xFFBE123C),
-              ),
-            ),
+            Text(groupError, style: TextStyle(color: c.danger)),
             TextButton.icon(
               onPressed: _loadGroups,
               icon: const Icon(Icons.refresh_rounded),
@@ -2126,13 +2079,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             _section(
               'Nhóm của bạn · ${matchingGroups.length}',
               [for (final room in matchingGroups) row(room, group: true)],
-              oled: dark,
               surfaceKey: const ValueKey('contacts-group-directory-panel'),
             ),
           if (matchingContacts.isNotEmpty)
             _section('Liên hệ khác · ${matchingContacts.length}', [
               for (final room in matchingContacts) row(room, group: false),
-            ], oled: dark),
+            ]),
           if (!groupLoading &&
               groupError.isEmpty &&
               matchingGroups.isEmpty &&
@@ -2151,12 +2103,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
-  Widget _section(
-    String title,
-    List<Widget> children, {
-    Key? surfaceKey,
-    bool oled = false,
-  }) {
+  Widget _section(String title, List<Widget> children, {Key? surfaceKey}) {
+    final c = context.sovo;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 980),
@@ -2164,18 +2112,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           key: surfaceKey,
           margin: const EdgeInsets.fromLTRB(11, 0, 11, 14),
           decoration: BoxDecoration(
-            color: oled ? SocoDarkColors.surface : Colors.white,
-            border: Border.all(color: oled ? SocoDarkColors.line : socoLine),
+            color: c.surface,
+            border: Border.all(color: c.line),
             borderRadius: BorderRadius.circular(19),
-            boxShadow: oled
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x0D243572),
-                      blurRadius: 24,
-                      offset: Offset(0, 7),
-                    ),
-                  ],
+            boxShadow: SovoShadow.card(context),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2185,7 +2125,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: oled ? SocoDarkColors.ink : const Color(0xFF1A2948),
+                    color: c.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
@@ -2226,21 +2166,14 @@ class _PersonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final c = context.sovo;
     return InkWell(
       onTap: onProfile,
       child: Container(
         constraints: const BoxConstraints(minHeight: 54),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: dark
-                  ? theme.colorScheme.outlineVariant
-                  : const Color(0xFFEDF0F2),
-            ),
-          ),
+          border: Border(bottom: BorderSide(color: c.line)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2269,7 +2202,7 @@ class _PersonRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: dark ? theme.colorScheme.onSurface : socoNavy,
+                          color: c.text,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -2293,6 +2226,7 @@ class _PersonRow extends StatelessWidget {
                 if (secondaryLabel == null)
                   TextButton(
                     style: _contactActionStyle(
+                      c,
                       secondary: label == 'Hủy lời mời',
                     ),
                     onPressed: busy ? null : onTap,
@@ -2324,7 +2258,7 @@ class _PersonRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TextButton(
-                        style: _contactActionStyle(secondary: true),
+                        style: _contactActionStyle(c, secondary: true),
                         onPressed: busy ? null : onSecondary,
                         child: Text(secondaryLabel!),
                       ),
@@ -2332,7 +2266,7 @@ class _PersonRow extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextButton(
-                        style: _contactActionStyle(),
+                        style: _contactActionStyle(c),
                         onPressed: busy ? null : onTap,
                         child: busy
                             ? const SizedBox.square(
@@ -2354,12 +2288,10 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-ButtonStyle _contactActionStyle({bool secondary = false}) =>
+ButtonStyle _contactActionStyle(SovoColors c, {bool secondary = false}) =>
     TextButton.styleFrom(
-      backgroundColor: secondary
-          ? const Color(0xFFF2F4F8)
-          : const Color(0xFFEDF3FF),
-      foregroundColor: secondary ? socoMuted : socoBlue,
+      backgroundColor: secondary ? c.surface2 : c.primarySoft,
+      foregroundColor: secondary ? c.text2 : c.onPrimarySoft,
       minimumSize: const Size(44, 44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
