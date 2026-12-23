@@ -4856,7 +4856,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    final height = MediaQuery.sizeOf(context).height >= 680 ? 170.0 : 112.0;
+    // Header row (60) plus the Travel banner (58) on taller phones. Search
+    // lives in the header row as an icon, so no extra search row is reserved.
+    final height = MediaQuery.sizeOf(context).height >= 680 ? 118.0 : 60.0;
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero

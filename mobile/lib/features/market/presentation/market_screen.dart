@@ -472,38 +472,40 @@ class _MarketScreenState extends State<MarketScreen> {
       key: const ValueKey('market-products-list'),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
       children: [
-        SizedBox(
-          height: 48,
-          child: TextField(
-            key: const ValueKey('market-local-search'),
-            onChanged: (value) => setState(() => localQuery = value),
-            style: TextStyle(fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: tr(context, 'market.searchHint'),
-              hintStyle: TextStyle(
-                fontSize: 13.5,
-                color: dark ? SocoDarkColors.muted : socoMuted,
-              ),
-              prefixIcon: AppIcon(
-                LucideIcons.search,
-                size: 18,
-                color: dark ? colors.onSurfaceVariant : socoMuted,
-              ),
-              isDense: true,
-              filled: true,
-              fillColor: dark ? colors.surface : Colors.white,
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(color: line),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(color: line),
+        // Phones search from the header Search icon (shell query).
+        if (MediaQuery.sizeOf(context).width > 760)
+          SizedBox(
+            height: 48,
+            child: TextField(
+              key: const ValueKey('market-local-search'),
+              onChanged: (value) => setState(() => localQuery = value),
+              style: TextStyle(fontSize: 13.5),
+              decoration: InputDecoration(
+                hintText: tr(context, 'market.searchHint'),
+                hintStyle: TextStyle(
+                  fontSize: 13.5,
+                  color: dark ? SocoDarkColors.muted : socoMuted,
+                ),
+                prefixIcon: AppIcon(
+                  LucideIcons.search,
+                  size: 18,
+                  color: dark ? colors.onSurfaceVariant : socoMuted,
+                ),
+                isDense: true,
+                filled: true,
+                fillColor: dark ? colors.surface : Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide(color: line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide(color: line),
+                ),
               ),
             ),
           ),
-        ),
         if (widget.api.isDemo) ...[
           const SizedBox(height: 10),
           SingleChildScrollView(

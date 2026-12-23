@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/mobile_page_header.dart';
+import '../../../presentation/mobile_header_search.dart';
 import '../../../core/widgets/mobile_subtab_bar.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -156,13 +157,18 @@ class _JourneyPageState extends State<JourneyPage> {
     final narrow = MediaQuery.sizeOf(context).width < 420;
     final actions = <Widget>[
       if (!tripTab && !secondary)
-        IconButton(
-          key: const ValueKey('journey-header-search'),
-          tooltip: t('Search'),
-          onPressed: toggleSearch,
-          isSelected: searching,
-          icon: AppIcon(searching ? LucideIcons.x : LucideIcons.search),
-        ),
+        compact
+            ? MobileHeaderSearchButton(
+                key: const ValueKey('journey-header-search'),
+                onPressed: toggleSearch,
+              )
+            : IconButton(
+                key: const ValueKey('journey-header-search'),
+                tooltip: t('Search'),
+                onPressed: toggleSearch,
+                isSelected: searching,
+                icon: AppIcon(searching ? LucideIcons.x : LucideIcons.search),
+              ),
       if (tripTab)
         Padding(
           padding: EdgeInsetsDirectional.only(end: compact ? 0 : 12),
@@ -231,18 +237,24 @@ class _JourneyPageState extends State<JourneyPage> {
       backgroundColor: s.bg,
       appBar: compact
           ? PreferredSize(
-              preferredSize: Size.fromHeight(
-                searchField == null
-                    ? MobilePageHeader.height
-                    : MobilePageHeader.withSearch,
-              ),
+              preferredSize: const Size.fromHeight(MobilePageHeader.height),
               child: SafeArea(
                 bottom: false,
                 child: MobilePageHeader(
                   title: title,
                   leading: leading,
                   actions: actions,
-                  search: searchField,
+                  expandedSearch: searching && !tripTab
+                      ? MobileExpandedHeaderSearch(
+                          inputKey: const ValueKey('journey-search-field'),
+                          closeKey: const ValueKey('journey-search-close'),
+                          controller: search,
+                          autofocus: true,
+                          onChanged: (v) =>
+                              setState(() => query = v.trim().toLowerCase()),
+                          onClose: toggleSearch,
+                        )
+                      : null,
                 ),
               ),
             )
@@ -302,9 +314,7 @@ class _JourneyPageState extends State<JourneyPage> {
                         children: [
                           for (final i in primary)
                             Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                end: 8,
-                              ),
+                              padding: const EdgeInsetsDirectional.only(end: 8),
                               child: Semantics(
                                 selected: index == i && query.isEmpty,
                                 child: TextButton(
@@ -434,7 +444,6 @@ class _JourneyPageState extends State<JourneyPage> {
     }
   }
 
-
   Widget overview(BuildContext context) {
     final s = context.sovo;
     final current = data.passport['currentTrip'];
@@ -562,11 +571,7 @@ class _JourneyPageState extends State<JourneyPage> {
               ),
             ),
           ],
-          heading(
-            context,
-            'TripUpcoming',
-            target: upcoming.isEmpty ? null : 2,
-          ),
+          heading(context, 'TripUpcoming', target: upcoming.isEmpty ? null : 2),
           if (upcoming.isNotEmpty)
             card(
               child: Column(

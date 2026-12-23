@@ -2,6 +2,7 @@ import 'core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart';
 
 import 'package:soco/core/theme/soco_dark_theme.dart';
 
@@ -120,6 +121,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
     setState(() {});
   }
 
+  // Used only when no app shell owns the header search (standalone page).
+  bool _localSearchOpen = false;
+  final _localSearchFocus = FocusNode();
+
+  void _openLocalSearch() => setState(() => _localSearchOpen = true);
+
+  void _closeLocalSearch() {
+    _localSearchFocus.unfocus();
+    _compactSearch.clear();
+    setState(() => _localSearchOpen = false);
+  }
+
   final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
   final topicPreviewKey = GlobalKey<ExploreTopicCommunitiesState>();
   List<Json> communities = [];
@@ -176,6 +189,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void dispose() {
     _compactSearch.dispose();
+    _localSearchFocus.dispose();
     super.dispose();
   }
 
@@ -1127,9 +1141,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _compactHeader(bool showSearch) => MobilePageHeader(
+  Widget _compactHeader() => MobilePageHeader(
     title: tr(context, 'nav.exploreTab'),
-    expandedSearch: widget.headerSearch,
+    expandedSearch:
+        widget.headerSearch ??
+        (_localSearchOpen
+            ? MobileExpandedHeaderSearch(
+                inputKey: const ValueKey('explore-compact-search'),
+                controller: _compactSearch,
+                focusNode: _localSearchFocus,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                onClose: _closeLocalSearch,
+              )
+            : null),
     leading: widget.onBack == null
         ? null
         : IconButton(
@@ -1139,16 +1164,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
             icon: const AppIcon(LucideIcons.arrowLeft),
           ),
     actions: [
-      if (widget.onSearchRequested != null)
-        IconButton(
-          key: const ValueKey('explore-search'),
-          tooltip: tr(context, 'common.search'),
-          onPressed: widget.onSearchRequested,
-          icon: AppIcon(
-            LucideIcons.search,
-            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-          ),
-        ),
+      MobileHeaderSearchButton(
+        key: const ValueKey('explore-search'),
+        onPressed: widget.onSearchRequested ?? _openLocalSearch,
+      ),
       IconButton(
         key: const ValueKey('explore-map'),
         tooltip: tr(context, 'map.openMap'),
@@ -1156,7 +1175,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         icon: const AppIcon(LucideIcons.mapPin),
       ),
     ],
-    search: showSearch ? _searchField() : null,
   );
 
   Widget _compactSectionTitle(
@@ -1527,60 +1545,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _searchField() {
-    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
-    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
-    return TextField(
-      key: const ValueKey('explore-compact-search'),
-      controller: _compactSearch,
-      onChanged: (_) => setState(() {}),
-      textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 15),
-      decoration: InputDecoration(
-        hintText: tr(context, 'explore.searchHint'),
-        hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
-        prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_query.isNotEmpty)
-              IconButton(
-                key: const ValueKey('explore-clear'),
-                tooltip: tr(context, 'explore.clear'),
-                onPressed: _clearQuery,
-                icon: AppIcon(LucideIcons.x, color: mutedInk),
-              ),
-            PopupMenuButton<ExploreCategory>(
-              key: const ValueKey('explore-filter'),
-              tooltip: tr(context, 'explore.scope'),
-              icon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
-              initialValue: category,
-              onSelected: _select,
-              itemBuilder: (context) => [
-                for (final view in ExploreCategory.values)
-                  if (view != ExploreCategory.interpretation)
-                    PopupMenuItem(value: view, child: Text(titles[view.index])),
-              ],
-            ),
-          ],
-        ),
-        filled: true,
-        fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: BorderSide(color: line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: BorderSide(
-            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<List<Json>>? _publicPosts;
 
   Widget _postPreview(String needle) {
@@ -1840,10 +1804,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = showSearch && widget.headerSearch == null
-        ? MobilePageHeader.withSearch
-        : MobilePageHeader.height;
+    const headerHeight = MobilePageHeader.height;
     return Material(
       color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
       child: Column(
@@ -1865,7 +1826,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ignoring: widget.hideHeader,
                     child: ExcludeSemantics(
                       excluding: widget.hideHeader,
-                      child: _compactHeader(showSearch),
+                      child: _compactHeader(),
                     ),
                   ),
                 ),

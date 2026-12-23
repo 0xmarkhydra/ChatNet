@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -796,18 +797,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final compact = MediaQuery.sizeOf(context).width <= 760;
       final barHeight = compact ? MobilePageHeader.height : 48.0;
       final actions = <Widget>[
+        if (widget.onSearchRequested != null)
+          MobileHeaderSearchButton(
+            key: const ValueKey('header-search-open'),
+            onPressed: widget.onSearchRequested,
+          ),
         IconButton(
           tooltip: tr(context, 'profile.qr'),
           onPressed: _showQr,
           icon: const AppIcon(Icons.qr_code_2_rounded),
         ),
-        if (widget.onSearchRequested != null)
-          IconButton(
-            key: const ValueKey('header-search-open'),
-            tooltip: tr(context, 'common.search'),
-            onPressed: widget.onSearchRequested,
-            icon: const AppIcon(Icons.search_rounded),
-          ),
         IconButton(
           key: const ValueKey('profile-settings-open'),
           tooltip: tr(context, 'profile.settings'),
@@ -1099,11 +1098,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ),
                                 if (section != 'editor' &&
                                     widget.onSearchRequested != null)
-                                  IconButton(
+                                  MobileHeaderSearchButton(
                                     key: const ValueKey('header-search-open'),
-                                    tooltip: tr(context, 'common.search'),
                                     onPressed: widget.onSearchRequested,
-                                    icon: const Icon(Icons.search_rounded),
                                   ),
                               ],
                             ),
