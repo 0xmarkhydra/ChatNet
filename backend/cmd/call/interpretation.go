@@ -218,6 +218,8 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer client.Close()
+	stopOnCancel := context.AfterFunc(r.Context(), func() { _ = client.Close() })
+	defer stopOnCancel()
 	client.SetReadLimit(2048)
 	_ = client.SetReadDeadline(time.Now().Add(8 * time.Second))
 	var hello struct {

@@ -197,7 +197,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"profile", `SELECT id,email,username,display_name,bio,city,workplace,school,phone_e164,created_at,profile_updated_at FROM users WHERE id=$1`},
 	{"privacy", `SELECT searchable_by_username,searchable_by_name,searchable_by_email,searchable_by_phone,allow_friend_requests,show_online_status FROM users WHERE id=$1`},
 	{"preferences", `SELECT translation_target,auto_translate,app_locale,updated_at FROM user_preferences WHERE user_id=$1`},
-	{"notifications", `SELECT direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone FROM notification_preferences WHERE user_id=$1`},
+	{"notifications", `SELECT direct_messages,group_messages,calls,friend_requests,post_activity,travel_activity,order_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone FROM notification_preferences WHERE user_id=$1`},
 	{"friends", `SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS friend_id,status,requested_by=$1 AS requested_by_me,created_at,updated_at FROM friend_connections WHERE user_low=$1 OR user_high=$1`},
 	{"blocks", `SELECT blocked_id,created_at FROM user_blocks WHERE blocker_id=$1`},
 	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM active_chat_messages WHERE user_id=$1 AND deleted_at IS NULL`},

@@ -76,6 +76,8 @@ func moderationTarget(kind string) (string, string, bool) {
 		return "stories", "moderation_removed_at", true
 	case "place_review":
 		return "place_reviews", "removed_at", true
+	case "product":
+		return "market_products", "moderation_removed_at", true
 	}
 	return "", "", false
 }
@@ -85,8 +87,12 @@ func hideModeratedContent(ctx context.Context, tx pgx.Tx, kind string, target, m
 		return 0, errors.New("unsupported content type")
 	}
 	var author int64
+	ownerCol := "user_id"
+	if kind == "product" {
+		ownerCol = "seller_id"
+	}
 	// The statement is built exclusively from the internal allowlist above.
-	e := tx.QueryRow(ctx, "UPDATE "+table+" SET "+col+"=NOW() WHERE id=$1 AND "+col+" IS NULL RETURNING user_id", target).Scan(&author)
+	e := tx.QueryRow(ctx, "UPDATE "+table+" SET "+col+"=NOW() WHERE id=$1 AND "+col+" IS NULL RETURNING "+ownerCol, target).Scan(&author)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return 0, nil
 	}
@@ -247,6 +253,10 @@ func (s *server) resolveModerationAppeal(w http.ResponseWriter, r *http.Request)
 	e = tx.QueryRow(ctx, "SELECT moderator_id,author_id,target_type,target_id,appeal_state FROM moderation_decisions WHERE id=$1 FOR UPDATE", id).Scan(&original, &author, &kind, &target, &state)
 	if e != nil {
 		moderationDecisionError(w, e)
+		return
+	}
+	if kind == "product" && author == reviewer {
+		httpx.Error(w, 403, "moderation permission required")
 		return
 	}
 	if state == nil || *state != "pending" {

@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,19 +129,25 @@ func (t bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -156,12 +163,25 @@ func main() {
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	s.limiter.Redis = rdb
-	go s.reapExpiredCalls(ctx)
-	go s.runCallbackReminders(ctx)
-	go s.processCallRevocations(ctx)
-	go diagnoseGeminiLiveOnBoot()
 
+	mux := s.routes()
+
+	port := config.Env("PORT", "8085")
+	httpServer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	log.Printf("call service listening on :%s", port)
+	return httpx.RunServer(httpServer, s.reapExpiredCalls, s.runCallbackReminders, s.processCallRevocations, diagnoseGeminiLiveOnBoot)
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
 	mux.Handle("POST /api/calls", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCall)))
 	mux.Handle("GET /api/calls/current", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.currentCalls)))
@@ -189,17 +209,7 @@ func main() {
 	mux.Handle("POST /api/calls/{id}/e2ee/envelopes", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putEnvelope)))
 	mux.Handle("GET /api/calls/{id}/e2ee/envelope", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getEnvelope)))
 
-	port := config.Env("PORT", "8085")
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	log.Printf("call service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
+	return mux
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
@@ -348,9 +358,9 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  map[string]string{"audio": "Bạn có cuộc gọi thoại đến.", "video": "Bạn có cuộc gọi video đến."}[body.MediaType],
-		URL:   fmt.Sprintf("%s/?conversation=%d&call=%s", s.webURL, body.ConversationID, url.QueryEscape(call.ID)),
+		Title:      "ChatNet",
+		MessageKey: "call." + body.MediaType,
+		URL:        fmt.Sprintf("%s/?conversation=%d&call=%s", s.webURL, body.ConversationID, url.QueryEscape(call.ID)),
 		Data: map[string]any{
 			"type": "call.created", "callId": call.ID, "conversationId": body.ConversationID, "mediaType": body.MediaType,
 		},
@@ -410,52 +420,130 @@ func (s *server) currentCalls(w http.ResponseWriter, r *http.Request) {
 // callHistory exposes finished calls only within conversations the user can still access.
 func (s *server) callHistory(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	w.Header().Set("Cache-Control", "private, no-store")
+	params := r.URL.Query()
+	modern := params.Has("conversationId") || params.Has("missed") || params.Has("limit") || params.Has("before") || params.Has("beforeId")
+	var conversation int64
+	var err error
+	if params.Has("conversationId") {
+		conversation, err = strconv.ParseInt(params.Get("conversationId"), 10, 64)
+		if err != nil || conversation < 1 {
+			httpx.Error(w, 400, "invalid conversationId")
+			return
+		}
+	}
+	missedOnly := false
+	if params.Has("missed") {
+		switch params.Get("missed") {
+		case "true":
+			missedOnly = true
+		case "false":
+		default:
+			httpx.Error(w, 400, "invalid missed filter")
+			return
+		}
+	}
+	limit := 100
+	if params.Has("limit") {
+		limit, err = strconv.Atoi(params.Get("limit"))
+		if err != nil || limit < 1 || limit > 100 {
+			httpx.Error(w, 400, "invalid limit")
+			return
+		}
+	}
+	var before *time.Time
+	beforeID := params.Get("beforeId")
+	if params.Has("before") != params.Has("beforeId") {
+		httpx.Error(w, 400, "cursor requires before and beforeId")
+		return
+	}
+	if params.Has("before") {
+		v, e := time.Parse(time.RFC3339Nano, params.Get("before"))
+		if e != nil || v.IsZero() || beforeID == "" || len(beforeID) > 40 || strings.ContainsRune(beforeID, 0) {
+			httpx.Error(w, 400, "invalid cursor")
+			return
+		}
+		before = &v
+	}
+	const missedSQL = `(cs.created_by<>$1 AND cp.joined_at IS NULL AND cp.declined_at IS NULL)`
+	const visibleSQL = `
+		FROM call_sessions cs
+		JOIN call_participants cp ON cp.call_id=cs.id AND cp.user_id=$1
+		JOIN conversations c ON c.id=cs.conversation_id
+		JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$1
+		WHERE cs.status IN ('ended','cancelled')
+		  AND ($2::bigint=0 OR cs.conversation_id=$2)
+		  AND (c.type <> 'direct' OR NOT EXISTS (
+		    SELECT 1 FROM conversation_members other
+		    JOIN user_blocks b ON (b.blocker_id=$1 AND b.blocked_id=other.user_id)
+		      OR (b.blocked_id=$1 AND b.blocker_id=other.user_id)
+		    WHERE other.conversation_id=c.id AND other.user_id<>$1))`
 	rows, err := s.db.Query(r.Context(), `
 		SELECT cs.id,cs.conversation_id,cs.created_by,cs.media_type,cs.status,
 		       cs.created_at,cs.started_at,cs.ended_at,
 		       cp.joined_at IS NOT NULL,cp.declined_at IS NOT NULL,c.type='group',
 		       (SELECT COUNT(*) FROM call_participants other
 		        WHERE other.call_id=cs.id AND other.joined_at IS NOT NULL)
-		FROM call_sessions cs
-		JOIN call_participants cp ON cp.call_id=cs.id AND cp.user_id=$1
-		JOIN conversations c ON c.id=cs.conversation_id
-		JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$1
-		WHERE cs.status IN ('ended','cancelled')
-		  AND (c.type <> 'direct' OR NOT EXISTS (
-		    SELECT 1 FROM conversation_members other
-		    JOIN user_blocks b ON (b.blocker_id=$1 AND b.blocked_id=other.user_id)
-		      OR (b.blocked_id=$1 AND b.blocker_id=other.user_id)
-		    WHERE other.conversation_id=c.id AND other.user_id<>$1))
-		ORDER BY cs.created_at DESC,cs.id DESC
-		LIMIT 100`, claims.UserID)
+		`+visibleSQL+`
+		  AND (NOT $3::boolean OR `+missedSQL+`)
+		  AND ($4::timestamptz IS NULL OR (cs.created_at,cs.id)<($4::timestamptz,$5::varchar))
+		ORDER BY cs.created_at DESC,cs.id DESC LIMIT $6`, claims.UserID, conversation, missedOnly, before, beforeID, limit+1)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load call history")
+		httpx.Error(w, 500, "cannot load call history")
 		return
 	}
 	defer rows.Close()
 	type historyEntry struct {
 		callSession
-		Joined           bool  `json:"joined"`
-		Declined         bool  `json:"declined"`
-		IsGroup          bool  `json:"isGroup"`
-		ParticipantCount int64 `json:"participantCount"`
+		Joined           bool   `json:"joined"`
+		Declined         bool   `json:"declined"`
+		IsGroup          bool   `json:"isGroup"`
+		ParticipantCount int64  `json:"participantCount"`
+		Missed           *bool  `json:"missed,omitempty"`
+		DurationSeconds  *int64 `json:"durationSeconds,omitempty"`
 	}
 	items := []historyEntry{}
 	for rows.Next() {
 		var item historyEntry
-		if err := rows.Scan(&item.ID, &item.ConversationID, &item.CreatedBy,
-			&item.MediaType, &item.Status, &item.CreatedAt, &item.StartedAt, &item.EndedAt,
-			&item.Joined, &item.Declined, &item.IsGroup, &item.ParticipantCount); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot load call history")
+		if err = rows.Scan(&item.ID, &item.ConversationID, &item.CreatedBy, &item.MediaType, &item.Status, &item.CreatedAt, &item.StartedAt, &item.EndedAt, &item.Joined, &item.Declined, &item.IsGroup, &item.ParticipantCount); err != nil {
+			httpx.Error(w, 500, "cannot load call history")
 			return
+		}
+		if modern {
+			missed := item.CreatedBy != claims.UserID && !item.Joined && !item.Declined
+			var seconds int64
+			if item.Joined && item.StartedAt != nil && item.EndedAt != nil && item.EndedAt.After(*item.StartedAt) {
+				seconds = int64(item.EndedAt.Sub(*item.StartedAt) / time.Second)
+			}
+			item.Missed = &missed
+			item.DurationSeconds = &seconds
 		}
 		items = append(items, item)
 	}
 	if rows.Err() != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load call history")
+		httpx.Error(w, 500, "cannot load call history")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, items)
+	rows.Close()
+	var nextBefore *time.Time
+	var nextBeforeID *string
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		nextBefore = &last.CreatedAt
+		nextBeforeID = &last.ID
+	}
+	if !modern {
+		httpx.JSON(w, 200, items)
+		return
+	}
+	// Missed count is scoped to the selected conversation/access filter, never to a page.
+	var missedCount int64
+	if err = s.db.QueryRow(r.Context(), "SELECT count(*) "+visibleSQL+" AND "+missedSQL, claims.UserID, conversation).Scan(&missedCount); err != nil {
+		httpx.Error(w, 500, "cannot load call history count")
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"calls": items, "missedCount": missedCount, "nextBefore": nextBefore, "nextBeforeId": nextBeforeID})
 }
 
 func (s *server) getCall(w http.ResponseWriter, r *http.Request) {
@@ -648,7 +736,7 @@ func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot leave call")
 			return
 		}
-		s.afterCallFinished(call)
+		s.afterCallFinished(r.Context(), call)
 		httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -684,7 +772,7 @@ func (s *server) endCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot end call")
 		return
 	}
-	s.afterCallFinished(call)
+	s.afterCallFinished(r.Context(), call)
 	httpx.JSON(w, http.StatusOK, call)
 }
 
@@ -715,9 +803,9 @@ func (s *server) finishCall(ctx context.Context, call *callSession, status strin
 	return nil
 }
 
-func (s *server) afterCallFinished(call callSession) {
-	users := s.callUserIDs(context.Background(), call.ID)
-	s.publishCallEvent(context.Background(), users, "call.ended", call)
+func (s *server) afterCallFinished(ctx context.Context, call callSession) {
+	users := s.callUserIDs(ctx, call.ID)
+	s.publishCallEvent(ctx, users, "call.ended", call)
 }
 
 func (s *server) reapExpiredCalls(ctx context.Context) {
@@ -786,7 +874,7 @@ func (s *server) expireRingingCalls(ctx context.Context) {
 		return
 	}
 	for _, call := range calls {
-		s.afterCallFinished(call)
+		s.afterCallFinished(ctx, call)
 	}
 }
 

@@ -301,13 +301,13 @@ func (s *server) addGroupMembers(w http.ResponseWriter, r *http.Request) {
 	if len(addedIDs) > 0 {
 		var groupName string
 		_ = s.db.QueryRow(r.Context(), `
-			SELECT COALESCE(name,'Nhóm ChatNet') FROM conversations WHERE id=$1
+			SELECT COALESCE(name,'ChatNet') FROM conversations WHERE id=$1
 		`, conversationID).Scan(&groupName)
 		s.sendPushAsync(addedIDs, onesignalx.Notification{
-			Title: groupName,
-			Body:  fmt.Sprintf("@%s đã thêm bạn vào nhóm.", claims.Username),
-			URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", conversationID),
-			Data:  map[string]any{"type": "group.member.added", "conversationId": conversationID},
+			Title:      groupName,
+			MessageKey: "group.member.added", Args: []string{claims.Username},
+			URL:  fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", conversationID),
+			Data: map[string]any{"type": "group.member.added", "conversationId": conversationID},
 		})
 	}
 
@@ -523,13 +523,13 @@ func (s *server) removeGroupMember(w http.ResponseWriter, r *http.Request) {
 	if targetID != claims.UserID {
 		var groupName string
 		_ = s.db.QueryRow(r.Context(), `
-			SELECT COALESCE(name,'Nhóm ChatNet') FROM conversations WHERE id=$1
+			SELECT COALESCE(name,'ChatNet') FROM conversations WHERE id=$1
 		`, conversationID).Scan(&groupName)
 		s.sendPushAsync([]int64{targetID}, onesignalx.Notification{
-			Title: groupName,
-			Body:  fmt.Sprintf("@%s đã xóa bạn khỏi nhóm.", claims.Username),
-			URL:   "https://chat.codelocal.cloud/",
-			Data:  map[string]any{"type": "group.member.removed", "conversationId": conversationID},
+			Title:      groupName,
+			MessageKey: "group.member.removed", Args: []string{claims.Username},
+			URL:  "https://chat.codelocal.cloud/",
+			Data: map[string]any{"type": "group.member.removed", "conversationId": conversationID},
 		})
 	}
 

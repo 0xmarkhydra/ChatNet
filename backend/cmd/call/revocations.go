@@ -316,7 +316,7 @@ func (s *server) revokeBlockedParticipant(ctx context.Context, job callRevocatio
 				if err := s.finishCall(ctx, &call.callSession, "ended"); err != nil {
 					return false, err
 				}
-				s.afterCallFinished(call.callSession)
+				s.afterCallFinished(ctx, call.callSession)
 			} else if err := s.revokeCallParticipant(ctx, call.callSession, job.TargetUserID); err != nil {
 				return false, err
 			} else if err := s.ensureCallFinishedJob(ctx, call.callSession); err != nil {

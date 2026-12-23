@@ -91,10 +91,22 @@ func (s *server) updateNotificationState(w http.ResponseWriter, r *http.Request,
         UPDATE safety_alert_recipients r SET %s
         WHERE r.user_id=$2 AND ($1=0 OR r.id=$1) AND r.dismissed_at IS NULL
           AND EXISTS(SELECT 1 FROM visible_safety_alert_recipients v WHERE v.id=r.id) RETURNING r.id
+    ), events AS (
+        UPDATE social_event_notifications n SET %s
+        WHERE n.user_id=$2 AND ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
+          AND `+eventNotificationVisibilitySQL+` RETURNING n.id
+    ), travel AS (
+        UPDATE travel_notifications n SET %s
+        WHERE n.user_id=$2 AND ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
+          AND `+travelNoticeVisibilitySQL+` RETURNING n.id
+    ), orders AS (
+        UPDATE market_order_notifications n SET %s
+        WHERE ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
+          AND `+marketNoticeVisibilitySQL+` RETURNING n.id
     ), moderation AS (
         UPDATE moderation_decisions d SET %s
         WHERE d.author_id=$2 AND ($1=0 OR d.id=$1) AND d.dismissed_at IS NULL RETURNING d.id
-    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)+(SELECT count(*) FROM safety)+(SELECT count(*) FROM moderation)`, change, change, change, change, change)
+    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)+(SELECT count(*) FROM safety)+(SELECT count(*) FROM moderation)+(SELECT count(*) FROM events)+(SELECT count(*) FROM travel)+(SELECT count(*) FROM orders)`, change, change, change, change, change, change, change, change)
 	var count int64
 	if err := s.db.QueryRow(r.Context(), query, id, claims.UserID).Scan(&count); err != nil {
 		httpx.Error(w, 500, "cannot update notification")

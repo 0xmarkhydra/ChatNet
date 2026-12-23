@@ -244,7 +244,7 @@ func (s *server) createLocation(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.push != nil && len(recipients) > 0 {
 		recipients = s.groupPushRecipients(ctx, room, 0, claims.UserID, recipients, text)
-		s.sendPushAsync(recipients, onesignalx.Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới.", Data: map[string]any{"type": "message", "conversationId": room, "messageId": id}})
+		s.sendPushAsync(recipients, onesignalx.Notification{Title: "ChatNet", MessageKey: "message", Data: map[string]any{"type": "message", "conversationId": room, "messageId": id}})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, 201, msg)

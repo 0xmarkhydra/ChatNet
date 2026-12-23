@@ -103,18 +103,24 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -131,7 +137,16 @@ func main() {
 		s.travelGeo = geo
 		log.Printf("travel geography loaded: %s", geo.Version)
 	}
+	mux := s.routes()
+
+	port := config.Env("PORT", "8083")
+	log.Printf("feed service listening on :%s", port)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.runTravelDocumentCleanup, s.runSocialEventReminders)
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
@@ -195,13 +210,10 @@ func main() {
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
-	go s.runTravelDocumentCleanup(ctx)
 	s.mountPlaces(mux)
 	s.mountModerationAppeals(mux)
 
-	port := config.Env("PORT", "8083")
-	log.Printf("feed service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 var feedListSQL = `
@@ -1144,11 +1156,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for recipient, kind := range pending {
-		body := "Có người vừa bình luận bài viết của bạn."
-		if kind == "reply" {
-			body = "Có người vừa trả lời bình luận của bạn."
-		}
-		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
+		s.pushPostActivity(postID, "post."+kind, []int64{recipient})
 	}
 
 	var p post

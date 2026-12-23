@@ -10,13 +10,15 @@ import (
 	"chatnet/internal/onesignalx"
 )
 
-func decodeNotificationPreferences(w http.ResponseWriter, r *http.Request) (onesignalx.Preferences, bool) {
+func decodeNotificationPreferences(w http.ResponseWriter, r *http.Request) (onesignalx.Preferences, *bool, *bool, bool) {
 	var b struct {
 		DirectMessages *bool `json:"directMessages"`
 		GroupMessages  *bool `json:"groupMessages"`
 		Calls          *bool `json:"calls"`
 		FriendRequests *bool `json:"friendRequests"`
 		PostActivity   *bool `json:"postActivity"`
+		TravelActivity *bool `json:"travelActivity"`
+		OrderActivity  *bool `json:"orderActivity"`
 		ShowPreview    *bool `json:"showPreview"`
 		QuietHours     *struct {
 			Enabled  *bool   `json:"enabled"`
@@ -29,14 +31,14 @@ func decodeNotificationPreferences(w http.ResponseWriter, r *http.Request) (ones
 	d.DisallowUnknownFields()
 	if d.Decode(&b) != nil || d.Decode(new(any)) != io.EOF || b.DirectMessages == nil || b.GroupMessages == nil || b.Calls == nil || b.FriendRequests == nil || b.PostActivity == nil || b.ShowPreview == nil || b.QuietHours == nil || b.QuietHours.Enabled == nil || b.QuietHours.Start == nil || b.QuietHours.End == nil || b.QuietHours.TimeZone == nil {
 		httpx.Error(w, 400, "all notification preferences are required")
-		return onesignalx.Preferences{}, false
+		return onesignalx.Preferences{}, nil, nil, false
 	}
 	p := onesignalx.Preferences{DirectMessages: *b.DirectMessages, GroupMessages: *b.GroupMessages, Calls: *b.Calls, FriendRequests: *b.FriendRequests, PostActivity: *b.PostActivity, ShowPreview: *b.ShowPreview, QuietHours: onesignalx.QuietHours{Enabled: *b.QuietHours.Enabled, Start: *b.QuietHours.Start, End: *b.QuietHours.End, TimeZone: *b.QuietHours.TimeZone}}
 	if !p.Valid() {
 		httpx.Error(w, 400, "invalid quiet hours or time zone")
-		return onesignalx.Preferences{}, false
+		return onesignalx.Preferences{}, nil, nil, false
 	}
-	return p, true
+	return p, b.TravelActivity, b.OrderActivity, true
 }
 
 func (s *server) getNotificationPreferences(w http.ResponseWriter, r *http.Request) {
@@ -52,11 +54,12 @@ func (s *server) getNotificationPreferences(w http.ResponseWriter, r *http.Reque
 
 func (s *server) putNotificationPreferences(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	p, ok := decodeNotificationPreferences(w, r)
+	p, travelActivity, orderActivity, ok := decodeNotificationPreferences(w, r)
 	if !ok {
 		return
 	}
-	if err := onesignalx.SavePreferences(r.Context(), s.db, claims.UserID, p); err != nil {
+	p, err := onesignalx.SavePreferences(r.Context(), s.db, claims.UserID, p, travelActivity, orderActivity)
+	if err != nil {
 		httpx.Error(w, 500, "cannot save notification preferences")
 		return
 	}

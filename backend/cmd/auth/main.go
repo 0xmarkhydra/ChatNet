@@ -75,24 +75,30 @@ type pendingSignup struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	trustedProxies, err := parseTrustedProxies(config.Env("AUTH_TRUSTED_PROXY_CIDRS", ""))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -111,7 +117,16 @@ func main() {
 		trustedProxies: trustedProxies,
 	}
 
+	mux := s.routes()
+
+	port := config.Env("PORT", "8081")
+	log.Printf("auth service listening on :%s", port)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux})
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /api/auth/register/start", s.registerStart)
 	mux.HandleFunc("POST /api/auth/register/verify", s.registerVerify)
@@ -154,9 +169,7 @@ func main() {
 			w.WriteHeader(http.StatusNoContent)
 		})))
 
-	port := config.Env("PORT", "8081")
-	log.Printf("auth service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
