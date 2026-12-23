@@ -69,6 +69,13 @@ func (s *server) mountMarketplace(mux *http.ServeMux) {
 		mux.Handle(method+" "+path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
 	order("GET", "/api/marketplace/products/{id}", s.marketProductDetail)
+	order("GET", "/api/marketplace/sellers/{id}", s.marketStorefront)
+	order("GET", "/api/marketplace/sellers/{id}/products", s.marketStoreProducts)
+	order("GET", "/api/marketplace/sellers/{id}/reviews", s.marketStoreReviews)
+	order("PUT", "/api/marketplace/sellers/me/introduction", s.marketStoreIntroduction)
+	order("POST", "/api/marketplace/orders/{id}/review", s.marketWriteReview)
+	order("PATCH", "/api/marketplace/orders/{id}/review", s.marketWriteReview)
+	order("POST", "/api/marketplace/orders/{id}/reorder", s.marketReorder)
 	order("PATCH", "/api/marketplace/products/{id}", s.marketEditProduct)
 	order("POST", "/api/marketplace/products/{id}/unpublish", s.marketUnpublish)
 	order("POST", "/api/marketplace/orders", s.marketCheckout)
