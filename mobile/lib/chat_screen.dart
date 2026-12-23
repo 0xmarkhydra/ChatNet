@@ -1303,7 +1303,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               Text(
                 '@${member.username}',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
               const SizedBox(height: 14),
               ListTile(
@@ -1873,9 +1873,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ChatSheetChoice(
               value: (category['id'] as num).toInt(),
               label: category['name']?.toString() ?? '',
-              leading: const AppIcon(
+              leading: AppIcon(
                 LucideIcons.folder,
-                color: socoBlue,
+                color: context.sovo.accent,
                 size: 16,
               ),
             ),
@@ -1943,16 +1943,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ChatSheetChoice(
             value: duration.key,
             label: duration.value,
-            leading: const AppIcon(
+            leading: AppIcon(
               LucideIcons.bellOff,
               size: 16,
-              color: socoBlue,
+              color: context.sovo.accent,
             ),
           ),
-        const ChatSheetChoice(
+        ChatSheetChoice(
           value: 0,
           label: 'Vô thời hạn',
-          leading: AppIcon(LucideIcons.bellOff, size: 16, color: socoBlue),
+          leading: AppIcon(LucideIcons.bellOff, size: 16, color: context.sovo.accent),
         ),
       ],
     );
@@ -2917,7 +2917,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   .7,
               child: Column(
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 18, vertical: 7),
                     child: Align(
                       alignment: Alignment.centerLeft,
@@ -2925,7 +2925,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         'Chuyển tiếp tin nhắn',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: socoNavy,
+                          color: context.sovo.text,
                           fontSize: 18,
                         ),
                       ),
@@ -2939,7 +2939,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           : 'Tin nhắn có tệp đính kèm',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted),
+                      style: TextStyle(color: context.sovo.text2),
                     ),
                   ),
                   Padding(
@@ -2986,9 +2986,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           subtitle: Text(
                             room['type'] == 'group' ? 'Nhóm' : 'Cá nhân',
                           ),
-                          trailing: const Icon(
+                          trailing: Icon(
                             Icons.arrow_forward_rounded,
-                            color: socoBlue,
+                            color: context.sovo.accent,
                           ),
                           onTap: () => send(room),
                         );
@@ -3508,12 +3508,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: folderBadge
-          ? const Color(0xFF73A5D9)
+          ? context.sovo.accent
           : muted
-          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
-          : socoBlue,
+          ? (railBadge || context.sovo.isDark
+                ? context.sovo.line
+                : context.sovo.text2)
+          : context.sovo.primary,
       border: railBadge
-          ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
+          ? Border.all(color: context.sovo.bg, width: 1.5)
           : null,
       borderRadius: BorderRadius.circular(20),
     ),
@@ -3527,7 +3529,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : '$unread',
       maxLines: 1,
       style: TextStyle(
-        color: !folderBadge && railBadge && muted ? socoNavy : Colors.white,
+        color: !folderBadge && muted && (railBadge || context.sovo.isDark)
+            ? context.sovo.text
+            : context.sovo.onPrimary,
         fontSize: compact ? 11 : 13,
         fontWeight: FontWeight.w600,
         height: 1.15,
@@ -3646,16 +3650,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             context,
             title: 'Thư mục hội thoại',
             options: [
-              const ChatSheetChoice(
+              ChatSheetChoice(
                 value: -1,
                 label: 'Tạo thư mục',
-                leading: Icon(Icons.add_rounded, color: socoBlue),
+                leading: Icon(Icons.add_rounded, color: context.sovo.accent),
               ),
               for (final category in _folderCategories)
                 ChatSheetChoice(
                   value: (category['id'] as num).toInt(),
                   label: category['name'].toString(),
-                  leading: const Icon(Icons.folder_outlined, color: socoBlue),
+                  leading: Icon(Icons.folder_outlined, color: context.sovo.accent),
                 ),
             ],
           );
@@ -4052,11 +4056,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _topicPermissionEpoch == widget.api.generation &&
         _canCreateTopic;
     return Material(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Container(
         constraints: const BoxConstraints(minHeight: 55),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFFE8E8E8))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.sovo.line)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(
@@ -4066,7 +4070,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               tooltip: tr(context, 'inbox.topicBack'),
               style: IconButton.styleFrom(
                 backgroundColor: Colors.transparent,
-                foregroundColor: socoText,
+                foregroundColor: context.sovo.text,
               ),
               onPressed: () {
                 if (_topicSearchOpen) {
@@ -4109,17 +4113,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         room['name']?.toString() ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
-                          color: socoText,
+                          color: context.sovo.text,
                         ),
                       ),
                       Text(
                         "${room['memberCount'] ?? 0} ${tr(context, 'inbox.topicMembers')}",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, color: socoMuted),
+                        style: TextStyle(fontSize: 13, color: context.sovo.text2),
                       ),
                     ],
                   ),
@@ -4439,7 +4443,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           'poll' => Icons.poll_outlined,
                                           'reminder' => Icons.event_outlined,
                                           _ => Icons.description_outlined,
-                                        }, color: socoBlue)
+                                        }, color: context.sovo.accent)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
                                           size: 42,
@@ -4901,8 +4905,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final secondaryLabel = theme.colorScheme.onSurfaceVariant;
-    final titleColor = dark ? theme.colorScheme.onSurface : socoText;
-    final mutedColor = dark ? secondaryLabel : socoMuted;
+    final titleColor = dark ? theme.colorScheme.onSurface : context.sovo.text;
+    final mutedColor = dark ? secondaryLabel : context.sovo.text2;
     final compactRail = pickerGroup != null && !railExpandedTarget;
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
@@ -4939,8 +4943,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           color: dark
               ? theme.scaffoldBackgroundColor
               : compactRail
-              ? const Color(0xFFF6F6F6)
-              : socoCanvas,
+              ? context.sovo.surface2
+              : context.sovo.bg,
           child: Column(
             children: [
               AnimatedContainer(
@@ -5141,7 +5145,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                               ? theme
                                                     .colorScheme
                                                     .surfaceContainer
-                                              : socoSoftBlue)
+                                              : context.sovo.primarySoft)
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -5435,7 +5439,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Widget _conversationList(List<Json> filtered) {
     return ColoredBox(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Column(
         children: [
           SectionHeading(
@@ -5447,13 +5451,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF2A58C9),
-                backgroundColor: const Color(0xFFEDF3FF),
+                foregroundColor: context.sovo.accent,
+                backgroundColor: context.sovo.primarySoft,
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFDCE6FF)),
+                  side: BorderSide(color: context.sovo.primary.withValues(alpha: .2)),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -5511,16 +5515,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         child: Ink(
                           decoration: BoxDecoration(
                             gradient: selected
-                                ? const LinearGradient(
+                                ? LinearGradient(
                                     colors: [
-                                      Color(0xFFEDF3FF),
-                                      Color(0xFFF7F5FF),
+                                      context.sovo.primarySoft,
+                                      context.sovo.surface2,
                                     ],
                                   )
                                 : null,
                             border: selected
-                                ? const Border(
-                                    left: BorderSide(color: socoBlue, width: 3),
+                                ? Border(
+                                    left: BorderSide(color: context.sovo.primary, width: 3),
                                   )
                                 : null,
                             borderRadius: BorderRadius.circular(16),
@@ -5543,10 +5547,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Container(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: Color(0xFFEEF1F8),
+                                              color: context.sovo.line,
                                             ),
                                           ),
                                         ),
@@ -5565,8 +5569,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: socoNavy,
+                                                    style: TextStyle(
+                                                      color: context.sovo.text,
                                                       fontWeight:
                                                           FontWeight.w700,
                                                     ),
@@ -6042,10 +6046,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               tooltip: 'Quay lại',
                               style: IconButton.styleFrom(
                                 backgroundColor: Colors.transparent,
-                                foregroundColor: _tone(
-                                  socoBlue,
-                                  (c) => c.accent,
-                                ),
+                                foregroundColor: context.sovo.accent,
                                 fixedSize: const Size.square(SocoTokens.touch),
                                 minimumSize: const Size.square(
                                   SocoTokens.touch,
@@ -6060,10 +6061,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 dimension: 38,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: _tone(
-                                      socoSoftBlue,
-                                      (c) => c.primarySoft,
-                                    ),
+                                    color: context.sovo.primarySoft,
                                     shape: BoxShape.circle,
                                   ),
                                   child: Center(
@@ -6128,10 +6126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              color: _tone(
-                                                socoNavy,
-                                                (c) => c.text,
-                                              ),
+                                              color: context.sovo.text,
                                               fontSize: compact ? 17 : 16,
                                               height: compact ? 1.2 : null,
                                               fontWeight: FontWeight.w800,
@@ -6161,7 +6156,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                           room['type'] !=
                                                               'group' &&
                                                           room['online'] == true
-                                                      ? const Color(0xFF16A34A)
+                                                      ? context.sovo.online
                                                       : null,
                                                 ),
                                           ),
@@ -6262,12 +6257,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               _pinnedPanel(),
               if (pinnedActivities.isNotEmpty)
                 Material(
-                  color: _tone(Colors.white, (c) => c.surface),
+                  color: context.sovo.surface,
                   child: ListTile(
                     dense: true,
                     leading: AppIcon(
                       LucideIcons.pin,
-                      color: _tone(socoBlue, (c) => c.accent),
+                      color: context.sovo.accent,
                     ),
                     title: Text(
                       pinnedActivities.first['body']?.toString().isNotEmpty ==
@@ -6607,7 +6602,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: _tone(const Color(0xFF64748B), (c) => c.text2),
+                        color: context.sovo.text2,
                       ),
                     ),
                   ),
@@ -6729,12 +6724,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             builder: (_, visible, _) => visible
                 ? Center(
                     child: Material(
-                      color: _tone(Colors.white, (c) => c.surface2),
+                      color: context.sovo.isDark
+                          ? context.sovo.surface2
+                          : context.sovo.surface,
                       shape: const CircleBorder(),
                       elevation: 3,
                       child: IconButton(
                         tooltip: 'Đến tin nhắn mới nhất',
-                        color: _tone(socoBlue, (c) => c.accent),
+                        color: context.sovo.accent,
                         onPressed: () => unawaited(_scrollToBottom()),
                         icon: const Icon(Icons.arrow_downward_rounded),
                       ),
@@ -6769,7 +6766,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        foregroundColor: _tone(const Color(0xFF3265D7), (c) => c.accent),
+        foregroundColor: context.sovo.accent,
         backgroundColor: Colors.transparent,
         minimumSize: size,
         maximumSize: size,
@@ -6792,9 +6789,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
-          color: _tone(const Color(0xE6FFFFFF), (c) => c.surface2),
+          color: context.sovo.isDark
+              ? context.sovo.surface2
+              : context.sovo.surface.withValues(alpha: .9),
           border: Border.all(
-            color: _tone(const Color(0xFFE5EAF2), (c) => c.line),
+            color: context.sovo.line,
           ),
           borderRadius: BorderRadius.circular(999),
           boxShadow: const [
@@ -6808,7 +6807,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         child: Text(
           label,
           style: TextStyle(
-            color: _tone(const Color(0xFF7D8998), (c) => c.text2),
+            color: context.sovo.text2,
             fontSize: 11,
           ),
         ),
@@ -6832,9 +6831,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: _tone(Colors.white, (c) => c.surface),
+        color: context.sovo.surface,
         border: Border(
-          bottom: BorderSide(color: _tone(socoLine, (c) => c.line)),
+          bottom: BorderSide(color: context.sovo.line),
         ),
       ),
       child: Wrap(
@@ -6847,12 +6846,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ? Icons.how_to_reg_rounded
                 : Icons.person_add_alt_1_rounded,
             size: 17,
-            color: _tone(socoBlue, (c) => c.accent),
+            color: context.sovo.accent,
           ),
           Text(
             status,
             style: TextStyle(
-              color: _tone(const Color(0xFF536483), (c) => c.text2),
+              color: context.sovo.text2,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -7065,8 +7064,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
                     color: mine
-                        ? _tone(const Color(0xFFE7EEFF), (c) => c.primarySoft)
-                        : _tone(const Color(0xFFF0F2F8), (c) => c.surface2),
+                        ? context.sovo.primarySoft
+                        : context.sovo.surface2,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(12),
                     ),
@@ -7161,18 +7160,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 ? null
                                 : BoxDecoration(
                                     color: mine && !deleted
-                                        ? const Color(0xFF2563EB)
-                                        : _tone(
-                                            Colors.white,
-                                            (c) => c.bubbleIn,
-                                          ),
+                                        ? context.sovo.primary
+                                        : context.sovo.bubbleIn,
                                     border: mine
                                         ? null
                                         : Border.all(
-                                            color: _tone(
-                                              const Color(0xFFE3E9F5),
-                                              (c) => c.line,
-                                            ),
+                                            color: context.sovo.line,
                                           ),
                                     borderRadius: BorderRadius.only(
                                       topLeft: Radius.circular(
@@ -7199,8 +7192,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               onMemberTap: _showMentionProfile,
                               style: TextStyle(
                                 color: mine && !deleted
-                                    ? Colors.white
-                                    : _tone(socoText, (c) => c.text),
+                                    ? context.sovo.onPrimary
+                                    : context.sovo.text,
                                 fontStyle: deleted
                                     ? FontStyle.italic
                                     : FontStyle.normal,
@@ -7773,7 +7766,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     return Container(
       key: const ValueKey('composer-menu-panel'),
-      color: _tone(Colors.white, (c) => c.surface),
+      color: context.sovo.surface,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -7818,7 +7811,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ],
               ])
                 Material(
-                  color: _tone(socoCanvas, (c) => c.surface2),
+                  color: context.sovo.isDark
+                      ? context.sovo.surface2
+                      : context.sovo.bg,
                   borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
@@ -7828,7 +7823,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       children: [
                         AppIcon(
                           item.$3,
-                          color: _tone(socoBlue, (c) => c.accent),
+                          color: context.sovo.accent,
                           size: SocoTokens.iconLg,
                         ),
                         const SizedBox(height: SocoTokens.space1),
@@ -8028,7 +8023,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Color _tone(Color light, Color Function(SovoColors colors) dark) =>
       context.sovo.isDark ? dark(context.sovo) : light;
 
-  Color get _mutedText => _tone(socoMuted, (c) => c.text2);
+  Color get _mutedText => context.sovo.text2;
 
   static const _darkWallpapers = <String, Color>{
     'blue': Color(0xFF0E1C33),
@@ -8165,7 +8160,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ? Duration.zero
                   : SocoTokens.motionNormal;
               final actionStyle = IconButton.styleFrom(
-                foregroundColor: _tone(socoBlue, (c) => c.accent),
+                foregroundColor: context.sovo.accent,
                 backgroundColor: Colors.transparent,
                 fixedSize: const Size.square(SocoTokens.touch),
                 minimumSize: const Size.square(SocoTokens.touch),
@@ -8277,10 +8272,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             : null,
                         counterText: '',
                         filled: true,
-                        fillColor: _tone(
-                          compact ? Colors.white : SocoTokens.surfaceInput,
-                          (c) => c.surface2,
-                        ),
+                        fillColor: context.sovo.isDark
+                            ? context.sovo.surface2
+                            : compact
+                            ? context.sovo.surface
+                            : SocoTokens.surfaceInput,
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: SocoTokens.space3,
