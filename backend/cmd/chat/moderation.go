@@ -6,11 +6,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/searchx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -173,29 +176,80 @@ func (s *server) unblockUser(w http.ResponseWriter, r *http.Request) {
 func (s *server) listBlockedUsers(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	w.Header().Set("Cache-Control", "no-store")
-	rows, err := s.db.Query(r.Context(), `
-		SELECT u.id,u.username,u.display_name
-		FROM user_blocks b JOIN users u ON u.id=b.blocked_id
-		WHERE b.blocker_id=$1 ORDER BY b.created_at DESC,u.id DESC
-		LIMIT 500`, claims.UserID)
+	params := r.URL.Query()
+	q := strings.TrimSpace(params.Get("q"))
+	if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) {
+		httpx.Error(w, 400, "invalid blocked user search")
+		return
+	}
+	limit := 500
+	if params.Has("limit") {
+		v, e := strconv.Atoi(params.Get("limit"))
+		if e != nil || v < 1 || v > 500 {
+			httpx.Error(w, 400, "invalid limit")
+			return
+		}
+		limit = v
+	}
+	var before *time.Time
+	var beforeID int64
+	if params.Has("before") != params.Has("beforeId") {
+		httpx.Error(w, 400, "cursor requires before and beforeId")
+		return
+	}
+	if params.Has("before") {
+		v, e := time.Parse(time.RFC3339Nano, params.Get("before"))
+		id, idErr := strconv.ParseInt(params.Get("beforeId"), 10, 64)
+		if e != nil || v.IsZero() || idErr != nil || id < 1 {
+			httpx.Error(w, 400, "invalid cursor")
+			return
+		}
+		before = &v
+		beforeID = id
+	}
+	base := ` FROM user_blocks b JOIN users u ON u.id=b.blocked_id
+	 WHERE b.blocker_id=$1 AND ($2='' OR strpos(` + searchx.FoldSQL("u.username") + `,` + searchx.FoldSQL("$2") + `)>0 OR strpos(` + searchx.FoldSQL("u.display_name") + `,` + searchx.FoldSQL("$2") + `)>0)`
+	rows, err := s.db.Query(r.Context(), "SELECT u.id,u.username,u.display_name,b.created_at "+base+`
+	 AND ($3::timestamptz IS NULL OR (b.created_at,u.id)<($3::timestamptz,$4::bigint))
+	 ORDER BY b.created_at DESC,u.id DESC LIMIT $5`, claims.UserID, q, before, beforeID, limit+1)
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot list blocked users")
 		return
 	}
 	defer rows.Close()
-	items := []map[string]any{}
+	type blockedUser struct {
+		ID          int64     `json:"id"`
+		Username    string    `json:"username"`
+		DisplayName string    `json:"displayName"`
+		BlockedAt   time.Time `json:"blockedAt"`
+	}
+	items := []blockedUser{}
 	for rows.Next() {
-		var id int64
-		var username, displayName string
-		if err := rows.Scan(&id, &username, &displayName); err != nil {
+		var item blockedUser
+		if err = rows.Scan(&item.ID, &item.Username, &item.DisplayName, &item.BlockedAt); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "cannot list blocked users")
 			return
 		}
-		items = append(items, map[string]any{"id": id, "username": username, "displayName": displayName})
+		items = append(items, item)
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot list blocked users")
 		return
+	}
+	rows.Close()
+	var total int64
+	if err = s.db.QueryRow(r.Context(), "SELECT count(*) "+base, claims.UserID, q).Scan(&total); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot list blocked users")
+		return
+	}
+	// Keep the legacy array, with additive date and paging response headers.
+	w.Header().Add("Access-Control-Expose-Headers", "X-Total-Count, X-Next-Before, X-Next-Before-Id")
+	w.Header().Set("X-Total-Count", strconv.FormatInt(total, 10))
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		w.Header().Set("X-Next-Before", last.BlockedAt.UTC().Format(time.RFC3339Nano))
+		w.Header().Set("X-Next-Before-Id", strconv.FormatInt(last.ID, 10))
 	}
 	httpx.JSON(w, http.StatusOK, items)
 }
