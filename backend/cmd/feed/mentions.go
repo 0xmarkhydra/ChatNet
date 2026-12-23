@@ -125,16 +125,20 @@ func (s *server) syncPostMentions(ctx context.Context, tx pgx.Tx, postID, author
 }
 
 type postMention struct {
-	Kind              string     `json:"kind"`
-	ID                int64      `json:"id"`
-	PostID            int64      `json:"postId"`
-	ConversationID    int64      `json:"conversationId,omitempty"`
-	ActivityID        int64      `json:"activityId,omitempty"`
-	CommentID         int64      `json:"commentId,omitempty"`
-	Author            string     `json:"author"`
-	AuthorDisplayName string     `json:"authorDisplayName"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	ReadAt            *time.Time `json:"readAt,omitempty"`
+	Kind                 string     `json:"kind"`
+	ID                   int64      `json:"id"`
+	PostID               int64      `json:"postId"`
+	ConversationID       int64      `json:"conversationId,omitempty"`
+	ActivityID           int64      `json:"activityId,omitempty"`
+	CommentID            int64      `json:"commentId,omitempty"`
+	SafetyAlertID        int64      `json:"safetyAlertId,omitempty"`
+	ModerationDecisionID int64      `json:"moderationDecisionId,omitempty"`
+	ModerationReason     string     `json:"moderationReason,omitempty"`
+	ModerationTargetType string     `json:"moderationTargetType,omitempty"`
+	Author               string     `json:"author"`
+	AuthorDisplayName    string     `json:"authorDisplayName"`
+	CreatedAt            time.Time  `json:"createdAt"`
+	ReadAt               *time.Time `json:"readAt,omitempty"`
 }
 
 func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
@@ -150,10 +154,22 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
         SELECT n.id, COALESCE(n.post_id,0), u.username, u.display_name, n.created_at, n.read_at, n.kind
         FROM activity_notifications n JOIN users u ON u.id=n.actor_id
         WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+activityVisibilitySQL+`
+        UNION ALL
+        SELECT n.id, 0::bigint, u.username, u.display_name, n.created_at, n.read_at, 'follow'
+        FROM user_follow_notifications n JOIN users u ON u.id=n.actor_id
+        WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+followNotificationVisibilitySQL+`
+        UNION ALL
+        SELECT r.id,0::bigint,u.username,u.display_name,a.created_at,r.read_at,CASE WHEN a.kind='help' THEN 'safety_help' ELSE 'safety_safe' END
+        FROM safety_alert_recipients r JOIN visible_safety_alert_recipients sr ON sr.id=r.id JOIN safety_alerts a ON a.id=r.alert_id JOIN users u ON u.id=a.sender_id
+        WHERE r.user_id=$1 AND r.dismissed_at IS NULL
+        UNION ALL
+        SELECT d.id,CASE WHEN d.target_type='post' THEN d.target_id ELSE 0 END,'moderation','Moderation',d.created_at,d.read_at,
+          CASE WHEN d.appeal_state='restored' THEN 'moderation_restored' WHEN d.appeal_state='kept' THEN 'moderation_kept' ELSE 'moderation_removed' END
+        FROM moderation_decisions d WHERE d.author_id=$1 AND d.dismissed_at IS NULL
         )
         SELECT v.id, v.post_id, v.username, v.display_name, v.created_at, v.read_at, v.kind,
-          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0)
-        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id
+          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0), COALESCE(sr.alert_id,0),COALESCE(d.id,0),COALESCE(d.reason,''),COALESCE(d.target_type,'')
+        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id LEFT JOIN safety_alert_recipients sr ON sr.id=v.id LEFT JOIN moderation_decisions d ON d.id=v.id AND d.author_id=$1
         WHERE v.read_at IS NULL OR v.id IN (SELECT id FROM visible ORDER BY id DESC LIMIT 50)
         ORDER BY v.id DESC
     `, claims.UserID, claims.UserID)
@@ -167,7 +183,7 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 		var item postMention
 		if err := rows.Scan(&item.ID, &item.PostID, &item.Author,
 			&item.AuthorDisplayName, &item.CreatedAt, &item.ReadAt, &item.Kind,
-			&item.ConversationID, &item.ActivityID, &item.CommentID); err != nil {
+			&item.ConversationID, &item.ActivityID, &item.CommentID, &item.SafetyAlertID, &item.ModerationDecisionID, &item.ModerationReason, &item.ModerationTargetType); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot read post mention")
 			return
 		}
@@ -214,36 +230,13 @@ func (s *server) pushPostActivity(postID int64, body, kind string, recipients []
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		rows, err := s.db.Query(ctx, `
-            SELECT DISTINCT subscription_id::text FROM push_subscriptions
-            WHERE user_id=ANY($1::bigint[])
-        `, ids)
-		if err != nil {
-			log.Printf("post mention subscriptions failed: %v", err)
-			return
-		}
-		subscriptions := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				subscriptions = append(subscriptions, id)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			log.Printf("post mention subscription scan failed: %v", err)
-		}
-		rows.Close()
-		if len(subscriptions) == 0 {
-			return
-		}
-		err = s.push.SendToSubscriptions(ctx, subscriptions, onesignalx.Notification{
-			Title: "ChatNet",
-			Body:  body,
-			URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
-			Data:  map[string]any{"type": kind, "postId": postID},
+		err := s.push.SendForUsers(ctx, s.db, ids, onesignalx.PostActivity, onesignalx.Notification{
+			Title: "ChatNet", Body: body,
+			URL:  fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
+			Data: map[string]any{"type": kind, "postId": postID},
 		})
 		if err != nil {
-			log.Printf("post mention push failed: %v", err)
+			log.Printf("post activity push failed: %T", err)
 		}
 	}()
 }

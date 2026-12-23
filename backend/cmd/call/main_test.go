@@ -74,6 +74,10 @@ func TestLiveKitJoinTokenHasMinimalRoomGrant(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing video grant: %#v", claims["video"])
 	}
+	config, ok := claims["roomConfig"].(map[string]any)
+	if !ok || config["name"] != room || config["maxParticipants"] != float64(maxCallParticipants) {
+		t.Fatalf("missing room participant cap: %#v", claims["roomConfig"])
+	}
 	if video["room"] != room || video["roomJoin"] != true {
 		t.Fatalf("unexpected room grant: %#v", video)
 	}

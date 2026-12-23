@@ -59,9 +59,18 @@ func (s *server) setConversationPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	pinned := r.Method == http.MethodPut
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot change conversation pin")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var pinnedAt *time.Time
-	err := s.db.QueryRow(r.Context(), `
+	err = tx.QueryRow(r.Context(), `
 		UPDATE conversation_members
 		SET pinned_at=CASE WHEN $3::boolean THEN COALESCE(pinned_at,NOW()) ELSE NULL END
 		WHERE conversation_id=$1 AND user_id=$2
@@ -72,6 +81,16 @@ func (s *server) setConversationPin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot change conversation pin")
+		return
+	}
+	if pinned {
+		if _, err = tx.Exec(r.Context(), "DELETE FROM conversation_archives WHERE conversation_id=$1 AND user_id=$2", id, claims.UserID); err != nil {
+			httpx.Error(w, 500, "cannot change conversation pin")
+			return
+		}
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot change conversation pin")
 		return
 	}
 	s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{
@@ -98,14 +117,14 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT mp.message_id,mp.pinned_at,COALESCE(pu.id,0),COALESCE(pu.username,''),COALESCE(pu.display_name,'')
 		FROM message_pins mp
-		JOIN messages m ON m.id=mp.message_id
+		JOIN active_chat_messages m ON m.id=mp.message_id
 		LEFT JOIN users pu ON pu.id=mp.pinned_by
 		  AND NOT EXISTS (
 		    SELECT 1 FROM user_blocks b
 		    WHERE (b.blocker_id=$2 AND b.blocked_id=pu.id)
 		       OR (b.blocked_id=$2 AND b.blocker_id=pu.id)
 		  )
-		WHERE m.conversation_id=$1 AND m.deleted_at IS NULL
+		WHERE m.conversation_id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
 		  AND NOT EXISTS (
 		    SELECT 1 FROM user_blocks b
 		    WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id)
@@ -166,12 +185,24 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	var conversationID, senderID int64
 	var conversationType string
 	var deleted bool
+	// Match governance's parent-before-membership lock order.
+	var parent int64
+	err = tx.QueryRow(r.Context(), `SELECT c.id FROM conversations c
+ JOIN active_chat_messages m ON m.conversation_id=c.id WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) FOR SHARE OF c`, id, claims.UserID).Scan(&parent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusNotFound, "message unavailable or not a member")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot check message pin permissions")
+		return
+	}
 	err = tx.QueryRow(r.Context(), `
 		SELECT m.conversation_id,m.user_id,c.type,m.deleted_at IS NOT NULL
-		FROM messages m
+		FROM active_chat_messages m
 		JOIN conversations c ON c.id=m.conversation_id
 		JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
-		WHERE m.id=$1
+		WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
 		FOR SHARE OF m,cm`, id, claims.UserID).
 		Scan(&conversationID, &senderID, &conversationType, &deleted)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -185,6 +216,14 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	if !canChangeMessagePin(conversationType) {
 		httpx.Error(w, http.StatusForbidden, "unsupported conversation type")
 		return
+	}
+	if conversationType == "group" {
+		// The parent is already locked; re-read the current settings.
+		role, cfg, err := groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, false)
+		if err != nil || !groupPermission(role, cfg, "pin") {
+			httpx.Error(w, 403, "group pin permission required")
+			return
+		}
 	}
 	if deleted && pinned {
 		httpx.Error(w, http.StatusConflict, "cannot pin a recalled message")
@@ -236,7 +275,7 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed {
 		s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{
-			Type: "pins.updated", ConversationID: conversationID,
+			Type: "pins.updated", ConversationID: conversationID, MessageID: id,
 		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{

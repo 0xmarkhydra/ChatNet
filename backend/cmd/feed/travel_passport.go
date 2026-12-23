@@ -210,7 +210,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		rows, err := tx.Query(ctx, `SELECT p.id,p.publish_location,p.created_at,split_part(p.content, chr(10), 1),left(p.content, 2000),
  char_length(p.content)-char_length(split_part(p.content, chr(10), 1)),
  EXISTS(SELECT 1 FROM post_attachments a WHERE a.post_id=p.id AND a.kind='image') FROM posts p
- WHERE p.user_id=$1 AND p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
+ WHERE p.user_id=$1 AND p.moderation_removed_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
  AND (p.publish_location IS NOT NULL OR p.content LIKE '📍 %')
  AND (p.publish_location IS NOT NULL OR strpos(split_part(p.content, chr(10), 1), ' [map:') > 0) AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT $3`, userID, claims.UserID, travelMaxCheckins+1)
 		if err != nil {

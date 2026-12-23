@@ -31,6 +31,9 @@ import (
 )
 
 type message struct {
+	Kind                 string              `json:"kind,omitempty"`
+	SavedKind            string              `json:"savedKind,omitempty"`
+	SavedSourceID        *int64              `json:"savedSourceId,omitempty"`
 	ID                   int64               `json:"id"`
 	ClientID             string              `json:"clientId,omitempty"`
 	ConversationID       int64               `json:"conversationId"`
@@ -40,6 +43,8 @@ type message struct {
 	SenderDisplayName    string              `json:"senderDisplayName,omitempty"`
 	Text                 string              `json:"text"`
 	Forwarded            bool                `json:"forwarded,omitempty"`
+	Silent               bool                `json:"silent,omitempty"`
+	ExpiresAt            *time.Time          `json:"expiresAt,omitempty"`
 	ReplyToStoryID       *int64              `json:"replyToStoryId,omitempty"`
 	ReplyToMessageID     *int64              `json:"replyToMessageId,omitempty"`
 	ReplyToSender        string              `json:"replyToSender,omitempty"`
@@ -67,6 +72,7 @@ type conversation struct {
 	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
 	CategoryID          *int64     `json:"categoryId,omitempty"`
 	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	Archived            bool       `json:"archived"`
 	ID                  int64      `json:"id"`
 	Type                string     `json:"type"`
 	Name                string     `json:"name"`
@@ -96,11 +102,14 @@ type realtimeEvent struct {
 	Type              string        `json:"type"`
 	ConversationID    int64         `json:"conversationId"`
 	Message           *message      `json:"message,omitempty"`
+	MessageID         int64         `json:"messageId,omitempty"`
 	Conversation      *conversation `json:"conversation,omitempty"`
 	ReaderID          int64         `json:"readerId,omitempty"`
 	LastReadMessageID int64         `json:"lastReadMessageId,omitempty"`
 	SenderID          int64         `json:"senderId,omitempty"`
 	DisplayName       string        `json:"displayName,omitempty"`
+	Activity          string        `json:"activity,omitempty"`
+	ChannelID         int64         `json:"channelId,omitempty"`
 }
 
 type server struct {
@@ -109,6 +118,8 @@ type server struct {
 	jwtSecret string
 	push      *onesignalx.Client
 	storage   *objectstore.Client
+	// Tests can exercise the disabled state; production enables with verified forwarding.
+	messageExpiryEnabled bool
 }
 
 func main() {
@@ -132,11 +143,12 @@ func main() {
 	defer rdb.Close()
 
 	s := &server{
-		db:        db,
-		redis:     rdb,
-		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
-		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
-		storage:   objectstore.NewFromEnv(),
+		db:                   db,
+		redis:                rdb,
+		jwtSecret:            config.Env("JWT_SECRET", "dev-secret-change-me"),
+		push:                 onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
+		storage:              objectstore.NewFromEnv(),
+		messageExpiryEnabled: true,
 	}
 	go s.expireNearby(ctx)
 	go s.cleanupOrphanChatMedia(ctx)
@@ -146,6 +158,12 @@ func main() {
 	s.registerSavedPlaces(mux)
 	s.registerTyping(mux)
 	go s.runScheduledMessages(ctx)
+	go s.runMessageExpiry(ctx)
+	go s.runGroupReminders(ctx)
+	s.registerLocations(mux)
+	s.registerContactCards(mux)
+	s.registerTripCards(mux)
+	go s.runLiveLocations(ctx)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
 	})
@@ -184,11 +202,18 @@ func main() {
 	mux.Handle("DELETE /api/friends/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.removeFriendConnection)))
 	mux.Handle("GET /api/privacy", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPrivacy)))
 	mux.Handle("PUT /api/privacy", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updatePrivacy)))
+	s.registerUserFollows(mux)
+	s.registerTrustedContacts(mux)
+	s.registerTrustedLocations(mux)
+	go s.runTrustedLocations(ctx)
+	s.registerSafetyAlerts(mux)
 	mux.Handle("GET /api/users/blocked", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listBlockedUsers)))
 	mux.Handle("POST /api/users/{id}/block", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.blockUser)))
 	mux.Handle("DELETE /api/users/{id}/block", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.unblockUser)))
 	mux.Handle("POST /api/users/{id}/report", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reportUser)))
 	mux.Handle("GET /api/preferences", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPreferences)))
+	mux.Handle("GET /api/preferences/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getNotificationPreferences)))
+	mux.Handle("PUT /api/preferences/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putNotificationPreferences)))
 	mux.Handle("PUT /api/preferences", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updatePreferences)))
 	mux.Handle("GET /api/preferences/translation", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getTranslationPreferences)))
 	mux.Handle("PUT /api/preferences/translation", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateTranslationPreferences)))
@@ -198,7 +223,10 @@ func main() {
 	mux.Handle("DELETE /api/conversation-categories/{categoryId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteCategory)))
 	mux.Handle("PUT /api/conversations/{id}/category", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.assignCategory)))
 	mux.Handle("GET /api/link-preview", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getLinkPreview)))
+	s.registerSavedMessages(mux)
 	mux.Handle("GET /api/conversations", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listConversations)))
+	mux.Handle("PUT /api/conversations/{id}/archive", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationArchive)))
+	mux.Handle("DELETE /api/conversations/{id}/archive", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationArchive)))
 	mux.Handle("PUT /api/conversations/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationPin)))
 	mux.Handle("DELETE /api/conversations/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationPin)))
 	mux.Handle("GET /api/conversations/{id}/pins", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPinnedMessages)))
@@ -212,6 +240,8 @@ func main() {
 	mux.Handle("POST /api/groups/{id}/join", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.joinPublicCommunity)))
 	mux.Handle("GET /api/conversations/{id}/community", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCommunityProfile)))
 	mux.Handle("PATCH /api/conversations/{id}/community", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.patchCommunityProfile)))
+	mux.Handle("GET /api/conversations/{id}/translation-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.conversationTranslationSettings)))
+	mux.Handle("PUT /api/conversations/{id}/translation-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.conversationTranslationSettings)))
 	mux.Handle("GET /api/conversations/{id}/notification-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getGroupNotificationPreferences)))
 	mux.Handle("PUT /api/conversations/{id}/notification-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putGroupNotificationPreferences)))
 	mux.Handle("GET /api/conversations/{id}/avatar", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.groupAvatarCapability)))
@@ -221,12 +251,18 @@ func main() {
 	mux.Handle("POST /api/conversations/{id}/channels", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createGroupChannel)))
 	mux.Handle("PATCH /api/conversations/{id}/channels/{channelId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroupChannel)))
 	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteGroupChannel)))
+	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPrivateChannelMembers)))
+	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changePrivateChannelMember)))
+	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changePrivateChannelMember)))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getChannelNotifications)))
 	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putChannelNotifications)))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/avatar", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.channelAvatarCapability)))
 	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/avatar", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateChannelAvatar)))
 	mux.Handle("GET /api/conversations/{id}/activities", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupActivities)))
 	mux.Handle("POST /api/conversations/{id}/activities", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createGroupActivity)))
+	mux.Handle("DELETE /api/conversations/{id}/activities/{activityId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.cancelGroupReminder)))
+	mux.Handle("POST /api/conversations/{id}/activities/{activityId}/close", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeGroupPoll)))
+	mux.Handle("POST /api/conversations/{id}/activities/{activityId}/options", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeGroupPoll)))
 	mux.Handle("POST /api/conversations/{id}/activities/{activityId}/vote", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.voteGroupActivity)))
 	mux.Handle("PUT /api/conversations/{id}/activities/{activityId}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setGroupActivityPin)))
 	mux.Handle("DELETE /api/conversations/{id}/activities/{activityId}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setGroupActivityPin)))
@@ -239,9 +275,12 @@ func main() {
 	mux.Handle("GET /api/conversations/{id}/messages", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listMessages)))
 	mux.Handle("DELETE /api/conversations/{id}/history", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.clearConversationHistory)))
 	mux.Handle("GET /api/conversations/{id}/shared", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listSharedContent)))
+	mux.Handle("GET /api/conversations/{id}/shared/stats", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.sharedContentStats)))
 	mux.Handle("POST /api/conversations/{id}/messages", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createMessage)))
 	mux.Handle("PATCH /api/messages/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editMessage)))
 	mux.Handle("DELETE /api/messages/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteMessage)))
+	mux.Handle("POST /api/conversations/{id}/report", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reportGroup)))
+	mux.Handle("POST /api/messages/{id}/report", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reportMessage)))
 	mux.Handle("POST /api/messages/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.toggleMessageReaction)))
 	mux.Handle("GET /api/messages/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listMessageReactionUsers)))
 	mux.Handle("PUT /api/messages/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setMessagePin)))
@@ -253,6 +292,7 @@ func main() {
 	mux.Handle("GET /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupMembers)))
 	mux.Handle("POST /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addGroupMembers)))
 	mux.Handle("PATCH /api/conversations/{id}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroupMemberRole)))
+	mux.Handle("PUT /api/conversations/{id}/members/{userId}/nickname", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setGroupNickname)))
 	mux.Handle("DELETE /api/conversations/{id}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.removeGroupMember)))
 	mux.Handle("GET /api/conversations/{id}/group-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getGroupSettings)))
 	mux.Handle("PATCH /api/conversations/{id}/group-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.patchGroupSettings)))
@@ -483,6 +523,25 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 			"reason":       reason,
 		})
 	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item["id"].(int64))
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for _, item := range items {
+		if n := counts[item["id"].(int64)]; n != nil {
+			item["mutualFriendsCount"] = *n
+		}
+	}
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -540,6 +599,25 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 				"id": id, "username": username, "displayName": displayName,
 				"online": showOnline && s.redis.Exists(r.Context(), presenceKey(id)).Val() > 0,
 			})
+		}
+	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item["id"].(int64))
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for _, item := range items {
+		if n := counts[item["id"].(int64)]; n != nil {
+			item["mutualFriendsCount"] = *n
 		}
 	}
 	httpx.JSON(w, http.StatusOK, items)
@@ -664,13 +742,28 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	conversationType := r.URL.Query().Get("type")
-	if conversationType != "" && conversationType != "direct" && conversationType != "group" {
+	if conversationType != "" && conversationType != "direct" && conversationType != "group" && conversationType != "saved" {
 		httpx.Error(w, http.StatusBadRequest, "invalid conversation type")
 		return
 	}
+	archiveFilter := 0
+	if keyword != "" || conversationID != 0 {
+		archiveFilter = -1
+	}
+	if raw := r.URL.Query().Get("archived"); raw != "" {
+		archived, err := strconv.ParseBool(raw)
+		if err != nil {
+			httpx.Error(w, 400, "invalid archived filter")
+			return
+		}
+		archiveFilter = 0
+		if archived {
+			archiveFilter = 1
+		}
+	}
 	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	rows, err := s.db.Query(r.Context(), `
-		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
+		SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
 		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
 		           SELECT CASE ma.kind
@@ -682,12 +775,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		           ORDER BY ma.position,ma.id LIMIT 1
 		       ) END,''),
 		       COALESCE(latest.created_at,c.created_at),
-		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND chat_channel_visible(c.id,gc.id,$1) ORDER BY gc.id) ELSE ARRAY[]::text[] END,
 		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
 		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
 		       COALESCE(latest.user_id,0),
-		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
-             AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+		       COALESCE((SELECT COUNT(*) FROM active_chat_messages m WHERE m.conversation_id=c.id
+             AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((
                SELECT gcr.last_read_message_id FROM group_channel_reads gcr
                WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(m.channel_id,0)
@@ -709,11 +802,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN conversation_archives archive ON archive.conversation_id=c.id AND archive.user_id=$1
         LEFT JOIN LATERAL (
           SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
-          FROM messages m
+          FROM active_chat_messages m
           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
-            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
             AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
           ORDER BY m.id DESC LIMIT 1
@@ -721,47 +815,49 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
         LEFT JOIN users sender ON sender.id=latest.user_id
         LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
+          AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$1)
           AND (cm.locked_at IS NULL OR $9::boolean)
+          AND ($10::integer=-1 OR (archive.user_id IS NOT NULL)=($10::integer=1))
           AND ($5::bigint=0 OR c.id=$5)
           AND (NOT cm.history_hidden OR EXISTS (
-            SELECT 1 FROM messages visible_message
+            SELECT 1 FROM active_chat_messages visible_message
             WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
-              AND (visible_message.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=visible_message.channel_id AND active_channel.deleted_at IS NULL))
+              AND chat_channel_visible(visible_message.conversation_id,visible_message.channel_id,$1)
               AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
                 (b.blocker_id=$1 AND b.blocked_id=visible_message.user_id) OR (b.blocked_id=$1 AND b.blocker_id=visible_message.user_id)))
           ))
           AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
-		  AND ($8::text='' OR c.type=$8)
-		  AND ($7::boolean=FALSE OR cm.manual_unread OR EXISTS (
-		    SELECT 1 FROM messages unread
+		  AND ($8::text='' OR (CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END)=$8)
+		  AND ($7::boolean=FALSE OR (c.saved_owner_id IS NULL AND (cm.manual_unread OR EXISTS (
+		    SELECT 1 FROM active_chat_messages unread
 		    WHERE unread.conversation_id=c.id
               AND unread.id>CASE WHEN c.type='group' THEN COALESCE((
                 SELECT gcr.last_read_message_id FROM group_channel_reads gcr
                 WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(unread.channel_id,0)
               ),cm.last_read_message_id) ELSE cm.last_read_message_id END
               AND unread.id>cm.cleared_through_message_id AND unread.user_id<>$1
-              AND (unread.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=unread.channel_id AND active_channel.deleted_at IS NULL))
+              AND chat_channel_visible(unread.conversation_id,unread.channel_id,$1)
 		      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		        (b.blocker_id=$1 AND b.blocked_id=unread.user_id) OR (b.blocked_id=$1 AND b.blocker_id=unread.user_id))
-		  ))
+		  ))))
 		  AND ($6::text='' OR strpos(`+searchx.FoldSQL("COALESCE(c.name,'')")+`, `+searchx.FoldSQL("$6")+`)>0
 		    OR EXISTS (SELECT 1 FROM conversation_members other
 		       JOIN users u ON u.id=other.user_id
 		       LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$1 AND meta.contact_id=other.user_id
 		       WHERE other.conversation_id=c.id AND other.user_id<>$1
 		         AND (strpos(`+searchx.FoldSQL("u.username")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("u.display_name")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("meta.nickname")+`, `+searchx.FoldSQL("$6")+`)>0))
-		    OR EXISTS (SELECT 1 FROM messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
+		    OR EXISTS (SELECT 1 FROM active_chat_messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
 		       AND msg.deleted_at IS NULL
-               AND (msg.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=msg.channel_id AND active_channel.deleted_at IS NULL))
+               AND chat_channel_visible(msg.conversation_id,msg.channel_id,$1)
                AND strpos(`+searchx.FoldSQL("msg.text")+`, `+searchx.FoldSQL("$6")+`)>0
 		       AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 		         (b.blocker_id=$1 AND b.blocked_id=msg.user_id) OR (b.blocked_id=$1 AND b.blocker_id=msg.user_id)))))
-		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-                 (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
+		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM active_chat_messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
+                 chat_channel_visible(m.conversation_id,m.channel_id,$1) AND
 		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
 		LIMIT $2 OFFSET $3`,
-		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked)
+		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked, archiveFilter)
 	if err != nil {
 		log.Printf("list conversations query failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
@@ -775,7 +871,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.Archived, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
@@ -865,6 +961,20 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
+	var existing int64
+	if err = tx.QueryRow(r.Context(), "SELECT COALESCE((SELECT id FROM conversations WHERE direct_key=$1),0)", key).Scan(&existing); err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	canMessage, err := directMessageAllowedForPeer(r.Context(), tx, claims.UserID, otherID, existing)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	if !canMessage {
+		httpx.Error(w, 403, "direct contact unavailable")
+		return
+	}
 	var id int64
 	var createdAt time.Time
 	err = tx.QueryRow(r.Context(), `
@@ -909,16 +1019,25 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	var body struct {
-		Name        string   `json:"name"`
-		Usernames   []string `json:"usernames"`
-		Description string   `json:"description"`
-		Topic       string   `json:"topic"`
-		Rules       string   `json:"rules"`
-		Visibility  string   `json:"visibility"`
+		Name        string                  `json:"name"`
+		Usernames   []string                `json:"usernames"`
+		Description string                  `json:"description"`
+		Topic       string                  `json:"topic"`
+		Rules       string                  `json:"rules"`
+		Visibility  string                  `json:"visibility"`
+		Avatar      *mediax.AttachmentInput `json:"avatar"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
+	}
+	committed := false
+	if body.Avatar != nil {
+		defer func() {
+			if !committed {
+				s.cleanupFailedGroupAvatar(claims.UserID, body.Avatar.StorageRef)
+			}
+		}()
 	}
 	name := strings.TrimSpace(body.Name)
 	if name == "" || len(name) > 120 {
@@ -954,6 +1073,11 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
+	avatarRef, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Avatar, "group avatar")
+	if err != nil {
+		profileImageError(w, err)
+		return
+	}
 	// Direct group creation can include only the creator's accepted friends.
 	// Validate before creating the group, preventing partial membership writes.
 	for _, candidateID := range userIDs {
@@ -974,9 +1098,9 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	var createdAt time.Time
 	if err := tx.QueryRow(r.Context(), `
-		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility)
-		VALUES('group',$1,$2,$3,$4,$5,$6) RETURNING id,created_at`,
-		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility).Scan(&id, &createdAt); err != nil {
+		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility,group_avatar_ref)
+		VALUES('group',$1,$2,$3,$4,$5,$6,$7) RETURNING id,created_at`,
+		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility, avatarRef).Scan(&id, &createdAt); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
 		return
 	}
@@ -998,7 +1122,11 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	committed = true
 	c := conversation{ID: id, Type: "group", Name: name, MemberCount: len(userIDs), CreatedAt: createdAt}
+	if avatarRef != "" && s.storage.Configured() {
+		c.AvatarURL, _ = s.storage.SignedGetURL(avatarRef, time.Hour)
+	}
 	s.publishConversationEvent(r.Context(), userIDs, realtimeEvent{Type: "conversation.created", ConversationID: id, Conversation: &c})
 
 	recipients := make([]int64, 0, len(userIDs))
@@ -1058,7 +1186,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		channelID = value
 	}
-	if channelID > 0 && !s.groupChannelExists(r.Context(), conversationID, channelID) {
+	if channelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -1137,26 +1265,33 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		tzOffset = value
 	}
 	from, to := searchDateBounds(fromDate, toDate, tzOffset)
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && !validSavedKind(kind) {
+		httpx.Error(w, 400, "invalid saved kind")
+		return
+	}
 
 	rows, err := s.db.Query(r.Context(), `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
+		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,
-               (SELECT COALESCE(MIN(um.id),0) FROM messages um
+		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+ CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN m.saved_source_id END,
+               (SELECT COALESCE(MIN(um.id),0) FROM active_chat_messages um
                 JOIN conversations uc ON uc.id=um.conversation_id
                 JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
-                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10
+                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND chat_channel_visible(um.conversation_id,um.channel_id,$5)
                   AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
                     CASE WHEN uc.type='group' THEN COALESCE((
                       SELECT gcr.last_read_message_id FROM group_channel_reads gcr
@@ -1165,17 +1300,19 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
                   AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$5 AND b.blocked_id=um.user_id) OR
                     (b.blocked_id=$5 AND b.blocker_id=um.user_id)))
-		FROM messages m
+		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
+		JOIN conversations sc ON sc.id=m.conversation_id
 		JOIN conversation_members viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$5
-		LEFT JOIN messages rm ON rm.id=m.reply_to_message_id AND rm.id>viewer.cleared_through_message_id
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$5) AND rm.id>viewer.cleared_through_message_id
 		  AND (EXISTS(SELECT 1 FROM conversations rc WHERE rc.id=m.conversation_id AND rc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$5 AND b.blocker_id=rm.user_id)))
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND chat_channel_visible(m.conversation_id,m.channel_id,$5) AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+ AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
@@ -1183,7 +1320,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		  AND ($7::text='' OR lower(u.username)=lower($7))
 		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
 		  AND ($9::timestamptz IS NULL OR m.created_at < $9)
-		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after)
+		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after, kind)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load messages")
 		return
@@ -1196,8 +1333,8 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(
 			&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 			&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
-			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.FirstUnreadMessageID,
+			&m.Forwarded, &m.Silent, &m.ExpiresAt, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
+			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID, &m.FirstUnreadMessageID,
 		) == nil {
 			if m.Deleted {
 				m.Text = ""
@@ -1217,7 +1354,13 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message reactions")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, items)
+	visible := items[:0]
+	for _, m := range items {
+		if m.ExpiresAt == nil || time.Now().Before(*m.ExpiresAt) {
+			visible = append(visible, m)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, visible)
 }
 
 func validClientID(id string) bool {
@@ -1289,13 +1432,23 @@ func messageRequestFingerprintForwarded(conversationID int64, text string, reply
 	return hex.EncodeToString(digest[:])
 }
 
+// Preserve existing fingerprints for old clients and bind silent to retries.
+func withSilentFingerprint(base string, silent bool) string {
+	if !silent {
+		return base
+	}
+	digest := sha256.Sum256([]byte("silent:" + base))
+	return hex.EncodeToString(digest[:])
+}
+
 // replyExistingMessage returns true once it wrote a response for an existing client ID.
-func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64) bool {
+func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64, silent bool, expiresInSeconds int, forwardSourceID *int64) bool {
 	var messageID int64
 	var fingerprint *string
+	var expired bool
 	err := s.db.QueryRow(r.Context(), `
-		SELECT id,request_fingerprint FROM messages WHERE user_id=$1 AND client_id=$2
-	`, senderID, clientID).Scan(&messageID, &fingerprint)
+		SELECT id,request_fingerprint,COALESCE(expires_at<=statement_timestamp(),FALSE) FROM messages WHERE user_id=$1 AND client_id=$2
+	`, senderID, clientID).Scan(&messageID, &fingerprint, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false
 	}
@@ -1303,17 +1456,25 @@ func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, se
 		httpx.Error(w, http.StatusInternalServerError, "cannot look up message retry")
 		return true
 	}
+	if expired {
+		httpx.Error(w, 410, "message expired")
+		return true
+	}
 	m, err := s.loadMessage(r.Context(), messageID, senderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "message not found")
+		return true
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message retry")
 		return true
 	}
 	if fingerprint != nil {
-		if *fingerprint != messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID) {
+		if *fingerprint != withForwardSourceFingerprint(withExpiryFingerprint(withSilentFingerprint(messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID), silent), expiresInSeconds), forwardSourceID) {
 			httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 			return true
 		}
-	} else if storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
+	} else if forwardSourceID != nil || expiresInSeconds != 0 || m.Silent != silent || storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
 		// Compatibility for rows created before the additive fingerprint migration.
 		httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 		return true
@@ -1339,20 +1500,36 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Text             string                   `json:"text"`
-		ClientID         string                   `json:"clientId"`
-		ReplyToStoryID   *int64                   `json:"replyToStoryId"`
-		ReplyToMessageID *int64                   `json:"replyToMessageId"`
-		Forwarded        bool                     `json:"forwarded"`
-		ChannelID        int64                    `json:"channelId"`
-		Attachments      []mediax.AttachmentInput `json:"attachments"`
+		Text                   string                   `json:"text"`
+		ClientID               string                   `json:"clientId"`
+		ReplyToStoryID         *int64                   `json:"replyToStoryId"`
+		ReplyToMessageID       *int64                   `json:"replyToMessageId"`
+		Forwarded              bool                     `json:"forwarded"`
+		ForwardSourceMessageID *int64                   `json:"forwardSourceMessageId"`
+		Silent                 bool                     `json:"silent"`
+		ExpiresInSeconds       int                      `json:"expiresInSeconds"`
+		ChannelID              int64                    `json:"channelId"`
+		Attachments            []mediax.AttachmentInput `json:"attachments"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	if (body.Forwarded && (body.ForwardSourceMessageID == nil || *body.ForwardSourceMessageID <= 0)) || (!body.Forwarded && body.ForwardSourceMessageID != nil) {
+		httpx.Error(w, 400, "forwardSourceMessageId required only for forwarded messages")
+		return
+	}
+	if !validMessageExpiry(body.ExpiresInSeconds) || (body.Forwarded && body.ExpiresInSeconds != 0) {
+		httpx.Error(w, 400, "invalid message expiry")
+		return
+	}
+	if body.ExpiresInSeconds != 0 && !s.messageExpiryEnabled {
+		httpx.Error(w, 503, "message expiry not available")
+		return
+	}
 	body.Text = strings.TrimSpace(body.Text)
-	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelExists(r.Context(), conversationID, body.ChannelID)) {
+	requestedText := body.Text
+	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, body.ChannelID, claims.UserID)) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -1368,30 +1545,27 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid story reply")
 		return
 	}
-	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
+	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds, body.ForwardSourceMessageID) {
 		return
 	}
 
-	attachments, err := mediax.ValidateAttachments(
-		r.Context(),
-		s.storage,
-		"chat",
-		claims.UserID,
-		body.Attachments,
-		mediax.MaxChatAttachments,
-	)
-	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if body.Text == "" && len(attachments) == 0 {
-		httpx.Error(w, http.StatusBadRequest, "message text or attachment is required")
-		return
+	var attachments []mediax.Attachment
+	var err error
+	if !body.Forwarded {
+		attachments, err = mediax.ValidateAttachments(r.Context(), s.storage, "chat", claims.UserID, body.Attachments, mediax.MaxChatAttachments)
+		if err != nil {
+			httpx.Error(w, 400, err.Error())
+			return
+		}
+		if body.Text == "" && len(attachments) == 0 {
+			httpx.Error(w, 400, "message text or attachment is required")
+			return
+		}
 	}
 	if body.ReplyToMessageID != nil {
 		var replyConversationID int64
 		if err := s.db.QueryRow(r.Context(), `
-			SELECT m.conversation_id FROM messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+			SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 			  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 		`, *body.ReplyToMessageID, claims.UserID, body.ChannelID).Scan(&replyConversationID); err != nil || replyConversationID != conversationID {
 			httpx.Error(w, http.StatusBadRequest, "invalid reply message")
@@ -1424,6 +1598,68 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.ChannelID > 0 && !channelVisible(r.Context(), tx, conversationID, body.ChannelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
+		return
+	}
+
+	canMessage, err := directMessageAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	if !canMessage {
+		httpx.Error(w, 403, "direct contact unavailable")
+		return
+	}
+	if body.Forwarded {
+		body.Text, attachments, err = s.loadForwardSource(r.Context(), tx, *body.ForwardSourceMessageID, claims.UserID, s.isChatLockUnlocked(r.Context(), claims), body.ChannelID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 404, "forward source unavailable")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, 503, "cannot verify forward source")
+			return
+		}
+		if requestedText != "" && requestedText != strings.TrimSpace(body.Text) {
+			httpx.Error(w, 409, "forward source changed")
+			return
+		}
+		if len(body.Attachments) > 0 {
+			if len(body.Attachments) != len(attachments) {
+				httpx.Error(w, 409, "forward attachments changed")
+				return
+			}
+			for i, a := range body.Attachments {
+				if strings.TrimSpace(a.StorageRef) != attachments[i].StorageRef {
+					httpx.Error(w, 409, "forward attachments changed")
+					return
+				}
+			}
+		}
+		if body.Text == "" && len(attachments) == 0 {
+			httpx.Error(w, 404, "forward source unavailable")
+			return
+		}
+	}
+	if err = checkExpiryMedia(r.Context(), tx, attachments); err != nil {
+		if errors.Is(err, errExpiredMedia) {
+			httpx.Error(w, 409, "expired attachment cannot be reused")
+		} else {
+			httpx.Error(w, 503, "cannot verify attachment")
+		}
+		return
+	}
 	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
 		return
 	}
@@ -1437,12 +1673,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		Sender:           claims.Username,
 		ReplyToMessageID: body.ReplyToMessageID,
 		Forwarded:        body.Forwarded,
+		Silent:           body.Silent,
 		Attachments:      attachments,
 		Reactions:        []messageReaction{},
 	}
 	fingerprint := ""
 	if body.ClientID != "" {
-		fingerprint = messageRequestFingerprintStory(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID)
+		fingerprint = withForwardSourceFingerprint(withExpiryFingerprint(withSilentFingerprint(messageRequestFingerprintStory(conversationID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID), body.Silent), body.ExpiresInSeconds), body.ForwardSourceMessageID)
 	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&m.Sender, &m.SenderDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message sender")
@@ -1450,15 +1687,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id)
-		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9)
+		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id,silent,expires_at)
+		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9,$10,CASE WHEN $11::int=0 THEN NULL ELSE NOW()+$11::int*INTERVAL '1 second' END)
 		ON CONFLICT (user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING
-		RETURNING id,text,created_at`,
-		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID,
-	).Scan(&m.ID, &m.Text, &m.CreatedAt)
+		RETURNING id,text,created_at,expires_at`,
+		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds,
+	).Scan(&m.ID, &m.Text, &m.CreatedAt, &m.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(r.Context())
-		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
+		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds, body.ForwardSourceMessageID) {
 			httpx.Error(w, http.StatusConflict, "message retry could not be resolved")
 		}
 		return
@@ -1488,6 +1725,11 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		m.Attachments[position].ID = savedID
 	}
 
+	unarchived, err := unarchiveForMessage(r.Context(), tx, conversationID, claims.UserID, body.ChannelID)
+	if err != nil {
+		httpx.Error(w, 500, "cannot update conversation archive")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save message")
 		return
@@ -1495,13 +1737,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	if m.ReplyToMessageID != nil {
 		_ = s.db.QueryRow(r.Context(), `
 			SELECT u.username,u.display_name, CASE WHEN rm.deleted_at IS NULL THEN rm.text ELSE '' END
-			FROM messages rm
+			FROM active_chat_messages rm
 			JOIN users u ON u.id=rm.user_id
 			WHERE rm.id=$1
 		`, *m.ReplyToMessageID).Scan(&m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText)
 	}
 
-	memberIDs := s.memberIDs(r.Context(), conversationID)
+	memberIDs := s.channelRecipients(r.Context(), conversationID, body.ChannelID, s.memberIDs(r.Context(), conversationID))
 	visibleIDs, visibilityErr := s.visibleRecipients(r.Context(), claims.UserID, memberIDs)
 	if visibilityErr != nil {
 		log.Printf("cannot filter message recipients: %v", visibilityErr)
@@ -1509,6 +1751,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signChatAttachments(&m, claims.UserID)
 	s.publishConversationEvent(r.Context(), visibleIDs, realtimeEvent{Type: "message", ConversationID: conversationID, Message: &m})
+	s.notifyUnarchived(r.Context(), conversationID, unarchived)
 
 	recipients := make([]int64, 0, len(visibleIDs))
 	for _, uid := range visibleIDs {
@@ -1516,16 +1759,17 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 			recipients = append(recipients, uid)
 		}
 	}
-	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, recipients, body.Text)
+	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, claims.UserID, recipients, body.Text)
 	notificationBody := "Bạn có một tin nhắn mới."
-	if body.Text == "" && len(attachments) > 0 {
+	if m.ExpiresAt == nil && body.Text == "" && len(attachments) > 0 {
 		notificationBody = "Bạn nhận được " + mediax.PreviewLabel(attachments[0].Kind) + "."
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  notificationBody,
-		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
-		Data:  map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
+		Title:  "ChatNet",
+		Body:   notificationBody,
+		Silent: m.Silent,
+		URL:    fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
+		Data:   map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
 	})
 
 	httpx.JSON(w, http.StatusCreated, m)
@@ -1536,28 +1780,31 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
+		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$2 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       m.created_at
-		FROM messages m
+		       m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+ CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN m.saved_source_id END
+		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
-		LEFT JOIN messages rm ON rm.id=m.reply_to_message_id AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		JOIN conversations sc ON sc.id=m.conversation_id
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$2 AND b.blocker_id=rm.user_id))
 		LEFT JOIN users ru ON ru.id=rm.user_id
-		WHERE m.id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt,
+		&m.Forwarded, &m.Silent, &m.ExpiresAt, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID,
 	)
 	if err != nil {
 		return message{}, err
@@ -1571,6 +1818,9 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	}
 	if err := s.attachMessageReactions(ctx, viewerID, items); err != nil {
 		return message{}, err
+	}
+	if m.ExpiresAt != nil && !time.Now().Before(*m.ExpiresAt) {
+		return message{}, pgx.ErrNoRows
 	}
 	return items[0], nil
 }
@@ -1603,8 +1853,8 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var conversationID int64
 	if err := tx.QueryRow(r.Context(), `
-		SELECT conversation_id FROM messages
-		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
+		SELECT conversation_id FROM active_chat_messages
+		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2)
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return
@@ -1612,10 +1862,31 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if !s.guardPlaintextDuringMLS(w, r, tx, conversationID) {
 		return
 	}
+	var membership int64
+	if err := tx.QueryRow(r.Context(), `
+		SELECT conversation_id FROM conversation_members
+		WHERE conversation_id=$1 AND user_id=$2 FOR SHARE
+	`, conversationID, claims.UserID).Scan(&membership); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		} else {
+			httpx.Error(w, http.StatusInternalServerError, "cannot verify conversation membership")
+		}
+		return
+	}
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
+		return
+	}
 	if err := tx.QueryRow(r.Context(), `
 		UPDATE messages m
 		SET text=$1,edited_at=NOW()
-		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL
+		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$3) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$3
@@ -1652,23 +1923,44 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		httpx.Error(w, 503, "cannot recall message")
+		return
+	}
+	defer tx.Rollback(ctx)
 	var conversationID int64
-	if err := s.db.QueryRow(r.Context(), `
+	var expiresAt *time.Time
+	if err := tx.QueryRow(ctx, `
 		UPDATE messages m
 		SET text='',deleted_at=NOW(),edited_at=NULL
-		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL
+		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			FOR SHARE
 		  )
-		RETURNING m.conversation_id`, messageID, claims.UserID).Scan(&conversationID); err != nil {
+		RETURNING m.conversation_id,m.expires_at`, messageID, claims.UserID).Scan(&conversationID, &expiresAt); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be recalled")
 		return
 	}
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_pins WHERE message_id=$1`, messageID)
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_attachments WHERE message_id=$1`, messageID)
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_translations WHERE message_id=$1`, messageID)
+	if expiresAt != nil {
+		if err = enqueueExpiredMedia(ctx, tx, messageID, claims.UserID); err != nil {
+			httpx.Error(w, 503, "cannot queue expired media")
+			return
+		}
+	}
+	for _, q := range []string{"DELETE FROM message_pins WHERE message_id=$1", "DELETE FROM message_attachments WHERE message_id=$1", "DELETE FROM message_translations WHERE message_id=$1"} {
+		if _, err = tx.Exec(ctx, q, messageID); err != nil {
+			httpx.Error(w, 503, "cannot recall message")
+			return
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "cannot recall message")
+		return
+	}
 
 	m, err := s.loadMessage(r.Context(), messageID, claims.UserID)
 	if err != nil {
@@ -1679,7 +1971,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		Type: "message.updated", ConversationID: conversationID, Message: &m,
 	})
 	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{
-		Type: "pins.updated", ConversationID: conversationID,
+		Type: "pins.updated", ConversationID: conversationID, MessageID: messageID,
 	})
 	httpx.JSON(w, http.StatusOK, m)
 }
@@ -1705,7 +1997,7 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var conversationID int64
 	if err := s.db.QueryRow(r.Context(), `
-		SELECT m.conversation_id FROM messages m WHERE m.id=$1 AND m.deleted_at IS NULL
+		SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
 		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		    (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
@@ -1731,8 +2023,8 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var lockedID int64
 	if err := tx.QueryRow(r.Context(), `
-		SELECT id FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE
-	`, messageID).Scan(&lockedID); err != nil {
+		SELECT id FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2) FOR UPDATE
+	`, messageID, claims.UserID).Scan(&lockedID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found")
 		return
 	}
@@ -1790,8 +2082,8 @@ func (s *server) attachMessageMedia(ctx context.Context, items []message, viewer
 
 	rows, err := s.db.Query(ctx, `
 		SELECT id,message_id,storage_ref,original_name,content_type,size_bytes,kind
-		FROM message_attachments
-		WHERE message_id = ANY($1::bigint[])
+		FROM message_attachments ma
+		WHERE message_id = ANY($1::bigint[]) AND EXISTS(SELECT 1 FROM active_chat_messages m WHERE m.id=ma.message_id)
 		ORDER BY message_id,position,id`, ids)
 	if err != nil {
 		return err
@@ -1884,8 +2176,8 @@ func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
 	var maxID int64
 	if err := s.db.QueryRow(r.Context(), `
 		SELECT COALESCE(MAX(m.id),0)
-		FROM messages m
-		WHERE m.conversation_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		FROM active_chat_messages m
+		WHERE m.conversation_id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
 		  (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 	`, conversationID, claims.UserID).Scan(&maxID); err != nil {
@@ -1982,6 +2274,25 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal([]byte(item.Payload), &event) != nil {
 				continue
 			}
+			channelID := event.ChannelID
+			if event.Message != nil {
+				channelID = event.Message.ChannelID
+			} else if event.MessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.MessageID)
+				if !ok {
+					continue
+				}
+			} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.LastReadMessageID)
+				if !ok {
+					continue
+				}
+			}
+			if channelID > 0 && !s.groupChannelVisible(r.Context(), event.ConversationID, channelID, claims.UserID) {
+				continue
+			}
 			actorID := int64(0)
 			if event.Message != nil {
 				actorID = event.Message.SenderID
@@ -2068,31 +2379,31 @@ func (s *server) sendPushAsync(userIDs []int64, notification onesignalx.Notifica
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-
-		rows, err := s.db.Query(ctx, `
-			SELECT subscription_id::text
-			FROM push_subscriptions
-			WHERE user_id = ANY($1::bigint[])
-			ORDER BY updated_at DESC`, userIDs)
-		if err != nil {
-			log.Printf("load push subscriptions failed: %v", err)
-			return
-		}
-		defer rows.Close()
-
-		subscriptionIDs := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				subscriptionIDs = append(subscriptionIDs, id)
+		var category onesignalx.Category
+		switch notification.Data["type"] {
+		case "friend.request", "friend.accepted":
+			category = onesignalx.FriendRequests
+		case "conversation.created", "group.activity", "group.member.added", "group.member.removed":
+			category = onesignalx.GroupMessages
+		case "message":
+			id, ok := notification.Data["conversationId"].(int64)
+			if !ok {
+				return
 			}
-		}
-		if len(subscriptionIDs) == 0 {
+			var roomType string
+			if err := s.db.QueryRow(ctx, `SELECT type FROM conversations WHERE id=$1`, id).Scan(&roomType); err != nil {
+				log.Printf("cannot classify push notification: %T", err)
+				return
+			}
+			category = onesignalx.DirectMessages
+			if roomType == "group" {
+				category = onesignalx.GroupMessages
+			}
+		default:
 			return
 		}
-
-		if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, notification); err != nil {
-			log.Printf("onesignal notification failed: %v", err)
+		if err := s.push.SendForUsers(ctx, s.db, userIDs, category, notification); err != nil {
+			log.Printf("chat push notification failed: %T", err)
 		}
 	}()
 }
@@ -2131,6 +2442,23 @@ func (s *server) memberIDs(ctx context.Context, conversationID int64) []int64 {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	channelID := event.ChannelID
+	if event.Message != nil {
+		channelID = event.Message.ChannelID
+	} else if event.MessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.MessageID)
+		if !ok {
+			return
+		}
+	} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.LastReadMessageID)
+		if !ok {
+			return
+		}
+	}
+	userIDs = s.channelRecipients(ctx, event.ConversationID, channelID, userIDs)
 	actorID := int64(0)
 	if event.Message != nil {
 		actorID = event.Message.SenderID

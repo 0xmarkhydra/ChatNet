@@ -1,0 +1,213 @@
+package main
+
+import (
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"chatnet/internal/ratelimit"
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestInviteCallIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var ids [6]int64
+	var tokens [6]string
+	for i := range ids {
+		name := fmt.Sprintf("invite_%d_%d", time.Now().UnixNano(), i)
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i], err = authx.Sign("invite-fixture", ids[i], name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var group int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','invite fixture',$1) RETURNING id", ids[0]).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) SELECT $1,uid,CASE WHEN uid=$2 THEN 'owner' ELSE 'member' END FROM unnest($3::bigint[]) uid", group, ids[0], ids[:4])
+	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, liveKitURL: "wss://rtc.example.test", liveKitAPIKey: "fixture", liveKitAPISecret: "0123456789abcdef0123456789abcdef"}
+	mux := http.NewServeMux()
+	for route, h := range map[string]http.HandlerFunc{"POST /api/calls": s.createCall, "POST /api/calls/{id}/join": s.joinCall, "POST /api/calls/{id}/invite": s.inviteCall, "POST /api/calls/{id}/decline": s.declineCall} {
+		mux.Handle(route, authx.Middleware("invite-fixture", h))
+	}
+	req := func(actor int, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	want := func(actor int, path, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := req(actor, path, body)
+		if w.Code != status {
+			t.Fatalf("actor %d %s status %d want %d: %s", actor, path, w.Code, status, w.Body.String())
+		}
+		return w
+	}
+	w := want(0, "/api/calls", fmt.Sprintf(`{"conversationId":%d,"mediaType":"audio"}`, group), 201)
+	var c callSession
+	if err = json.Unmarshal(w.Body.Bytes(), &c); err != nil || c.ID == "" {
+		t.Fatalf("bad call: %v", err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM call_sessions WHERE id=$1", c.ID)
+	base := "/api/calls/" + c.ID
+	path := base + "/invite"
+	body := func(i int) string { return fmt.Sprintf(`{"userIds":[%d]}`, ids[i]) }
+	want(1, base+"/join", "", 200)
+	want(3, path, body(4), 403)
+	want(0, path, body(4), 403)
+	want(0, path, body(3), 200)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member'),($1,$3,'member')", group, ids[4], ids[5])
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[5])
+	want(0, path, body(5), 403)
+	sub := rdb.Subscribe(ctx, fmt.Sprintf("chatnet:user:%d", ids[4]))
+	defer sub.Close()
+	if _, e := sub.Receive(ctx); e != nil {
+		t.Fatal(e)
+	}
+	events := sub.Channel()
+	if err = rdb.Set(ctx, translationConsentKey(c.ID, ids[4]), "true", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err = rdb.Set(ctx, publicKeyRedisKey(c.ID, ids[4]), "old-key", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	type result struct{ status, count int }
+	done := make(chan result, 2)
+	start := make(chan struct{})
+	for _, i := range []int{0, 1} {
+		go func(actor int) {
+			<-start
+			w := req(actor, path, body(4))
+			var resp struct {
+				Invited []int64 `json:"invitedUserIds"`
+			}
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			done <- result{w.Code, len(resp.Invited)}
+		}(i)
+	}
+	close(start)
+	a, b := <-done, <-done
+	if a.status != 200 || b.status != 200 || a.count+b.count != 1 {
+		t.Fatalf("duplicate invite %+v %+v", a, b)
+	}
+	select {
+	case event := <-events:
+		var v callEvent
+		if e := json.Unmarshal([]byte(event.Payload), &v); e != nil || v.Type != "call.created" || v.CallID != c.ID {
+			t.Fatal("wrong invitation event")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing invitation")
+	}
+	select {
+	case <-events:
+		t.Fatal("duplicate invitation")
+	case <-time.After(200 * time.Millisecond):
+	}
+	for _, key := range []string{translationConsentKey(c.ID, ids[4]), publicKeyRedisKey(c.ID, ids[4])} {
+		if n, e := rdb.Exists(ctx, key).Result(); e != nil || n != 0 {
+			t.Fatal("old consent/key not cleared", e)
+		}
+	}
+	want(4, base+"/join", "", 200)
+	want(2, base+"/decline", "", 200)
+	want(0, path, body(2), 409)
+	var job callRevocation
+	job.Reason = "participant_left"
+	job.CallID = c.ID
+	job.ConversationID = group
+	job.TargetUserID = ids[2]
+	job.ActorUserID = ids[2]
+	if err = db.QueryRow(ctx, "SELECT id,created_at FROM call_revocations WHERE call_id=$1 AND target_user_id=$2 AND reason='participant_left' AND processed_at IS NULL", c.ID, ids[2]).Scan(&job.ID, &job.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM call_revocations WHERE id=$1", job.ID)
+	revoker := &server{db: db, redis: rdb}
+	if _, err = revoker.processCallRevocation(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE call_revocations SET processed_at=NOW() WHERE id=$1", job.ID)
+	w = want(0, path, body(2), 200)
+	if !strings.Contains(w.Body.String(), fmt.Sprintf("[%d]", ids[2])) {
+		t.Fatal("declined member not invited")
+	}
+	want(2, base+"/join", "", 200)
+	// The invite endpoint itself rejects a new target at full capacity.
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[5])
+	prefix := fmt.Sprintf("invite_capacity_%d_", time.Now().UnixNano())
+	defer db.Exec(context.Background(), "DELETE FROM users WHERE username LIKE $1", prefix+"%")
+	exec(`WITH new_users AS (
+		INSERT INTO users(email,username,password_hash,display_name)
+		SELECT $1||n::text||'@example.invalid',$1||n::text,'!',$1||n::text FROM generate_series(1,$2::int) n RETURNING id),
+		members AS (INSERT INTO conversation_members(conversation_id,user_id,role) SELECT $3,id,'member' FROM new_users RETURNING user_id)
+		INSERT INTO call_participants(call_id,user_id,role,joined_at) SELECT $4,user_id,'participant',NOW() FROM members`, prefix, maxCallParticipants-4, group, c.ID)
+	want(0, path, body(5), 409)
+	exec("UPDATE call_sessions SET status='ended',ended_at=NOW() WHERE id=$1", c.ID)
+	want(0, path, body(3), 409)
+	var direct int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,direct_key,created_by) VALUES('direct',$1,$2) RETURNING id", fmt.Sprintf("%d:%d", ids[0], ids[1]), ids[0]).Scan(&direct); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", direct)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member'),($1,$3,'member')", direct, ids[0], ids[1])
+	w = want(0, "/api/calls", fmt.Sprintf(`{"conversationId":%d,"mediaType":"audio"}`, direct), 201)
+	var directCall callSession
+	if err = json.Unmarshal(w.Body.Bytes(), &directCall); err != nil || directCall.ID == "" {
+		t.Fatal("bad direct fixture", err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM call_sessions WHERE id=$1", directCall.ID)
+	want(0, "/api/calls/"+directCall.ID+"/invite", body(5), 409)
+	limited := false
+	for range 21 {
+		status := req(1, path, body(3)).Code
+		if status == 429 {
+			limited = true
+			break
+		}
+		if status != 409 {
+			t.Fatalf("unexpected invite rate test status %d", status)
+		}
+	}
+	if !limited {
+		t.Fatal("invite rate limit not enforced")
+	}
+}

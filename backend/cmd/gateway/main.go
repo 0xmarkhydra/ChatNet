@@ -89,6 +89,8 @@ func main() {
 	mux.Handle("/api/calls", callProxy)
 	mux.Handle("/api/calls/", callProxy)
 	mux.Handle("/api/translate", translateProxy)
+	mux.Handle("/api/translate/history", translateProxy)
+	mux.Handle("/api/translate/history/", translateProxy)
 	mux.Handle("/api/i18n/", translateProxy)
 	mux.Handle("/api/posts", feedProxy)
 	mux.Handle("/api/posts/", feedProxy)
@@ -157,8 +159,8 @@ func spaHandler(staticDir string) http.Handler {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-ChatNet-Relay-Token, Idempotency-Key, X-Request-ID")
-		w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-ChatNet-Relay-Token, Idempotency-Key, X-Request-ID, If-None-Match")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, ETag, X-Offline-Expires-At")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

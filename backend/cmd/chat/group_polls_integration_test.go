@@ -1,0 +1,212 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"chatnet/internal/onesignalx"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+func TestGroupPollsIntegration(t *testing.T) {
+	dsn, redisAddr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || redisAddr == "" {
+		t.Skip("requires isolated PostgreSQL and Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const secret = "group-poll-synthetic"
+	ids := make([]int64, 4)
+	tokens := make([]string, 4)
+	names := make([]string, 4)
+	for i := range ids {
+		name := fmt.Sprintf("poll_%d_%d", time.Now().UnixNano(), i)
+		names[i] = name
+		if err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.invalid", name).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i], err = authx.Sign(secret, ids[i], name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var room int64
+	if err = db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','poll test',$1) RETURNING id`, ids[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room)
+	for i, role := range []string{"owner", "admin", "member", "member"} {
+		exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,$3)", room, ids[i], role)
+	}
+	s := &server{db: db, redis: rdb, push: onesignalx.New("", "")}
+	mux := http.NewServeMux()
+	for path, h := range map[string]http.HandlerFunc{
+		"POST /api/conversations/{id}/activities":                      s.createGroupActivity,
+		"GET /api/conversations/{id}/activities":                       s.listGroupActivities,
+		"POST /api/conversations/{id}/activities/{activityId}/vote":    s.voteGroupActivity,
+		"POST /api/conversations/{id}/activities/{activityId}/close":   s.changeGroupPoll,
+		"POST /api/conversations/{id}/activities/{activityId}/options": s.changeGroupPoll,
+	} {
+		mux.Handle(path, authx.Middleware(secret, h))
+	}
+	base := fmt.Sprintf("/api/conversations/%d/activities", room)
+	request := func(user int, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+tokens[user])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		return w
+	}
+	call := func(user int, method, path, body string, status int) []byte {
+		t.Helper()
+		w := request(user, method, path, body)
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d want %d: %s", method, path, w.Code, status, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	create := func(body string) int64 {
+		t.Helper()
+		var reply struct {
+			ActivityID int64 `json:"activityId"`
+		}
+		if err := json.Unmarshal(call(0, "POST", base, body, 201), &reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply.ActivityID
+	}
+	path := func(id int64, suffix string) string { return fmt.Sprintf("%s/%d/%s", base, id, suffix) }
+	load := func(user int, id int64) groupActivity {
+		t.Helper()
+		var reply struct {
+			Activities []groupActivity `json:"activities"`
+		}
+		if err := json.Unmarshal(call(user, "GET", base, "", 200), &reply); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range reply.Activities {
+			if a.ID == id {
+				return a
+			}
+		}
+		t.Fatalf("missing poll %d", id)
+		return groupActivity{}
+	}
+	// Legacy rows have no option_indices; a migration replay and the new read
+	// path must preserve their counts, selection and original single-choice API.
+	legacy := create(`{"kind":"poll","title":"Old","options":["A","B"]}`)
+	exec("INSERT INTO group_activity_votes(activity_id,user_id,option_index) VALUES($1,$2,0)", legacy, ids[2])
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if a := load(2, legacy); a.MultipleChoice || a.Anonymous || a.Closed || !slices.Equal(a.Counts, []int{1, 0}) || a.MyVote == nil || *a.MyVote != 0 || !slices.Equal(a.MyVotes, []int{0}) {
+		t.Fatalf("legacy vote: %+v", a)
+	}
+	call(2, "POST", path(legacy, "vote"), `{"optionIndex":1}`, 200)
+	call(2, "POST", path(legacy, "vote"), `{"optionIndices":[0,1]}`, 400)
+	if a := load(2, legacy); !slices.Equal(a.Counts, []int{0, 1}) {
+		t.Fatalf("old API counts: %v", a.Counts)
+	}
+	anon := create(`{"kind":"poll","title":"Anonymous","options":["A","B"],"multipleChoice":true,"anonymous":true}`)
+	call(2, "POST", path(anon, "options"), `{"option":"C"}`, 200)
+	call(1, "POST", path(anon, "options"), `{"option":" c "}`, 409)
+	call(2, "POST", path(anon, "vote"), `{"optionIndices":[2,0]}`, 200)
+	call(3, "POST", path(anon, "vote"), `{"optionIndices":[1,2]}`, 200)
+	call(3, "POST", path(anon, "vote"), `{"optionIndices":[2,2]}`, 400)
+	call(3, "POST", path(anon, "vote"), `{"optionIndex":0,"optionIndices":[1]}`, 400)
+	if a := load(2, anon); !a.Anonymous || !a.MultipleChoice || !slices.Equal(a.MyVotes, []int{0, 2}) || !slices.Equal(a.Counts, []int{1, 1, 2}) {
+		t.Fatalf("multi choice: %+v", a)
+	}
+	// Anonymous poll must never create identity-bearing vote events or notifications.
+	var count int
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind IN ('voted','vote_changed'))+(SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_vote')`, anon).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("anonymous identity rows %d %v", count, err)
+	}
+	var output struct {
+		Events []groupActivityEvent `json:"events"`
+	}
+	if err = json.Unmarshal(call(0, "GET", base, "", 200), &output); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range output.Events {
+		if e.ActivityID == anon && (e.Kind == "voted" || e.Kind == "vote_changed" || e.ActorName == names[2] || e.ActorName == names[3]) {
+			t.Fatalf("anonymous voter exposed: %+v", e)
+		}
+	}
+	call(2, "POST", path(anon, "close"), "", 403)
+	res := make(chan int, 2)
+	go func() { res <- request(2, "POST", path(anon, "vote"), `{"optionIndices":[1]}`).Code }()
+	go func() { res <- request(1, "POST", path(anon, "close"), "").Code }()
+	a, b := <-res, <-res
+	if !(a == 200 && b == 200 || a == 200 && b == 409 || a == 409 && b == 200) {
+		t.Fatalf("close/vote race: %d %d", a, b)
+	}
+	if !load(0, anon).Closed {
+		t.Fatal("not closed")
+	}
+	call(2, "POST", path(anon, "vote"), `{"optionIndex":0}`, 409)
+	call(2, "POST", path(anon, "options"), `{"option":"D"}`, 409)
+	future := time.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	auto := create(fmt.Sprintf(`{"kind":"poll","title":"Timed","options":["A","B"],"closesAt":%q}`, future))
+	exec("UPDATE group_activities SET poll_closes_at=NOW()-interval '1 second' WHERE id=$1", auto)
+	if !load(0, auto).Closed {
+		t.Fatal("expired poll still open")
+	}
+	call(2, "POST", path(auto, "vote"), `{"optionIndex":1}`, 409)
+	// A vote queued behind the group lock must check the deadline after the
+	// lock is acquired, not use the transaction's older NOW() value.
+	deadline := time.Now().Add(2 * time.Second)
+	waiting := create(fmt.Sprintf(`{"kind":"poll","title":"Waiting","options":["A","B"],"closesAt":%q}`, deadline.Format(time.RFC3339Nano)))
+	held, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(ctx)
+	if _, err = held.Exec(ctx, "SELECT id FROM conversations WHERE id=$1 FOR UPDATE", room); err != nil {
+		t.Fatal(err)
+	}
+	waitingResult := make(chan int, 1)
+	go func() { waitingResult <- request(2, "POST", path(waiting, "vote"), `{"optionIndex":0}`).Code }()
+	time.Sleep(time.Until(deadline) + 100*time.Millisecond)
+	if err = held.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-waitingResult; status != 409 {
+		t.Fatalf("queued vote after deadline: %d", status)
+	}
+	for i := 0; i < 8; i++ {
+		call(2, "POST", path(legacy, "options"), fmt.Sprintf(`{"option":"Extra %d"}`, i), 200)
+	}
+	call(2, "POST", path(legacy, "options"), `{"option":"Overflow"}`, 409)
+}

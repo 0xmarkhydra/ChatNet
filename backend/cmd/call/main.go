@@ -32,6 +32,9 @@ const (
 	liveKitTokenTTL = 5 * time.Minute
 	cryptoRelayTTL  = 2 * time.Hour
 	ringTimeout     = 75 * time.Second
+	// Cap simultaneous media participants to bound fan-out and E2EE key distribution.
+	// Larger groups can still invite all eligible members; the first 32 may join.
+	maxCallParticipants = 32
 )
 
 type server struct {
@@ -42,6 +45,7 @@ type server struct {
 	liveKitAPIKey    string
 	liveKitAPISecret string
 	webURL           string
+	chatURL          string
 	push             *onesignalx.Client
 	limiter          ratelimit.Limiter
 }
@@ -148,10 +152,12 @@ func main() {
 		liveKitAPIKey:    strings.TrimSpace(config.Env("LIVEKIT_API_KEY", "")),
 		liveKitAPISecret: strings.TrimSpace(config.Env("LIVEKIT_API_SECRET", "")),
 		webURL:           strings.TrimRight(config.Env("CHATNET_WEB_URL", "https://chat.codelocal.cloud"), "/"),
+		chatURL:          strings.TrimSpace(config.Env("CHAT_URL", "http://127.0.0.1:8082")),
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	s.limiter.Redis = rdb
 	go s.reapExpiredCalls(ctx)
+	go s.runCallbackReminders(ctx)
 	go s.processCallRevocations(ctx)
 	go diagnoseGeminiLiveOnBoot()
 
@@ -163,7 +169,10 @@ func main() {
 	mux.Handle("GET /api/calls/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCall)))
 	mux.Handle("GET /api/calls/{id}/participants", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listParticipants)))
 	mux.Handle("POST /api/calls/{id}/join", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.joinCall)))
+	mux.Handle("POST /api/calls/{id}/invite", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.inviteCall)))
 	mux.Handle("GET /api/calls/translation/languages", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.callTranslationLanguages)))
+	mux.Handle("GET /api/calls/translation/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCallTranslationSettings)))
+	mux.Handle("PUT /api/calls/translation/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putCallTranslationSettings)))
 	mux.Handle("GET /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCallTranslationSession)))
@@ -171,6 +180,8 @@ func main() {
 	mux.Handle("POST /api/calls/interpretation/session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createInterpretationSession)))
 	mux.HandleFunc("GET /api/calls/interpretation/stream", s.streamInterpretation)
 	mux.Handle("POST /api/calls/{id}/decline", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.declineCall)))
+	mux.Handle("PUT /api/calls/{id}/reminder", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putCallbackReminder)))
+	mux.Handle("DELETE /api/calls/{id}/reminder", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteCallbackReminder)))
 	mux.Handle("POST /api/calls/{id}/leave", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.leaveCall)))
 	mux.Handle("POST /api/calls/{id}/end", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.endCall)))
 	mux.Handle("POST /api/calls/{id}/e2ee/public-key", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putPublicKey)))
@@ -306,26 +317,23 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	memberIDs := make([]int64, 0, len(members))
+	roles := make([]string, 0, len(members))
 	for _, item := range members {
 		role := "participant"
-		joined := false
 		if item.UserID == claims.UserID {
 			role = "host"
-			joined = true
 		} else if item.Role == "owner" || item.Role == "admin" {
 			role = "cohost"
 		}
-		var joinedAt any
-		if joined {
-			joinedAt = time.Now()
-		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
-			VALUES($1,$2,$3,$4,NULL,NULL)`, call.ID, item.UserID, role, joinedAt); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
-			return
-		}
 		memberIDs = append(memberIDs, item.UserID)
+		roles = append(roles, role)
+	}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
+		SELECT $1,m.user_id,m.role,CASE WHEN m.user_id=$4 THEN NOW() ELSE NULL END,NULL,NULL
+		FROM unnest($2::bigint[],$3::text[]) AS m(user_id,role)`, call.ID, memberIDs, roles, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create call")
@@ -522,12 +530,6 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusConflict, "call invitation was declined")
 		return
 	}
-	// Clear any consent from a previous connection before marking this join active.
-	if err := s.revokeCallTranslationConsent(r.Context(), call.ID, claims.UserID); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "call consent unavailable")
-		return
-	}
-
 	// Serialize simultaneous joins to prevent blocked users joining the same
 	// LiveKit room even when different service instances handle the requests.
 	tx, err := s.db.Begin(r.Context())
@@ -576,6 +578,25 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "blocked participants cannot join the same call")
 		return
 	}
+	// The same transaction lock guards the last slot across service instances.
+	// Rejoining an existing active identity does not consume another slot.
+	var others int
+	err = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM call_participants
+		WHERE call_id=$1 AND user_id<>$2 AND joined_at IS NOT NULL
+		AND left_at IS NULL AND declined_at IS NULL`, call.ID, claims.UserID).Scan(&others)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot check call capacity")
+		return
+	}
+	if others >= maxCallParticipants {
+		httpx.Error(w, http.StatusConflict, "call participant limit reached")
+		return
+	}
+	// Only admitted participants can change their previous translation consent.
+	if err := s.revokeCallTranslationConsent(r.Context(), call.ID, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "call consent unavailable")
+		return
+	}
 	tag, err := tx.Exec(r.Context(), `
         UPDATE call_participants SET joined_at=COALESCE(joined_at,NOW()),left_at=NULL
         WHERE call_id=$1 AND user_id=$2 AND declined_at IS NULL`, call.ID, claims.UserID)
@@ -609,39 +630,6 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		"e2eeRequired":        true,
 		"expiresInSeconds":    int(liveKitTokenTTL.Seconds()),
 	})
-}
-
-func (s *server) declineCall(w http.ResponseWriter, r *http.Request) {
-	claims, _ := authx.ClaimsFromContext(r.Context())
-	call, member, err := s.authorizedCall(r.Context(), strings.TrimSpace(r.PathValue("id")), claims.UserID)
-	if err != nil {
-		httpx.Error(w, http.StatusForbidden, "not allowed to access this call")
-		return
-	}
-	if call.Status != "ringing" && call.Status != "active" {
-		httpx.JSON(w, http.StatusOK, call)
-		return
-	}
-	if member.ConversationType == "direct" || claims.UserID == call.CreatedBy {
-		if _, err := s.db.Exec(r.Context(), `
-			UPDATE call_participants SET declined_at=COALESCE(declined_at,NOW()),left_at=COALESCE(left_at,NOW())
-			WHERE call_id=$1 AND user_id=$2`, call.ID, claims.UserID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		if err := s.finishCall(r.Context(), &call, "cancelled"); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot cancel call")
-			return
-		}
-		s.afterCallFinished(call)
-	} else {
-		if err := s.markParticipantLeftAndQueue(r.Context(), call, claims.UserID, true); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		s.publishCallEvent(r.Context(), s.callUserIDs(r.Context(), call.ID), "call.updated", call)
-	}
-	httpx.JSON(w, http.StatusOK, call)
 }
 
 func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
@@ -1120,20 +1108,8 @@ func (s *server) sendPushAsync(userIDs []int64, notification onesignalx.Notifica
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		rows, err := s.db.Query(ctx, `SELECT subscription_id::text FROM push_subscriptions WHERE user_id = ANY($1::bigint[]) ORDER BY updated_at DESC`, userIDs)
-		if err != nil {
-			return
-		}
-		defer rows.Close()
-		ids := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				ids = append(ids, id)
-			}
-		}
-		if err := s.push.SendToSubscriptions(ctx, ids, notification); err != nil {
-			log.Printf("call push notification failed: %v", err)
+		if err := s.push.SendForUsers(ctx, s.db, userIDs, onesignalx.Calls, notification); err != nil {
+			log.Printf("call push notification failed: %T", err)
 		}
 	}()
 }
@@ -1149,7 +1125,8 @@ func (s *server) liveKitJoinToken(roomName, identity string) (string, error) {
 	canPublish, canSubscribe, canPublishData := true, true, true
 	grant := &auth.VideoGrant{RoomJoin: true, Room: roomName, CanPublish: &canPublish, CanSubscribe: &canSubscribe, CanPublishData: &canPublishData}
 	return auth.NewAccessToken(s.liveKitAPIKey, s.liveKitAPISecret).
-		SetVideoGrant(grant).SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
+		SetVideoGrant(grant).SetRoomConfig(&lk.RoomConfiguration{Name: roomName, MaxParticipants: maxCallParticipants}).
+		SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
 }
 
 func (s *server) liveKitParticipantRemovalToken(roomName string) (string, error) {

@@ -13,7 +13,7 @@ import (
 
 // Explicit check-ins use the first line produced by composePostContent.
 // Device publication coordinates alone are not a journal memory.
-const travelMemorySQL = `p.community_id IS NULL AND p.repost_of IS NULL AND
+const travelMemorySQL = `p.moderation_removed_at IS NULL AND p.community_id IS NULL AND p.repost_of IS NULL AND
 	btrim(split_part(p.content, chr(10), 1)) LIKE '📍 %' AND
 	char_length(btrim(split_part(p.content, chr(10), 1))) > 2`
 

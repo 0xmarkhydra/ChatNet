@@ -103,10 +103,10 @@ func TestCommunityBoardIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT id FROM feed_reports WHERE target_id=$1 AND target_type='community'", id).Scan(&reportID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(ctx, "INSERT INTO feed_moderators(user_id) VALUES($1)", ids[0]); err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO feed_moderators(user_id) VALUES($1)", ids[1]); err != nil {
 		t.Fatal(err)
 	}
-	request(0, "PATCH", fmt.Sprintf("/api/feed/moderation/reports/%d", reportID), `{"decision":"remove"}`, 200)
+	request(1, "PATCH", fmt.Sprintf("/api/feed/moderation/reports/%d", reportID), `{"decision":"remove"}`, 200)
 	request(1, "POST", "/api/feed/reports", report, 404)
 	if len(list(0, "")) != 1 {
 		t.Fatal("delisting removed member access")

@@ -14,7 +14,7 @@ import (
 // All signals are computed for the authenticated viewer. Never join private
 // travel history, GPS pins or free text to the public place catalogue.
 // Bound work on very active destinations using the public_place_posts index.
-const placeAllowedSQL = `NOT EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences t ON t.topic_key=pt.topic_key
+const placeAllowedSQL = `p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences t ON t.topic_key=pt.topic_key
                      WHERE pt.post_id=p.id AND t.user_id=$2 AND t.preference='mute')
      AND NOT EXISTS (SELECT 1 FROM feed_reports f WHERE f.target_type='post' AND f.target_id=p.id
                      AND f.status IN ('pending','removed'))`
@@ -47,7 +47,7 @@ WITH visible AS MATERIALIZED (
    (SELECT count(*) FROM (
       SELECT DISTINCT a.user_id FROM (
         SELECT user_id FROM post_likes WHERE post_id=v.id
-        UNION ALL SELECT user_id FROM comments WHERE post_id=v.id
+        UNION ALL SELECT user_id FROM comments WHERE post_id=v.id AND moderation_removed_at IS NULL
       ) a WHERE a.user_id<>v.user_id AND NOT EXISTS (
         SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=a.user_id)
           OR (b.blocked_id=$2 AND b.blocker_id=a.user_id))
@@ -55,7 +55,7 @@ WITH visible AS MATERIALIZED (
    ) engaged) AS interactions,
    EXISTS (SELECT 1 FROM post_likes WHERE post_id=v.id AND user_id=$2)
    OR EXISTS (SELECT 1 FROM saved_posts WHERE post_id=v.id AND user_id=$2)
-   OR EXISTS (SELECT 1 FROM comments WHERE post_id=v.id AND user_id=$2) AS touched
+   OR EXISTS (SELECT 1 FROM comments WHERE post_id=v.id AND moderation_removed_at IS NULL AND user_id=$2) AS touched
  FROM visible v
 ), activity AS (
  SELECT destination,
