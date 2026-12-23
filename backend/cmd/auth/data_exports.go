@@ -322,6 +322,7 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		return err
 	}
 	defer rows.Close()
+	missing := map[string]bool{}
 	index := 0
 	for rows.Next() {
 		var ref, scope, name string
@@ -335,6 +336,10 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 			continue
 		}
 		response, err := store.Open(ctx, ref, "")
+		if errors.Is(err, objectstore.ErrObjectNotFound) {
+			missing[ref] = true
+			continue
+		}
 		if err != nil {
 			return errors.New("export media unavailable")
 		}
@@ -371,6 +376,7 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		return err
 	}
 	index = 0
+	first := true
 	for rows.Next() {
 		var ref, scope, name string
 		if err = rows.Scan(&ref, &scope, &name); err != nil {
@@ -379,13 +385,20 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		if !store.Owns(ref, scope, user) {
 			continue
 		}
-		if index > 0 {
+		if !first {
 			if _, err = io.WriteString(manifest, ","); err != nil {
 				return err
 			}
 		}
-		index++
-		b, err := json.Marshal(map[string]string{"path": fmt.Sprintf("files/%08d", index), "name": name, "scope": scope})
+		first = false
+		entry := map[string]string{"name": name, "scope": scope}
+		if missing[ref] {
+			entry["status"] = "missing"
+		} else {
+			index++
+			entry["path"] = fmt.Sprintf("files/%08d", index)
+		}
+		b, err := json.Marshal(entry)
 		if err != nil {
 			return err
 		}
