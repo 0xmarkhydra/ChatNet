@@ -89,9 +89,9 @@ func (s *server) postInsights(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow(r.Context(), `SELECT
  counts.total,counts.today,counts.yesterday,counts.friends,counts.travel,counts.search,
  (SELECT count(*) FROM post_likes WHERE post_id=p.id),
- (SELECT count(*) FROM comments WHERE post_id=p.id),
+ (SELECT count(*) FROM comments WHERE post_id=p.id AND moderation_removed_at IS NULL),
  (SELECT count(*) FROM saved_posts WHERE post_id=p.id),
- (SELECT count(*) FROM posts rp WHERE rp.repost_of=p.id)
+ (SELECT count(*) FROM posts rp WHERE rp.repost_of=p.id AND rp.moderation_removed_at IS NULL)
  FROM posts p CROSS JOIN LATERAL (
  SELECT count(*) total,
  count(*) FILTER (WHERE view_day=(NOW() AT TIME ZONE 'UTC')::date) today,

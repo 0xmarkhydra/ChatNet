@@ -159,6 +159,7 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	}
 	var body struct {
 		Decision string `json:"decision"`
+		Reason   string `json:"reason,omitempty"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
@@ -169,6 +170,14 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	body.Decision = strings.ToLower(strings.TrimSpace(body.Decision))
 	if body.Decision != "dismiss" && body.Decision != "remove" {
 		httpx.Error(w, 400, "decision must be dismiss or remove")
+		return
+	}
+	body.Reason = strings.TrimSpace(body.Reason)
+	if body.Reason == "" {
+		body.Reason = "Content removed for violation of community guidelines"
+	}
+	if !validModerationReason(body.Reason) {
+		httpx.Error(w, 400, "invalid moderation reason")
 		return
 	}
 	tx, err := s.db.Begin(r.Context())
@@ -189,7 +198,7 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	var targetType, status string
 	var targetID int64
 	err = tx.QueryRow(r.Context(),
-		"SELECT target_type,target_id,status FROM feed_reports WHERE id=$1 FOR UPDATE", id,
+		"SELECT target_type,target_id,status FROM feed_reports WHERE id=$1", id,
 	).Scan(&targetType, &targetID, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.reviewChatMessageReport(w, r, tx, id, claims.UserID, body.Decision)
@@ -197,6 +206,14 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	}
 	if err != nil {
 		httpx.Error(w, 503, "cannot load report")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('chatnet:feed-report-review:'||$1::text||':'||$2::bigint::text,0))`, targetType, targetID); err != nil {
+		httpx.Error(w, 503, "moderation unavailable")
+		return
+	}
+	if err = tx.QueryRow(r.Context(), "SELECT status FROM feed_reports WHERE id=$1 FOR UPDATE", id).Scan(&status); err != nil {
+		httpx.Error(w, 404, "report not found")
 		return
 	}
 	if targetType == "community" {
@@ -210,27 +227,19 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, 409, "report already reviewed")
 		return
 	}
+	var notifiedAuthor int64
 	if body.Decision == "remove" {
-		// Community moderation only delists the group. Chat history and membership stay intact.
-		var query string
-		switch targetType {
-		case "community":
-			query = "UPDATE conversations SET group_visibility='private' WHERE id=$1 AND type='group'"
-		case "post":
-			query = "DELETE FROM posts WHERE id=$1"
-		case "comment":
-			query = "DELETE FROM comments WHERE id=$1"
-		case "story":
-			query = "DELETE FROM stories WHERE id=$1"
-		case "place_review":
-			query = "UPDATE place_reviews SET removed_at=COALESCE(removed_at,NOW()) WHERE id=$1"
-		default:
-			httpx.Error(w, 400, "unsupported content type")
-			return
-		}
-		if _, err := tx.Exec(r.Context(), query, targetID); err != nil {
-			httpx.Error(w, 500, "cannot remove reported content")
-			return
+		if targetType == "community" {
+			if _, err := tx.Exec(r.Context(), "UPDATE conversations SET group_visibility='private' WHERE id=$1 AND type='group'", targetID); err != nil {
+				httpx.Error(w, 500, "cannot delist group")
+				return
+			}
+		} else {
+			notifiedAuthor, err = hideModeratedContent(r.Context(), tx, targetType, targetID, claims.UserID, body.Reason)
+			if err != nil {
+				httpx.Error(w, 500, "cannot hide reported content")
+				return
+			}
 		}
 		// Resolve duplicate reports on the same target in one transaction.
 		_, err = tx.Exec(r.Context(), `
@@ -250,6 +259,9 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 500, "cannot save moderation decision")
 		return
+	}
+	if notifiedAuthor > 0 {
+		s.publishFeedNotificationUpdate(r.Context(), []int64{notifiedAuthor})
 	}
 	httpx.JSON(w, 200, map[string]any{"id": id, "status": map[bool]string{true: "removed", false: "dismissed"}[body.Decision == "remove"]})
 }

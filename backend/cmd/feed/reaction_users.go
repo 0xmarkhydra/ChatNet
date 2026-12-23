@@ -80,9 +80,13 @@ func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
 }
 func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request) {
 	postID, ok := feedID(w, r.PathValue("id"))
-	if !ok { return }
+	if !ok {
+		return
+	}
 	commentID, ok := feedID(w, r.PathValue("commentId"))
-	if !ok { return }
+	if !ok {
+		return
+	}
 	offset := 0
 	if raw := r.URL.Query().Get("offset"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
@@ -100,7 +104,7 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	rows, err := s.db.Query(r.Context(), `
 		SELECT COALESCE(participant.user_id,0), COALESCE(participant.username,''), COALESCE(participant.display_name,'')
-		FROM comments c JOIN posts p ON p.id=c.post_id
+		FROM comments c JOIN posts p ON p.id=c.post_id AND c.moderation_removed_at IS NULL
 		LEFT JOIN LATERAL (
 			SELECT l.user_id, u.username, u.display_name
 			FROM comment_likes l JOIN users u ON u.id=l.user_id
@@ -130,8 +134,13 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 			httpx.Error(w, http.StatusInternalServerError, "cannot read reaction users")
 			return
 		}
-		if item.UserID == 0 { continue }
-		if len(items) == 50 { hasMore = true; break }
+		if item.UserID == 0 {
+			continue
+		}
+		if len(items) == 50 {
+			hasMore = true
+			break
+		}
 		item.Emoji = "❤️"
 		items = append(items, item)
 	}
@@ -143,5 +152,5 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 		httpx.Error(w, http.StatusNotFound, "comment not found")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"items":items,"hasMore":hasMore})
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }

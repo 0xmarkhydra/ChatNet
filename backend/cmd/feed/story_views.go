@@ -73,7 +73,7 @@ func (s *server) listStoryViews(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var total int
 	err := s.db.QueryRow(ctx, storyAudienceSQL+`SELECT (SELECT COUNT(*)::int FROM visible)
-		FROM stories s WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW()`, id, claims.UserID).Scan(&total)
+		FROM stories s WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW() AND s.moderation_removed_at IS NULL`, id, claims.UserID).Scan(&total)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusNotFound, "story not found")
 		return
@@ -86,7 +86,7 @@ func (s *server) listStoryViews(w http.ResponseWriter, r *http.Request) {
 	const pageSize = 50
 	rows, err := s.db.Query(ctx, storyAudienceSQL+`SELECT u.id,u.username,u.display_name,COALESCE(l.emoji,''),sv.viewed_at
 		FROM visible a
-		JOIN stories s ON s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW()
+		JOIN stories s ON s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW() AND s.moderation_removed_at IS NULL
 		JOIN users u ON u.id=a.user_id
 		LEFT JOIN story_views sv ON sv.story_id=s.id AND sv.user_id=u.id
 		LEFT JOIN story_likes l ON l.story_id=s.id AND l.user_id=u.id

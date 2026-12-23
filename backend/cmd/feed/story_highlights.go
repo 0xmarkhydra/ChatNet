@@ -74,7 +74,7 @@ func (s *server) changeStoryHighlight(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if r.Method == http.MethodDelete {
 		tag, err := s.db.Exec(ctx, `UPDATE stories SET highlight_title=NULL
-			WHERE id=$1 AND user_id=$2 AND (highlight_title IS NOT NULL OR expires_at>NOW())`, id, claims.UserID)
+			WHERE id=$1 AND user_id=$2 AND moderation_removed_at IS NULL AND (highlight_title IS NOT NULL OR expires_at>NOW())`, id, claims.UserID)
 		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot remove story highlight")
 			return
@@ -112,7 +112,7 @@ func (s *server) changeStoryHighlight(w http.ResponseWriter, r *http.Request) {
 	}
 	var pinned bool
 	err = tx.QueryRow(ctx, `SELECT highlight_title IS NOT NULL FROM stories
-		WHERE id=$1 AND user_id=$2 AND (expires_at>NOW() OR highlight_title IS NOT NULL)
+		WHERE id=$1 AND user_id=$2 AND moderation_removed_at IS NULL AND (expires_at>NOW() OR highlight_title IS NOT NULL)
 		FOR UPDATE`, id, claims.UserID).Scan(&pinned)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusNotFound, "story not found")

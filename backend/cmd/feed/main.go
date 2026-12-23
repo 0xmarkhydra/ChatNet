@@ -197,6 +197,7 @@ func main() {
 	s.mountTravelPassport(mux)
 	go s.runTravelDocumentCleanup(ctx)
 	s.mountPlaces(mux)
+	s.mountModerationAppeals(mux)
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
@@ -214,7 +215,7 @@ var feedListSQL = `
                   JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
                   JOIN posts history ON history.id=sp.post_id
                   WHERE candidate.post_id=p.id AND prior.post_id<>p.id AND history.visibility='public'
-                  AND history.archived_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  AND history.archived_at IS NULL AND history.moderation_removed_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
                    WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
                 ) THEN 6 ELSE 0 END
               + LEAST(20,GREATEST(0,p.likes_count)*2)
@@ -436,7 +437,7 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
 		       (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id)
 		FROM comments c JOIN users u ON u.id=c.user_id
-		WHERE c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE c.post_id=$1 AND c.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		ORDER BY c.id ASC`, postID, viewerID)
 	if err != nil {
@@ -721,13 +722,13 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// ponytail: rows expire eagerly on reads; add object-store lifecycle cleanup when orphan cleanup ships.
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL`)
+	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL AND moderation_removed_at IS NULL`)
 	rows, err := s.db.Query(r.Context(), `
 		SELECT s.id,u.username,u.display_name,COALESCE(s.storage_ref,''),COALESCE(s.original_name,''),
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE s.expires_at > NOW()
+		WHERE s.expires_at > NOW() AND s.moderation_removed_at IS NULL
 		  AND ($2 OR s.kind <> 'text')
 		  AND story_viewer_allowed(s.user_id,$1)
 		ORDER BY (s.user_id=$1) DESC,s.created_at DESC
@@ -1016,7 +1017,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		if replay {
 			// A deleted comment cannot be recreated with the same receipt.
 			var existing int64
-			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", createdID, postID).Scan(&existing)
+			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2 AND moderation_removed_at IS NULL", createdID, postID).Scan(&existing)
 			if errors.Is(err, pgx.ErrNoRows) {
 				httpx.Error(w, http.StatusGone, "original comment was deleted")
 				return
@@ -1060,7 +1061,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var existing int64
-		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2 AND moderation_removed_at IS NULL", existingCommentID, postID).Scan(&existing)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, http.StatusGone, "original comment was deleted")
 			return
@@ -1097,7 +1098,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		WHERE p.id=$1 AND `+feedAccessSQL+`
 		  AND p.repost_kind IS DISTINCT FROM 'quick'
 		  AND ($4::bigint IS NULL OR EXISTS (
-		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
+		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id AND c.moderation_removed_at IS NULL
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
@@ -1153,7 +1154,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	var p post
 	err = s.db.QueryRow(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at
-		FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1`, postID,
+		FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1 AND p.moderation_removed_at IS NULL`, postID,
 	).Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusNotFound, "post not found")

@@ -32,7 +32,7 @@ func (s *server) validateStoryReply(w http.ResponseWriter, r *http.Request, tx p
         SELECT st.id FROM stories st
         JOIN conversations c ON c.id=$1 AND c.type='direct'
         JOIN conversation_members peer ON peer.conversation_id=c.id AND peer.user_id=st.user_id
-        WHERE st.id=$3 AND st.user_id<>$2 AND st.expires_at>NOW()
+        WHERE st.id=$3 AND st.user_id<>$2 AND st.expires_at>NOW() AND st.moderation_removed_at IS NULL
           AND story_viewer_allowed(st.user_id,$2)
         FOR SHARE OF st, peer
     `, conversationID, senderID, storyID).Scan(&id)

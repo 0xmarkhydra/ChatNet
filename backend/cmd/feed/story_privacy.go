@@ -167,7 +167,7 @@ func (s *server) serveStoryMedia(w http.ResponseWriter, r *http.Request) {
 	var ref, typ string
 	var owner int64
 	if e = s.db.QueryRow(r.Context(), `SELECT s.storage_ref,s.content_type,s.user_id FROM stories s WHERE s.id=$1
- AND s.kind IN ('image','video') AND (s.expires_at>NOW() OR s.highlight_title IS NOT NULL) AND story_viewer_allowed(s.user_id,$2)`, id, viewer).Scan(&ref, &typ, &owner); e != nil {
+ AND s.moderation_removed_at IS NULL AND s.kind IN ('image','video') AND (s.expires_at>NOW() OR s.highlight_title IS NOT NULL) AND story_viewer_allowed(s.user_id,$2)`, id, viewer).Scan(&ref, &typ, &owner); e != nil {
 		notFound()
 		return
 	}

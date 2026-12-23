@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const storyViewerAllowedSQL = `story_viewer_allowed(s.user_id,$2)`
+const storyViewerAllowedSQL = `s.moderation_removed_at IS NULL AND story_viewer_allowed(s.user_id,$2)`
 
 type storyLiker struct {
 	ID          int64  `json:"id"`
@@ -92,7 +92,7 @@ func (s *server) getStoryLikes(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(ctx, `SELECT u.id,u.username,u.display_name,l.emoji FROM story_likes l
 		JOIN stories s ON s.id=l.story_id
 		JOIN users u ON u.id=l.user_id
-		WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW() AND u.id>$3
+		WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>NOW() AND s.moderation_removed_at IS NULL AND u.id>$3
 		  AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 		    (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))
 		ORDER BY u.id LIMIT $4`, id, claims.UserID, after, pageSize+1)

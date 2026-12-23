@@ -17,13 +17,13 @@ import (
 )
 
 // A block in either direction overrides post visibility.
-const directPostAccessSQL = `(p.archived_at IS NULL OR p.user_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+const directPostAccessSQL = `p.moderation_removed_at IS NULL AND (p.archived_at IS NULL OR p.user_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND ((p.community_id IS NOT NULL AND EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=p.community_id AND cm.user_id=$2)) OR (p.community_id IS NULL AND (p.user_id=$2 OR p.visibility='public' OR
  (p.visibility='friends' AND EXISTS(SELECT 1 FROM friend_connections fc
  WHERE fc.user_low=LEAST(p.user_id,$2) AND fc.user_high=GREATEST(p.user_id,$2)
  AND fc.status='accepted')))))`
 
-const originalPostAccessSQL = `original.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+const originalPostAccessSQL = `original.moderation_removed_at IS NULL AND original.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=original.user_id) OR (b.blocker_id=original.user_id AND b.blocked_id=$2)) AND (original.user_id=$2 OR original.visibility='public' OR
  (original.visibility='friends' AND EXISTS(SELECT 1 FROM friend_connections fc
  WHERE fc.user_low=LEAST(original.user_id,$2) AND fc.user_high=GREATEST(original.user_id,$2)
@@ -285,7 +285,7 @@ func (s *server) changeCommentLike(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow(r.Context(), `
 		WITH visible_comment AS MATERIALIZED (
 			SELECT c.id FROM comments c JOIN posts p ON p.id=c.post_id
-			WHERE p.id=$1 AND c.id=$3 AND `+feedAccessSQL+`
+			WHERE p.id=$1 AND c.id=$3 AND c.moderation_removed_at IS NULL AND `+feedAccessSQL+`
 			AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 				(b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		), added AS (
@@ -333,7 +333,7 @@ func (s *server) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE comments c SET content=$1,updated_at=NOW()
- WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2
+ WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2 AND c.moderation_removed_at IS NULL
  AND ($1 <> '' OR jsonb_array_length(c.attachments) > 0)
  AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, b.Content, c.UserID, id, cid)
@@ -414,9 +414,9 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	case "post":
 		allowed = s.canReadPost(r.Context(), b.TargetID, c.UserID)
 	case "comment":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND `+feedAccessSQL+` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND c.moderation_removed_at IS NULL AND `+feedAccessSQL+` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "story":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`, b.TargetID, c.UserID).Scan(&allowed)
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND moderation_removed_at IS NULL AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "place_review":
 		err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM place_reviews v WHERE v.id=$1 AND "+placeReviewAccessSQL+")", b.TargetID, c.UserID).Scan(&allowed)
 	}

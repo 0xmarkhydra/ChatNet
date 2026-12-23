@@ -16,6 +16,7 @@ import (
 const activityVisibilitySQL = `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
     (b.blocker_id=$2 AND b.blocked_id=n.actor_id) OR
     (b.blocked_id=$2 AND b.blocker_id=n.actor_id))
+    AND (n.comment_id IS NULL OR EXISTS(SELECT 1 FROM comments c WHERE c.id=n.comment_id AND c.moderation_removed_at IS NULL))
     AND ((n.post_id IS NOT NULL AND EXISTS (SELECT 1 FROM posts p
       WHERE p.id=n.post_id AND ` + feedAccessSQL + `))
       OR (n.conversation_id IS NOT NULL AND EXISTS (
@@ -90,7 +91,10 @@ func (s *server) updateNotificationState(w http.ResponseWriter, r *http.Request,
         UPDATE safety_alert_recipients r SET %s
         WHERE r.user_id=$2 AND ($1=0 OR r.id=$1) AND r.dismissed_at IS NULL
           AND EXISTS(SELECT 1 FROM visible_safety_alert_recipients v WHERE v.id=r.id) RETURNING r.id
-    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)+(SELECT count(*) FROM safety)`, change, change, change, change)
+    ), moderation AS (
+        UPDATE moderation_decisions d SET %s
+        WHERE d.author_id=$2 AND ($1=0 OR d.id=$1) AND d.dismissed_at IS NULL RETURNING d.id
+    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)+(SELECT count(*) FROM safety)+(SELECT count(*) FROM moderation)`, change, change, change, change, change)
 	var count int64
 	if err := s.db.QueryRow(r.Context(), query, id, claims.UserID).Scan(&count); err != nil {
 		httpx.Error(w, 500, "cannot update notification")
