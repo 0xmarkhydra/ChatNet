@@ -161,6 +161,22 @@ func main() {
 	go s.processCallRevocations(ctx)
 	go diagnoseGeminiLiveOnBoot()
 
+	mux := s.routes()
+
+	port := config.Env("PORT", "8085")
+	httpServer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	log.Printf("call service listening on :%s", port)
+	log.Fatal(httpServer.ListenAndServe())
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
 	mux.Handle("POST /api/calls", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCall)))
@@ -189,17 +205,7 @@ func main() {
 	mux.Handle("POST /api/calls/{id}/e2ee/envelopes", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putEnvelope)))
 	mux.Handle("GET /api/calls/{id}/e2ee/envelope", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getEnvelope)))
 
-	port := config.Env("PORT", "8085")
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	log.Printf("call service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
+	return mux
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {

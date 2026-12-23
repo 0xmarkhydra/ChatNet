@@ -131,6 +131,15 @@ func main() {
 		s.travelGeo = geo
 		log.Printf("travel geography loaded: %s", geo.Version)
 	}
+	go s.runTravelDocumentCleanup(ctx)
+	mux := s.routes()
+
+	port := config.Env("PORT", "8083")
+	log.Printf("feed service listening on :%s", port)
+	log.Fatal(http.ListenAndServe(":"+port, mux))
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
@@ -195,13 +204,10 @@ func main() {
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
-	go s.runTravelDocumentCleanup(ctx)
 	s.mountPlaces(mux)
 	s.mountModerationAppeals(mux)
 
-	port := config.Env("PORT", "8083")
-	log.Printf("feed service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 var feedListSQL = `

@@ -114,6 +114,15 @@ func main() {
 		s.apiStyle = "auto"
 	}
 
+	go s.runHistoryCleanup(ctx)
+	mux := s.routes()
+
+	port := config.Env("PORT", "8084")
+	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.provider, s.model, s.apiStyle)
+	log.Fatal(http.ListenAndServe(":"+port, mux))
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		status := "ok"
@@ -132,11 +141,8 @@ func main() {
 	mux.Handle("POST /api/translate", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translate)))
 	mux.Handle("POST /api/i18n/bundle", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translateUIBundle)))
 	s.mountTranslationHistory(mux)
-	go s.runHistoryCleanup(ctx)
 
-	port := config.Env("PORT", "8084")
-	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.provider, s.model, s.apiStyle)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 func (s *server) providerHealth(w http.ResponseWriter, r *http.Request) {

@@ -111,6 +111,14 @@ func main() {
 		trustedProxies: trustedProxies,
 	}
 
+	mux := s.routes()
+
+	port := config.Env("PORT", "8081")
+	log.Printf("auth service listening on :%s", port)
+	log.Fatal(http.ListenAndServe(":"+port, mux))
+}
+
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /api/auth/register/start", s.registerStart)
@@ -154,9 +162,7 @@ func main() {
 			w.WriteHeader(http.StatusNoContent)
 		})))
 
-	port := config.Env("PORT", "8081")
-	log.Printf("auth service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
