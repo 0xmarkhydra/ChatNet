@@ -233,6 +233,9 @@ var trustedContactsSQL string
 //go:embed migrations/072_safety_alerts.sql
 var safetyAlertsSQL string
 
+//go:embed migrations/073_trusted_live_locations.sql
+var trustedLiveLocationsSQL string
+
 //go:embed migrations/079_account_data_exports.sql
 var accountDataExportsSQL string
 
@@ -474,6 +477,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, safetyAlertsSQL); err != nil {
 		return fmt.Errorf("apply safety alerts migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, trustedLiveLocationsSQL); err != nil {
+		return fmt.Errorf("migration 073 trusted live locations: %w", err)
 	}
 	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
 		return fmt.Errorf("apply account data exports migration: %w", err)

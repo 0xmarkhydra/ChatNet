@@ -203,6 +203,8 @@ func main() {
 	mux.Handle("PUT /api/privacy", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updatePrivacy)))
 	s.registerUserFollows(mux)
 	s.registerTrustedContacts(mux)
+	s.registerTrustedLocations(mux)
+	go s.runTrustedLocations(ctx)
 	s.registerSafetyAlerts(mux)
 	mux.Handle("GET /api/users/blocked", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listBlockedUsers)))
 	mux.Handle("POST /api/users/{id}/block", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.blockUser)))
