@@ -212,6 +212,9 @@ var trustedContactsSQL string
 //go:embed migrations/072_safety_alerts.sql
 var safetyAlertsSQL string
 
+//go:embed migrations/079_account_data_exports.sql
+var accountDataExportsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -429,6 +432,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, safetyAlertsSQL); err != nil {
 		return fmt.Errorf("apply safety alerts migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
+		return fmt.Errorf("apply account data exports migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
