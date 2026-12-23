@@ -37,7 +37,7 @@ class MobileHeaderMenu extends StatelessWidget {
         : const Color(0xFF3971DC);
     final itemTextColor = dark ? SocoDarkColors.ink : const Color(0xFF263B55);
     return SizedBox.square(
-      dimension: 42,
+      dimension: SocoTokens.touch,
       child: PopupMenuButton<String>(
         tooltip: tooltip,
         position: PopupMenuPosition.under,
@@ -51,8 +51,8 @@ class MobileHeaderMenu extends StatelessWidget {
           foregroundColor: accent,
           backgroundColor: Colors.transparent,
           hoverColor: hover,
-          minimumSize: const Size.square(42),
-          maximumSize: const Size.square(42),
+          minimumSize: const Size.square(SocoTokens.touch),
+          maximumSize: const Size.square(SocoTokens.touch),
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(

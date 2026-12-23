@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/theme/soco_tokens.dart';
+import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
@@ -437,78 +440,60 @@ class HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
-  Widget _travelBanner() => Material(
-    clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.circular(16),
-    child: Ink(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [socoBlue, socoViolet]),
-      ),
-      child: InkWell(
-        key: const ValueKey('travel-mode'),
-        onTap: _travelMode,
-        child: SizedBox(
-          height: 50,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                const AppIcon(LucideIcons.plane, color: Colors.white, size: 16),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        [
-                          tr(context, 'travel.mode'),
-                          if (_destination.isNotEmpty) _destination,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (MediaQuery.textScalerOf(context).scale(11) < 15)
-                        Text(
-                          tr(context, 'travel.tools'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      tr(context, 'travel.open'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
+  /// Travel Mode on the chat scene: the destination and its tools.
+  Widget _travelRow() => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      key: const ValueKey('travel-mode'),
+      onTap: _travelMode,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _destination.isEmpty
+                        ? tr(context, 'travel.mode')
+                        : _destination,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: SkyColors.ink,
+                      fontSize: SocoTokens.section,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              ],
+                  Text(
+                    tr(context, 'travel.tools'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: SkyColors.inkSoft,
+                      fontSize: SocoTokens.caption,
+                      height: 1.15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: SocoTokens.space2),
+            GlassPill(
+              tr(context, _destination.isEmpty ? 'travel.open' : 'travel.mode'),
+              icon: LucideIcons.plane,
+            ),
+            const SizedBox(width: SocoTokens.space2),
+            const AppIcon(
+              LucideIcons.chevronRight,
+              size: SocoTokens.iconMd,
+              color: SkyColors.ink,
+            ),
+          ],
         ),
       ),
     ),
@@ -645,11 +630,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
             folderMenuRequest: folderMenuRequest,
             createFolderRequest: createFolderRequest,
             mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
-            onOpenStories: compact ? () => _select(SocoTab.feed.index) : null,
             mobileInboxHeaderBuilder: compact
                 ? (restorePicker) =>
                       _inboxHeader(onRestorePicker: restorePicker)
                 : null,
+            mobileInboxHeaderHeight: _inboxHeaderHeight,
             resetRequest: chatHomeRequest,
             onUnreadChanged: (count) {
               if (mounted) {
@@ -738,6 +723,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             openPostRequest: openPostRequest,
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
+            headerBuilder: compact ? _feedHeader : null,
           ),
         ),
         _cachedScreen(
@@ -817,6 +803,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
+            destination: _destination,
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
@@ -843,20 +830,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
 
   Widget _header(bool compact) {
     if (compact) {
-      final market = tab == SocoTab.market;
       return MobilePageHeader(
-        title: tr(context, market ? 'explore.marketTitle' : 'nav.feed'),
+        title: tr(context, 'explore.marketTitle'),
         expandedSearch: _mobileSearchOpen ? _expandedHeaderSearch() : null,
-        actions: market
-            ? _marketHeaderActions()
-            : _headerActions(compact: true),
-        search: market
-            ? null
-            : MobileHeaderSearchPrompt(
-                key: const ValueKey('header-search-open'),
-                label: tr(context, 'common.search'),
-                onTap: _openMobileSearch,
-              ),
+        actions: _marketHeaderActions(),
       );
     }
     return Container(
@@ -890,8 +867,106 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
+  /// The feed scene. The feed owns the stories, so it passes them in.
+  Widget _feedHeader(Widget? stories) => _headerSlot(
+    height: _mobileSearchOpen
+        ? MobilePageHeader.height
+        : stories == null
+        ? MobilePageHeader.shortScene
+        : 224,
+    child: MobilePageHeader(
+      title: tr(context, 'nav.feed'),
+      scene: SkyScene.feed,
+      sceneHeight: stories == null ? MobilePageHeader.shortScene : 224,
+      waveHeight: 36,
+      expandedSearch: tab == SocoTab.feed && _mobileSearchOpen
+          ? _expandedHeaderSearch()
+          : null,
+      actions: _feedSceneActions(),
+      body: stories,
+    ),
+  );
+
+  List<Widget> _feedSceneActions() => [
+    IconButton(
+      key: const ValueKey('header-search-open'),
+      tooltip: tr(context, 'common.search'),
+      onPressed: _openMobileSearch,
+      icon: const AppIcon(LucideIcons.search, size: 22),
+    ),
+    IconButton(
+      key: const ValueKey('feed-communities-toggle'),
+      tooltip: tr(context, 'feed.communities'),
+      isSelected: feedCommunitiesOpen,
+      onPressed: _toggleCommunities,
+      icon: const AppIcon(LucideIcons.users, size: 22),
+    ),
+    if (FeedRecoveryAccess.available(widget.api))
+      FeedRecoveryAction(api: widget.api),
+    IconButton(
+      key: const ValueKey('feed-header-compose'),
+      tooltip: tr(context, 'feed.publishShort'),
+      style: skyButtonStyle(solid: true),
+      onPressed: () => setState(() {
+        feedCommunitiesOpen = false;
+        createPostRequest++;
+      }),
+      icon: const AppIcon(LucideIcons.squarePen, size: 22),
+    ),
+  ];
+
+  bool get _tallScreen => MediaQuery.sizeOf(context).height >= 680;
+
+  /// Very short screens keep the room for the conversation list.
+  bool get _showsInboxStories => MediaQuery.sizeOf(context).height >= 560;
+  double get _inboxSceneHeight => _tallScreen
+      ? 238
+      : _showsInboxStories
+      ? 190
+      : MobilePageHeader.shortScene;
+  double get _inboxHeaderHeight => tab == SocoTab.chat && _mobileSearchOpen
+      ? MobilePageHeader.height
+      : _inboxSceneHeight + MobilePageHeader.searchRow;
+
+  /// Slides a page header away with the shared scroll chrome.
+  Widget _headerSlot({
+    required double height,
+    required Widget child,
+    bool compact = true,
+  }) {
+    final hidden = compact && _chromeHidden && !_mobileSearchOpen;
+    final duration = compact && !MediaQuery.disableAnimationsOf(context)
+        ? const Duration(milliseconds: 540)
+        : Duration.zero;
+    return AnimatedContainer(
+      key: const ValueKey('mobile-header-slot'),
+      duration: duration,
+      curve: Curves.easeInOutCubic,
+      height: hidden ? 0 : height,
+      child: ClipRect(
+        clipper: SkySlotClipper(compact ? skyTopInset(context) : 0),
+        child: OverflowBox(
+          alignment: Alignment.bottomCenter,
+          minHeight: height,
+          maxHeight: height,
+          child: IgnorePointer(
+            ignoring: hidden,
+            child: AnimatedOpacity(
+              duration: duration,
+              curve: Curves.easeInOutCubic,
+              opacity: hidden ? 0 : 1,
+              child: ExcludeSemantics(excluding: hidden, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _inboxHeader({VoidCallback? onRestorePicker}) => MobilePageHeader(
     title: tr(context, 'nav.chat'),
+    scene: SkyScene.chat,
+    sceneHeight: _inboxSceneHeight,
     expandedSearch: tab == SocoTab.chat && _mobileSearchOpen
         ? _expandedHeaderSearch()
         : null,
@@ -900,7 +975,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         key: const ValueKey('header-interpretation'),
         tooltip: tr(context, 'calls.ambientTab'),
         onPressed: _openInterpretation,
-        icon: const AppIcon(LucideIcons.languages, size: 20),
+        icon: const AppIcon(LucideIcons.languages, size: 22),
       ),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
@@ -954,19 +1029,31 @@ class HomeShellState extends ConsumerState<HomeShell> {
         child: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(
-            color: socoBlue,
-            borderRadius: BorderRadius.circular(12),
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: SkyColors.ink,
+            shape: BoxShape.circle,
           ),
           child: const AppIcon(
             LucideIcons.squarePen,
-            size: 19,
-            color: Colors.white,
+            size: 22,
+            color: socoBlue,
           ),
         ),
       ),
     ],
-    banner: MediaQuery.sizeOf(context).height >= 680 ? _travelBanner() : null,
+    body: !_showsInboxStories
+        ? null
+        : Column(
+            children: [
+              if (_tallScreen) SizedBox(height: 48, child: _travelRow()),
+              Expanded(
+                child: InboxStoriesStrip(
+                  onOpen: () => _select(SocoTab.feed.index),
+                ),
+              ),
+            ],
+          ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),
       label: tr(context, 'home.searchChats'),
@@ -987,8 +1074,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
         label: Text(
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
-        backgroundColor: socoBlue,
-        child: const SocoIcon(SocoIconType.bell, size: 20),
+        backgroundColor: socoRed,
+        child: const SocoIcon(SocoIconType.bell, size: 22),
       ),
     ),
   );
@@ -1043,38 +1130,17 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ),
   ];
 
-  List<Widget> _headerActions({bool compact = false}) {
-    final style = compact
-        ? MobilePageHeader.actionStyle(context)
-        : IconButton.styleFrom(
-            foregroundColor: socoBlue,
-            backgroundColor: Colors.transparent,
-            hoverColor: socoSoftBlue,
-            minimumSize: const Size.square(44),
-            maximumSize: const Size.square(44),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          );
+  List<Widget> _headerActions() {
+    final style = IconButton.styleFrom(
+      foregroundColor: socoBlue,
+      backgroundColor: Colors.transparent,
+      hoverColor: socoSoftBlue,
+      minimumSize: const Size.square(44),
+      maximumSize: const Size.square(44),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
     final bell = _notificationButton(style: style);
-    if (compact && tab == SocoTab.feed) {
-      return [
-        IconButton(
-          key: const ValueKey('feed-communities-toggle'),
-          style: style,
-          onPressed: _toggleCommunities,
-          icon: Icon(
-            feedCommunitiesOpen ? Icons.groups_rounded : Icons.groups_outlined,
-            size: 21,
-          ),
-          tooltip: tr(context, 'feed.communities'),
-        ),
-        if (FeedRecoveryAccess.available(widget.api))
-          FeedRecoveryAction(api: widget.api, style: style),
-        bell,
-      ];
-    }
     if (tab == SocoTab.feed) {
       return [
         IconButton(
@@ -1269,11 +1335,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
-        final headerHeight = !compact
-            ? 76.0
-            : tab == SocoTab.feed && !_mobileSearchOpen
-            ? MobilePageHeader.withSearch
-            : MobilePageHeader.height;
+        final headerHeight = compact ? MobilePageHeader.height : 76.0;
         final chromeDuration =
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
@@ -1300,6 +1362,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             if (!didPop) _handleShellBack(compact);
           },
           child: Scaffold(
+            backgroundColor: compact ? context.sovo.bg : null,
             body: SafeArea(
               child: Center(
                 child: ConstrainedBox(
@@ -1309,7 +1372,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     // The phone nav paints its surface into the display insets.
                     clipBehavior: framed ? Clip.antiAlias : Clip.none,
                     decoration: BoxDecoration(
-                      color: _shellColor(Colors.white, SocoDarkColors.surface),
+                      color: compact
+                          ? context.sovo.bg
+                          : _shellColor(Colors.white, SocoDarkColors.surface),
                       border: framed
                           ? Border.all(
                               color: _shellColor(socoLine, SocoDarkColors.line),
@@ -1333,48 +1398,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         Column(
                           children: [
                             if (_showsHeader &&
-                                (!compact ||
-                                    tab == SocoTab.feed ||
-                                    tab == SocoTab.market))
-                              AnimatedContainer(
-                                key: const ValueKey('mobile-header-slot'),
-                                duration: chromeDuration,
-                                curve: chromeCurve,
-                                height: compact
-                                    ? (_chromeHidden && !_mobileSearchOpen
-                                          ? 0
-                                          : headerHeight)
-                                    : headerHeight,
-                                child: ClipRect(
-                                  child: OverflowBox(
-                                    alignment: Alignment.bottomCenter,
-                                    minHeight: headerHeight,
-                                    maxHeight: headerHeight,
-                                    child: IgnorePointer(
-                                      ignoring:
-                                          compact &&
-                                          _chromeHidden &&
-                                          !_mobileSearchOpen,
-                                      child: AnimatedOpacity(
-                                        duration: chromeDuration,
-                                        curve: chromeCurve,
-                                        opacity:
-                                            compact &&
-                                                _chromeHidden &&
-                                                !_mobileSearchOpen
-                                            ? 0
-                                            : 1,
-                                        child: ExcludeSemantics(
-                                          excluding:
-                                              compact &&
-                                              _chromeHidden &&
-                                              !_mobileSearchOpen,
-                                          child: _header(compact),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                (!compact || tab == SocoTab.market))
+                              _headerSlot(
+                                height: headerHeight,
+                                compact: compact,
+                                child: _header(compact),
                               ),
                             Expanded(
                               child: NotificationListener<ScrollNotification>(

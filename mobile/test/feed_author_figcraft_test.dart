@@ -169,7 +169,7 @@ void main() {
       tester.getSize(
         find.descendant(of: avatar, matching: find.byType(UserAvatar)),
       ),
-      const Size.square(38),
+      const Size.square(40),
     );
     final timestamp = find.descendant(
       of: row,

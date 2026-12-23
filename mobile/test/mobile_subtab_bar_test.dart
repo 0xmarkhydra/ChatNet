@@ -73,33 +73,25 @@ void main() {
         1000,
       );
       await settleNav(tester);
-      final scroll = key('explore-horizontal-tabs');
-      final strip = tester.widget<Container>(
-        find.ancestor(of: scroll, matching: find.byType(Container)).first,
-      );
-      expect(
-        (strip.decoration! as BoxDecoration).color,
-        SocoDarkColors.surface,
-      );
       final selected = key('explore-tab-people');
       final pill = tester.widget<AnimatedContainer>(selected);
       expect(
         (pill.decoration! as BoxDecoration).color,
-        SocoDarkColors.surfaceSoft,
+        Theme.of(tester.element(selected)).colorScheme.primary,
       );
       final title = tester.widget<Text>(
         find.descendant(of: selected, matching: find.byType(Text)),
       );
-      expect(title.style!.color, SocoDarkColors.accentText);
+      expect(title.style!.color, Colors.white);
       final contrast =
-          (SocoDarkColors.accentText.computeLuminance() + .05) /
-          (SocoDarkColors.surfaceSoft.computeLuminance() + .05);
+          1.05 /
+          ((pill.decoration! as BoxDecoration).color!.computeLuminance() + .05);
       expect(contrast, greaterThanOrEqualTo(4.5));
       await tap(tester, 'explore-tab-posts');
       final chosen = tester.widget<AnimatedContainer>(key('explore-tab-posts'));
       expect(
         (chosen.decoration! as BoxDecoration).color,
-        SocoDarkColors.surfaceSoft,
+        (pill.decoration! as BoxDecoration).color,
       );
       await tap(tester, 'explore-tab-all');
 
@@ -176,22 +168,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('test-strip'));
-    final background = tester.widget<Container>(
-      find
-          .ancestor(
-            of: key('test-strip-scroll'),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
-    expect((background.decoration! as BoxDecoration).color, Colors.transparent);
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
     expect(tester.getSize(strip).height, 46);
-    expect(tester.getSize(all).height, 30);
-    expect(tester.getSize(unread).height, 30);
-    expect(tester.getSize(group).height, 30);
+    expect(tester.getSize(all).height, 36);
+    expect(tester.getSize(unread).height, 36);
+    expect(tester.getSize(group).height, 36);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -225,7 +208,7 @@ void main() {
       final strip = key(bar);
       expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
       expect(tester.getSize(strip).height, 46, reason: nav);
-      expect(tester.getSize(key(tab)).height, 30, reason: nav);
+      expect(tester.getSize(key(tab)).height, 36, reason: nav);
       await tap(tester, tab);
       final selected = tester.widget<MobileSubtabBar>(strip);
       expect(
@@ -292,7 +275,7 @@ void main() {
       final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 30);
+      expect(friendsRect.height, 36);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);

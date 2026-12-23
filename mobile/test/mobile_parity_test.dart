@@ -364,7 +364,7 @@ void main() {
       final rowRect = tester.getRect(row);
       final badgeRect = tester.getRect(badge);
       expect(badgeRect.center.dy, closeTo(rowRect.center.dy, 1));
-      expect(rowRect.right - badgeRect.right, closeTo(10, 1));
+      expect(rowRect.right - badgeRect.right, closeTo(16, 1));
       expect(badgeRect.left, greaterThan(rowRect.center.dx));
     }
     expect(

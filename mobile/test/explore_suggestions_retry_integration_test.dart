@@ -172,6 +172,7 @@ void main() {
         expect(find.textContaining(_SuggestionsRetryApi.marker), findsNothing);
         final retry = find.widgetWithText(OutlinedButton, 'Try again');
         await tester.ensureVisible(retry);
+        await tester.pumpAndSettle();
         await tester.tap(retry);
         await tester.tap(retry);
         final readsWhilePending = api.suggestionReads;

@@ -1,5 +1,3 @@
-import 'features/chat/presentation/inbox_stories_strip.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -7,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
+import 'core/widgets/sky_scene.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
 import 'core/theme/soco_dark_theme.dart';
@@ -89,6 +88,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.createFolderRequest = 0,
     this.mobileChromeHidden = false,
     this.mobileInboxHeaderBuilder,
+    this.mobileInboxHeaderHeight = 294,
     this.resetRequest = 0,
     this.visible = true,
     this.onUnreadChanged,
@@ -97,7 +97,6 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onSearchRequested,
     this.onSearchScopeChanged,
     this.onTopicPickerChanged,
-    this.onOpenStories,
   });
 
   final Api api;
@@ -110,12 +109,12 @@ class ChatScreen extends ConsumerStatefulWidget {
   final int createFolderRequest;
   final bool mobileChromeHidden;
   final Widget Function(VoidCallback? restorePicker)? mobileInboxHeaderBuilder;
+  final double mobileInboxHeaderHeight;
   final int resetRequest;
   final bool visible;
   final VoidCallback? onSearchRequested;
   final VoidCallback? onSearchScopeChanged;
   final ValueChanged<bool>? onTopicPickerChanged;
-  final VoidCallback? onOpenStories;
   final ValueChanged<int>? onUnreadChanged;
 
   /// Forward only the visible inbox/channel scrollers to the shared chrome.
@@ -3309,7 +3308,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _savedRow() => ListTile(
     key: const ValueKey('saved-messages'),
     onTap: _savedMessages,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
     dense: true,
     leading: CircleAvatar(
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
@@ -3317,7 +3316,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
     title: Text(
       tr(context, 'chat.savedTitle'),
-      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      style: const TextStyle(
+        fontSize: SocoTokens.subtitle,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     subtitle: Text(
       _notes.isEmpty ? tr(context, 'chat.localNote') : _notes.first,
@@ -3681,9 +3683,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: folderBadge
-          ? const Color(0xFF73A5D9)
-          : muted
+      color: muted && !folderBadge
           ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
           : socoBlue,
       border: railBadge
@@ -4993,15 +4993,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               children: [
                 if (topicPicker)
                   _topicGroupHeader(pickerGroup!)
-                else if (widget.mobileInboxHeaderBuilder != null) ...[
+                else if (widget.mobileInboxHeaderBuilder != null)
                   _mobileInboxHeaderSlot(),
-                  if (widget.onOpenStories != null &&
-                      !widget.mobileChromeHidden)
-                    ColoredBox(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      child: InboxStoriesStrip(onOpen: widget.onOpenStories!),
-                    ),
-                ],
                 Expanded(
                   child: MobileAvatarChannelSplit(
                     animation: railSplitController,
@@ -5044,7 +5037,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    final height = MediaQuery.sizeOf(context).height >= 680 ? 170.0 : 112.0;
+    final height = widget.mobileInboxHeaderHeight;
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -5055,6 +5048,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       curve: Curves.easeInOutCubic,
       height: hidden ? 0 : height,
       child: ClipRect(
+        clipper: SkySlotClipper(skyTopInset(context)),
         child: OverflowBox(
           alignment: Alignment.bottomCenter,
           minHeight: height,
@@ -5354,9 +5348,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   onLongPress: () => _roomActions(room),
                                   child: Container(
                                     constraints: BoxConstraints(
-                                      minHeight: hasTopics
-                                          ? densityNotifier.value.rowHeight + 5
-                                          : densityNotifier.value.rowHeight - 2,
+                                      minHeight:
+                                          densityNotifier.value.rowHeight + 4,
                                     ),
                                     decoration: BoxDecoration(
                                       color: selected
@@ -5365,11 +5358,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                       .colorScheme
                                                       .surfaceContainer
                                                 : socoSoftBlue)
+                                          : pinned && !compactRail
+                                          ? (dark
+                                                ? SocoDarkColors.surfaceMuted
+                                                : socoSurfaceMuted)
                                           : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(12),
                                     ),
                                     padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
+                                      horizontal: compactRail ? 10 : 16,
                                       vertical:
                                           densityNotifier.value.rowPadding,
                                     ),
@@ -5378,15 +5374,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           CrossAxisAlignment.center,
                                       children: [
                                         SizedBox(
-                                          width: 48,
-                                          height: 48,
+                                          width: compactRail ? 48 : 52,
+                                          height: compactRail ? 48 : 52,
                                           child: Stack(
                                             clipBehavior: Clip.none,
                                             alignment: Alignment.center,
                                             children: [
                                               ConversationAvatarView(
                                                 room: room,
-                                                size: 48,
+                                                size: compactRail ? 48 : 52,
                                                 fetchProfileImage:
                                                     !widget.api.isDemo,
                                               ),
@@ -5458,14 +5454,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                     TextOverflow
                                                                         .ellipsis,
                                                                 style: TextStyle(
-                                                                  fontSize: 15,
-                                                                  height: 1.2,
+                                                                  fontSize:
+                                                                      SocoTokens
+                                                                          .subtitle,
+                                                                  height: 1.25,
                                                                   fontWeight:
-                                                                      unread > 0
-                                                                      ? FontWeight
-                                                                            .w700
-                                                                      : FontWeight
-                                                                            .w600,
+                                                                      FontWeight
+                                                                          .w600,
                                                                   color:
                                                                       titleColor,
                                                                 ),
@@ -5475,9 +5470,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                               const SizedBox(
                                                                 width: 4,
                                                               ),
-                                                              Icon(
-                                                                Icons
-                                                                    .notifications_off_outlined,
+                                                              AppIcon(
+                                                                LucideIcons
+                                                                    .bellOff,
                                                                 size: 14,
                                                                 color:
                                                                     mutedColor,
@@ -5487,10 +5482,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                               const SizedBox(
                                                                 width: 3,
                                                               ),
-                                                              Icon(
-                                                                Icons
-                                                                    .push_pin_rounded,
-                                                                size: 13,
+                                                              AppIcon(
+                                                                LucideIcons.pin,
+                                                                size: 14,
                                                                 color:
                                                                     mutedColor,
                                                               ),
@@ -5509,7 +5503,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                         ),
                                                         maxLines: 1,
                                                         style: TextStyle(
-                                                          color: secondaryLabel,
+                                                          color: showBadge
+                                                              ? context
+                                                                    .sovo
+                                                                    .accent
+                                                              : secondaryLabel,
                                                           fontSize: 12,
                                                           height: 1.2,
                                                         ),

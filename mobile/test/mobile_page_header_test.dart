@@ -29,7 +29,7 @@ void main() {
             widget is IconButton &&
             widget.onPressed != null &&
             widget.icon is AppIcon &&
-            (widget.icon as AppIcon).icon == Icons.qr_code_2_rounded,
+            (widget.icon as AppIcon).icon == LucideIcons.qrCode,
       );
       await tap(qr);
       final dialog = find.byType(AlertDialog);
@@ -62,11 +62,11 @@ void main() {
 
       Finder key(String id) => find.byKey(ValueKey(id));
       for (final (destination, action, height) in [
-        ('nav-chat', 'header-notifications', 170.0),
+        ('nav-chat', 'header-notifications', 294.0),
         ('nav-contacts', 'contacts-search-open', null),
-        ('nav-feed', 'feed-communities-toggle', 112.0),
+        ('nav-feed', 'feed-communities-toggle', 224.0),
         ('nav-profile', 'profile-settings-open', 60.0),
-        ('nav-discover', 'explore-compact-search', 112.0),
+        ('nav-discover', 'explore-compact-search', 256.0),
         ('explore-market', 'market-header-cart', 60.0),
       ]) {
         await tester.tap(key(destination).hitTestable());

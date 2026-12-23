@@ -264,9 +264,13 @@ void main() {
     expect(error, findsOneWidget);
     final reads = api.suggestionReads;
     api.failSuggestions = false;
-    await tester.tap(
-      find.descendant(of: error, matching: find.byType(OutlinedButton)),
+    final retry = find.descendant(
+      of: error,
+      matching: find.byType(OutlinedButton),
     );
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(api.suggestionReads, reads + 1);
     expect(error, findsNothing);
