@@ -1,3 +1,4 @@
+import '../../../core/utils/post_extras.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -345,9 +346,9 @@ class _TravelListState extends State<_TravelList> {
             builder: (_) =>
                 FractionallySizedBox(heightFactor: .92, child: editor),
           )
-        : await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => editor),
-          );
+        : await Navigator.of(
+            context,
+          ).push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (ok == true && _current) await _load();
   }
 
@@ -767,6 +768,7 @@ class _TravelEditorState extends State<_TravelEditor> {
     placeSearch.dispose();
     super.dispose();
   }
+
   @override
   void initState() {
     super.initState();

@@ -1,3 +1,4 @@
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -195,25 +196,22 @@ String checkInMapQuery(String value) {
 }
 
 String namedPostCheckIn(Map<String, dynamic> post) {
-  final lines = (post['content']?.toString() ?? '')
-      .replaceAll('\r\n', '\n')
-      .split('\n');
-  final first = lines.first.trim();
-  return first.startsWith('📍 ') ? first.substring('📍 '.length).trim() : '';
+  return PostExtras.parse(post['content']?.toString() ?? '').location;
 }
 
 String postContentWithoutLocation(Map<String, dynamic> post) {
   final content = post['content']?.toString() ?? '';
+  final extras = PostExtras.parse(content);
   // Preserve an explicitly entered extra check-in on a GPS-tagged public post.
-  final checkIn = namedPostCheckIn(post);
-  if (checkIn.isEmpty) return content;
-  if (post['visibility'] == 'public' && post['publishLocation'] is Map) {
-    return content.replaceFirst(
-      '📍 $checkIn',
-      '📍 ${checkInDisplayName(checkIn)}',
-    );
+  if (extras.location.isNotEmpty &&
+      post['visibility'] == 'public' &&
+      post['publishLocation'] is Map) {
+    return [
+      '📍 ${checkInDisplayName(extras.location)}',
+      if (extras.caption.isNotEmpty) extras.caption,
+    ].join('\n');
   }
-  return content.replaceAll('\r\n', '\n').split('\n').skip(1).join('\n').trim();
+  return extras.caption;
 }
 
 class PublicPostLocationLink extends StatelessWidget {

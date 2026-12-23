@@ -1,3 +1,4 @@
+import '../../../core/utils/post_extras.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
@@ -421,7 +422,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Widget _postRow(FeedPost p) => _row(
     key: ValueKey('search-post-${p.id}'),
     leading: const AppIcon(LucideIcons.newspaper, color: socoBlue),
-    title: p.content.replaceAll('\n', ' '),
+    title: postPreviewText(p.content).replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
       Navigator.of(context).pop();

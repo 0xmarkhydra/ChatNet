@@ -1,3 +1,4 @@
+import 'core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 
 import 'core/widgets/mobile_page_header.dart';
@@ -1612,7 +1613,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         .toString(),
                   ),
                   subtitle: Text(
-                    (post['content'] ?? '').toString(),
+                    postPreviewText(post['content']),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),

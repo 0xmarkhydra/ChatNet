@@ -1,3 +1,5 @@
+import 'features/feed/presentation/widgets/post_extras_view.dart';
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -1314,6 +1316,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     linkFontSize: SocoTokens.caption,
                   ),
                 ],
+                PostExtrasView(content: post['content']),
                 if (objects(post['attachments']).isNotEmpty) ...[
                   const SizedBox(height: 12),
                   FeedPostMedia(
@@ -1361,11 +1364,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          (post['originalPost'] as Map)['content']
-                                  ?.toString() ??
-                              '',
+                          PostExtras.parse(
+                            (post['originalPost'] as Map)['content']
+                                    ?.toString() ??
+                                '',
+                          ).caption,
                           maxLines: 8,
                           overflow: TextOverflow.ellipsis,
+                        ),
+                        PostExtrasView(
+                          content: (post['originalPost'] as Map)['content'],
                         ),
                       ],
                     ),

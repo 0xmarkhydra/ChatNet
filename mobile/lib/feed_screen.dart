@@ -1,3 +1,5 @@
+import 'features/feed/presentation/widgets/post_extras_view.dart';
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -1520,14 +1522,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
-        final rawContent = post['content']?.toString() ?? '';
-        final initialText = editCheckIn.isEmpty
-            ? rawContent
-            : rawContent
-                  .replaceAll('\r\n', '\n')
-                  .split('\n')
-                  .skip(1)
-                  .join('\n');
+        final extras = PostExtras.parse(post['content']?.toString() ?? '');
+        final initialText = extras.caption;
         var editedText = initialText;
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
@@ -1675,6 +1671,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'content': [
                                         if (editCheckIn.isNotEmpty)
                                           '📍 $editCheckIn',
+                                        ...extras.headerLines,
                                         if (editedText.trim().isNotEmpty)
                                           editedText.trim(),
                                       ].join('\n'),
@@ -3028,6 +3025,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ),
                 ],
+                PostExtrasView(content: post['content']),
                 if (media.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   FeedPostMedia(
@@ -3092,10 +3090,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              original['content']?.toString() ?? '',
+                              PostExtras.parse(
+                                original['content']?.toString() ?? '',
+                              ).caption,
                               maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            PostExtrasView(content: original['content']),
                             if (objects(
                               original['attachments'],
                             ).isNotEmpty) ...[
