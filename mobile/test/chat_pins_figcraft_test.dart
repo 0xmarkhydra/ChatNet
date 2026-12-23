@@ -102,6 +102,14 @@ void main() {
     }
     await _openRoom(tester, api);
 
+    final banner = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('conversation-pinned-panel')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(banner.maxLines, 1);
+    expect(banner.overflow, TextOverflow.ellipsis);
     await tester.tap(find.byKey(const ValueKey('pinned-messages-expand')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pinned-sheet-message-71')));

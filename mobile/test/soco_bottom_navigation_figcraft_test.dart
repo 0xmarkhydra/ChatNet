@@ -142,14 +142,7 @@ void main() {
           findsOneWidget,
         );
 
-        for (final name in [
-          'chat',
-          'contacts',
-          'discover',
-          'travel',
-          'feed',
-          'profile',
-        ]) {
+        for (final name in ['chat', 'discover', 'travel', 'feed', 'profile']) {
           final tab = find.byKey(ValueKey('nav-$name'));
           expect(
             find.descendant(of: tab, matching: find.byType(Text)),

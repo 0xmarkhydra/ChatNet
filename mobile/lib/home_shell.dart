@@ -896,6 +896,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         : null,
     actions: [
       _headerSearchButton(),
+      _contactsButton(),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
@@ -961,6 +962,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
       ),
     ],
     banner: MediaQuery.sizeOf(context).height >= 680 ? _travelBanner() : null,
+  );
+
+  Widget _contactsButton({ButtonStyle? style}) => IconButton(
+    key: const ValueKey('header-contacts'),
+    tooltip: tr(context, 'nav.contactsTab'),
+    style: style,
+    onPressed: () => _select(SocoTab.contacts.index),
+    icon: const SocoIcon(SocoIconType.contacts, size: 20),
   );
 
   Widget _notificationButton({Key? key, ButtonStyle? style}) => IconButton(
@@ -1140,6 +1149,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         onPressed: _createChat,
         icon: const SocoIcon(SocoIconType.plus, size: 21),
       ),
+      if (tab == SocoTab.chat) _contactsButton(style: style),
       bell,
     ];
   }

@@ -87,7 +87,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('DS-007 OLED dock uses FigCraft colors and keeps six tabs', (
+  testWidgets('DS-007 OLED dock uses FigCraft colors and keeps five tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -119,7 +119,7 @@ void main() {
                 widget.color == SocoDarkColors.navMuted) ||
             (widget is AppIcon && widget.color == SocoDarkColors.navMuted),
       ),
-      findsNWidgets(4),
+      findsNWidgets(3),
     );
     const key = ValueKey('nav-discover');
     expect(tester.getSize(find.byKey(key)).height, greaterThanOrEqualTo(44));

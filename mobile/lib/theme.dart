@@ -55,7 +55,7 @@ ThemeData buildSocoTheme() {
       outline: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
-    fontFamily: 'Be Vietnam Pro',
+    fontFamily: 'Nunito',
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,

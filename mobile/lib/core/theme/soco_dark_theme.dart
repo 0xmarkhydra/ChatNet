@@ -54,7 +54,7 @@ ThemeData buildSocoDarkTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: SocoDarkColors.canvas,
-    fontFamily: 'Be Vietnam Pro',
+    fontFamily: 'Nunito',
     appBarTheme: const AppBarTheme(
       backgroundColor: SocoDarkColors.canvas,
       foregroundColor: SocoDarkColors.ink,

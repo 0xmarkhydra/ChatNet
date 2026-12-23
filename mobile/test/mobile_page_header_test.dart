@@ -63,7 +63,7 @@ void main() {
       Finder key(String id) => find.byKey(ValueKey(id));
       for (final (destination, action, height) in [
         ('nav-chat', 'header-notifications', 118.0),
-        ('nav-contacts', 'contacts-search-open', null),
+        ('header-contacts', 'contacts-search-open', null),
         ('nav-feed', 'feed-communities-toggle', 60.0),
         ('nav-profile', 'profile-settings-open', 60.0),
         ('nav-travel', 'journey-header-card', 60.0),
