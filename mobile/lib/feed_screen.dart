@@ -1,3 +1,5 @@
+import 'features/feed/presentation/widgets/post_extras_view.dart';
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -18,8 +20,10 @@ import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'features/feed/presentation/widgets/post_headline.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -1521,14 +1525,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
-        final rawContent = post['content']?.toString() ?? '';
-        final initialText = editCheckIn.isEmpty
-            ? rawContent
-            : rawContent
-                  .replaceAll('\r\n', '\n')
-                  .split('\n')
-                  .skip(1)
-                  .join('\n');
+        final extras = PostExtras.parse(post['content']?.toString() ?? '');
+        final initialText = extras.caption;
         var editedText = initialText;
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
@@ -1676,6 +1674,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'content': [
                                         if (editCheckIn.isNotEmpty)
                                           '📍 $editCheckIn',
+                                        ...extras.headerLines,
                                         if (editedText.trim().isNotEmpty)
                                           editedText.trim(),
                                       ].join('\n'),
@@ -2857,7 +2856,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         fontWeight: FontWeight.w400,
       ),
     );
-    return Container(
+    final card = Container(
       key: ValueKey('feed-post-${post['id']}'),
       padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
       decoration: BoxDecoration(
@@ -2946,9 +2945,32 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     FeedPostAuthorLine(
-                      stacked:
-                          compactAuthor &&
-                          MediaQuery.sizeOf(context).width < 360,
+                      headline:
+                          PostHeadline.applies(
+                            PostExtras.parse(post['content']?.toString() ?? ''),
+                          )
+                          ? PostHeadline(
+                              name:
+                                  post['authorDisplayName']
+                                          ?.toString()
+                                          .isNotEmpty ==
+                                      true
+                                  ? post['authorDisplayName'].toString()
+                                  : post['author']?.toString() ?? '',
+                              extras: PostExtras.parse(
+                                post['content']?.toString() ?? '',
+                              ),
+                              onAuthorTap: () => _openVisitor(
+                                post['author']?.toString() ?? '',
+                              ),
+                              onUserTap: _openVisitor,
+                            )
+                          : null,
+                      location:
+                          post['visibility'] == 'public' &&
+                              post['publishLocation'] is Map
+                          ? PublicPostLocationLink(post: post)
+                          : null,
                       name:
                           post['authorDisplayName']?.toString().isNotEmpty ==
                               true
@@ -2962,7 +2984,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           _openVisitor(post['author']?.toString() ?? ''),
                       onTimeTap: () => _openPostDetail(post),
                     ),
-                    PublicPostLocationLink(post: post),
                   ],
                 ),
               ),
@@ -2995,7 +3016,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (postContentWithoutLocation(post).isNotEmpty) ...[
+                const SizedBox(height: 10),
+                if (PostExtras.parse(
+                  post['content']?.toString() ?? '',
+                ).caption.isNotEmpty) ...[
                   Padding(
                     padding: EdgeInsets.zero,
                     child: Container(
@@ -3005,12 +3029,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ? 20
                             : 0,
                       ),
-                      decoration: _backgroundDecoration(
+                      decoration: postBackgroundDecoration(
                         post['background']?.toString() ?? '',
                       ),
                       child: TranslatedPostText(
                         key: ValueKey('feed-translation-${post['id']}'),
-                        text: postContentWithoutLocation(post),
+                        text: PostExtras.parse(
+                          post['content']?.toString() ?? '',
+                        ).caption,
                         api: widget.api,
                         cache: _postTranslationCache,
                         fontSize: 15,
@@ -3033,6 +3059,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ),
                 ],
+                PostExtrasView(content: post['content'], showMeta: false),
                 if (media.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   FeedPostMedia(
@@ -3097,10 +3124,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              original['content']?.toString() ?? '',
+                              PostExtras.parse(
+                                original['content']?.toString() ?? '',
+                              ).caption,
                               maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            PostExtrasView(content: original['content']),
                             if (objects(
                               original['attachments'],
                             ).isNotEmpty) ...[
@@ -3122,6 +3152,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
+                        // A pending like must not fall through to the card.
+                        onTap: () {},
                         onLongPress:
                             _pendingReactions.contains(
                               (post['id'] as num).toInt(),
@@ -3274,21 +3306,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ],
       ),
     );
-  }
-
-  BoxDecoration? _backgroundDecoration(String name) {
-    const gradients = <String, List<Color>>{
-      'violet': [Color(0xFF536BE9), Color(0xFFAD52D5)],
-      'blue': [Color(0xFF1D70E9), Color(0xFF19BAD1)],
-      'sunset': [Color(0xFFEC668F), Color(0xFFFEAE5E)],
-      'mint': [Color(0xFF0D9488), Color(0xFF5BAA99)],
-      'night': [Color(0xFF121D3D), Color(0xFF49527C)],
-    };
-    final colors = gradients[name];
-    if (colors == null) return null;
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(16),
-      gradient: LinearGradient(colors: colors),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => _openPostDetail(post),
+      child: card,
     );
   }
 
@@ -3333,6 +3355,9 @@ class _StoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final createInk = dark ? theme.colorScheme.secondary : socoBlue;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
@@ -3350,19 +3375,17 @@ class _StoryCard extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: socoSoftBlue,
-                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
+                    color: dark
+                        ? theme.colorScheme.surfaceContainer
+                        : socoSoftBlue,
+                    border: Border.all(color: createInk.withValues(alpha: .45)),
                   ),
                   child: busy
                       ? const SizedBox.square(
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const AppIcon(
-                          LucideIcons.plus,
-                          color: socoBlue,
-                          size: 24,
-                        ),
+                      : AppIcon(LucideIcons.plus, color: createInk, size: 24),
                 )
               else
                 SizedBox.square(
@@ -3392,11 +3415,9 @@ class _StoryCard extends StatelessWidget {
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? (create
-                            ? Theme.of(context).colorScheme.secondary
-                            : Theme.of(context).colorScheme.onSurface)
-                      : (create ? socoBlue : socoText),
+                  color: create
+                      ? createInk
+                      : (dark ? theme.colorScheme.onSurface : socoText),
                 ),
               ),
             ],

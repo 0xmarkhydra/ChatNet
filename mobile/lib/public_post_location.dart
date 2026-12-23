@@ -1,3 +1,4 @@
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'core/widgets/app_icon.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
@@ -195,26 +198,27 @@ String checkInMapQuery(String value) {
 }
 
 String namedPostCheckIn(Map<String, dynamic> post) {
-  final lines = (post['content']?.toString() ?? '')
-      .replaceAll('\r\n', '\n')
-      .split('\n');
-  final first = lines.first.trim();
-  return first.startsWith('📍 ') ? first.substring('📍 '.length).trim() : '';
+  return PostExtras.parse(post['content']?.toString() ?? '').location;
 }
 
 String postContentWithoutLocation(Map<String, dynamic> post) {
   final content = post['content']?.toString() ?? '';
+  final extras = PostExtras.parse(content);
   // Preserve an explicitly entered extra check-in on a GPS-tagged public post.
-  final checkIn = namedPostCheckIn(post);
-  if (checkIn.isEmpty) return content;
-  if (post['visibility'] == 'public' && post['publishLocation'] is Map) {
-    return content.replaceFirst(
-      '📍 $checkIn',
-      '📍 ${checkInDisplayName(checkIn)}',
-    );
+  if (extras.location.isNotEmpty &&
+      post['visibility'] == 'public' &&
+      post['publishLocation'] is Map) {
+    return [
+      '📍 ${checkInDisplayName(extras.location)}',
+      if (extras.caption.isNotEmpty) extras.caption,
+    ].join('\n');
   }
-  return content.replaceAll('\r\n', '\n').split('\n').skip(1).join('\n').trim();
+  return extras.caption;
 }
+
+Future<bool> openPostMap(String query) => launchUrl(
+  Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': query}),
+);
 
 class PublicPostLocationLink extends StatelessWidget {
   const PublicPostLocationLink({super.key, required this.post});
@@ -253,53 +257,32 @@ class PublicPostLocationLink extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
+    final color = theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : Colors.grey.shade600;
     return Padding(
-      padding: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.only(top: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Icon(
-              Icons.location_on_outlined,
-              size: 14,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(width: 4),
+          AppIcon(LucideIcons.mapPin, size: 13, color: color),
+          const SizedBox(width: 3),
           Flexible(
             child: Tooltip(
               message: '$label · $tooltip',
               child: Semantics(
                 link: true,
-                child: Material(
-                  color: Colors.grey.shade100,
+                child: InkWell(
                   borderRadius: BorderRadius.circular(6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    key: const ValueKey('post-location-name-link'),
-                    onTap: () => launchUrl(
-                      Uri.https('www.google.com', '/maps/search/', {
-                        'api': '1',
-                        'query': query,
-                      }),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                        ),
-                      ),
+                  key: const ValueKey('post-location-name-link'),
+                  onTap: () => openPostMap(query),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: color,
+                      height: 1.3,
                     ),
                   ),
                 ),

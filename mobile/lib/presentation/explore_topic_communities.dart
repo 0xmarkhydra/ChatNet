@@ -1,3 +1,4 @@
+import '../core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -331,7 +332,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
                   '',
             ),
             subtitle: Text(
-              post['content']?.toString() ?? '',
+              postPreviewText(post['content']),
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
             ),

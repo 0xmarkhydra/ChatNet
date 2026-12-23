@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/widgets/app_icon.dart';
+import '../../../../localization.dart';
 
 class FeedPostAuthorLine extends StatelessWidget {
   const FeedPostAuthorLine({
@@ -11,7 +13,8 @@ class FeedPostAuthorLine extends StatelessWidget {
     this.onAuthorTap,
     this.onTimeTap,
     this.authorKey,
-    this.stacked = false,
+    this.headline,
+    this.location,
   });
 
   final String name;
@@ -20,7 +23,10 @@ class FeedPostAuthorLine extends StatelessWidget {
   final VoidCallback? onAuthorTap;
   final VoidCallback? onTimeTap;
   final Key? authorKey;
-  final bool stacked;
+
+  /// Replaces the plain name when the post says more about its author.
+  final Widget? headline;
+  final Widget? location;
 
   @override
   Widget build(BuildContext context) {
@@ -49,19 +55,35 @@ class FeedPostAuthorLine extends StatelessWidget {
               style: TextStyle(color: muted, fontSize: SocoTokens.caption),
             ),
           );
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          author,
-          if (timestamp != null) ...[const SizedBox(height: 2), timestamp],
-        ],
-      );
-    }
-    return Row(
+    final (audienceIcon, audienceKey) = switch (visibility) {
+      'public' => (LucideIcons.globe, 'feed.visibilityPublic'),
+      'friends' => (LucideIcons.users, 'feed.visibilityFriends'),
+      'private' => (LucideIcons.lock, 'feed.visibilityPrivate'),
+      _ => (null, ''),
+    };
+    final dot = Text(' · ', style: TextStyle(color: muted));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Flexible(child: author),
-        if (timestamp != null) ...[const SizedBox(width: 6), timestamp],
+        headline ?? author,
+        const SizedBox(height: 2),
+        Row(
+          children: [
+            if (timestamp != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 96),
+                child: timestamp,
+              ),
+            if (audienceIcon != null) ...[
+              if (timestamp != null) dot,
+              Semantics(
+                label: tr(context, audienceKey),
+                child: AppIcon(audienceIcon, size: 12, color: muted),
+              ),
+            ],
+            if (location != null) ...[dot, Flexible(child: location!)],
+          ],
+        ),
       ],
     );
   }
