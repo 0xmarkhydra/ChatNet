@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/widgets/mobile_page_header.dart';
+import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/contacts/presentation/widgets/friends_sky.dart';
@@ -536,24 +537,26 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, refresh) => AlertDialog(
-          title: const Text('Báo cáo tài khoản'),
+          title: Text(tr(dialogContext, 'friend.report')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: reason,
-                decoration: const InputDecoration(labelText: 'Lý do'),
-                items: const [
-                  DropdownMenuItem(value: 'spam', child: Text('Spam')),
-                  DropdownMenuItem(
-                    value: 'harassment',
-                    child: Text('Quấy rối'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'impersonation',
-                    child: Text('Giả mạo'),
-                  ),
-                  DropdownMenuItem(value: 'other', child: Text('Khác')),
+                decoration: InputDecoration(
+                  labelText: tr(dialogContext, 'friend.reportReason'),
+                ),
+                items: [
+                  for (final value in const [
+                    'spam',
+                    'harassment',
+                    'impersonation',
+                    'other',
+                  ])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(tr(dialogContext, 'friend.reason.$value')),
+                    ),
                 ],
                 onChanged: (value) => refresh(() => reason = value ?? 'spam'),
               ),
@@ -561,8 +564,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 onChanged: (value) => details = value,
                 maxLength: 1000,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Chi tiết (tùy chọn)',
+                decoration: InputDecoration(
+                  labelText: tr(dialogContext, 'friend.reportDetails'),
                 ),
               ),
             ],
@@ -570,11 +573,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Hủy'),
+              child: Text(tr(dialogContext, 'common.cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Gửi báo cáo'),
+              child: Text(tr(dialogContext, 'friend.reportSend')),
             ),
           ],
         ),
@@ -587,75 +590,75 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         'reason': reason,
         'details': details,
       });
-      _show('Đã gửi báo cáo.');
-    } catch (error) {
-      _show('Không gửi được báo cáo: $error');
+      if (mounted) _show(tr(context, 'friend.reportSent'));
+    } catch (_) {
+      if (mounted) _show(tr(context, 'friend.reportFailed'));
     }
   }
 
   Future<void> _showFriendProfile(Json person) async {
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierColor: const Color(0x8F111D38),
-      builder: (sheetContext) => ContactFriendProfileSheet(
-        person: person,
-        metadata: _metadataFor(person),
-        api: widget.api,
-        onViewProfile: () {
-          Navigator.pop(sheetContext);
-          Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => FeedVisitorProfile(
-                api: widget.api,
-                username: person['username']?.toString() ?? '',
-                onOpenConversation: widget.onOpenConversation,
-              ),
-            ),
-          );
-        },
-        onMessage: () {
-          Navigator.pop(sheetContext);
-          _message(person);
-        },
-        onUpdateMetadata: (field) async {
-          Navigator.pop(sheetContext);
-          await _editMetadata(person, field);
-        },
-        onUnfriend: () async {
-          Navigator.pop(sheetContext);
-          await _removeFriend(person);
-        },
-        onBlock: () async {
-          Navigator.pop(sheetContext);
-          await _toggleBlock(person);
-        },
-        onReport: () async {
-          Navigator.pop(sheetContext);
-          await _reportFriend(person);
-        },
-        onCallHistory: () async {
-          Navigator.pop(sheetContext);
-          try {
-            final room = object(
-              await widget.api.request('POST', '/api/conversations/direct', {
-                'username': person['username'],
-              }),
-            );
-            if (!mounted) return;
-            await openConversationCallHistory(
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (sheetContext) => ContactFriendProfileSheet(
+          person: person,
+          metadata: _metadataFor(person),
+          api: widget.api,
+          onViewProfile: () {
+            Navigator.pop(sheetContext);
+            Navigator.push(
               context,
-              api: widget.api,
-              conversation: {
-                ...room,
-                if (room['name'] == null) 'name': person['displayName'],
-              },
+              MaterialPageRoute<void>(
+                builder: (_) => FeedVisitorProfile(
+                  api: widget.api,
+                  username: person['username']?.toString() ?? '',
+                  onOpenConversation: widget.onOpenConversation,
+                ),
+              ),
             );
-          } catch (_) {
-            if (mounted) _show(tr(context, 'calls.history.openFailed'));
-          }
-        },
+          },
+          onMessage: () {
+            Navigator.pop(sheetContext);
+            _message(person);
+          },
+          onUpdateMetadata: (field) async {
+            Navigator.pop(sheetContext);
+            await _editMetadata(person, field);
+          },
+          onUnfriend: () async {
+            Navigator.pop(sheetContext);
+            await _removeFriend(person);
+          },
+          onBlock: () async {
+            Navigator.pop(sheetContext);
+            await _toggleBlock(person);
+          },
+          onReport: () async {
+            Navigator.pop(sheetContext);
+            await _reportFriend(person);
+          },
+          onCallHistory: () async {
+            Navigator.pop(sheetContext);
+            try {
+              final room = object(
+                await widget.api.request('POST', '/api/conversations/direct', {
+                  'username': person['username'],
+                }),
+              );
+              if (!mounted) return;
+              await openConversationCallHistory(
+                context,
+                api: widget.api,
+                conversation: {
+                  ...room,
+                  if (room['name'] == null) 'name': person['displayName'],
+                },
+              );
+            } catch (_) {
+              if (mounted) _show(tr(context, 'calls.history.openFailed'));
+            }
+          },
+        ),
       ),
     );
   }
@@ -690,7 +693,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
     final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : socoLine;
     final primary = contactTab == 0 || contactTab == 2;
     final tall = MediaQuery.sizeOf(context).height >= 680;
 
@@ -715,6 +717,54 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       ),
     );
 
+    final sections = PopupMenuButton<int>(
+      tooltip: tr(context, 'ui.add'),
+      offset: const Offset(0, 46),
+      color: panel,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      onSelected: _selectContactTab,
+      itemBuilder: (_) => [
+        for (final index in const [1, 3, 4, 5])
+          PopupMenuItem<int>(value: index, child: Text(tabs[index])),
+      ],
+      child: SizedBox.square(
+        dimension: SocoTokens.touch,
+        child: Center(
+          child: Container(
+            width: SocoTokens.controlMd,
+            height: SocoTokens.controlMd,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: SkyColors.glass,
+              shape: BoxShape.circle,
+              border: Border.all(color: SkyColors.glassLine),
+            ),
+            child: AppIcon(
+              LucideIcons.layoutGrid,
+              size: 22,
+              color: SkyColors.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!primary && widget.headerSearch == null) {
+      return SkyAppBar(
+        key: const ValueKey('contacts-compact-header'),
+        title: tabs[contactTab],
+        onBack: () => _selectContactTab(0),
+        actions: [
+          sections,
+          IconButton(
+            key: const ValueKey('contacts-add-friend'),
+            tooltip: tr(context, 'contacts.addFriend'),
+            onPressed: widget.onAddFriend,
+            icon: const AppIcon(LucideIcons.userPlus, size: 22),
+          ),
+        ],
+      );
+    }
     return ColoredBox(
       key: const ValueKey('contacts-compact-header'),
       color: canvas,
@@ -751,45 +801,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       onPressed: widget.onScanQr,
                       icon: const AppIcon(LucideIcons.qrCode, size: 22),
                     ),
-                  PopupMenuButton<int>(
-                    tooltip: tr(context, 'ui.add'),
-                    offset: const Offset(0, 46),
-                    color: panel,
-                    surfaceTintColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    onSelected: _selectContactTab,
-                    itemBuilder: (_) => [
-                      for (final index in const [1, 3, 4, 5])
-                        PopupMenuItem<int>(
-                          value: index,
-                          child: Text(tabs[index]),
-                        ),
-                    ],
-                    child: SizedBox.square(
-                      dimension: SocoTokens.touch,
-                      child: Center(
-                        child: Container(
-                          width: SocoTokens.controlMd,
-                          height: SocoTokens.controlMd,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: primary ? SkyColors.glass : panel,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: primary ? SkyColors.glassLine : line,
-                            ),
-                          ),
-                          child: AppIcon(
-                            LucideIcons.layoutGrid,
-                            size: 22,
-                            color: primary ? SkyColors.ink : socoBlue,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  sections,
                   IconButton(
                     key: const ValueKey('contacts-add-friend'),
                     tooltip: tr(context, 'contacts.addFriend'),

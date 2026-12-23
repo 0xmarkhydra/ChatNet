@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:soco/core/theme/sovo_font.dart';
 
 import '../api.dart';
 import '../call_surface.dart';
+import '../core/theme/soco_tokens.dart';
+import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
+import '../core/widgets/sky_app_bar.dart';
+import '../core/widgets/sky_scene.dart';
+import '../core/widgets/sovo_card.dart';
 import '../localization.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
-/// PWA ContactsView / ContactFriendProfile mobile layout:
-/// avatar/name, icon-only message/call actions, and contact options.
+/// Contact profile: identity and quick actions on the scene, then the private
+/// notes, shared information and safety actions.
 class ContactFriendProfileSheet extends StatelessWidget {
   const ContactFriendProfileSheet({
     super.key,
@@ -38,417 +41,264 @@ class ContactFriendProfileSheet extends StatelessWidget {
   /// PL-02: opens this contact's call history.
   final VoidCallback? onCallHistory;
 
+  Future<void> _call(BuildContext context, {required bool video}) async {
+    try {
+      final conversation = object(
+        await api.request('POST', '/api/conversations/direct', {
+          'username': person['username'],
+        }),
+      );
+      if (!context.mounted) return;
+      await showCallSurface(
+        context,
+        api: api,
+        conversation: conversation,
+        video: video,
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr(context, 'friend.callFailed'))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final name = (metadata['nickname']?.toString().isNotEmpty ?? false)
-        ? metadata['nickname'].toString()
-        : (person['displayName']?.toString() ??
-              person['username']?.toString() ??
-              '');
-    final blocked =
-        person['blockedByMe'] == true || person['blockedByOther'] == true;
+    String t(String key) => tr(context, 'friend.$key');
+    final nickname = metadata['nickname']?.toString() ?? '';
+    final username = person['username']?.toString() ?? '';
+    final name = nickname.isNotEmpty
+        ? nickname
+        : person['displayName']?.toString() ?? username;
+    final blockedByMe = person['blockedByMe'] == true;
+    final blocked = blockedByMe || person['blockedByOther'] == true;
     final note = metadata['note']?.toString() ?? '';
     final favorite = metadata['favorite'] == true;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    Color tone(Color light, Color oled) =>
-        theme.brightness == Brightness.dark ? oled : light;
-
-    Widget actionButton({
-      required IconData icon,
-      required String tooltip,
-      required VoidCallback? onTap,
-    }) => IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      style: IconButton.styleFrom(
-        fixedSize: const Size(44, 44),
-        backgroundColor: icon == LucideIcons.messageCircle
-            ? tone(socoBlue, scheme.primary)
-            : tone(const Color(0xFFEDF2FF), scheme.surfaceContainer),
-        foregroundColor: icon == LucideIcons.messageCircle
-            ? tone(Colors.white, scheme.onPrimary)
-            : tone(socoBlue, scheme.secondary),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-      ),
-      icon: Icon(icon, size: 20),
-    );
-
-    Widget option({
-      required String title,
-      required VoidCallback onTap,
-    }) => TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: tone(const Color(0xFF7185A9), scheme.onSurfaceVariant),
-        minimumSize: const Size(44, 44),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-        textStyle: const TextStyle(fontFamily: kSovoFontFamily, fontSize: 11),
-      ),
-      onPressed: onTap,
-      child: Text(title),
-    );
-
-    return Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      backgroundColor: tone(Colors.white, scheme.surface),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ConstrainedBox(
-        key: const ValueKey('friend-profile-dialog'),
-        constraints: const BoxConstraints(maxWidth: 354),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 12, 13, 10),
-              child: Row(
+    final danger = Theme.of(context).colorScheme.error;
+    final status = person['blockedByOther'] == true
+        ? t('blockedByOther')
+        : blockedByMe
+        ? t('blockedByMe')
+        : tr(
+            context,
+            person['online'] == true ? 'contacts.online' : 'contacts.offline',
+          );
+    return Scaffold(
+      key: const ValueKey('friend-profile-page'),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: t('title'),
+        backKey: const ValueKey('friend-profile-close'),
+        bodyHeight: 252,
+        body: SizedBox(
+          key: const ValueKey('friend-profile-hero'),
+          width: double.infinity,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: UserAvatar(
+                  key: const ValueKey('friend-profile-avatar'),
+                  name: name,
+                  username: username,
+                  online: person['online'] == true && !blocked,
+                  size: 84,
+                  circular: true,
+                  fetchProfileImage: !api.isDemo,
+                ),
+              ),
+              const SizedBox(height: SocoTokens.space2),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: SkyColors.ink,
+                  fontSize: 22,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '@$username · $status',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: SkyColors.inkSoft,
+                  fontSize: SocoTokens.caption,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: SocoTokens.space3),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Thông tin bạn bè',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: tone(const Color(0xFF182947), scheme.onSurface),
-                      ),
-                    ),
+                  _HeroAction(
+                    icon: LucideIcons.messageCircle,
+                    label: t('message'),
+                    onTap: onMessage,
                   ),
-                  IconButton(
-                    key: const ValueKey('friend-profile-close'),
-                    tooltip: 'Đóng hồ sơ bạn bè',
-                    style: IconButton.styleFrom(
-                      backgroundColor: tone(
-                        const Color(0xFFEEF2FA),
-                        scheme.surfaceContainer,
-                      ),
-                      foregroundColor: tone(
-                        const Color(0xFF415679),
-                        scheme.onSurfaceVariant,
-                      ),
-                      fixedSize: const Size(44, 44),
-                      minimumSize: const Size(44, 44),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const AppIcon(LucideIcons.x, size: 19),
-                    onPressed: () => Navigator.pop(context),
+                  _HeroAction(
+                    icon: LucideIcons.phone,
+                    label: t('call'),
+                    onTap: blocked ? null : () => _call(context, video: false),
+                  ),
+                  _HeroAction(
+                    icon: LucideIcons.video,
+                    label: t('video'),
+                    onTap: blocked ? null : () => _call(context, video: true),
+                  ),
+                  _HeroAction(
+                    icon: favorite ? LucideIcons.pinOff : LucideIcons.pin,
+                    label: t(favorite ? 'unpin' : 'pin'),
+                    onTap: () => onUpdateMetadata('favorite'),
                   ),
                 ],
               ),
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                key: const ValueKey('friend-profile-content'),
-                padding: const EdgeInsets.fromLTRB(13, 0, 13, 15),
-                children: [
-                  Container(
-                    key: const ValueKey('friend-profile-hero'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 18,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tone(socoSurfaceMuted, scheme.surfaceContainer),
-                      border: Border.all(
-                        color: tone(socoLine, scheme.outlineVariant),
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      children: [
-                        UserAvatar(
-                          key: const ValueKey('friend-profile-avatar'),
-                          name: name,
-                          username: person['username']?.toString(),
-                          online: person['online'] == true && !blocked,
-                          size: 76,
-                          circular: true,
-                          fetchProfileImage: !api.isDemo,
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          name,
-                          style: TextStyle(
-                            color: tone(socoNavy, scheme.onSurface),
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            person['blockedByOther'] == true
-                                ? 'Bạn đã bị chặn'
-                                : person['blockedByMe'] == true
-                                ? 'Bạn đã chặn người này'
-                                : person['online'] == true
-                                ? 'Đang hoạt động'
-                                : 'Ngoại tuyến',
-                            if (person['mutualGroups'] is num &&
-                                (person['mutualGroups'] as num) > 0)
-                              '${person['mutualGroups']} nhóm chung',
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: person['online'] == true && !blocked
-                                ? tone(const Color(0xFF00A86E), scheme.tertiary)
-                                : tone(
-                                    const Color(0xFF798AAB),
-                                    scheme.onSurfaceVariant,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            actionButton(
-                              icon: LucideIcons.messageCircle,
-                              tooltip: 'Nhắn tin',
-                              onTap: onMessage,
-                            ),
-                            const SizedBox(width: 12),
-                            actionButton(
-                              icon: LucideIcons.phone,
-                              tooltip: 'Gọi thoại',
-                              onTap: blocked
-                                  ? null
-                                  : () async {
-                                      try {
-                                        final conversation = object(
-                                          await api.request(
-                                            'POST',
-                                            '/api/conversations/direct',
-                                            {'username': person['username']},
-                                          ),
-                                        );
-                                        if (!context.mounted) return;
-                                        await showCallSurface(
-                                          context,
-                                          api: api,
-                                          conversation: conversation,
-                                          video: false,
-                                        );
-                                      } catch (error) {
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            SnackBar(content: Text('$error')),
-                                          );
-                                        }
-                                      }
-                                    },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Divider(
-                    color: tone(const Color(0xFFE7EDF7), scheme.outlineVariant),
-                    height: 1,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Thông tin bạn bè',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                            color: tone(
-                              const Color(0xFF182947),
-                              scheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        if (onCallHistory case final open?) ...[
-                          Material(
-                            color: tone(
-                              const Color(0xFFEDF3FF),
-                              scheme.surfaceContainer,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              key: const ValueKey('contact-call-history'),
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: open,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 52,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      AppIcon(
-                                        LucideIcons.phone,
-                                        size: 18,
-                                        color: tone(
-                                          const Color(0xFF1E398A),
-                                          scheme.secondary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          tr(context, 'chat.callHistory'),
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            color: tone(
-                                              const Color(0xFF1E398A),
-                                              scheme.onSurface,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      AppIcon(
-                                        LucideIcons.chevronRight,
-                                        size: 16,
-                                        color: tone(socoBlue, scheme.secondary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 9),
-                        _info(
-                          context,
-                          LucideIcons.user,
-                          '@${person['username'] ?? ''}',
-                        ),
-                        if (person['mutualGroups'] is num) ...[
-                          const SizedBox(height: 9),
-                          _info(
-                            context,
-                            LucideIcons.users,
-                            '${person['mutualGroups']} nhóm chung',
-                          ),
-                        ],
-                        if (note.isNotEmpty) ...[
-                          const SizedBox(height: 9),
-                          _info(context, LucideIcons.heart, note),
-                        ],
-                        const SizedBox(height: 9),
-                        InkWell(
-                          onTap: onViewProfile,
-                          child: _info(context, LucideIcons.user, 'Xem hồ sơ'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    margin: const EdgeInsets.only(top: 10),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: tone(
-                        const Color(0xFFF5F7FB),
-                        scheme.surfaceContainer,
-                      ),
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            AppIcon(
-                              LucideIcons.ellipsis,
-                              size: 20,
-                              color: tone(
-                                const Color(0xFF697EA4),
-                                scheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(width: 9),
-                            Text(
-                              'Tùy chọn',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            option(
-                              title: 'Đặt biệt danh',
-                              onTap: () => onUpdateMetadata('nickname'),
-                            ),
-                            option(
-                              title: favorite ? 'Bỏ yêu thích' : 'Ghim',
-                              onTap: () => onUpdateMetadata('favorite'),
-                            ),
-                            if (person['blockedByOther'] != true)
-                              option(
-                                title: person['blockedByMe'] == true
-                                    ? 'Bỏ chặn'
-                                    : 'Chặn',
-                                onTap: onBlock,
-                              ),
-                            if (onCallHistory case final open?)
-                              option(
-                                title: tr(context, 'chat.callHistory'),
-                                onTap: open,
-                              ),
-                            option(title: 'Báo cáo', onTap: onReport),
-                            option(title: 'Hủy kết bạn', onTap: onUnfriend),
-                            option(
-                              title: 'Ghi chú riêng',
-                              onTap: () => onUpdateMetadata('note'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _info(BuildContext context, IconData icon, String label) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return Row(
-      children: [
-        AppIcon(
-          icon,
-          size: 19,
-          color: dark ? theme.colorScheme.secondary : socoBlue,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: dark
-                  ? theme.colorScheme.onSurface
-                  : const Color(0xFF30415F),
-            ),
+            ],
           ),
         ),
-      ],
+      ),
+      body: ListView(
+        key: const ValueKey('friend-profile-content'),
+        padding: EdgeInsets.fromLTRB(
+          SocoTokens.space4,
+          SocoTokens.space2,
+          SocoTokens.space4,
+          SocoTokens.space6 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          SovoCard(
+            child: Column(
+              children: [
+                SovoRow(
+                  icon: LucideIcons.tag,
+                  title: t('nickname'),
+                  subtitle: nickname.isEmpty ? t('nicknameEmpty') : nickname,
+                  onTap: () => onUpdateMetadata('nickname'),
+                ),
+                SovoRow(
+                  icon: LucideIcons.stickyNote,
+                  color: SovoTileColors.amber,
+                  title: t('note'),
+                  subtitle: note.isEmpty ? t('noteEmpty') : note,
+                  onTap: () => onUpdateMetadata('note'),
+                ),
+                if (person['mutualGroups'] case final num groups)
+                  SovoRow(
+                    icon: LucideIcons.users,
+                    color: SovoTileColors.violet,
+                    title: t('mutualGroups'),
+                    value: '$groups',
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: SocoTokens.space3),
+          SovoCard(
+            child: Column(
+              children: [
+                SovoRow(
+                  icon: LucideIcons.user,
+                  color: SovoTileColors.sky,
+                  title: t('viewProfile'),
+                  onTap: onViewProfile,
+                ),
+                if (onCallHistory case final open?)
+                  SovoRow(
+                    key: const ValueKey('contact-call-history'),
+                    icon: LucideIcons.history,
+                    color: SovoTileColors.teal,
+                    title: tr(context, 'chat.callHistory'),
+                    onTap: open,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: SocoTokens.space3),
+          SovoCard(
+            child: Column(
+              children: [
+                if (person['blockedByOther'] != true)
+                  SovoRow(
+                    icon: LucideIcons.ban,
+                    color: SovoTileColors.red,
+                    title: t(blockedByMe ? 'unblock' : 'block'),
+                    titleColor: danger,
+                    onTap: onBlock,
+                  ),
+                SovoRow(
+                  icon: LucideIcons.flag,
+                  color: SovoTileColors.red,
+                  title: t('report'),
+                  titleColor: danger,
+                  onTap: onReport,
+                ),
+                SovoRow(
+                  icon: LucideIcons.userMinus,
+                  color: SovoTileColors.red,
+                  title: t('unfriend'),
+                  titleColor: danger,
+                  onTap: onUnfriend,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _HeroAction extends StatelessWidget {
+  const _HeroAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: Column(
+        children: [
+          IconButton(
+            tooltip: label,
+            onPressed: onTap,
+            style: IconButton.styleFrom(
+              backgroundColor: SkyColors.glass,
+              foregroundColor: SkyColors.ink,
+              disabledForegroundColor: SkyColors.ink,
+              side: const BorderSide(color: SkyColors.glassLine),
+            ),
+            icon: AppIcon(icon),
+          ),
+          const SizedBox(height: SocoTokens.space1),
+          ExcludeSemantics(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: SkyColors.ink,
+                fontSize: SocoTokens.caption,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

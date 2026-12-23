@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../localization.dart';
+
 /// Contact metadata form shared by the Contacts profile and conversation details.
 Future<String?> showContactMetadataEditor(
   BuildContext context, {
@@ -11,15 +13,20 @@ Future<String?> showContactMetadataEditor(
   return showDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(nickname ? 'Đặt tên gợi nhớ' : 'Ghi chú riêng'),
+      title: Text(
+        tr(context, nickname ? 'friend.nicknameTitle' : 'friend.note'),
+      ),
       content: TextFormField(
         key: ValueKey('contact-edit-$field'),
         initialValue: draft,
         onChanged: (value) => draft = value,
         maxLength: nickname ? 60 : 1500,
         decoration: InputDecoration(
-          labelText: nickname ? 'Tên gợi nhớ' : 'Ghi chú',
-          hintText: nickname ? 'Để trống để dùng tên gốc' : null,
+          labelText: tr(
+            context,
+            nickname ? 'friend.nicknameLabel' : 'friend.noteLabel',
+          ),
+          hintText: nickname ? tr(context, 'friend.nicknameHint') : null,
         ),
         minLines: 1,
         maxLines: nickname ? 1 : 5,
@@ -27,11 +34,11 @@ Future<String?> showContactMetadataEditor(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Hủy'),
+          child: Text(tr(context, 'common.cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, draft.trim()),
-          child: const Text('Lưu'),
+          child: Text(tr(context, 'friend.save')),
         ),
       ],
     ),
