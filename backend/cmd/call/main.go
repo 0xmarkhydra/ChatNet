@@ -32,6 +32,9 @@ const (
 	liveKitTokenTTL = 5 * time.Minute
 	cryptoRelayTTL  = 2 * time.Hour
 	ringTimeout     = 75 * time.Second
+	// Cap simultaneous media participants to bound fan-out and E2EE key distribution.
+	// Larger groups can still invite all eligible members; the first 32 may join.
+	maxCallParticipants = 32
 )
 
 type server struct {
@@ -306,26 +309,23 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	memberIDs := make([]int64, 0, len(members))
+	roles := make([]string, 0, len(members))
 	for _, item := range members {
 		role := "participant"
-		joined := false
 		if item.UserID == claims.UserID {
 			role = "host"
-			joined = true
 		} else if item.Role == "owner" || item.Role == "admin" {
 			role = "cohost"
 		}
-		var joinedAt any
-		if joined {
-			joinedAt = time.Now()
-		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
-			VALUES($1,$2,$3,$4,NULL,NULL)`, call.ID, item.UserID, role, joinedAt); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
-			return
-		}
 		memberIDs = append(memberIDs, item.UserID)
+		roles = append(roles, role)
+	}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
+		SELECT $1,m.user_id,m.role,CASE WHEN m.user_id=$4 THEN NOW() ELSE NULL END,NULL,NULL
+		FROM unnest($2::bigint[],$3::text[]) AS m(user_id,role)`, call.ID, memberIDs, roles, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create call")
@@ -522,12 +522,6 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusConflict, "call invitation was declined")
 		return
 	}
-	// Clear any consent from a previous connection before marking this join active.
-	if err := s.revokeCallTranslationConsent(r.Context(), call.ID, claims.UserID); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "call consent unavailable")
-		return
-	}
-
 	// Serialize simultaneous joins to prevent blocked users joining the same
 	// LiveKit room even when different service instances handle the requests.
 	tx, err := s.db.Begin(r.Context())
@@ -574,6 +568,25 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 	}
 	if conflict {
 		httpx.Error(w, http.StatusForbidden, "blocked participants cannot join the same call")
+		return
+	}
+	// The same transaction lock guards the last slot across service instances.
+	// Rejoining an existing active identity does not consume another slot.
+	var others int
+	err = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM call_participants
+		WHERE call_id=$1 AND user_id<>$2 AND joined_at IS NOT NULL
+		AND left_at IS NULL AND declined_at IS NULL`, call.ID, claims.UserID).Scan(&others)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot check call capacity")
+		return
+	}
+	if others >= maxCallParticipants {
+		httpx.Error(w, http.StatusConflict, "call participant limit reached")
+		return
+	}
+	// Only admitted participants can change their previous translation consent.
+	if err := s.revokeCallTranslationConsent(r.Context(), call.ID, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "call consent unavailable")
 		return
 	}
 	tag, err := tx.Exec(r.Context(), `
@@ -1137,7 +1150,8 @@ func (s *server) liveKitJoinToken(roomName, identity string) (string, error) {
 	canPublish, canSubscribe, canPublishData := true, true, true
 	grant := &auth.VideoGrant{RoomJoin: true, Room: roomName, CanPublish: &canPublish, CanSubscribe: &canSubscribe, CanPublishData: &canPublishData}
 	return auth.NewAccessToken(s.liveKitAPIKey, s.liveKitAPISecret).
-		SetVideoGrant(grant).SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
+		SetVideoGrant(grant).SetRoomConfig(&lk.RoomConfiguration{Name: roomName, MaxParticipants: maxCallParticipants}).
+		SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
 }
 
 func (s *server) liveKitParticipantRemovalToken(roomName string) (string, error) {
