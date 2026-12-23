@@ -426,4 +426,40 @@ describe('International visitor profile', () => {
     })
   })
 
+  it('filters posts by journey stop across older pages and compares provinces with the viewer', async () => {
+    const trip = { id: 'hue', title: 'Hue trip', destination: 'Huế', startDate: '2026-03-01', endDate: '2026-03-04', shared: true, current: false, lookingForCompanion: false }
+    const passport = (isOwner: boolean, codes: string[]) => ({ isOwner, visibility: 'details', geographyStatus: 'ready', catalogVersion: 'v1', provincesVisited: 2, provincesTotal: 34, countriesCount: 1, tripsCount: 1, tripsThisMonth: 0,
+      provinces: codes.map(code => ({ code, firstVisitedAt: '2026-01-01' })), countries: [], trips: [trip], currentTrip: null, badges: [] })
+    const request = vi.fn(async (path: string) => json(path.includes('/trips') ? { trips: [trip], nextCursor: null }
+      : path.endsWith('/passports/aki') ? passport(false, ['01', '46']) : path.endsWith('/passports/me') ? passport(true, ['46', '48']) : []))
+    const post = (id: number, content = ''): Post => ({ id, author: 'aki', visibility: 'public', content, likes: 0, liked: false, comments: [], createdAt: '2026-01-01' })
+    vi.mocked(loadVisitorProfile).mockImplementation(async () => json(profile))
+    vi.mocked(loadVisitorPosts).mockResolvedValueOnce(json(Array.from({ length: 15 }, (_, i) => post(30 - i, i === 0 ? '📍 Đại Nội, Huế' : 'x'))))
+      .mockResolvedValueOnce(json([post(10, '📍 Cầu Trường Tiền, Huế'), post(9, '📍 Nhà cho thuê')]))
+    const session = { sessionId: 'viewer', token: 'session', user: { id: 9, username: 'me', displayName: 'Me' } } as Session
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const scrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+    const ids = () => [...host.querySelectorAll('[data-reaction]')].map(item => item.getAttribute('data-reaction'))
+    try {
+      await act(async () => root.render(<SessionContext.Provider value={{ session, sessionRef: { current: session } }}><MemoryRouter><UiLocaleContext.Provider value={{ locale: 'en' }}><VisitorProfile {...props} request={request} /></UiLocaleContext.Provider></MemoryRouter></SessionContext.Provider>))
+      await vi.waitFor(() => expect(host.textContent).toContain(createUiTranslator('en')('profile.journeyShared', { count: 1 })))
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-slot=profile-journey] li button')?.click())
+      expect(ids()).toEqual(['30'])
+      await act(async () => host.querySelector<HTMLButtonElement>('#visitor-profile-tab-content .profile-page-more-posts')?.click())
+      expect(ids()).toEqual(['30', '10'])
+      expect(request.mock.calls.filter(([path]) => path.endsWith('/passports/aki'))).toHaveLength(1)
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+      if (scrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', scrollTo)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      vi.unstubAllGlobals()
+      vi.resetAllMocks()
+    }
+  })
+
 })
