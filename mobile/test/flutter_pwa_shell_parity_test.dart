@@ -44,8 +44,10 @@ void main() {
         find
             .byKey(const ValueKey('global-interpretation-shortcut'))
             .hitTestable(),
-        // The floating interpreter button sits over every tab but Profile.
-        entry.key == 'profile' ? findsNothing : findsOneWidget,
+        // The floating interpreter button only sits over the inbox and feed.
+        entry.key == 'chat' || entry.key == 'feed'
+            ? findsOneWidget
+            : findsNothing,
       );
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
