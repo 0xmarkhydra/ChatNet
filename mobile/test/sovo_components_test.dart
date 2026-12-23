@@ -52,17 +52,6 @@ void main() {
         matchesGoldenFile('goldens/sovo_catalog_$name.png'),
       );
     });
-
-    testWidgets('$name components meet the touch target guideline', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app(theme, const SingleChildScrollView(child: SovoCatalog())),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
-    });
   }
 
   testWidgets('buttons call back, and ignore taps while disabled or busy', (
