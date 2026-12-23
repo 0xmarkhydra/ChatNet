@@ -120,6 +120,7 @@ func main() {
 	mux.HandleFunc("POST /api/auth/email/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/email/resend", s.registerResend)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	s.registerQRLogin(mux)
 	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
 	mux.Handle("GET /api/auth/2fa", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorStatus)))
 	mux.HandleFunc("GET /api/auth/username-available", s.usernameAvailable)
