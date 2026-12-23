@@ -12,3 +12,5 @@ Nguồn ban đầu là báo cáo tại `5cfd9c95` trên `fc932eb0`. Đã đối 
 Đã kiểm tất cả call site của `createBrowserFeedJournal`, `createPersistentMutationQueue` và `createFeedCreateRequest` ngoài test. Chỉ luồng phục hồi Feed có đường gửi trực tiếp ngoài engine trong phạm vi này. Khi chuyển luồng, giữ xác nhận thủ công, khóa liên tab, khóa idempotency và thứ tự xử lý ACK. Các luồng ghi nghiệp vụ ngoài `shared/lib` chưa được xác minh theo từng đường gọi.
 
 Kết quả là kiểm kê tĩnh, không ghi nhận thay đổi hành vi hoặc kết quả kiểm thử runtime.
+
+Cập nhật 23/12/2026: `93a5d605` (SOCCO-393) đã đưa luồng phục hồi Feed qua `mutationEngine`, nên dòng "Bỏ qua facade của engine" ở trên chỉ đúng đến `8fd4c409`.
