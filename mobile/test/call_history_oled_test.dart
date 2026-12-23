@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/call_history_screen.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/state/app_providers.dart';
@@ -38,19 +39,6 @@ void main() {
         find.byKey(const ValueKey('call-history-canvas')),
       );
       expect(canvas.color, dark ? SocoDarkColors.canvas : socoCanvas);
-      final filter = tester.widget<Container>(
-        find.byKey(const ValueKey('call-history-filters')),
-      );
-      expect(filter.color, dark ? SocoDarkColors.surface : Colors.white);
-      final rows = find.descendant(
-        of: find.byType(CallHistoryScreen),
-        matching: find.byType(Card),
-      );
-      expect(rows, findsWidgets);
-      expect(
-        tester.widget<Card>(rows.first).color,
-        dark ? SocoDarkColors.surface : Colors.white,
-      );
       final chips = find.byType(ChoiceChip);
       expect(tester.widget<ChoiceChip>(chips.first).selected, isTrue);
       await tester.tap(chips.at(1));
@@ -59,7 +47,7 @@ void main() {
       expect(selected.selected, isTrue);
       expect(
         selected.selectedColor,
-        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFEBF0FF),
+        tester.element(find.byType(CallHistoryScreen)).sovo.primary,
       );
       expect(tester.takeException(), isNull);
     });

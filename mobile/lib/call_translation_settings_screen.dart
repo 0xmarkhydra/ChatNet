@@ -4,7 +4,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
 import 'language_picker.dart' show languageName;
 import 'localization.dart';
+import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/sovo_card.dart';
 import 'theme.dart';
 
 /// Matches the PWA CallCenter translation settings nested under Danh bạ.
@@ -120,9 +122,8 @@ class _CallTranslationSettingsScreenState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final cardColor = dark ? scheme.surface : Colors.white;
-    final ink = dark ? scheme.onSurface : socoNavy;
-    final secondary = dark ? scheme.onSurfaceVariant : socoMuted;
+    final ink = context.sovo.text;
+    final secondary = context.sovo.text2;
     String copy(String key) => tr(context, 'calls.settings.$key');
     Widget field(String title, Widget child, {String? hint}) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -133,7 +134,7 @@ class _CallTranslationSettingsScreenState
             title,
             style: TextStyle(
               color: ink,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               fontSize: 12,
             ),
           ),
@@ -153,21 +154,20 @@ class _CallTranslationSettingsScreenState
 
     return ListView(
       key: const ValueKey('call-translation-screen'),
-      padding: const EdgeInsets.fromLTRB(12, 7, 12, 28),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
       children: [
-        Card(
-          color: cardColor,
+        SovoCard(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(SocoTokens.space4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   copy('title'),
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: SocoTokens.subtitle,
                     color: ink,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -223,7 +223,11 @@ class _CallTranslationSettingsScreenState
                           ),
                           border: OutlineInputBorder(),
                         ),
-                        style: TextStyle(fontSize: 12, color: ink),
+                        style: TextStyle(
+                          fontFamily: 'Be Vietnam Pro',
+                          fontSize: SocoTokens.label,
+                          color: ink,
+                        ),
                         dropdownColor: dark ? scheme.surface : null,
                         items: [
                           for (final code in languages)
@@ -282,7 +286,11 @@ class _CallTranslationSettingsScreenState
                       ),
                       border: OutlineInputBorder(),
                     ),
-                    style: TextStyle(fontSize: 12, color: ink),
+                    style: TextStyle(
+                      fontFamily: 'Be Vietnam Pro',
+                      fontSize: SocoTokens.label,
+                      color: ink,
+                    ),
                     dropdownColor: dark ? scheme.surface : null,
                     items: [
                       DropdownMenuItem(
@@ -363,16 +371,15 @@ class _CallTranslationSettingsScreenState
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          color: cardColor,
+        SovoCard(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(SocoTokens.space4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   copy('preview'),
-                  style: TextStyle(fontWeight: FontWeight.w800, color: ink),
+                  style: TextStyle(fontWeight: FontWeight.w700, color: ink),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -392,7 +399,10 @@ class _CallTranslationSettingsScreenState
                     children: [
                       Row(
                         children: [
-                          const CircleAvatar(radius: 15, child: Text('A')),
+                          const CircleAvatar(
+                            radius: 15,
+                            child: AppIcon(LucideIcons.user, size: 16),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -410,7 +420,7 @@ class _CallTranslationSettingsScreenState
                                   copy('speaking'),
                                   style: const TextStyle(
                                     color: Color(0xFF9DB2CF),
-                                    fontSize: 10,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ],
@@ -429,7 +439,7 @@ class _CallTranslationSettingsScreenState
                         copy('previewVietnamese'),
                         style: const TextStyle(
                           color: Color(0xFF75B9FF),
-                          fontSize: 10,
+                          fontSize: 12,
                         ),
                       ),
                       const Text(
@@ -444,13 +454,11 @@ class _CallTranslationSettingsScreenState
           ),
         ),
         const SizedBox(height: 8),
-        Card(
-          color: cardColor,
+        SovoCard(
           child: ListTile(
-            leading: AppIcon(
-              Icons.shield_outlined,
-              size: 24,
-              color: dark ? scheme.secondary : socoBlue,
+            leading: const SovoIconTile(
+              LucideIcons.shieldCheck,
+              color: SovoTileColors.teal,
             ),
             title: Text(copy('privacyTitle')),
             subtitle: Text(copy('privacyBody')),
