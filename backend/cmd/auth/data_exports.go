@@ -204,7 +204,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"posts", `SELECT id,content,visibility,created_at,updated_at,background,publish_location FROM posts WHERE user_id=$1 AND repost_of IS NULL`},
 	{"trips", `SELECT id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion,created_at,updated_at FROM travel_trips WHERE user_id=$1`},
 	{"trip_stages", `SELECT trip_id,id,day,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN note ELSE '' END AS note,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN place_id END AS place_id,version,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN name END AS name,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN starts_at END AS starts_at,done FROM travel_trip_stages WHERE user_id=$1 AND deleted_at IS NULL`},
-	{"travel_journal", `SELECT id,day,note,shared,created_at,updated_at FROM travel_journal_notes WHERE user_id=$1`},
+	{"travel_journal", `SELECT id,day,note,title,trip_id,trip_owner_id,shared,created_at,updated_at FROM travel_journal_notes WHERE user_id=$1`},
 	{"travel_collections", `SELECT id,title,shared FROM travel_collections WHERE user_id=$1`},
 	{"travel_wishes", `SELECT code FROM travel_wishes WHERE user_id=$1`},
 	{"travel_passport_settings", `SELECT visibility FROM travel_passport_settings WHERE user_id=$1`},
@@ -241,6 +241,7 @@ const exportMediaQuery = `SELECT DISTINCT ON (ref,scope) ref,scope,name FROM (
  UNION ALL SELECT storage_ref,'story',original_name FROM stories WHERE user_id=$1 AND expires_at>NOW()
  UNION ALL SELECT media->>'storageRef','feed',COALESCE(media->>'name','memory') FROM travel_memories WHERE user_id=$1
  UNION ALL SELECT p->>'storageRef','feed',COALESCE(p->>'name','trip photo') FROM travel_trip_stages t CROSS JOIN LATERAL jsonb_array_elements(t.photos) p WHERE t.user_id=$1
+ UNION ALL SELECT p->>'storageRef','feed',COALESCE(p->>'name','journal photo') FROM travel_journal_notes t CROSS JOIN LATERAL jsonb_array_elements(t.photos) p WHERE t.user_id=$1
  UNION ALL SELECT storage_ref,'travel-document',file_name FROM travel_documents WHERE creator_id=$1
  UNION ALL SELECT item->>'storageRef','feed',COALESCE(item->>'name','product image') FROM market_products p CROSS JOIN LATERAL jsonb_array_elements(p.images) item WHERE p.seller_id=$1
  ) x WHERE ref IS NOT NULL AND ref<>'' ORDER BY ref,scope,name`

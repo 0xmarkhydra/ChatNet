@@ -54,7 +54,7 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	}
 	var ids [2]int64
 	var trip [2]string
-	var refs [2]string
+	var refs, journalRefs [2]string
 	marks := [2]string{"owner-zero-fixture", "owner-one-fixture"}
 	for i := range ids {
 		name := fmt.Sprintf("expanded_export_%d_%d", time.Now().UnixNano(), i)
@@ -65,6 +65,7 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 		trip[i] = uuid.NewString()
 		exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,$3,$3,'2026-12-24','2026-12-27')", ids[i], trip[i], marks[i])
 		refs[i] = fmt.Sprintf("s3://fixture/chatnet/travel-document/%d/ticket.pdf", ids[i])
+		journalRefs[i] = fmt.Sprintf("s3://fixture/chatnet/feed/%d/journal.jpg", ids[i])
 	}
 	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE buyer_id=ANY($1::bigint[]) OR seller_id=ANY($1::bigint[])", ids[:])
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')", ids[0], ids[1])
@@ -78,6 +79,8 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 		exec("INSERT INTO travel_packing_items(trip_owner_id,trip_id,user_id,id,name,position) VALUES($1,$2::uuid,$3,$4::uuid,$5,0)", ids[0], trip[0], id, uuid.NewString(), marks[i])
 		exec(`INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,storage_ref,file_name,content_type,size_bytes)
  VALUES($1,$2::uuid,$3::uuid,$4,'ticket',$5,'secret-booking-fixture',$6,$5||'.pdf','application/pdf',10)`, ids[0], trip[0], uuid.NewString(), id, marks[i], refs[i])
+		photos, _ := json.Marshal([]map[string]string{{"storageRef": journalRefs[i], "name": marks[i] + ".jpg"}, {"storageRef": journalRefs[1-i], "name": "foreign.jpg"}})
+		exec("INSERT INTO travel_journal_notes(user_id,id,day,note,title,trip_owner_id,trip_id,photos) VALUES($1,$2::uuid,'2026-12-24',$3,$3,$1,$4::uuid,$5::jsonb)", id, uuid.NewString(), marks[i], trip[i], photos)
 		exec("INSERT INTO trusted_contacts(owner_id,contact_id,friend_low,friend_high,requested_safety,requested_location) VALUES($1,$2,$3,$4,TRUE,FALSE)", id, ids[1-i], ids[0], ids[1])
 		exec("INSERT INTO saved_places(user_id,place_id) VALUES($1,$2)", id, []string{"vn-01", "vn-04"}[i])
 		exec("INSERT INTO saved_custom_places(user_id,place_key,name,address,note,lat,lng) VALUES($1,$2,$2,$2,$2,10.5,20.5)", id, marks[i])
@@ -103,7 +106,7 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position,updated_at) VALUES($1,$2::uuid,$3::uuid,'2026-12-26',$4,'vn-04',2,NOW())", ids[0], trip[0], uuid.NewString(), marks[1]+"-deleted-editor-stage")
 	object := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for i, id := range ids {
-			if r.Method == "GET" && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/travel-document/%d/ticket.pdf", id)) {
+			if r.Method == "GET" && (strings.HasSuffix(r.URL.Path, fmt.Sprintf("/travel-document/%d/ticket.pdf", id)) || strings.HasSuffix(r.URL.Path, fmt.Sprintf("/feed/%d/journal.jpg", id))) {
 				w.Write([]byte(marks[i] + "-file"))
 				return
 			}
@@ -167,6 +170,19 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 				if !bytes.Contains(b, []byte(marks[i])) {
 					t.Fatalf("own data absent in %s", f.Name)
 				}
+			case "travel_journal.json":
+				var notes []struct {
+					Title       string `json:"title"`
+					TripID      string `json:"trip_id"`
+					TripOwnerID int64  `json:"trip_owner_id"`
+				}
+				if e = json.Unmarshal(b, &notes); e != nil || len(notes) != 1 || notes[0].Title != marks[i] || notes[0].TripID != trip[i] || notes[0].TripOwnerID != id {
+					t.Fatal("journal title or trip absent", notes, e)
+				}
+			case "files.json":
+				if !bytes.Contains(b, []byte(marks[i]+".jpg")) || bytes.Contains(b, []byte("foreign.jpg")) {
+					t.Fatal("wrong journal photo manifest")
+				}
 			case "trusted_contacts.json", "saved_places.json", "event_rsvps.json", "follows.json", "translation_history_settings.json":
 				var v []map[string]any
 				if e = json.Unmarshal(b, &v); e != nil || len(v) == 0 {
@@ -185,8 +201,8 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 				t.Fatal("missing section", q.name)
 			}
 		}
-		if !seen["files/00000001"] || seen["files/00000002"] {
-			t.Fatal("incorrect packed document count", seen)
+		if !seen["files/00000001"] || !seen["files/00000002"] || seen["files/00000003"] {
+			t.Fatal("incorrect packed document or journal photo count", seen)
 		}
 	}
 }
