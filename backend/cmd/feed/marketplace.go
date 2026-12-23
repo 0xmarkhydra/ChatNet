@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -19,14 +19,24 @@ var marketKey = regexp.MustCompile("^[A-Za-z0-9_-]{8,100}$")
 var marketUnit = regexp.MustCompile("^[A-Z]{2,16}$")
 
 type marketProduct struct {
-	ID          int64  `json:"id"`
-	SellerID    int64  `json:"sellerId"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	PriceAmount int64  `json:"priceAmount"`
-	PriceUnit   string `json:"priceUnit"`
-	Stock       int    `json:"stock"`
-	Status      string `json:"status"`
+	Category        string              `json:"category"`
+	Condition       string              `json:"condition"`
+	City            string              `json:"city"`
+	District        string              `json:"district"`
+	Images          []mediax.Attachment `json:"images"`
+	ImageURL        string              `json:"imageUrl,omitempty"`
+	SellerUsername  string              `json:"sellerUsername"`
+	SellerName      string              `json:"sellerName"`
+	SellerAvatarURL string              `json:"sellerAvatarUrl,omitempty"`
+	CreatedAt       string              `json:"createdAt"`
+	ID              int64               `json:"id"`
+	SellerID        int64               `json:"sellerId"`
+	Title           string              `json:"title"`
+	Description     string              `json:"description"`
+	PriceAmount     int64               `json:"priceAmount"`
+	PriceUnit       string              `json:"priceUnit"`
+	Stock           int                 `json:"stock"`
+	Status          string              `json:"status"`
 }
 type marketCartLine struct {
 	marketProduct
@@ -58,6 +68,9 @@ func (s *server) mountMarketplace(mux *http.ServeMux) {
 	order := func(method, path string, h http.HandlerFunc) {
 		mux.Handle(method+" "+path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
+	order("GET", "/api/marketplace/products/{id}", s.marketProductDetail)
+	order("PATCH", "/api/marketplace/products/{id}", s.marketEditProduct)
+	order("POST", "/api/marketplace/products/{id}/unpublish", s.marketUnpublish)
 	order("POST", "/api/marketplace/orders", s.marketCheckout)
 	order("GET", "/api/marketplace/orders", s.marketOrders)
 	order("GET", "/api/marketplace/orders/seller", s.marketSellerOrders)
@@ -111,62 +124,6 @@ func (s *server) marketProducts(w http.ResponseWriter, r *http.Request) {
 func (s *server) marketProductsMine(w http.ResponseWriter, r *http.Request) {
 	s.marketListProducts(w, r, true)
 }
-func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine bool) {
-	before, limit, ok := marketPage(r)
-	if !ok {
-		httpx.Error(w, 400, "invalid pagination")
-		return
-	}
-	rows, err := s.db.Query(r.Context(), `SELECT id,seller_id,title,description,price_amount,price_unit,stock,status
- FROM market_products WHERE id<$1 AND (($2 AND seller_id=$3) OR (NOT $2 AND status='published'))
- ORDER BY id DESC LIMIT $4`, before, mine, marketUser(r), limit)
-	if err != nil {
-		httpx.Error(w, 500, "unable to load products")
-		return
-	}
-	defer rows.Close()
-	products := make([]marketProduct, 0)
-	for rows.Next() {
-		var p marketProduct
-		if rows.Scan(&p.ID, &p.SellerID, &p.Title, &p.Description, &p.PriceAmount, &p.PriceUnit, &p.Stock, &p.Status) != nil {
-			httpx.Error(w, 500, "unable to load products")
-			return
-		}
-		products = append(products, p)
-	}
-	if rows.Err() != nil {
-		httpx.Error(w, 500, "unable to load products")
-		return
-	}
-	httpx.JSON(w, 200, map[string]any{"products": products})
-}
-func (s *server) marketDraft(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		PriceAmount int64  `json:"priceAmount"`
-		PriceUnit   string `json:"priceUnit"`
-		Stock       int    `json:"stock"`
-	}
-	if !marketBody(w, r, &b) {
-		return
-	}
-	b.Title = strings.TrimSpace(b.Title)
-	b.PriceUnit = strings.ToUpper(strings.TrimSpace(b.PriceUnit))
-	if len([]rune(b.Title)) < 2 || len([]rune(b.Title)) > 160 || len([]rune(b.Description)) > 4000 || b.PriceAmount <= 0 ||
-		!marketUnit.MatchString(b.PriceUnit) || b.Stock < 0 || b.Stock > 1000000 {
-		httpx.Error(w, 400, "invalid product")
-		return
-	}
-	var id int64
-	err := s.db.QueryRow(r.Context(), `INSERT INTO market_products(seller_id,title,description,price_amount,price_unit,stock)
- VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, marketUser(r), b.Title, b.Description, b.PriceAmount, b.PriceUnit, b.Stock).Scan(&id)
-	if err != nil {
-		httpx.Error(w, 500, "unable to create draft")
-		return
-	}
-	httpx.JSON(w, 201, map[string]any{"id": id, "status": "draft", "requiresSellerConfirmation": true})
-}
 func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 	id, ok := marketID(r)
 	if !ok {
@@ -175,7 +132,7 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 	}
 	var published int64
 	err := s.db.QueryRow(r.Context(), `UPDATE market_products SET status='published',updated_at=NOW()
- WHERE id=$1 AND seller_id=$2 AND status='draft' RETURNING id`, id, marketUser(r)).Scan(&published)
+ WHERE id=$1 AND seller_id=$2 AND status IN ('draft','archived') RETURNING id`, id, marketUser(r)).Scan(&published)
 	if err == pgx.ErrNoRows {
 		httpx.Error(w, 404, "draft not found")
 		return
@@ -187,29 +144,32 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]any{"id": published, "status": "published"})
 }
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query(r.Context(), `SELECT p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,p.status,c.quantity
- FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
- WHERE c.buyer_id=$1 ORDER BY c.updated_at DESC LIMIT 200`, marketUser(r))
-	if err != nil {
-		httpx.Error(w, 500, "unable to load cart")
+	w.Header().Set("Cache-Control", "private, no-store")
+	rows, e := s.db.Query(r.Context(), `SELECT `+marketProductColumns+`,c.quantity FROM market_products p JOIN users u ON u.id=p.seller_id
+ JOIN market_cart_items c ON c.product_id=p.id WHERE c.buyer_id=$2 AND `+marketNotBlockedSQL+` ORDER BY c.updated_at DESC LIMIT $1`, 200, marketUser(r))
+	if e != nil {
+		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
 	defer rows.Close()
-	items := make([]marketCartLine, 0)
+	items := []marketCartLine{}
 	for rows.Next() {
-		var v marketCartLine
-		if rows.Scan(&v.ID, &v.SellerID, &v.Title, &v.Description, &v.PriceAmount, &v.PriceUnit, &v.Stock, &v.Status, &v.Quantity) != nil {
-			httpx.Error(w, 500, "unable to load cart")
+		var qty int
+		p, e := scanMarketProduct(rows, &qty)
+		if e != nil {
+			httpx.Error(w, 503, "unable to load cart")
 			return
 		}
-		items = append(items, v)
+		s.marketProductMedia(&p, false)
+		items = append(items, marketCartLine{marketProduct: p, Quantity: qty})
 	}
 	if rows.Err() != nil {
-		httpx.Error(w, 500, "unable to load cart")
+		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"items": items})
 }
+
 func (s *server) marketPutCart(w http.ResponseWriter, r *http.Request) {
 	id, ok := marketID(r)
 	if !ok {
@@ -228,7 +188,7 @@ func (s *server) marketPutCart(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := s.db.Exec(r.Context(), `INSERT INTO market_cart_items(buyer_id,product_id,quantity)
  SELECT $1,p.id,$3 FROM market_products p WHERE p.id=$2 AND p.seller_id<>$1
- AND p.status='published' AND p.stock >= $3
+ AND p.status='published' AND p.stock >= $3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
  ON CONFLICT(buyer_id,product_id) DO UPDATE SET quantity=EXCLUDED.quantity,updated_at=NOW()`,
 		marketUser(r), id, b.Quantity)
 	if err != nil {
@@ -335,7 +295,7 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity
  FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
- WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published'
+ WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
  ORDER BY p.id FOR UPDATE OF p`, buyer, b.SellerID)
 	if err != nil {
 		httpx.Error(w, 503, "checkout unavailable")
