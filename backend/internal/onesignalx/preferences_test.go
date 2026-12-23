@@ -53,6 +53,9 @@ func TestNotificationPreferencesCategoryAndQuietHours(t *testing.T) {
 			t.Errorf("UTC hour %d: got %v", tc.hour, got)
 		}
 	}
+	if !p.allows(SecurityActivity, now) {
+		t.Fatal("security warning suppressed during quiet hours")
+	}
 	p.Calls = false
 	if p.allows(Calls, now) {
 		t.Fatal("disabled call bypassed filter")

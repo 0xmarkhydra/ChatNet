@@ -158,6 +158,14 @@ func TestPushLocaleIntegration(t *testing.T) {
 	if _, ok := got[subs[7]]; ok {
 		t.Fatal("quiet hours recipient sent")
 	}
+	got = map[string]payload{}
+	security := Notification{Title: "ChatNet", MessageKey: "security.new_device"}
+	if err = client.SendForUsers(ctx, db, []int64{users[7]}, SecurityActivity, security); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got[subs[7]]; !ok || v.Contents["ja"] != LocalizeNotification(security, "ja").Body {
+		t.Fatal("security warning suppressed during quiet hours", v)
+	}
 	if got, err := LoadPushLocale(ctx, db, users[5]); err != nil || got != "en" {
 		t.Fatal("default locale", got, err)
 	}
