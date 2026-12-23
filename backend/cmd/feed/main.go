@@ -142,6 +142,7 @@ func main() {
 	mux.Handle("PUT /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
 	mux.Handle("DELETE /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
 	s.registerSocialEvents(mux)
+	s.registerSavedCollections(mux)
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -225,6 +226,24 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	if scope == "" {
 		scope = "all"
 	}
+	var collectionID int64
+	if raw := r.URL.Query().Get("collection"); raw != "" {
+		var err error
+		collectionID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || collectionID < 1 || scope != "saved" {
+			httpx.Error(w, 400, "invalid collection")
+			return
+		}
+		var owned bool
+		if err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM saved_collections WHERE id=$1 AND user_id=$2)", collectionID, claims.UserID).Scan(&owned); err != nil {
+			httpx.Error(w, 503, "cannot load collection")
+			return
+		}
+		if !owned {
+			httpx.Error(w, 404, "collection not found")
+			return
+		}
+	}
 	rawTopic := r.URL.Query().Get("topic")
 	topicKey := normalizeTopic(rawTopic)
 	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
@@ -303,7 +322,8 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
 		  OR ($9::boolean AND p.created_at <= $10::timestamptz AND ($1::bigint=0 OR (feed_rank.priority,p.id)<($11::int,$1::bigint)))) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
-		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
+		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
+ AND ($13::bigint=0 OR EXISTS(SELECT 1 FROM saved_collection_items i WHERE i.collection_id=$13 AND i.user_id=$2 AND i.post_id=p.id)))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
 		         AND ((f.user_low=$2 AND f.user_high=p.user_id) OR (f.user_high=$2 AND f.user_low=p.user_id))
@@ -320,7 +340,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest)
+		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, collectionID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return

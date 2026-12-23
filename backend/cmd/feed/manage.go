@@ -250,6 +250,10 @@ func (s *server) toggleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if err = lockSavedCollections(r.Context(), tx, c.UserID); err != nil {
+		httpx.Error(w, 503, "cannot update saved")
+		return
+	}
 	tag, err := tx.Exec(r.Context(), `DELETE FROM saved_posts WHERE post_id=$1 AND user_id=$2`, id, c.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update saved")

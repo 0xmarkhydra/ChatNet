@@ -188,6 +188,9 @@ var directMessagePrivacySQL string
 //go:embed migrations/055_user_follows.sql
 var userFollowsSQL string
 
+//go:embed migrations/056_saved_collections.sql
+var savedCollectionsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -381,6 +384,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, userFollowsSQL); err != nil {
 		return fmt.Errorf("apply user follows migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, savedCollectionsSQL); err != nil {
+		return fmt.Errorf("apply saved collections migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
