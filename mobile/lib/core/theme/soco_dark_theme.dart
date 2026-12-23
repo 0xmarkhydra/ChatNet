@@ -73,7 +73,16 @@ ThemeData buildSocoDarkTheme({
       filled: true,
       fillColor: SocoDarkColors.surfaceSoft,
       hintStyle: const TextStyle(color: SocoDarkColors.muted),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: SocoDarkColors.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: SocoDarkColors.line),
+      ),
       focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: accent.accentTextDark, width: 2),
       ),
     ),

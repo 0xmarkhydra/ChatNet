@@ -5,8 +5,13 @@ import 'package:flutter/services.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
+import '../data/interpretation_languages.dart';
 
 typedef PhraseEntry = ({
   String id,
@@ -150,9 +155,7 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final sovo = context.sovo;
     final needle = _query.trim().toLowerCase();
     final items = _phrasebookItems.where((item) {
       if (_category == 'fav' && !_favorites.contains(item.id)) return false;
@@ -167,63 +170,30 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'phrasebook.title'),
+        subtitle: tr(context, 'phrasebook.offline'),
+      ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space2,
-                vertical: SocoTokens.space1,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant),
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : theme.scaffoldBackgroundColor,
-                      foregroundColor: colors.onSurface,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-                  ),
-                  const SizedBox(width: SocoTokens.space2),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'phrasebook.title'),
-                      style: TextStyle(
-                        fontSize: SocoTokens.subtitle,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: SovoSegmented<String>(
+                items: {
                   for (final lang in const ['ja', 'ko', 'zh', 'en'])
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: ChoiceChip(
-                        key: ValueKey('phrasebook-lang-$lang'),
-                        label: Text(lang.toUpperCase()),
-                        selected: _targetLang == lang,
-                        onSelected: (_) => setState(() => _targetLang = lang),
-                      ),
-                    ),
-                ],
+                    lang: interpretationLanguages[lang]!.$2,
+                },
+                value: _targetLang,
+                onChanged: (lang) => setState(() => _targetLang = lang),
+                itemKey: (lang) => ValueKey('phrasebook-lang-$lang'),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: TextField(
                 key: const ValueKey('phrasebook-search'),
                 decoration: InputDecoration(
@@ -265,7 +235,7 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
                   ? Center(
                       child: Text(
                         tr(context, 'phrasebook.empty'),
-                        style: TextStyle(color: colors.onSurfaceVariant),
+                        style: TextStyle(color: sovo.text2),
                       ),
                     )
                   : ListView.separated(
@@ -277,25 +247,19 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
                         final item = items[index];
                         final fav = _favorites.contains(item.id);
                         final translated = _targetText(item);
-                        return Material(
+                        return SovoCard(
                           key: ValueKey('phrase-${item.id}'),
-                          color: colors.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusLg,
-                            ),
-                            side: BorderSide(color: colors.outlineVariant),
-                          ),
                           child: Padding(
-                            padding: const EdgeInsets.all(SocoTokens.space3),
+                            padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   item.vi,
                                   style: TextStyle(
-                                    fontSize: SocoTokens.label,
-                                    color: colors.onSurfaceVariant,
+                                    fontSize: SocoTokens.body,
+                                    fontWeight: FontWeight.w600,
+                                    color: sovo.text,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -303,17 +267,18 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
                                   translated,
                                   style: TextStyle(
                                     fontSize: SocoTokens.subtitle,
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    color: sovo.accent,
                                   ),
                                 ),
-                                const SizedBox(height: 6),
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
                                     IconButton(
                                       tooltip: tr(context, 'phrasebook.copy'),
                                       style: IconButton.styleFrom(
+                                        backgroundColor: Colors.transparent,
+                                        foregroundColor: sovo.text2,
                                         minimumSize: const Size.square(
                                           SocoTokens.touch,
                                         ),
@@ -343,9 +308,10 @@ class _PhrasebookScreenState extends State<PhrasebookScreen> {
                                       key: ValueKey('phrase-fav-${item.id}'),
                                       tooltip: tr(context, 'phrasebook.fav'),
                                       style: IconButton.styleFrom(
+                                        backgroundColor: Colors.transparent,
                                         foregroundColor: fav
                                             ? const Color(0xFFF59E0B)
-                                            : colors.onSurfaceVariant,
+                                            : sovo.text2,
                                         minimumSize: const Size.square(
                                           SocoTokens.touch,
                                         ),

@@ -121,8 +121,13 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                 LucideIcons.languages,
                 tr(context, 'calls.ambientTab'),
                 SovoTileColors.blue,
-                () =>
-                    push(InterpretationScreen(api: widget.api, visible: true)),
+                () => push(
+                  InterpretationScreen(
+                    api: widget.api,
+                    visible: true,
+                    standalone: true,
+                  ),
+                ),
               ),
               quickTile(
                 LucideIcons.calendarDays,

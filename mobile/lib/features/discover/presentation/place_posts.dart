@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sovo_card.dart';
 
 class PlacePosts extends StatefulWidget {
   const PlacePosts({super.key, required this.api, required this.id});
@@ -126,26 +129,34 @@ class _PlacePostsState extends State<PlacePosts> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          tr(context, 'discover.placePosts'),
-          style: Theme.of(context).textTheme.titleMedium,
+        SovoSectionTitle(tr(context, 'discover.placePosts')),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            spacing: SocoTokens.space2,
+            children: [
+              for (final k in const [
+                '',
+                'experience',
+                'food',
+                'stay',
+                'scenery',
+                'qa',
+              ])
+                ChoiceChip(
+                  label: Text(
+                    tr(context, k.isEmpty ? 'ui.viewAll' : 'discover.$k'),
+                  ),
+                  selected: kind == k,
+                  onSelected: (_) {
+                    kind = k;
+                    _load();
+                  },
+                ),
+            ],
+          ),
         ),
-        DropdownButton<String>(
-          value: kind,
-          isExpanded: true,
-          items: [
-            DropdownMenuItem(value: '', child: Text(tr(context, 'ui.viewAll'))),
-            for (final k in ['experience', 'food', 'stay', 'scenery', 'qa'])
-              DropdownMenuItem(
-                value: k,
-                child: Text(tr(context, 'discover.$k')),
-              ),
-          ],
-          onChanged: (v) {
-            kind = v ?? '';
-            _load();
-          },
-        ),
+        const SizedBox(height: SocoTokens.space2),
         if (topics.isNotEmpty)
           Wrap(
             spacing: 6,
@@ -161,24 +172,65 @@ class _PlacePostsState extends State<PlacePosts> {
             ],
           ),
         for (final p in posts)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '${p['authorDisplayName'] ?? p['author']} · ${p['placeName']}',
-            ),
-            subtitle: Text(
-              p['content'].toString(),
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: sent.contains(p['id'])
-                ? const AppIcon(LucideIcons.check)
-                : IconButton(
-                    tooltip: tr(context, 'discover.unrelated'),
-                    icon: const AppIcon(LucideIcons.flag),
-                    onPressed: sending ? null : () => _send(p['id'] as int),
+          Padding(
+            padding: const EdgeInsets.only(top: SocoTokens.space2),
+            child: SovoCard(
+              child: InkWell(
+                onTap: () => Navigator.of(context).pop(p['id']),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 6, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${p['authorDisplayName'] ?? p['author']} · ${p['placeName']}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: context.sovo.text,
+                              ),
+                            ),
+                          ),
+                          if (sent.contains(p['id']))
+                            SizedBox.square(
+                              dimension: SocoTokens.touch,
+                              child: Center(
+                                child: AppIcon(
+                                  LucideIcons.check,
+                                  color: context.sovo.accent,
+                                ),
+                              ),
+                            )
+                          else
+                            IconButton(
+                              tooltip: tr(context, 'discover.unrelated'),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                foregroundColor: context.sovo.text2,
+                              ),
+                              icon: const AppIcon(LucideIcons.flag, size: 18),
+                              onPressed: sending
+                                  ? null
+                                  : () => _send(p['id'] as int),
+                            ),
+                        ],
+                      ),
+                      Text(
+                        p['content'].toString(),
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          height: 1.45,
+                          color: context.sovo.text,
+                        ),
+                      ),
+                    ],
                   ),
-            onTap: () => Navigator.of(context).pop(p['id']),
+                ),
+              ),
+            ),
           ),
         if (busy)
           const LinearProgressIndicator()
