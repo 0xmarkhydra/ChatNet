@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../api.dart';
-import '../../../../core/theme/dark_mode.dart';
 
 /// Preserve absolute signed URLs, including their exact query string.
 String feedAttachmentImageUrl(String raw) {
@@ -42,16 +41,14 @@ class FeedAttachmentImage extends StatelessWidget {
         null,
       );
     }
-    return DarkImageGuard(
-      child: Image.network(
-        url,
-        fit: fit,
-        gaplessPlayback: true,
-        // Signed object-storage images may be displayable in an HTML img
-        // even when the Flutter web renderer cannot fetch their bytes via CORS.
-        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-        errorBuilder: errorBuilder,
-      ),
+    return Image.network(
+      url,
+      fit: fit,
+      gaplessPlayback: true,
+      // Signed object-storage images may be displayable in an HTML img
+      // even when the Flutter web renderer cannot fetch their bytes via CORS.
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+      errorBuilder: errorBuilder,
     );
   }
 }

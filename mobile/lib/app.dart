@@ -243,7 +243,6 @@ class _SocoAppState extends State<SocoApp> {
           preference: _motion,
           child: SocoMotionMedia(
             child: DarkModeScope(
-              legacyFilter: false,
               child: kIsWeb && kDebugMode
                   ? child!
                   : ShadTheme(

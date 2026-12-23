@@ -4,7 +4,7 @@ import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/features/market/presentation/widgets/market_product_image.dart';
 
 void main() {
-  testWidgets('only decoded market frames get the second dark filter', (
+  testWidgets('market photos are never colour-filtered in either mode', (
     tester,
   ) async {
     final previous = darkModeNotifier.value;
@@ -41,8 +41,8 @@ void main() {
       expect(fallback, findsOneWidget);
       Finder filters(Finder target) =>
           find.ancestor(of: target, matching: find.byType(ColorFiltered));
-      expect(filters(media), findsNWidgets(dark ? 2 : 0));
-      expect(filters(fallback), findsNWidgets(dark ? 1 : 0));
+      expect(filters(media), findsNothing);
+      expect(filters(fallback), findsNothing);
     }
   });
 }

@@ -253,10 +253,7 @@ void main() {
 
         final filters = find.ancestor(
           of: _menu,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is ColorFiltered && widget.colorFilter == darkModeFilter,
-          ),
+          matching: find.byWidgetPredicate((widget) => widget is ColorFiltered),
         );
         expect(filters, findsNothing);
         final theme = Theme.of(tester.element(_menu));
@@ -329,9 +326,7 @@ void main() {
         final input = find.byKey(const ValueKey('composer-message-input'));
         final filters = find.ancestor(
           of: input,
-          matching: find.byWidgetPredicate(
-            (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
-          ),
+          matching: find.byWidgetPredicate((w) => w is ColorFiltered),
         );
         expect(filters, findsNothing);
         expect(
