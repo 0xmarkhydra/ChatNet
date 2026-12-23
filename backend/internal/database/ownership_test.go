@@ -32,6 +32,20 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"market_products auth r":                     "draft account data export (not mounted) copies the user's own rows",
+	"saved_custom_places auth r":                 "draft account data export (not mounted) copies the user's own rows",
+	"translation_history auth r":                 "draft account data export (not mounted) copies the user's own rows",
+	"travel_packing_items auth r":                "draft account data export (not mounted) copies the user's own rows",
+	"trusted_contacts auth r":                    "draft account data export (not mounted) copies the user's own rows",
+	"social_event_rsvps auth r":                  "draft account data export (not mounted) copies the user's own rows",
+	"market_order_reviews auth r":                "draft account data export (not mounted) copies the user's own rows",
+	"social_events auth r":                       "draft account data export (not mounted) copies the user's own rows",
+	"saved_places auth r":                        "draft account data export (not mounted) copies the user's own rows",
+	"place_reviews auth r":                       "draft account data export (not mounted) copies the user's own rows",
+	"comments auth r":                            "draft account data export (not mounted) copies the user's own rows",
+	"travel_documents auth r":                    "draft account data export (not mounted) copies the user's own rows",
+	"user_follows auth r":                        "draft account data export (not mounted) copies the user's own rows",
+	"translation_history_settings auth r":        "draft account data export (not mounted) copies the user's own rows",
 	"user_preferences internal/onesignalx r":     "push notifications use each recipient's app language",
 	"auth_sessions chat r":                       "live and trusted locations stop when the sharing session ends",
 	"conversations auth r":                       "draft account deletion (not mounted) checks groups the user still owns",
