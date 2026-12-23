@@ -166,6 +166,18 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	var conversationID, senderID int64
 	var conversationType string
 	var deleted bool
+	// Match governance's parent-before-membership lock order.
+	var parent int64
+	err = tx.QueryRow(r.Context(), `SELECT c.id FROM conversations c
+ JOIN messages m ON m.conversation_id=c.id WHERE m.id=$1 FOR SHARE OF c`, id).Scan(&parent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusForbidden, "message unavailable or not a member")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot check message pin permissions")
+		return
+	}
 	err = tx.QueryRow(r.Context(), `
 		SELECT m.conversation_id,m.user_id,c.type,m.deleted_at IS NOT NULL
 		FROM messages m
@@ -185,6 +197,14 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	if !canChangeMessagePin(conversationType) {
 		httpx.Error(w, http.StatusForbidden, "unsupported conversation type")
 		return
+	}
+	if conversationType == "group" {
+		// The parent is already locked; re-read the current settings.
+		role, cfg, err := groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, false)
+		if err != nil || !groupPermission(role, cfg, "pin") {
+			httpx.Error(w, 403, "group pin permission required")
+			return
+		}
 	}
 	if deleted && pinned {
 		httpx.Error(w, http.StatusConflict, "cannot pin a recalled message")

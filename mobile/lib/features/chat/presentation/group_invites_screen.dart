@@ -348,6 +348,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
         ? (dark ? const Color(0xFFFDBA74) : const Color(0xFF9A3412))
         : colors.onSurfaceVariant;
     return Container(
+      key: isDenied ? ValueKey('group-invites-denied-${section.name}') : null,
       padding: const EdgeInsets.all(SocoTokens.space3),
       decoration: BoxDecoration(
         color: bg,

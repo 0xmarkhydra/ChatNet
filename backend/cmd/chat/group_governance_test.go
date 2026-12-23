@@ -48,3 +48,40 @@ func TestInviteTokenHash(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailedGroupPermissions(t *testing.T) {
+	for _, policy := range []string{"everyone", "admins", "owner"} {
+		cfg := groupGovernanceSettings{WhoCanSend: policy, WhoCanEditInfo: policy, WhoCanInvite: policy, WhoCanPin: policy, WhoCanCreateChannel: policy}
+		for _, action := range []string{"send", "edit", "invite", "pin", "channel"} {
+			for _, role := range []string{"owner", "admin", "member", "outsider", ""} {
+				want := role == "owner" || (role == "admin" && policy != "owner") || (role == "member" && policy == "everyone")
+				if got := groupPermission(role, cfg, action); got != want {
+					t.Errorf("%s %s %s: got %v want %v", action, policy, role, got, want)
+				}
+			}
+		}
+	}
+}
+func TestLegacyGroupSettingsPatch(t *testing.T) {
+	cfg := groupGovernanceSettings{AdminCanInvite: true, AdminCanEditInfo: true, AdminCanApprove: true, WhoCanSend: "owner", WhoCanEditInfo: "everyone", WhoCanInvite: "everyone", WhoCanPin: "admins", WhoCanCreateChannel: "owner"}
+	yes, no := true, false
+	updated, ok := applyGroupSettings(cfg, groupSettingsPatch{AdminCanInvite: &yes, AdminCanEditInfo: &yes, RequireApproval: &yes, AdminCanApprove: &no})
+	if !ok || updated.WhoCanEditInfo != "everyone" || updated.WhoCanInvite != "everyone" || updated.WhoCanSend != "owner" || updated.WhoCanPin != "admins" || updated.WhoCanCreateChannel != "owner" || !updated.RequireApproval || updated.AdminCanApprove {
+		t.Fatalf("legacy round trip lost policy: %+v", updated)
+	}
+	updated, ok = applyGroupSettings(updated, groupSettingsPatch{AdminCanInvite: &no})
+	if !ok || updated.WhoCanInvite != "owner" || updated.AdminCanInvite {
+		t.Fatalf("legacy toggle not mapped: %+v", updated)
+	}
+	everyone, invalid := "everyone", "stranger"
+	updated, ok = applyGroupSettings(updated, groupSettingsPatch{WhoCanInvite: &everyone})
+	if !ok || !updated.AdminCanInvite {
+		t.Fatal("new policy must update legacy projection")
+	}
+	if _, ok = applyGroupSettings(cfg, groupSettingsPatch{WhoCanSend: &invalid}); ok {
+		t.Fatal("invalid policy accepted")
+	}
+	if _, ok = applyGroupSettings(cfg, groupSettingsPatch{WhoCanInvite: &everyone, AdminCanInvite: &no}); ok {
+		t.Fatal("conflicting fields accepted")
+	}
+}

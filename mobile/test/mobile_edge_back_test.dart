@@ -35,12 +35,16 @@ void main() {
               conversationKey: showConversation
                   ? const ValueKey('chat-1')
                   : null,
-              conversation: !showConversation ? null : child ?? ListView(
-                children: List.generate(
-                  40,
-                  (i) => SizedBox(height: 60, child: Text('Message $i')),
-                ),
-              ),
+              conversation: !showConversation
+                  ? null
+                  : child ??
+                        ListView(
+                          children: List.generate(
+                            40,
+                            (i) =>
+                                SizedBox(height: 60, child: Text('Message $i')),
+                          ),
+                        ),
             ),
           ),
         ),
@@ -48,13 +52,13 @@ void main() {
     );
   }
 
-  testWidgets('full width swipe previews the inbox and commits on release', (
+  testWidgets('a left edge swipe previews the inbox and commits on release', (
     tester,
   ) async {
     var backs = 0;
     await mount(tester, onBack: () => backs++);
     expect(find.byKey(inbox), findsNothing);
-    final gesture = await tester.startGesture(const Offset(140, 220));
+    final gesture = await tester.startGesture(const Offset(20, 220));
     await gesture.moveBy(const Offset(180, 0));
     await tester.pump();
     expect(tester.getTopLeft(find.byKey(panel)).dx, closeTo(180, 3));
@@ -67,18 +71,29 @@ void main() {
     expect(find.byKey(inbox), findsOneWidget);
   });
 
+  testWidgets('a swipe starting away from the left edge stays put', (
+    tester,
+  ) async {
+    var backs = 0;
+    await mount(tester, onBack: () => backs++);
+    await tester.dragFrom(const Offset(60, 220), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(backs, 0);
+    expect(tester.getTopLeft(find.byKey(panel)).dx, 0);
+  });
+
   testWidgets('short, leftward and vertical drags do not go back', (
     tester,
   ) async {
     var backs = 0;
     await mount(tester, onBack: () => backs++);
-    await tester.dragFrom(const Offset(140, 220), const Offset(25, 0));
+    await tester.dragFrom(const Offset(20, 220), const Offset(25, 0));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(panel)).dx, 0);
     expect(find.byKey(inbox), findsNothing);
     await tester.dragFrom(const Offset(230, 220), const Offset(-150, 0));
     await tester.pumpAndSettle();
-    await tester.dragFrom(const Offset(140, 400), const Offset(0, -150));
+    await tester.dragFrom(const Offset(20, 400), const Offset(0, -150));
     await tester.pumpAndSettle();
     expect(backs, 0);
   });
@@ -86,7 +101,7 @@ void main() {
   testWidgets('a cancelled pointer restores the chat', (tester) async {
     var backs = 0;
     await mount(tester, onBack: () => backs++);
-    final gesture = await tester.startGesture(const Offset(80, 220));
+    final gesture = await tester.startGesture(const Offset(20, 220));
     await gesture.moveBy(const Offset(200, 0));
     await tester.pump();
     expect(find.byKey(inbox), findsOneWidget);
@@ -110,7 +125,7 @@ void main() {
         child: const SizedBox.expand(),
       ),
     );
-    await tester.dragFrom(const Offset(100, 200), const Offset(200, 0));
+    await tester.dragFrom(const Offset(20, 200), const Offset(200, 0));
     await tester.pumpAndSettle();
     expect(drags, 1);
     expect(backs, 0);

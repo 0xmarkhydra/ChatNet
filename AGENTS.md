@@ -15,7 +15,9 @@ Read this project policy and the relevant local skills before editing code.
 **Mandatory i18n policy:** Every new or changed user-facing UI must support vi, en, zh (Simplified Chinese), ja and ko from the first PR. Use the shared typed catalogue and locale-aware formatting; never translate user data, names or filenames as UI copy. Read the internationalization section in FRONTEND_STANDARDS.md. Run `npm --prefix frontend run check:i18n` and test language switching before reporting completion. Do not increase i18n baselines or bypass the PR gate.
 
 ## Product and implementation context
-- Phase 1 delivers **Web and PWA**. Do not add native iOS/Android release work without an explicit request; preserve existing mobile source and compatibility.
+- Two product lines are active. **Web and PWA** stay supported. The **Flutter mobile app** (iOS and Android) is being rebuilt to a release candidate; the project owner approved this work on 2026-12-22. Store submission, production deployment and merging to `main` remain owner decisions.
+- The mobile app has exactly five tabs: Chat, Contacts, Explore, Feed and Profile. Do not add a tab.
+- The project owner designs the mobile UI. `docs/design/ChatNet-Mobile.figcraft` is the source of truth, and its most recent version wins. Build what it shows; do not edit the design file or invent layouts. If a screen or state is missing, stop and ask.
 - Current stack: React + TypeScript + Vite/PWA frontend; Go services, PostgreSQL and Redis backend. Inspect actual modules, APIs and configuration before choosing an approach.
 - Use the established blue-violet (indigo) brand system consistently. Optimize for compact, accessible, responsive desktop/mobile Web UX without unexpected layout shifts.
 - Preserve private/group chat, feed/social interactions, notifications, calls and translations. Never put AI provider secrets, privileged Gemini calls or server-only translation logic into client bundles.

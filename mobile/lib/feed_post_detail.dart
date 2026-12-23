@@ -11,6 +11,7 @@ import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
+import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
@@ -1333,6 +1334,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     },
                   ),
                 ],
+                // TH-04: the detail shows the whole self-thread in order.
+                FeedThreadParts(
+                  post: post,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
                 if (post['originalPost'] is Map) ...[
                   const SizedBox(height: 12),
                   Container(

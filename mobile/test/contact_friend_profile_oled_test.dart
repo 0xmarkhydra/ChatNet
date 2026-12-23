@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/presentation/contact_friend_profile_sheet.dart';
@@ -55,11 +56,11 @@ void main() {
           (decoration.border! as Border).top.color,
           dark ? SocoDarkColors.line : socoLine,
         );
-        final call = find.widgetWithIcon(IconButton, Icons.call_outlined);
+        final call = find.widgetWithIcon(IconButton, LucideIcons.phone);
         expect(tester.widget<IconButton>(call).onPressed, isNull);
         final message = find.widgetWithIcon(
           IconButton,
-          Icons.chat_bubble_outline_rounded,
+          LucideIcons.messageCircle,
         );
         await tester.tap(message);
         expect(messages, 1);

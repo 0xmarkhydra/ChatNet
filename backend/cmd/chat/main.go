@@ -189,6 +189,8 @@ func main() {
 	mux.Handle("DELETE /api/users/{id}/block", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.unblockUser)))
 	mux.Handle("POST /api/users/{id}/report", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reportUser)))
 	mux.Handle("GET /api/preferences", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPreferences)))
+	mux.Handle("GET /api/preferences/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getNotificationPreferences)))
+	mux.Handle("PUT /api/preferences/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putNotificationPreferences)))
 	mux.Handle("PUT /api/preferences", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updatePreferences)))
 	mux.Handle("GET /api/preferences/translation", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getTranslationPreferences)))
 	mux.Handle("PUT /api/preferences/translation", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateTranslationPreferences)))
@@ -253,6 +255,7 @@ func main() {
 	mux.Handle("GET /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupMembers)))
 	mux.Handle("POST /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addGroupMembers)))
 	mux.Handle("PATCH /api/conversations/{id}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroupMemberRole)))
+	mux.Handle("PUT /api/conversations/{id}/members/{userId}/nickname", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setGroupNickname)))
 	mux.Handle("DELETE /api/conversations/{id}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.removeGroupMember)))
 	mux.Handle("GET /api/conversations/{id}/group-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getGroupSettings)))
 	mux.Handle("PATCH /api/conversations/{id}/group-settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.patchGroupSettings)))
@@ -1424,6 +1427,16 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
+		return
+	}
+
 	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
 		return
 	}
@@ -1610,6 +1623,27 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.guardPlaintextDuringMLS(w, r, tx, conversationID) {
+		return
+	}
+	var membership int64
+	if err := tx.QueryRow(r.Context(), `
+		SELECT conversation_id FROM conversation_members
+		WHERE conversation_id=$1 AND user_id=$2 FOR SHARE
+	`, conversationID, claims.UserID).Scan(&membership); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		} else {
+			httpx.Error(w, http.StatusInternalServerError, "cannot verify conversation membership")
+		}
+		return
+	}
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
 		return
 	}
 	if err := tx.QueryRow(r.Context(), `
@@ -2068,31 +2102,31 @@ func (s *server) sendPushAsync(userIDs []int64, notification onesignalx.Notifica
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-
-		rows, err := s.db.Query(ctx, `
-			SELECT subscription_id::text
-			FROM push_subscriptions
-			WHERE user_id = ANY($1::bigint[])
-			ORDER BY updated_at DESC`, userIDs)
-		if err != nil {
-			log.Printf("load push subscriptions failed: %v", err)
-			return
-		}
-		defer rows.Close()
-
-		subscriptionIDs := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				subscriptionIDs = append(subscriptionIDs, id)
+		var category onesignalx.Category
+		switch notification.Data["type"] {
+		case "friend.request", "friend.accepted":
+			category = onesignalx.FriendRequests
+		case "conversation.created", "group.activity", "group.member.added", "group.member.removed":
+			category = onesignalx.GroupMessages
+		case "message":
+			id, ok := notification.Data["conversationId"].(int64)
+			if !ok {
+				return
 			}
-		}
-		if len(subscriptionIDs) == 0 {
+			var roomType string
+			if err := s.db.QueryRow(ctx, `SELECT type FROM conversations WHERE id=$1`, id).Scan(&roomType); err != nil {
+				log.Printf("cannot classify push notification: %T", err)
+				return
+			}
+			category = onesignalx.DirectMessages
+			if roomType == "group" {
+				category = onesignalx.GroupMessages
+			}
+		default:
 			return
 		}
-
-		if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, notification); err != nil {
-			log.Printf("onesignal notification failed: %v", err)
+		if err := s.push.SendForUsers(ctx, s.db, userIDs, category, notification); err != nil {
+			log.Printf("chat push notification failed: %T", err)
 		}
 	}()
 }

@@ -113,11 +113,20 @@ void main() {
       expect(find.byKey(const ValueKey('post-comment-10')), findsOneWidget);
       expect(find.text('Bình luận khác'), findsNothing);
       expect(find.byKey(const ValueKey('comment-detail-page')), findsOneWidget);
-      expect(find.byKey(const ValueKey('post-detail-original-article')), findsOneWidget);
-      expect(find.byKey(const ValueKey('post-detail-focus-comment')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('post-detail-original-article')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('post-detail-focus-comment')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('post-detail-reactions')), findsNothing);
       expect(find.byKey(const ValueKey('comment-detail-sort')), findsNothing);
-      expect(find.byKey(const ValueKey('comment-detail-reactions')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('comment-detail-reactions')),
+        findsOneWidget,
+      );
       expect(find.text('Phương Thảo'), findsOneWidget);
       expect(find.text('Trả lời @thao'), findsOneWidget);
       expect(
@@ -170,10 +179,7 @@ void main() {
         find.byKey(const PageStorageKey('post-detail-comment-12')),
         findsOneWidget,
       );
-      expect(
-        find.text('Đồng ý', findRichText: true),
-        findsOneWidget,
-      );
+      expect(find.text('Đồng ý', findRichText: true), findsOneWidget);
       await tester.tap(back);
       await tester.pumpAndSettle();
       expect(
@@ -213,9 +219,17 @@ void main() {
         ),
       );
       final second = find.byKey(const ValueKey('feed-media-1'));
-      expect(find.byKey(const ValueKey('feed-media-0')), findsOneWidget);
-      expect(second, findsOneWidget);
-      expect(find.byKey(const ValueKey('feed-media-2')), findsOneWidget);
+      // TH-01: every carousel slide carries its own position pill.
+      expect(find.text('1/3'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('feed-media-counter-0')),
+        findsOneWidget,
+      );
+      tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position
+          .jumpTo(340);
+      await tester.pumpAndSettle();
       await tester.tap(second);
       await tester.pumpAndSettle();
       final image = find.byKey(const ValueKey('feed-gallery-image-1'));

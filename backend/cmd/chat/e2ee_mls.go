@@ -304,6 +304,17 @@ func (s *server) publishMLSEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if input.EventType == "application" {
+		allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+		if err != nil {
+			httpx.Error(w, 503, "cannot verify send permission")
+			return
+		}
+		if !allowed {
+			httpx.Error(w, 403, "group send permission required")
+			return
+		}
+	}
 	if conversationType == "direct" && (input.EventType != "application" || currentEpoch != 1) {
 		httpx.Error(w, http.StatusConflict, "direct MLS pilot permits only applications after atomic bootstrap")
 		return

@@ -6,7 +6,7 @@
 
 - Đọc [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) (nguồn chuẩn token và ngôn ngữ thiết kế), [FLUTTER_STRUCTURE.md](FLUTTER_STRUCTURE.md), [AGENT_FILE_OWNERSHIP.md](AGENT_FILE_OWNERSHIP.md) và [PROMPT_JS_TO_DART.md](../../mobile/PROMPT_JS_TO_DART.md) trước khi chuyển đổi giao diện.
 - Tài liệu này quy định cách triển khai Design System trên Flutter; PROMPT_JS_TO_DART quy định quy trình chuyển đổi và chứng minh parity. Không thay thế hợp đồng backend, quy tắc kiến trúc hay quy tắc bảo mật.
-- Thiết kế đã được chủ repo duyệt và Penpot là chuẩn đối chiếu; nếu khác token chung, ghi rõ variant đã duyệt. Không lấy ảnh làm lý do suy đoán khi có source/computed style.
+- Chuẩn đối chiếu cho Flutter là `docs/design/ChatNet-Mobile.figcraft`, bản sửa gần nhất, do chủ dự án thiết kế; nếu khác token chung, ghi rõ variant đã duyệt. Không lấy ảnh làm lý do suy đoán khi có source/computed style.
 - Web dùng React, Tailwind v4, shadcn/ui source-owned và lucide-react. Flutter dùng widget native; không nhúng WebView hoặc sao chép JSX/CSS để giả lập native UI.
 
 ## 2. Stack UI và icon đích
@@ -39,7 +39,7 @@ Nguồn giá trị là DESIGN_SYSTEM.md và token Web thực tế tại frontend
 | page | 20 |
 | display | 24 |
 
-- Font hệ thống có fallback tiếng Việt; không giả định SF Pro Text tồn tại trên Android/Windows. Weight body 400, label 500–600, section 600–700, page 700. Line-height tight 1.25, normal 1.5, relaxed 1.65 theo vai trò. Không lạm dụng weight 800+.
+- Font app là Be Vietnam Pro theo thiết kế FigCraft DS-12 (đóng gói tại `mobile/assets/fonts/`, weight 400/500/600/700); chữ Trung/Nhật/Hàn dùng font hệ thống fallback. Không giả định SF Pro Text tồn tại trên Android/Windows. Weight body 400, label 500–600, section 600–700, page 700. Line-height tight 1.25, normal 1.5, relaxed 1.65 theo vai trò. Không lạm dụng weight 800+.
 - UI Mobile mặc định compact/balanced theo thiết kế; tiêu đề trang chi tiết Feed dùng variant section 18, nội dung bài viết/bình luận body 14, metadata 12 theo hướng điều chỉnh đã thống nhất. Các variant được duyệt không làm thay đổi scale toàn cục. Tôn trọng TextScaler và accessibility; không ép tắt text scaling. Không tạo font/size cục bộ để vá overflow.
 - Spacing = 4/8/12/16/20/24/32. Gutter thường 16; Feed full-bleed và các layout đã duyệt có thể dùng variant riêng. Radius sm/md/lg/xl = 8/12/16/22. Control sm/md/touch = 36/40/44; 36 dành cho density desktop, không giảm vùng chạm mobile.
 - Semantic color: primary, supporting accent, canvas, surface, text, muted, border, success, warning, danger, info và reaction. Đối chiếu reaction-like Web (#ee416a) và background token tương ứng; không thay reaction bằng primary. Dark mode chỉ triển khai theo theme semantic đã duyệt, không đảo màu từng widget.

@@ -93,8 +93,12 @@ func validGroupActivity(v *newGroupActivity) bool {
 	return true
 }
 
-// Lock membership for the whole write, so removing a member cannot race a creation/vote.
+// Lock the parent before membership, matching governance and pin writes.
 func groupActivityMemberTx(ctx context.Context, tx pgx.Tx, conversationID, userID int64) error {
+	var parent int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM conversations WHERE id=$1 AND type='group' FOR SHARE`, conversationID).Scan(&parent); err != nil {
+		return err
+	}
 	var role string
 	return tx.QueryRow(ctx, `SELECT cm.role FROM conversation_members cm
         JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
@@ -244,8 +248,13 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if err := groupActivityMemberTx(r.Context(), tx, id, claims.UserID); err != nil {
-		httpx.Error(w, 403, "not a group member")
+	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
+	if err != nil || !groupPermission(role, cfg, "send") {
+		httpx.Error(w, 403, "group send permission required")
+		return
+	}
+	if body.Pin && !groupPermission(role, cfg, "pin") {
+		httpx.Error(w, 403, "group pin permission required")
 		return
 	}
 	if body.Options == nil {
@@ -281,8 +290,7 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 201, map[string]any{"activityId": activityID})
 }
 
-// Every group member may pin or unpin an activity. Pins are shared by the group,
-// whereas the activity content itself stays immutable.
+// Activity pins follow the group's pin permission. The activity content stays immutable.
 func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	conversationID, ok := parseID(w, r.PathValue("id"))
@@ -299,8 +307,9 @@ func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if err = groupActivityMemberTx(r.Context(), tx, conversationID, claims.UserID); err != nil {
-		httpx.Error(w, 403, "not a group member")
+	role, cfg, err := groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, true)
+	if err != nil || !groupPermission(role, cfg, "pin") {
+		httpx.Error(w, 403, "group pin permission required")
 		return
 	}
 	var previous *time.Time
@@ -323,7 +332,7 @@ func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 	if changed {
 		_, err = tx.Exec(r.Context(), `UPDATE group_activities
             SET pinned_at=CASE WHEN $2::boolean THEN NOW() ELSE NULL END,
-                pinned_by=CASE WHEN $2::boolean THEN $3 ELSE NULL END
+                pinned_by=CASE WHEN $2::boolean THEN $3::bigint ELSE NULL END
             WHERE id=$1`, activityID, pin, claims.UserID)
 		if err != nil {
 			httpx.Error(w, 500, "cannot change activity pin")

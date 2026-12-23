@@ -82,6 +82,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-invite-create')), findsNothing);
-    expect(find.textContaining('quyền'), findsWidgets);
+    expect(
+      find.text(
+        'Chỉ trưởng nhóm hoặc phó nhóm được quản lý link mời và yêu cầu vào nhóm.',
+      ),
+      findsWidgets,
+    );
   });
 }

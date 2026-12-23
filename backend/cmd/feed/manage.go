@@ -80,6 +80,10 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 		}
 		return
 	}
+	if err := s.attachThreadParts(r.Context(), &p); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("comments") == "none" {
 		var count int
 		if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL, p.ID, uid).Scan(&count); err != nil {

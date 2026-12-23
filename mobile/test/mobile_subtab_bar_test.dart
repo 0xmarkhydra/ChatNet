@@ -351,8 +351,8 @@ void main() {
       final overview = key('explore-compact-all');
       final search = key('explore-compact-search');
       final strip = key('explore-fixed-tabs');
-      // IA-001: Khám phá is a bottom tab, so it shows the market entry and
-      // no back button.
+      // IA-001: Khám phá is a bottom tab, so its overview shows the market
+      // tile and no back button.
       final back = key('explore-back');
       final market = key('explore-market');
       final people = key('explore-scroll-people');

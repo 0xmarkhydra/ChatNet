@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'core/theme/sovo_colors.dart';
 
 import 'chat_mentions.dart';
 
@@ -21,7 +22,7 @@ class ChatMentionText extends StatelessWidget {
 
   static final _urlPattern = RegExp(r'https?://[^\s<>"]+');
 
-  List<InlineSpan> _plainOrLinks(String raw) {
+  List<InlineSpan> _plainOrLinks(String raw, Color link) {
     final children = <InlineSpan>[];
     var index = 0;
     for (final match in _urlPattern.allMatches(raw)) {
@@ -31,6 +32,7 @@ class ChatMentionText extends StatelessWidget {
       final url = match.group(0)!;
       children.add(
         _inlineAction(
+          link: link,
           text: url,
           hint: 'Mở liên kết $url',
           onTap: () async {
@@ -53,6 +55,7 @@ class ChatMentionText extends StatelessWidget {
   }
 
   InlineSpan _inlineAction({
+    required Color link,
     required String text,
     required String hint,
     required VoidCallback onTap,
@@ -70,15 +73,13 @@ class ChatMentionText extends StatelessWidget {
             text,
             style: style.copyWith(
               fontWeight: FontWeight.w700,
-              color: style.color == Colors.white
-                  ? Colors.white
-                  : const Color(0xFF3164E8),
+              color: style.color == Colors.white ? Colors.white : link,
               decoration: underline
                   ? TextDecoration.underline
                   : TextDecoration.none,
               decorationColor: style.color == Colors.white
                   ? Colors.white
-                  : const Color(0xFF3164E8),
+                  : link,
             ),
           ),
         ),
@@ -88,6 +89,9 @@ class ChatMentionText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final link = context.sovo.isDark
+        ? context.sovo.accent
+        : const Color(0xFF3164E8);
     final children = <InlineSpan>[];
     for (final part in splitMessageMentions(text, members)) {
       if (part.isMention) {
@@ -106,6 +110,7 @@ class ChatMentionText extends StatelessWidget {
         } else {
           children.add(
             _inlineAction(
+              link: link,
               text: part.text,
               hint: 'Xem hồ sơ @${candidate.username}',
               onTap: () => onMemberTap!(candidate),
@@ -113,9 +118,13 @@ class ChatMentionText extends StatelessWidget {
           );
         }
       } else {
-        children.addAll(_plainOrLinks(part.text));
+        children.addAll(_plainOrLinks(part.text, link));
       }
     }
-    return Text.rich(TextSpan(children: children), style: style);
+    return Text.rich(
+      TextSpan(children: children),
+      style: style,
+      textWidthBasis: TextWidthBasis.longestLine,
+    );
   }
 }

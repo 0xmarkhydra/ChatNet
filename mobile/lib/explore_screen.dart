@@ -924,7 +924,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       children: [
         Text(tr(context, 'explore.scanHint'), style: TextStyle(color: muted)),
         const SizedBox(height: 12),
-        const Icon(Icons.radar_rounded, color: purple, size: 68),
+        const AppIcon(LucideIcons.radar, color: purple, size: 68),
         const SizedBox(height: 12),
         _link(tr(context, 'explore.scan'), _scanNearby),
       ],
@@ -964,7 +964,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ExploreCategory.interpretation,
             tr(context, 'calls.ambientTab'),
             tr(context, 'calls.ambientTitle'),
-            Icons.translate_rounded,
+            LucideIcons.languages,
           ),
         ])
           ListTile(
@@ -973,7 +973,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             leading: Icon(item.$4, color: purple),
             title: Text(item.$2),
             subtitle: Text(item.$3),
-            trailing: const Icon(Icons.arrow_forward, size: 16),
+            trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: () => _select(item.$1),
           ),
         if (widget.onOpenMarket case final openMarket?)
@@ -1478,6 +1478,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     ];
     return Padding(
+      key: const ValueKey('explore-quick-tiles'),
       padding: const EdgeInsets.only(top: 12),
       child: Row(
         spacing: 8,

@@ -198,9 +198,9 @@ func (s *server) createGroupChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	role, _, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || role != "owner" {
-		httpx.Error(w, 403, "only group owner can create channels")
+	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
+	if err != nil || !groupPermission(role, cfg, "channel") {
+		httpx.Error(w, 403, "group channel creation permission required")
 		return
 	}
 	var locked int64
@@ -264,7 +264,7 @@ func (s *server) mutateGroupChannel(w http.ResponseWriter, r *http.Request, remo
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !groupPermission(role, cfg, "edit") {
+	if err != nil || !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}

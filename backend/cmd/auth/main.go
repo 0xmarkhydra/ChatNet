@@ -48,6 +48,7 @@ type server struct {
 	redis          *redis.Client
 	limiter        ratelimit.Limiter
 	jwtSecret      string
+	totpKey        []byte
 	otpPepper      string
 	emailFrom      string
 	resendKey      string
@@ -102,6 +103,7 @@ func main() {
 		redis:          rdb,
 		limiter:        ratelimit.Limiter{Redis: rdb},
 		jwtSecret:      jwtSecret,
+		totpKey:        parseTwoFactorKey(config.Env("CHATNET_TOTP_ENCRYPTION_KEY", "")),
 		otpPepper:      config.Env("OTP_PEPPER", jwtSecret),
 		emailFrom:      config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
 		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
@@ -118,6 +120,15 @@ func main() {
 	mux.HandleFunc("POST /api/auth/email/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/email/resend", s.registerResend)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
+	mux.Handle("GET /api/auth/2fa", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorStatus)))
+	mux.Handle("GET /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPasswordStatus)))
+	mux.Handle("POST /api/auth/password/code", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.sendPasswordChangeCode)))
+	mux.Handle("PUT /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putPassword)))
+	mux.Handle("POST /api/auth/2fa/setup", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorSetup)))
+	mux.Handle("POST /api/auth/2fa/enable", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorEnable)))
+	mux.Handle("POST /api/auth/2fa/recovery-codes", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorRecovery)))
+	mux.Handle("POST /api/auth/2fa/disable", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorDisable)))
 	mux.HandleFunc("POST /api/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)
@@ -454,7 +465,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.startSession(w, r, u, http.StatusOK)
+	s.startSession(w, r, u, http.StatusOK, hash)
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {

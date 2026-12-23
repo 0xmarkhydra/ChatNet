@@ -53,6 +53,9 @@ type travelPassport struct {
 	CurrentTrip      *travelTrip        `json:"currentTrip"`
 	Badges           []string           `json:"badges"`
 	BadgeLevels      []travelBadgeLevel `json:"badgeLevels"`
+	BadgeProgress    []travelBadge      `json:"badgeProgress,omitempty"`
+	Level            *travelLevel       `json:"level,omitempty"`
+	PinnedBadge      string             `json:"pinnedBadge,omitempty"`
 }
 
 func travelInt(n int) *int { return &n }
@@ -128,11 +131,12 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var userID int64
 	var visibility string
+	var pinned *string
 	err = tx.QueryRow(ctx, `
- SELECT u.id,COALESCE(t.visibility,'counts') FROM users u
+ SELECT u.id,COALESCE(t.visibility,'counts'),t.pinned_badge FROM users u
  LEFT JOIN travel_passport_settings t ON t.user_id=u.id
  WHERE u.username=$1 AND NOT EXISTS (SELECT 1 FROM user_blocks b
- WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility)
+ WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility, &pinned)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "profile not found")
 		return
@@ -287,6 +291,25 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	if details && out.Badges == nil {
 		out.Badges = travelBadges(0, 0, trips)
+	}
+	if details {
+		// Food check-ins need no geography, so the badge counts even when
+		// boundaries are unavailable.
+		food, err := travelFoodPosts(ctx, tx, userID, claims.UserID)
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+		out.BadgeProgress = travelBadgeProgress(out.Provinces, out.Countries, food)
+		level := travelLevelFor(out.BadgeProgress)
+		out.Level = &level
+		if pinned != nil {
+			for _, b := range out.BadgeProgress {
+				if b.ID == *pinned && b.Unlocked {
+					out.PinnedBadge = b.ID
+				}
+			}
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		httpx.Error(w, 503, "travel passport unavailable")
