@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'sovo_font.dart';
+
 /// Label style for the light and dark button themes.
 ///
 /// Both themes must give each button theme the same kind of text style: when
@@ -7,7 +9,12 @@ import 'package:flutter/material.dart';
 /// Material's default (`inherit: false`), animating between light and dark
 /// fails with "Failed to interpolate TextStyles with different inherit
 /// values".
-const socoButtonLabel = TextStyle(fontWeight: FontWeight.w700);
+/// It names the family itself because a button text style replaces the
+/// theme's text style instead of inheriting from it.
+const socoButtonLabel = TextStyle(
+  fontFamily: kSovoFontFamily,
+  fontWeight: FontWeight.w700,
+);
 
 /// Sovo design scale, aligned with frontend/src/styles/soco-theme.css.
 abstract final class SocoTokens {

@@ -146,13 +146,28 @@ void main() {
           final tab = find.byKey(ValueKey('nav-$name'));
           expect(
             find.descendant(of: tab, matching: find.byType(Text)),
-            // Only the unread badge; the dock has no captions.
+            // One caption per tab, plus the unread badge on chat.
             name == 'chat'
-                ? findsOneWidget
+                ? findsNWidgets(2)
                 : name == 'profile'
                 ? anything
-                : findsNothing,
+                : findsOneWidget,
           );
+          // The caption stays inside the 64px capsule, even at 160% text.
+          final caption = find.descendant(
+            of: tab,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  (w.key as ValueKey<String>?)?.value.startsWith(
+                        'nav-label-',
+                      ) ==
+                      true,
+            ),
+          );
+          expect(caption, findsOneWidget, reason: name);
+          final box = tester.getRect(find.byKey(_capsule));
+          expect(tester.getRect(caption).bottom, lessThanOrEqualTo(box.bottom));
           expect(tester.getSize(tab).height, greaterThanOrEqualTo(44));
           expect(tester.getSize(tab).width, greaterThanOrEqualTo(44));
         }

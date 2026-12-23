@@ -2,6 +2,7 @@ import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 export 'core/theme/sovo_colors.dart';
 
@@ -55,7 +56,7 @@ ThemeData buildSocoTheme() {
       outline: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
-    fontFamily: 'Nunito',
+    fontFamily: kSovoFontFamily,
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,
