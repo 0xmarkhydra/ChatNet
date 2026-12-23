@@ -254,6 +254,9 @@ var accountDeletionSQL string
 //go:embed migrations/081_split_saved_places.sql
 var splitSavedPlacesSQL string
 
+//go:embed migrations/082_travel_collection_visibility.sql
+var travelCollectionVisibilitySQL string
+
 //go:embed migrations/083_market_product_details.sql
 var marketProductDetailsSQL string
 
@@ -513,6 +516,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, splitSavedPlacesSQL); err != nil {
 		return fmt.Errorf("migration 081 split saved places: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelCollectionVisibilitySQL); err != nil {
+		return fmt.Errorf("migration 082 travel collection visibility: %w", err)
 	}
 	if _, err = tx.Exec(ctx, marketProductDetailsSQL); err != nil {
 		return fmt.Errorf("migration 083 marketplace product details: %w", err)

@@ -66,6 +66,7 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 	mount("GET /api/feed/travel/me/visited", s.travelVisited)
 	mount("GET /api/feed/travel/me/annual", s.travelAnnual)
 	mount("GET /api/feed/travel/passports/{username}/collections", s.travelCollections)
+	mount("GET /api/feed/travel/me/collections", s.myTravelCollections)
 	mount("GET /api/feed/travel/passports/{username}/collections/{id}/items", s.travelCollectionItems)
 	mount("PUT /api/feed/travel/me/collections/{id}", s.travelCollectionWrite)
 	mount("DELETE /api/feed/travel/me/collections/{id}", s.travelCollectionWrite)

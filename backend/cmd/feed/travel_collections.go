@@ -16,9 +16,14 @@ import (
 )
 
 type travelCollection struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Shared bool   `json:"shared"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Shared        bool   `json:"shared"`
+	Visibility    string `json:"visibility"`
+	GroupID       *int64 `json:"groupId,omitempty"`
+	PlaceCount    int64  `json:"placeCount"`
+	OwnerID       int64  `json:"ownerId"`
+	OwnerUsername string `json:"ownerUsername"`
 }
 type travelCollectionItem struct {
 	ID        string  `json:"id"`
@@ -90,10 +95,7 @@ func (s *server) travelCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT c.id::text,c.title,c.shared FROM travel_collections c JOIN users u ON u.id=c.user_id
- WHERE u.username=$1 AND (u.id=$2 OR c.shared)
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))
- AND ($3::uuid IS NULL OR c.id>$3::uuid) ORDER BY c.id LIMIT 51`, strings.ToLower(strings.TrimSpace(r.PathValue("username"))), claims.UserID, after)
+	rows, err := s.db.Query(ctx, collectionSelect+` WHERE u.username=$1 AND `+collectionAccessSQL+` AND ($3::uuid IS NULL OR c.id>$3::uuid) ORDER BY c.id LIMIT 51`, strings.ToLower(strings.TrimSpace(r.PathValue("username"))), claims.UserID, after)
 	if err != nil {
 		travelWriteError(w, err)
 		return
@@ -101,8 +103,8 @@ func (s *server) travelCollections(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := []travelCollection{}
 	for rows.Next() {
-		var c travelCollection
-		if err = rows.Scan(&c.ID, &c.Title, &c.Shared); err != nil {
+		c, scanErr := scanTravelCollection(rows)
+		if err = scanErr; err != nil {
 			travelWriteError(w, err)
 			return
 		}
@@ -147,19 +149,26 @@ func (s *server) travelCollectionWrite(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	var c travelCollection
-	if !travelDecode(w, r, &c) {
+	var in collectionWriteInput
+	if !travelDecode(w, r, &in) {
 		return
 	}
-	c.Title = strings.TrimSpace(c.Title)
-	if (c.ID != "" && c.ID != id) || !validTravelText(c.Title, 120) {
+	in.Title = strings.TrimSpace(in.Title)
+	if (in.ID != "" && in.ID != id) || !validTravelText(in.Title, 120) {
 		httpx.Error(w, 400, "invalid collection")
 		return
 	}
-	c.ID = id
-	_, err := s.db.Exec(ctx, `INSERT INTO travel_collections(user_id,id,title,shared) VALUES($1,$2,$3,$4)
- ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,shared=EXCLUDED.shared`, claims.UserID, id, c.Title, c.Shared)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		travelWriteError(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	c, ok := s.writeTravelCollectionScope(ctx, tx, w, claims.UserID, id, in)
+	if !ok {
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
 		return
 	}
@@ -196,8 +205,7 @@ func (s *server) travelCollectionItems(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var owner int64
 	err = tx.QueryRow(ctx, `SELECT c.user_id FROM travel_collections c JOIN users u ON u.id=c.user_id
- WHERE u.username=$1 AND c.id=$3 AND (c.user_id=$2 OR c.shared)
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, strings.ToLower(strings.TrimSpace(r.PathValue("username"))), claims.UserID, id).Scan(&owner)
+ WHERE u.username=$1 AND c.id=$3 AND `+collectionAccessSQL, strings.ToLower(strings.TrimSpace(r.PathValue("username"))), claims.UserID, id).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "collection not found")
 		return
