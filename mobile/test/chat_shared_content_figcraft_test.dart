@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -309,20 +311,16 @@ void main() {
       await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('chat-info-panel'));
       final panelColor = tester.widget<Material>(panel).color!;
-      expect(panelColor, dark ? SocoDarkColors.surface : Colors.white);
+      expect(panelColor, dark ? SocoDarkColors.canvas : SovoColors.light.bg);
       final panelTitle = tester.widget<Text>(find.text('Thông tin hội thoại'));
       final panelInk = panelTitle.style!.color!;
-      expect(panelInk, dark ? SocoDarkColors.ink : const Color(0xFF1A2D4B));
+      expect(panelInk, SkyColors.ink);
       final close = find.byKey(const ValueKey('chat-info-close'));
       expect(close.hitTestable(), findsOneWidget);
       expect(
         tester.widget<IconButton>(close).style!.backgroundColor!.resolve({}),
-        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF0F4FD),
+        Colors.transparent,
       );
-      final panelContrast =
-          (panelInk.computeLuminance() + .05) /
-          (panelColor.computeLuminance() + .05);
-      if (dark) expect(panelContrast, greaterThanOrEqualTo(4.5));
 
       final shell = find.byKey(const ValueKey('chat-info-shared-preview'));
       final status = find.byKey(

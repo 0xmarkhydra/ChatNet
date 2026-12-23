@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 
@@ -31,22 +32,21 @@ void main() {
       final primary = find.byKey(const ValueKey('composer-primary-action'));
       final media = find.byKey(const ValueKey('composer-quick-media'));
       final field = tester.widget<TextField>(input);
-      final scheme = Theme.of(tester.element(input)).colorScheme;
       expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
-      expect(tester.getSize(primary).height, greaterThanOrEqualTo(44));
-      expect(field.decoration!.fillColor, scheme.surface);
+      expect(primary, findsNothing);
+      expect(field.decoration!.fillColor, SovoColors.light.surface2);
       final focusBorder = field.decoration!.focusedBorder as OutlineInputBorder;
       expect(focusBorder.borderSide, BorderSide.none);
-      expect(media, findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('composer-voice-action')),
-        width < 340 ? findsNothing : findsOneWidget,
-      );
+      expect(media, width < 340 ? findsNothing : findsOneWidget);
+      final voice = find.byKey(const ValueKey('composer-voice-action'));
+      expect(voice, findsOneWidget);
 
       const text = 'Tin nhắn thử giao diện';
       await tester.enterText(input, text);
       await tester.pumpAndSettle();
       expect(media, findsNothing);
+      expect(voice, findsNothing);
+      expect(tester.getSize(primary).height, greaterThanOrEqualTo(44));
       final send = tester.widget<IconButton>(primary);
       expect(send.style!.backgroundColor!.resolve({}), Colors.transparent);
       expect(send.tooltip, 'Gửi tin nhắn');

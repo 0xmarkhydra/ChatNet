@@ -139,7 +139,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('rail-room-2')));
         await tester.pumpAndSettle();
         const colors = {
-          'default': Color(0xFFF0F2F5),
+          'default': Color(0xFFF4F6FC),
           'blue': Color(0xFFDCECFF),
           'green': Color(0xFFDCEEE2),
           'rose': Color(0xFFF9E3EB),

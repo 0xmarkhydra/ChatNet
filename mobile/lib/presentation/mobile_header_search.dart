@@ -12,19 +12,25 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
+    this.color,
   });
 
   final VoidCallback onPressed;
   final bool back;
+
+  /// Icon colour on a scene; the accent colour elsewhere.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr(context, back ? 'common.close' : 'common.search'),
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      foregroundColor: Theme.of(context).brightness == Brightness.dark
-          ? SocoDarkColors.accentText
-          : socoBlue,
+      foregroundColor:
+          color ??
+          (Theme.of(context).brightness == Brightness.dark
+              ? SocoDarkColors.accentText
+              : socoBlue),
       backgroundColor: Colors.transparent,
       hoverColor: Theme.of(context).brightness == Brightness.dark
           ? SocoDarkColors.surfaceSoft

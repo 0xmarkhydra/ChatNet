@@ -137,10 +137,8 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
           builder: (context, _) {
             final progress = hasConversation ? _progress.value : 0.0;
             return ClipRect(
-              // The inbox scene continues behind the status bar.
-              clipper: SkySlotClipper(
-                hasConversation ? 0 : skyTopInset(context),
-              ),
+              // Both scenes continue behind the status bar.
+              clipper: SkySlotClipper(skyTopInset(context)),
               child: Stack(
                 fit: StackFit.expand,
                 children: [

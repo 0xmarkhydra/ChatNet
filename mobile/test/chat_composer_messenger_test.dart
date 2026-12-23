@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/theme.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 
 import 'support/chat_gesture_harness.dart';
 import 'support/light_theme.dart';
@@ -10,12 +10,10 @@ const _plus = ValueKey('composer-plus-action');
 const _media = ValueKey('composer-quick-media');
 const _voice = ValueKey('composer-voice-action');
 const _file = ValueKey('composer-file-action');
-const _expand = ValueKey('composer-expand-actions');
+const _send = ValueKey('composer-primary-action');
 
 void main() {
-  testWidgets('composer is a slim borderless pill on the chat background', (
-    tester,
-  ) async {
+  testWidgets('composer is a filled field on a surface bar', (tester) async {
     useLightTheme();
     final api = RecordingApi();
     await openChat(tester, api);
@@ -24,68 +22,43 @@ void main() {
       find.byKey(const ValueKey('conversation-composer')),
     );
     final decoration = bar.decoration! as BoxDecoration;
-    expect(decoration.color, const Color(0xFFF0F2F5));
-    expect(decoration.border, isNull);
+    expect(decoration.color, SovoColors.light.surface);
     expect(decoration.boxShadow, isNull);
 
     final field = tester.widget<TextField>(find.byKey(_input));
     final border = field.decoration!.focusedBorder! as OutlineInputBorder;
     expect(border.borderSide, BorderSide.none);
-    expect(field.decoration!.fillColor, Colors.white);
+    expect(field.decoration!.fillColor, SovoColors.light.surface2);
     expect(tester.getSize(find.byKey(_input)).height, 44);
 
     final plus = tester.widget<IconButton>(find.byKey(_plus));
-    expect(plus.style!.backgroundColor!.resolve({}), socoSoftBlue);
+    expect(plus.style!.backgroundColor!.resolve({}), Colors.transparent);
     expect(find.byKey(_media), findsOneWidget);
     expect(find.byKey(_voice), findsOneWidget);
     expect(find.byKey(_file), findsNothing);
     await closeChat(tester);
   });
 
-  testWidgets('typing folds the actions behind a chevron that reopens them', (
+  testWidgets('a draft shows send and gives the photo slot to the text', (
     tester,
   ) async {
     final api = RecordingApi();
     await openChat(tester, api);
-    expect(find.byKey(_expand), findsNothing);
     final idle = tester.getSize(find.byKey(_input)).width;
+    expect(find.byKey(_send), findsNothing);
 
     await tester.enterText(find.byKey(_input), 'chào');
     await tester.pumpAndSettle();
-    for (final key in [_plus, _media, _voice]) {
-      expect(find.byKey(key), findsNothing);
-    }
-    expect(tester.getSize(find.byKey(_input)).width, greaterThan(idle + 60));
-
-    await tester.tap(find.byKey(_expand));
-    await tester.pumpAndSettle();
-    for (final key in [_plus, _media, _voice]) {
-      expect(find.byKey(key), findsOneWidget);
-    }
-    expect(find.byKey(_expand), findsNothing);
-
-    await tester.enterText(find.byKey(_input), 'chào bạn');
-    await tester.pumpAndSettle();
-    expect(find.byKey(_expand), findsOneWidget);
+    expect(find.byKey(_plus), findsOneWidget);
+    expect(find.byKey(_send), findsOneWidget);
     expect(find.byKey(_media), findsNothing);
-    await closeChat(tester);
-  });
+    expect(find.byKey(_voice), findsNothing);
+    expect(tester.getSize(find.byKey(_input)).width, idle);
 
-  testWidgets('sending folds reopened actions while the keyboard stays', (
-    tester,
-  ) async {
-    final api = RecordingApi();
-    await openChat(tester, api);
-    await tester.tap(find.byKey(_input));
-    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-    await tester.enterText(find.byKey(_input), 'chào');
+    await tester.tap(find.byKey(_send));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(_expand));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('composer-primary-action')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(_expand), findsOneWidget);
-    expect(find.byKey(_media), findsNothing);
+    expect(find.byKey(_send), findsNothing);
+    expect(find.byKey(_voice), findsOneWidget);
     await closeChat(tester);
   });
 }

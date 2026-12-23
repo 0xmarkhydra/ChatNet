@@ -21,16 +21,14 @@ void main() {
       expect(tester.getSize(find.byKey(_input)).width, greaterThan(130));
       expect(
         find.byKey(const ValueKey('composer-quick-media')),
-        findsOneWidget,
+        width >= 340 ? findsOneWidget : findsNothing,
       );
-      expect(find.byKey(_voice), width >= 340 ? findsOneWidget : findsNothing);
+      expect(find.byKey(_voice), findsOneWidget);
       await closeChat(tester);
     });
   }
 
-  testWidgets('a long bubble takes at most 48% of the chat width', (
-    tester,
-  ) async {
+  testWidgets('a long bubble stays within 280 px', (tester) async {
     final api = RecordingApi();
     final long = List.filled(30, 'dài dòng').join(' ');
     final start = DateTime(2026, 1, 12, 9);
@@ -52,7 +50,7 @@ void main() {
       );
       expect(boxes, findsWidgets);
       for (final box in boxes.evaluate()) {
-        expect(box.size!.width, lessThanOrEqualTo(390 * .48 + .01));
+        expect(box.size!.width, lessThanOrEqualTo(280));
       }
     }
     await closeChat(tester);
@@ -67,16 +65,11 @@ void main() {
         ..['replyToText'] = 'ơ',
       // The second word does not fit beside the first one.
       row(api, 202, 1, start.add(const Duration(minutes: 1)))
-        ..['text'] = 'aaaaaaaa bbbbbbbb',
+        ..['text'] = 'aaaaaaaaaaaa bbbbbbbbbbbb',
     ];
     await openChat(tester, api);
 
-    final quote = find
-        .descendant(
-          of: message(201),
-          matching: find.byKey(const ValueKey('chat-bubble-width-201')),
-        )
-        .first;
+    final quote = find.byKey(const ValueKey('chat-reply-quote-201'));
     expect(tester.getSize(quote).width, lessThan(60));
 
     final bubble = find.byKey(const ValueKey('chat-bubble-width-202'));
@@ -85,9 +78,9 @@ void main() {
     );
     // First word only: the trailing space is not part of the line width.
     final word = paragraph.getBoxesForSelection(
-      const TextSelection(baseOffset: 0, extentOffset: 8),
+      const TextSelection(baseOffset: 0, extentOffset: 12),
     );
-    expect(tester.getSize(bubble).width, closeTo(word.single.right + 26, 1));
+    expect(tester.getSize(bubble).width, closeTo(word.single.right + 28, 1));
     await closeChat(tester);
   });
 

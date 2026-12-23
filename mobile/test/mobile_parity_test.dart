@@ -530,8 +530,6 @@ void main() {
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     expect(find.text('Ghim'), findsOneWidget);
     expect(find.text('Chuyển tiếp'), findsOneWidget);
 
@@ -540,8 +538,6 @@ void main() {
     expect(api.pinnedMessageIds.contains(20), isTrue);
 
     await tester.longPress(bubble);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-forward')));
     await tester.pumpAndSettle();

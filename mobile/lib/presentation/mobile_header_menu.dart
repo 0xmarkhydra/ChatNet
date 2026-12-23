@@ -16,6 +16,7 @@ class MobileHeaderMenu extends StatelessWidget {
     required this.items,
     required this.onSelected,
     this.child,
+    this.color,
   });
 
   final String tooltip;
@@ -23,6 +24,9 @@ class MobileHeaderMenu extends StatelessWidget {
   final List<MobileHeaderMenuItem> items;
   final ValueChanged<String> onSelected;
   final Widget? child;
+
+  /// Trigger colour on a scene; the accent colour elsewhere.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +49,7 @@ class MobileHeaderMenu extends StatelessWidget {
         padding: EdgeInsets.zero,
         iconSize: 24,
         icon: child == null
-            ? AppIcon(LucideIcons.menu, color: accent, size: 22)
+            ? AppIcon(LucideIcons.menu, color: color ?? accent, size: 22)
             : null,
         style: IconButton.styleFrom(
           foregroundColor: accent,

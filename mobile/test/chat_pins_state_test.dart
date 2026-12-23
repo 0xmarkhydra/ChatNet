@@ -236,7 +236,6 @@ void main() {
     expect(_action('more-reactions'), findsNothing);
     expect(_action('reply'), findsNothing);
     expect(_action('copy'), findsOneWidget);
-    await _choose(tester, 'more');
     expect(_action('pin'), findsNothing);
     expect(_action('forward'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -253,7 +252,6 @@ void main() {
     await _open(tester, api);
 
     await _menu(tester, 20);
-    await _choose(tester, 'more');
     await _choose(tester, 'edit');
     await tester.enterText(find.byType(EditableText).last, 'Edited here');
     await tester.tap(find.text('Lưu'));
@@ -301,7 +299,6 @@ void main() {
     api.pinsFailure = 500;
 
     await _menu(tester, 20);
-    await _choose(tester, 'more');
     await _choose(tester, 'pin');
 
     expect(_panel, findsNothing);

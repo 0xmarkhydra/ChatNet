@@ -106,6 +106,33 @@ class SkyBackdrop extends StatelessWidget {
   }
 }
 
+/// The wave edge, closed towards [close]: the bottom to paint it, the top to
+/// cut it out.
+Path _wavePath(Size size, double height, double close) {
+  double x(double v) => v * size.width / 390;
+  double y(double v) => size.height - height + v * height / 44;
+  return Path()
+    ..moveTo(-1, y(24))
+    ..cubicTo(x(58), y(24), x(80), y(4), x(142), y(4))
+    ..cubicTo(x(212), y(4), x(238), y(30), x(308), y(30))
+    ..cubicTo(x(346), y(30), x(370), y(22), size.width + 1, y(14))
+    ..lineTo(size.width + 1, close)
+    ..lineTo(-1, close)
+    ..close();
+}
+
+/// Cuts the wave out so that whatever is below the scene shows through.
+class SkyWaveClipper extends CustomClipper<Path> {
+  const SkyWaveClipper(this.height);
+  final double height;
+
+  @override
+  Path getClip(Size size) => _wavePath(size, height, -1);
+
+  @override
+  bool shouldReclip(SkyWaveClipper oldClipper) => oldClipper.height != height;
+}
+
 class _WavePainter extends CustomPainter {
   const _WavePainter(this.color, this.height);
   final Color color;
@@ -113,17 +140,9 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    double x(double v) => v * size.width / 390;
-    double y(double v) => size.height - height + v * height / 44;
+    if (height == 0) return;
     canvas.drawPath(
-      Path()
-        ..moveTo(-1, y(24))
-        ..cubicTo(x(58), y(24), x(80), y(4), x(142), y(4))
-        ..cubicTo(x(212), y(4), x(238), y(30), x(308), y(30))
-        ..cubicTo(x(346), y(30), x(370), y(22), size.width + 1, y(14))
-        ..lineTo(size.width + 1, size.height + 1)
-        ..lineTo(-1, size.height + 1)
-        ..close(),
+      _wavePath(size, height, size.height + 1),
       Paint()..color = color,
     );
   }
