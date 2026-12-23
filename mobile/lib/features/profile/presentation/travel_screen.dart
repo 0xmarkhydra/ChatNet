@@ -1122,6 +1122,9 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
+                  tooltip: MaterialLocalizations.of(
+                    context,
+                  ).deleteButtonTooltip,
                   icon: const Icon(Icons.close),
                   onPressed: busy
                       ? null

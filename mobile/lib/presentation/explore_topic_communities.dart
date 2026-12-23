@@ -261,6 +261,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
           leading: widget.initialTopic != null
               ? null
               : IconButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   icon: const AppIcon(LucideIcons.arrowLeft),
                   onPressed: () => _open(null),
                 ),
