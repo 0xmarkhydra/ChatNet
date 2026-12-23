@@ -9,6 +9,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../profile/profile.dart';
+import 'trip_documents_panel.dart';
 
 /// TV-05 Itinerary, TV-06 Documents & TV-07 Journey Journal of one trip.
 class TravelItineraryScreen extends StatefulWidget {
@@ -215,7 +216,7 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
           if (_busy && _tab != 1) const LinearProgressIndicator(),
           Expanded(
             child: _tab == 1
-                ? Center(child: _message('ui.comingSoon'))
+                ? TripDocumentsPanel(api: widget.api, trip: widget.trip)
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: ListView(

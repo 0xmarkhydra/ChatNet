@@ -8,6 +8,9 @@ class TravelTrips {
   final Api api;
   final int _epoch;
 
+  /// Random id for a record that the app creates.
+  static String newId() => _id();
+
   bool get _current => api.generation == _epoch;
   String get _mine => '$_base/passports/${_enc(api.user['username'])}';
   String _stages(Json trip) => '$_base/me/trips/${_enc(trip['id'])}/stages';

@@ -15,7 +15,7 @@ import 'travel_itinerary_screen.dart';
 import 'travel_safety_screen.dart';
 
 /// TV-01 Sovo Travel Hub uniting itinerary, docs, journal, expenses,
-/// utilities, safety packs, and passport around the user's own trip.
+/// utilities, safety, and passport around the user's own trip.
 class TravelHubScreen extends StatefulWidget {
   const TravelHubScreen({super.key, required this.api});
 
@@ -84,6 +84,21 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
       MaterialPageRoute<void>(
         builder: (_) =>
             TravelItineraryScreen(api: widget.api, trip: trip, initialTab: tab),
+      ),
+    );
+  }
+
+  /// Costs belong to a trip, so create one first when there is none.
+  Future<void> _openExpenses() async {
+    if (_busy) return;
+    final trip = _trip;
+    if (trip == null) {
+      if (_failed || await _trips.create(context)) await _load();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TravelExpensesScreen(api: widget.api, trip: trip),
       ),
     );
   }
@@ -217,13 +232,13 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                 LucideIcons.wallet,
                 tr(context, 'travelHub.expenses'),
                 SovoTileColors.teal,
-                () => push(const TravelExpensesScreen()),
+                _openExpenses,
               ),
               quickTile(
                 LucideIcons.shieldAlert,
                 tr(context, 'travelHub.safety'),
                 SovoTileColors.orange,
-                () => push(const TravelSafetyScreen()),
+                () => push(TravelSafetyScreen(api: widget.api, trip: _trip)),
               ),
             ],
           ),
@@ -243,7 +258,8 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   icon: LucideIcons.ticket,
                   color: SovoTileColors.violet,
                   title: tr(context, 'travelHub.docs'),
-                  subtitle: tr(context, 'ui.comingSoon'),
+                  subtitle: planHint,
+                  onTap: () => _openPlan(1),
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-journal'),
@@ -266,8 +282,8 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   icon: LucideIcons.wallet,
                   color: SovoTileColors.teal,
                   title: tr(context, 'travelHub.expenses'),
-                  subtitle: 'JPY · USD · KRW · VND',
-                  onTap: () => push(const TravelExpensesScreen()),
+                  subtitle: planHint,
+                  onTap: _openExpenses,
                 ),
               ],
             ),
@@ -282,16 +298,22 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   color: SovoTileColors.sky,
                   title: tr(context, 'travelHub.utilities'),
                   subtitle: tr(context, 'travelHub.converter'),
-                  onTap: () =>
-                      push(const TravelExpensesScreen(initialUtilities: true)),
+                  onTap: () => push(
+                    TravelExpensesScreen(
+                      api: widget.api,
+                      trip: _trip,
+                      initialUtilities: true,
+                    ),
+                  ),
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-safety'),
                   icon: LucideIcons.shieldAlert,
                   color: SovoTileColors.red,
                   title: tr(context, 'travelHub.safety'),
-                  subtitle: tr(context, 'travelHub.offlinePacks'),
-                  onTap: () => push(const TravelSafetyScreen()),
+                  subtitle: tr(context, 'safety.hubHint'),
+                  onTap: () =>
+                      push(TravelSafetyScreen(api: widget.api, trip: _trip)),
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-passport'),
