@@ -9,6 +9,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
+import 'group_admin_screens.dart';
 import 'group_invites_screen.dart';
 
 String _name(Json member) =>
@@ -92,6 +93,10 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  Future<void> _open(Widget screen) => Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute<void>(builder: (_) => screen));
 
   Future<void> _rename() async {
     final name = nameController.text.trim();
@@ -522,6 +527,54 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
                       children: [for (final m in visible) _memberRow(m)],
                     ),
                   ),
+                SovoSectionTitle(t('groupAdmin.section')),
+                SovoCard(
+                  child: Column(
+                    children: [
+                      SovoRow(
+                        key: const ValueKey('group-notifications-open'),
+                        icon: LucideIcons.bell,
+                        title: t('groupAdmin.notifications'),
+                        onTap: () => _open(
+                          GroupNotificationsScreen(
+                            api: widget.api,
+                            conversationId: roomId,
+                            groupName: groupName,
+                          ),
+                        ),
+                      ),
+                      if (canManage) ...[
+                        SovoRow(
+                          key: const ValueKey('group-permissions-open'),
+                          icon: LucideIcons.shieldCheck,
+                          color: SovoTileColors.violet,
+                          title: t('groupAdmin.permissions'),
+                          onTap: () => _open(
+                            GroupPermissionsScreen(
+                              api: widget.api,
+                              conversationId: roomId,
+                              groupName: groupName,
+                              isOwner: isOwner,
+                            ),
+                          ),
+                        ),
+                        SovoRow(
+                          key: const ValueKey('group-audit-open'),
+                          icon: LucideIcons.history,
+                          color: SovoTileColors.slate,
+                          title: t('groupAdmin.audit'),
+                          onTap: () => _open(
+                            GroupAuditScreen(
+                              api: widget.api,
+                              conversationId: roomId,
+                              groupName: groupName,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
                 if (canLeave) ...[
                   const SizedBox(height: SocoTokens.space4),
                   SovoCard(

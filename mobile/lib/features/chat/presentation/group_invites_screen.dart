@@ -52,7 +52,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
   final denied = <_Section>{};
   final failed = <_Section>{};
   bool loading = true, busy = false;
-  int expiryHours = 24;
+  int expiryHours = 24, maxUses = 0;
   String? createdUrl;
   _Section activeTab = _Section.links;
 
@@ -119,7 +119,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final result = object(
       await widget.api.request('POST', '$_base/invites', {
         'expiresInHours': expiryHours,
-        'maxUses': 0,
+        'maxUses': maxUses,
       }),
     );
     final token = result['token'];
@@ -311,12 +311,11 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final accent = dark ? colors.secondary : colors.primary;
     final url = createdUrl;
 
-    Widget expiryChip(int hours, String key) {
-      final selected = expiryHours == hours;
+    Widget choice(String label, bool selected, VoidCallback onTap) {
       return Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          onTap: busy ? null : () => setState(() => expiryHours = hours),
+          onTap: busy ? null : () => setState(onTap),
           child: Container(
             constraints: const BoxConstraints(minHeight: SocoTokens.touch),
             alignment: Alignment.center,
@@ -331,7 +330,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
               ),
             ),
             child: Text(
-              t(key),
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -366,12 +365,39 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
           const SizedBox(height: SocoTokens.space2),
           Row(
             children: [
-              expiryChip(24, 'group.invites.expiry1d'),
-              const SizedBox(width: SocoTokens.space2),
-              expiryChip(168, 'group.invites.expiry7d'),
+              for (final (hours, key) in const [
+                (24, 'group.invites.expiry1d'),
+                (168, 'group.invites.expiry7d'),
+                (720, 'groupAdmin.expiry30d'),
+              ]) ...[
+                if (hours != 24) const SizedBox(width: SocoTokens.space2),
+                choice(t(key), expiryHours == hours, () => expiryHours = hours),
+              ],
             ],
           ),
+          const SizedBox(height: SocoTokens.space3),
+          Text(
+            t('groupAdmin.maxUses'),
+            style: TextStyle(
+              fontSize: SocoTokens.caption,
+              fontWeight: FontWeight.w700,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: SocoTokens.space2),
+          Row(
+            children: [
+              for (final uses in const [10, 20, 0]) ...[
+                if (uses != 10) const SizedBox(width: SocoTokens.space2),
+                choice(
+                  uses == 0 ? t('groupAdmin.unlimited') : '$uses',
+                  maxUses == uses,
+                  () => maxUses = uses,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: SocoTokens.space3),
           FilledButton.icon(
             key: const ValueKey('group-invite-create'),
             style: FilledButton.styleFrom(
