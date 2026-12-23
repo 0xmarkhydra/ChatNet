@@ -206,6 +206,9 @@ var travelExpensesSQL string
 //go:embed migrations/067_travel_settlements.sql
 var travelSettlementsSQL string
 
+//go:embed migrations/071_trusted_contacts.sql
+var trustedContactsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -417,6 +420,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelSettlementsSQL); err != nil {
 		return fmt.Errorf("apply travel settlements migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, trustedContactsSQL); err != nil {
+		return fmt.Errorf("apply trusted contacts migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
