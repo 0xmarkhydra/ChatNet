@@ -3040,18 +3040,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             });
             try {
               for (final item in [message, ...rest]) {
-                final attachments = <Json>[];
-                for (final file in objects(item['attachments'])) {
-                  final bytes = await widget.api.downloadForForward(file);
-                  final name = file['name']?.toString() ?? 'attachment';
-                  final type =
-                      file['contentType']?.toString() ??
-                      lookupMimeType(name, headerBytes: bytes) ??
-                      'application/octet-stream';
-                  attachments.add(
-                    await widget.api.upload('chat', name, type, bytes),
-                  );
-                }
                 await widget.api.request(
                   'POST',
                   '/api/conversations/${destination['id']}/messages',
@@ -3060,7 +3048,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         .toString(),
                     'text': item['text']?.toString() ?? '',
                     'forwarded': true,
-                    'attachments': attachments,
+                    // The server copies attachments from the source message.
+                    'forwardSourceMessageId': item['id'],
                   },
                 );
               }

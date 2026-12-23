@@ -1095,6 +1095,11 @@ class DemoApi extends Api {
             data['text'] ?? '',
           );
           m.addAll(data);
+          final source = messages.values
+              .expand((items) => items)
+              .where((m) => m['id'] == data['forwardSourceMessageId'])
+              .firstOrNull;
+          if (source != null) m['attachments'] = source['attachments'];
           final reply = messages[id]!
               .where((m) => m['id'] == data['replyToMessageId'])
               .firstOrNull;
