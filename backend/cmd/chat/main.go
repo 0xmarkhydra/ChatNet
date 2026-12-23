@@ -159,6 +159,7 @@ func main() {
 	go s.runMessageExpiry(ctx)
 	go s.runGroupReminders(ctx)
 	s.registerLocations(mux)
+	s.registerContactCards(mux)
 	go s.runLiveLocations(ctx)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
