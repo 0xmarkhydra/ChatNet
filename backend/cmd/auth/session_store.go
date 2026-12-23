@@ -11,6 +11,10 @@ import (
 // accountStore reads accounts for password login and the /me endpoint.
 type accountStore interface {
 	passwordAccount(ctx context.Context, email string) (u user, passwordHash string, err error)
+	// passwordAccountByUsername matches case-insensitively and refuses names
+	// that more than one legacy account shares.
+	passwordAccountByUsername(ctx context.Context, username string) (u user, passwordHash string, err error)
+	usernameExists(ctx context.Context, username string) (bool, error)
 	userByID(ctx context.Context, id int64) (user, error)
 	taken(ctx context.Context, email, username string) (bool, error)
 	// createVerified inserts an account whose email was just verified. For an
@@ -52,6 +56,23 @@ func (p postgresAuthStore) passwordAccount(ctx context.Context, email string) (u
 		FROM users WHERE email=$1`, email,
 	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &hash, &u.CreatedAt)
 	return u, hash, err
+}
+
+func (p postgresAuthStore) passwordAccountByUsername(ctx context.Context, username string) (user, string, error) {
+	var u user
+	var hash string
+	err := p.db.QueryRow(ctx, `
+		SELECT id,email,username,display_name,password_hash,created_at
+		FROM users
+		WHERE lower(username)=$1 AND (SELECT count(*) FROM users WHERE lower(username)=$1)=1`, username,
+	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &hash, &u.CreatedAt)
+	return u, hash, err
+}
+
+func (p postgresAuthStore) usernameExists(ctx context.Context, username string) (bool, error) {
+	var exists bool
+	err := p.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=$1)`, username).Scan(&exists)
+	return exists, err
 }
 
 func (p postgresAuthStore) userByID(ctx context.Context, id int64) (user, error) {

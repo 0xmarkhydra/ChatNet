@@ -1,0 +1,243 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base32"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"chatnet/internal/ratelimit"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestPasswordResetPurposeIsolation(t *testing.T) {
+	s := &server{otpPepper: "fixture"}
+	token, code := strings.Repeat("a", 43), "123456"
+	if resetPendingKey(token) == signupPendingKey(token) || resetPendingKey(token) == passwordPendingKey(1, token) || s.resetCodeHash(token, code) == s.passwordCodeHash(token, code) || s.resetCodeHash(token, code) == s.otpHash(token, code) {
+		t.Fatal("password reset proof not isolated")
+	}
+}
+
+func TestPasswordResetIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("requires isolated PostgreSQL and Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	codes := make(chan string, 16)
+	var notices atomic.Int32
+	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Text string }
+		if json.NewDecoder(r.Body).Decode(&b) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if code := regexp.MustCompile(`[0-9]{6}`).FindString(b.Text); code != "" {
+			codes <- code
+		} else {
+			notices.Add(1)
+		}
+		w.WriteHeader(200)
+	}))
+	defer mail.Close()
+	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, jwtSecret: "fixture-test", otpPepper: "fixture-pepper", totpKey: bytes.Repeat([]byte{7}, 32), resendKey: "fixture", emailFrom: "test@example.invalid", resendBase: mail.URL}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/auth/password/forgot", s.forgotPassword)
+	mux.HandleFunc("POST /api/auth/password/reset", s.resetPassword)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/refresh", s.refresh)
+	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
+	for path, h := range map[string]http.HandlerFunc{"GET /api/auth/password": s.getPasswordStatus, "POST /api/auth/2fa/setup": s.twoFactorSetup, "POST /api/auth/2fa/enable": s.twoFactorEnable} {
+		mux.Handle(path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
+	}
+	create := func() user {
+		t.Helper()
+		n := fmt.Sprintf("reset_fixture_%d", time.Now().UnixNano())
+		h, err := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var u user
+		if err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,$3,$2) RETURNING id,email,username,display_name,created_at`, n+"@example.invalid", n, string(h)).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.CreatedAt); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", u.ID) })
+		return u
+	}
+	type reply struct {
+		Token    string   `json:"token"`
+		Refresh  string   `json:"refreshToken"`
+		Expires  int      `json:"expiresInSeconds"`
+		Ticket   string   `json:"ticket"`
+		Required bool     `json:"twoFactorRequired"`
+		Encoded  string   `json:"secret"`
+		Recovery []string `json:"recoveryCodes"`
+		OK       bool     `json:"ok"`
+	}
+	ip := fmt.Sprintf("[2001:db8::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
+	req := func(method, path, body, access string, want int) reply {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.RemoteAddr = ip
+		if access != "" {
+			r.Header.Set("Authorization", "Bearer "+access)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s status=%d want=%d", method, path, w.Code, want)
+		}
+		if want >= 400 {
+			return reply{}
+		}
+		var v reply
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	base := "/api/auth/password"
+	forgot := func(email string) reply {
+		t.Helper()
+		v := req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, email), "", 200)
+		if len(v.Token) != 43 || v.Expires != 600 {
+			t.Fatal("invalid forgot response")
+		}
+		return v
+	}
+	get := func(email string) (string, string) {
+		t.Helper()
+		v := forgot(email)
+		select {
+		case code := <-codes:
+			return v.Token, code
+		case <-time.After(2 * time.Second):
+			t.Fatal("fixture email not sent")
+		}
+		return "", ""
+	}
+	reset := func(token, code, password, factor string, want int) reply {
+		t.Helper()
+		return req("POST", base+"/reset", fmt.Sprintf(`{"token":%q,"code":%q,"newPassword":%q,"twoFactorCode":%q}`, token, code, password, factor), "", want)
+	}
+	login := func(u user, password string, want int) reply {
+		t.Helper()
+		return req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+	}
+
+	unknown := fmt.Sprintf("missing_%d@example.invalid", time.Now().UnixNano())
+	v := forgot(unknown)
+	select {
+	case <-codes:
+		t.Fatal("mail sent to nonexistent account")
+	case <-time.After(150 * time.Millisecond):
+	}
+	reset(v.Token, "123456", "new-password", "", 401)
+	u := create()
+	first, second := login(u, "old-password", 200), login(u, "old-password", 200)
+	req("GET", base, "", first.Token, 200)
+	req("GET", base, "", second.Token, 200)
+	token, code := get(u.Email)
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	for range maxOTPAttempts {
+		reset(token, wrong, "new-password", "", 401)
+	}
+	reset(token, code, "new-password", "", 401)
+	token, code = get(u.Email)
+	if err := rdb.PExpire(ctx, resetPendingKey(token), time.Millisecond).Err(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(15 * time.Millisecond)
+	reset(token, code, "new-password", "", 401)
+	token, code = get(u.Email)
+	if v := reset(token, code, "new-password", "", 200); !v.OK || v.Token != "" || v.Refresh != "" {
+		t.Fatal("reset minted session or no success")
+	}
+	reset(token, code, "another-password", "", 401)
+	req("GET", base, "", first.Token, 401)
+	req("GET", base, "", second.Token, 401)
+	req("POST", "/api/auth/refresh", fmt.Sprintf(`{"refreshToken":%q}`, first.Refresh), "", 401)
+	login(u, "old-password", 401)
+	login(u, "new-password", 200)
+	if notices.Load() != 1 {
+		t.Fatal("missing reset notification")
+	}
+
+	m := create()
+	initial := login(m, "old-password", 200)
+	setup := req("POST", "/api/auth/2fa/setup", "{}", initial.Token, 200)
+	plain, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enable := req("POST", "/api/auth/2fa/enable", fmt.Sprintf(`{"code":%q}`, totpCode(plain, time.Now().Unix()/30, 6)), initial.Token, 200)
+	if len(enable.Recovery) != 10 {
+		t.Fatal("recovery codes missing")
+	}
+	ticket := login(m, "old-password", 200)
+	if !ticket.Required || ticket.Ticket == "" {
+		t.Fatal("expected pending two-factor session")
+	}
+	token, code = get(m.Email)
+	reset(token, code, "new-mfa-password", "", 401)
+	reset(token, code, "new-mfa-password", "wrong", 401)
+	reset(token, code, "new-mfa-password", enable.Recovery[0], 200)
+	req("GET", base, "", initial.Token, 401)
+	req("POST", "/api/auth/2fa/verify", fmt.Sprintf(`{"ticket":%q,"code":%q}`, ticket.Ticket, enable.Recovery[1]), "", 410)
+	var pending int
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM two_factor_login_tickets WHERE user_id=$1", m.ID).Scan(&pending); err != nil || pending != 0 {
+		t.Fatal("old 2FA tickets not revoked")
+	}
+	// A TOTP can also complete recovery, without reusing the setup step.
+	token, code = get(m.Email)
+	var last int64
+	if err = db.QueryRow(ctx, "SELECT last_totp_step FROM user_two_factor WHERE user_id=$1", m.ID).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	step := max(time.Now().Unix()/30, last+1)
+	reset(token, code, "second-mfa-password", totpCode(plain, step, 6), 200)
+	if v := login(m, "second-mfa-password", 200); !v.Required || v.Token != "" {
+		t.Fatal("2FA disabled by reset")
+	}
+
+	// Email and IP rate checks apply to nonexistent accounts too.
+	for i := 0; i < 2; i++ {
+		forgot(unknown)
+	}
+	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, unknown), "", 429)
+	ip = fmt.Sprintf("[2001:db8:1::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
+	for i := 0; i < 10; i++ {
+		forgot(fmt.Sprintf("unknown_%d_%d@example.invalid", time.Now().UnixNano(), i))
+	}
+	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, fmt.Sprintf("unknown_%d@example.invalid", time.Now().UnixNano())), "", 429)
+}
