@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/home_shell.dart';
 import 'package:soco/state/app_providers.dart';
@@ -40,13 +41,11 @@ void main() {
       );
       expect(title.style?.color, dark ? SocoDarkColors.ink : socoNavy);
       final search = find.byKey(const ValueKey('header-search-open'));
-      final box = tester.widget<Container>(
-        find.descendant(of: search, matching: find.byType(Container)).first,
+      expect(tester.getSize(search), const Size.square(44));
+      final icon = tester.widget<AppIcon>(
+        find.descendant(of: search, matching: find.byType(AppIcon)),
       );
-      expect(
-        (box.decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : Colors.white,
-      );
+      expect(icon.color, dark ? SocoDarkColors.accentText : socoBlue);
       await tester.tap(search);
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);

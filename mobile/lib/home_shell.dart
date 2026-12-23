@@ -856,13 +856,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
         actions: market
             ? _marketHeaderActions()
             : _headerActions(compact: true),
-        search: market
-            ? null
-            : MobileHeaderSearchPrompt(
-                key: const ValueKey('header-search-open'),
-                label: tr(context, 'common.search'),
-                onTap: _openMobileSearch,
-              ),
       );
     }
     return Container(
@@ -902,6 +895,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? _expandedHeaderSearch()
         : null,
     actions: [
+      _headerSearchButton(),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
@@ -967,11 +961,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
       ),
     ],
     banner: MediaQuery.sizeOf(context).height >= 680 ? _travelBanner() : null,
-    search: MobileHeaderSearchPrompt(
-      key: const ValueKey('header-search-open'),
-      label: tr(context, 'home.searchChats'),
-      onTap: _openMobileSearch,
-    ),
   );
 
   Widget _notificationButton({Key? key, ButtonStyle? style}) => IconButton(
@@ -993,41 +982,24 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  Widget _expandedHeaderSearch() => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 240),
-    curve: Curves.easeOut,
-    builder: (context, progress, child) => Opacity(
-      opacity: .45 + .55 * progress,
-      child: Transform.translate(
-        offset: Offset(14 * (1 - progress), 0),
-        child: child,
-      ),
-    ),
-    child: Row(
-      children: [
-        MobileSearchAction(
-          key: const ValueKey('header-search-close'),
-          back: true,
-          onPressed: _closeMobileSearch,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: MobileHeaderSearchField(
-            inputKey: const ValueKey('shell-global-search'),
-            controller: searchController,
-            focusNode: _headerSearchFocus,
-            onChanged: (_) {},
-            onSubmitted: _submitMobileSearch,
-          ),
-        ),
-      ],
-    ),
+  Widget _expandedHeaderSearch() => MobileExpandedHeaderSearch(
+    inputKey: const ValueKey('shell-global-search'),
+    controller: searchController,
+    focusNode: _headerSearchFocus,
+    onClose: _closeMobileSearch,
+    onSubmitted: _submitMobileSearch,
+  );
+
+  Widget _headerSearchButton() => MobileHeaderSearchButton(
+    key: const ValueKey('header-search-open'),
+    onPressed: _openMobileSearch,
   );
 
   List<Widget> _marketHeaderActions() => [
+    MobileHeaderSearchButton(
+      key: const ValueKey('market-header-search'),
+      onPressed: _openMobileSearch,
+    ),
     IconButton(
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
@@ -1060,6 +1032,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final bell = _notificationButton(style: style);
     if (compact && tab == SocoTab.feed) {
       return [
+        _headerSearchButton(),
         IconButton(
           key: const ValueKey('feed-communities-toggle'),
           style: style,
@@ -1269,11 +1242,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
-        final headerHeight = !compact
-            ? 76.0
-            : tab == SocoTab.feed && !_mobileSearchOpen
-            ? MobilePageHeader.withSearch
-            : MobilePageHeader.height;
+        final headerHeight = !compact ? 76.0 : MobilePageHeader.height;
         final chromeDuration =
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)

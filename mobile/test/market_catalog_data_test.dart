@@ -237,9 +237,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = _MarketBrowseFixture();
+    final query = ValueNotifier('');
+    addTearDown(query.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: MarketScreen(api: api)),
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: query,
+            builder: (context, value, _) =>
+                MarketScreen(api: api, query: value),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -258,12 +266,13 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'Đời sống'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Thiết kế'), findsNothing);
 
-    final search = find.byKey(const ValueKey('market-local-search'));
-    await tester.enterText(search, 'không có kết quả');
+    // Phones search from the header icon; the catalog filters by its query.
+    expect(find.byKey(const ValueKey('market-local-search')), findsNothing);
+    query.value = 'không có kết quả';
     await tester.pumpAndSettle();
     expect(find.text('Chưa có sản phẩm phù hợp'), findsOneWidget);
     expect(find.text('Sổ tay'), findsNothing);
-    await tester.enterText(search, '');
+    query.value = '';
     await tester.pumpAndSettle();
     expect(find.text('Sổ tay'), findsOneWidget);
     expect(api.calls, [

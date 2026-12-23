@@ -215,7 +215,7 @@ void main() {
     },
   );
 
-  testWidgets('SOCCO-186 standalone Explore keeps the map-only header', (
+  testWidgets('SOCCO-186 standalone Explore opens search inside the header', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -229,7 +229,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-search')), findsNothing);
+    final search = find.byKey(const ValueKey('explore-search'));
+    expect(search.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('explore-compact-search'));
+    expect(input, findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-map')), findsNothing);
+    expect(
+      tester.widget<EditableText>(
+        find.descendant(of: input, matching: find.byType(EditableText)),
+      ).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(input, findsNothing);
+    expect(search.hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
   });
 
