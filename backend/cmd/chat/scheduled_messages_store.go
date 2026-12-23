@@ -25,13 +25,14 @@ type scheduledMessage struct {
 	ChannelID int64     `json:"channelId,omitempty"`
 	State     string    `json:"state"`
 	MessageID *int64    `json:"messageId,omitempty"`
+	Silent    bool      `json:"silent"`
 }
 
-const scheduledColumns = "id,body,send_at,COALESCE(channel_id,0),state,message_id"
+const scheduledColumns = "id,body,send_at,COALESCE(channel_id,0),state,message_id,silent"
 
 func scanScheduled(row pgx.Row) (scheduledMessage, error) {
 	var m scheduledMessage
-	err := row.Scan(&m.ID, &m.Text, &m.SendAt, &m.ChannelID, &m.State, &m.MessageID)
+	err := row.Scan(&m.ID, &m.Text, &m.SendAt, &m.ChannelID, &m.State, &m.MessageID, &m.Silent)
 	return m, err
 }
 
@@ -140,9 +141,9 @@ func (s *server) createScheduledMessage(ctx context.Context, conversationID, use
 		return scheduledMessage{}, errScheduledLimit
 	}
 	m, err := scanScheduled(tx.QueryRow(ctx, `INSERT INTO scheduled_messages
-		(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at)
-		VALUES ($1,$2,NULLIF($3,0),$4,$5,$6,$7) RETURNING `+scheduledColumns,
-		userID, conversationID, input.Channel, input.ClientID, fingerprint, input.Text, input.SendAt))
+		(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at,silent)
+		VALUES ($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8) RETURNING `+scheduledColumns,
+		userID, conversationID, input.Channel, input.ClientID, fingerprint, input.Text, input.SendAt, input.Silent))
 	if err != nil {
 		return scheduledMessage{}, err
 	}
@@ -197,9 +198,10 @@ func (s *server) dispatchScheduledMessage(ctx context.Context) (messageID, sende
 	defer tx.Rollback(ctx)
 	var id, conversationID, channelID int64
 	var text string
-	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id,COALESCE(channel_id,0),body
+	var silent bool
+	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id,COALESCE(channel_id,0),body,silent
 		FROM scheduled_messages WHERE state='pending' AND send_at <= NOW()
-		ORDER BY send_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &conversationID, &senderID, &channelID, &text)
+		ORDER BY send_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &conversationID, &senderID, &channelID, &text, &silent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, false, nil
 	}
@@ -216,8 +218,8 @@ func (s *server) dispatchScheduledMessage(ctx context.Context) (messageID, sende
 		err := tx.Commit(ctx)
 		return 0, 0, err == nil, err
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,channel_id)
-		VALUES($1,$2,$3,NULLIF($4,0)) RETURNING id`, conversationID, senderID, text, channelID).Scan(&messageID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,channel_id,silent)
+		VALUES($1,$2,$3,NULLIF($4,0),$5) RETURNING id`, conversationID, senderID, text, channelID, silent).Scan(&messageID); err != nil {
 		return 0, 0, false, err
 	}
 	unarchived, err := unarchiveForMessage(ctx, tx, conversationID, senderID, channelID)

@@ -24,6 +24,7 @@ type scheduleMessageInput struct {
 	SendAt   time.Time `json:"sendAt"`
 	ClientID string    `json:"clientId"`
 	Channel  int64     `json:"channelId,omitempty"`
+	Silent   bool      `json:"silent"`
 }
 
 func scheduleTime(sendAt, now time.Time) (time.Time, error) {
@@ -58,5 +59,5 @@ func (in scheduleMessageInput) fingerprint(conversationID int64) string {
 		Text           string
 		SendAt         int64
 	}{conversationID, in.Channel, in.Text, in.SendAt.UnixMicro()})
-	return fmt.Sprintf("%x", sha256.Sum256(data))
+	return withSilentFingerprint(fmt.Sprintf("%x", sha256.Sum256(data)), in.Silent)
 }
