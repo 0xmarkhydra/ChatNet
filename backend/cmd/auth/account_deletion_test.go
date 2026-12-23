@@ -99,6 +99,8 @@ var accountDeletionFKInventory = map[string]string{
 	"travel_import_receipts.user_id":         "c",
 	"travel_journal_notes.user_id":           "c",
 	"travel_memories.user_id":                "c",
+	"travel_notifications.user_id":           "c",
+	"travel_notifications.actor_id":          "c",
 	"travel_passport_settings.user_id":       "c",
 	"travel_trip_members.member_id":          "c",
 	"travel_trips.user_id":                   "c",

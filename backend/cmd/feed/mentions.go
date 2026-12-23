@@ -131,6 +131,9 @@ type postMention struct {
 	ConversationID       int64      `json:"conversationId,omitempty"`
 	ActivityID           int64      `json:"activityId,omitempty"`
 	EventID              int64      `json:"eventId,omitempty"`
+	TripID               string     `json:"tripId,omitempty"`
+	TripOwnerID          int64      `json:"tripOwnerId,omitempty"`
+	StageDay             string     `json:"stageDay,omitempty"`
 	CommentID            int64      `json:"commentId,omitempty"`
 	SafetyAlertID        int64      `json:"safetyAlertId,omitempty"`
 	ModerationDecisionID int64      `json:"moderationDecisionId,omitempty"`
@@ -164,6 +167,9 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
         FROM social_event_notifications n JOIN social_events e ON e.id=n.event_id JOIN users u ON u.id=e.creator_id
         WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+eventNotificationVisibilitySQL+`
         UNION ALL
+        SELECT n.id,0::bigint,u.username,u.display_name,n.created_at,n.read_at,n.kind
+        FROM travel_notifications n JOIN users u ON u.id=n.actor_id WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+travelNoticeVisibilitySQL+`
+        UNION ALL
         SELECT r.id,0::bigint,u.username,u.display_name,a.created_at,r.read_at,CASE WHEN a.kind='help' THEN 'safety_help' ELSE 'safety_safe' END
         FROM safety_alert_recipients r JOIN visible_safety_alert_recipients sr ON sr.id=r.id JOIN safety_alerts a ON a.id=r.alert_id JOIN users u ON u.id=a.sender_id
         WHERE r.user_id=$1 AND r.dismissed_at IS NULL
@@ -173,8 +179,8 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
         FROM moderation_decisions d WHERE d.author_id=$1 AND d.dismissed_at IS NULL
         )
         SELECT v.id, v.post_id, v.username, v.display_name, v.created_at, v.read_at, v.kind,
-          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0), COALESCE(sr.alert_id,0),COALESCE(d.id,0),COALESCE(d.reason,''),COALESCE(d.target_type,''),COALESCE(en.event_id,0)
-        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id LEFT JOIN safety_alert_recipients sr ON sr.id=v.id LEFT JOIN moderation_decisions d ON d.id=v.id AND d.author_id=$1 LEFT JOIN social_event_notifications en ON en.id=v.id
+          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0), COALESCE(sr.alert_id,0),COALESCE(d.id,0),COALESCE(d.reason,''),COALESCE(d.target_type,''),COALESCE(en.event_id,0),COALESCE(tn.trip_id::text,''),COALESCE(tn.trip_owner_id,0),COALESCE(tn.stage_day::text,'')
+        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id LEFT JOIN safety_alert_recipients sr ON sr.id=v.id LEFT JOIN moderation_decisions d ON d.id=v.id AND d.author_id=$1 LEFT JOIN social_event_notifications en ON en.id=v.id LEFT JOIN travel_notifications tn ON tn.id=v.id
         WHERE v.read_at IS NULL OR v.id IN (SELECT id FROM visible ORDER BY id DESC LIMIT 50)
         ORDER BY v.id DESC
     `, claims.UserID, claims.UserID)
@@ -188,7 +194,7 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 		var item postMention
 		if err := rows.Scan(&item.ID, &item.PostID, &item.Author,
 			&item.AuthorDisplayName, &item.CreatedAt, &item.ReadAt, &item.Kind,
-			&item.ConversationID, &item.ActivityID, &item.CommentID, &item.SafetyAlertID, &item.ModerationDecisionID, &item.ModerationReason, &item.ModerationTargetType, &item.EventID); err != nil {
+			&item.ConversationID, &item.ActivityID, &item.CommentID, &item.SafetyAlertID, &item.ModerationDecisionID, &item.ModerationReason, &item.ModerationTargetType, &item.EventID, &item.TripID, &item.TripOwnerID, &item.StageDay); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot read post mention")
 			return
 		}

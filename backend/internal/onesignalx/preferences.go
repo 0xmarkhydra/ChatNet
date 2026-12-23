@@ -21,12 +21,13 @@ type Preferences struct {
 	Calls          bool       `json:"calls"`
 	FriendRequests bool       `json:"friendRequests"`
 	PostActivity   bool       `json:"postActivity"`
+	TravelActivity bool       `json:"travelActivity"`
 	ShowPreview    bool       `json:"showPreview"`
 	QuietHours     QuietHours `json:"quietHours"`
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{true, true, true, true, true, true, QuietHours{false, "22:00", "07:00", "Asia/Ho_Chi_Minh"}}
+	return Preferences{DirectMessages: true, GroupMessages: true, Calls: true, FriendRequests: true, PostActivity: true, TravelActivity: true, ShowPreview: true, QuietHours: QuietHours{false, "22:00", "07:00", "Asia/Ho_Chi_Minh"}}
 }
 
 func (q QuietHours) location() (*time.Location, error) {
@@ -51,6 +52,7 @@ const (
 	Calls          Category = "calls"
 	FriendRequests Category = "friendRequests"
 	PostActivity   Category = "postActivity"
+	TravelActivity Category = "travelActivity"
 )
 
 func (p Preferences) allows(c Category, now time.Time) bool {
@@ -66,6 +68,8 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 		enabled = p.FriendRequests
 	case PostActivity:
 		enabled = p.PostActivity
+	case TravelActivity:
+		enabled = p.TravelActivity
 	default:
 		return false
 	}
@@ -88,11 +92,11 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 }
 
 const preferenceColumns = `COALESCE(np.direct_messages,TRUE),COALESCE(np.group_messages,TRUE),COALESCE(np.calls,TRUE),
- COALESCE(np.friend_requests,TRUE),COALESCE(np.post_activity,TRUE),COALESCE(np.show_preview,TRUE),
+ COALESCE(np.friend_requests,TRUE),COALESCE(np.post_activity,TRUE),COALESCE(np.travel_activity,TRUE),COALESCE(np.show_preview,TRUE),
  COALESCE(np.quiet_enabled,FALSE),COALESCE(np.quiet_start,'22:00'),COALESCE(np.quiet_end,'07:00'),COALESCE(np.time_zone,'Asia/Ho_Chi_Minh')`
 
 func (p *Preferences) columns() []any {
-	return []any{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.ShowPreview,
+	return []any{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.TravelActivity, &p.ShowPreview,
 		&p.QuietHours.Enabled, &p.QuietHours.Start, &p.QuietHours.End, &p.QuietHours.TimeZone}
 }
 
@@ -101,17 +105,20 @@ func LoadPreferences(ctx context.Context, db *pgxpool.Pool, userID int64) (Prefe
 	err := db.QueryRow(ctx, `SELECT `+preferenceColumns+` FROM users u LEFT JOIN notification_preferences np ON np.user_id=u.id WHERE u.id=$1`, userID).Scan(p.columns()...)
 	return p, err
 }
-func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Preferences) error {
+func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Preferences, travelActivity *bool) (Preferences, error) {
 	if !p.Valid() {
-		return errors.New("invalid quiet hours")
+		return p, errors.New("invalid quiet hours")
 	}
-	_, err := db.Exec(ctx, `INSERT INTO notification_preferences(user_id,direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	// Omitted new category preserves the existing choice atomically for old clients.
+	err := db.QueryRow(ctx, `INSERT INTO notification_preferences(user_id,direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone,travel_activity)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::boolean,TRUE))
  ON CONFLICT(user_id) DO UPDATE SET direct_messages=EXCLUDED.direct_messages,group_messages=EXCLUDED.group_messages,calls=EXCLUDED.calls,
  friend_requests=EXCLUDED.friend_requests,post_activity=EXCLUDED.post_activity,show_preview=EXCLUDED.show_preview,
- quiet_enabled=EXCLUDED.quiet_enabled,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,time_zone=EXCLUDED.time_zone`,
-		userID, p.DirectMessages, p.GroupMessages, p.Calls, p.FriendRequests, p.PostActivity, p.ShowPreview, p.QuietHours.Enabled, p.QuietHours.Start, p.QuietHours.End, p.QuietHours.TimeZone)
-	return err
+ quiet_enabled=EXCLUDED.quiet_enabled,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,time_zone=EXCLUDED.time_zone,
+ travel_activity=COALESCE($12::boolean,notification_preferences.travel_activity)
+ RETURNING travel_activity`,
+		userID, p.DirectMessages, p.GroupMessages, p.Calls, p.FriendRequests, p.PostActivity, p.ShowPreview, p.QuietHours.Enabled, p.QuietHours.Start, p.QuietHours.End, p.QuietHours.TimeZone, travelActivity).Scan(&p.TravelActivity)
+	return p, err
 }
 
 func privateNotification(n Notification) Notification {

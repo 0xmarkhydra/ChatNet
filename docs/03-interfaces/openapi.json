@@ -19403,6 +19403,10 @@
                         "end",
                         "timeZone"
                       ]
+                    },
+                    "travelActivity": {
+                      "type": "boolean",
+                      "description": "Travel push notifications enabled"
                     }
                   },
                   "required": [
@@ -19412,7 +19416,8 @@
                     "friendRequests",
                     "postActivity",
                     "showPreview",
-                    "quietHours"
+                    "quietHours",
+                    "travelActivity"
                   ]
                 }
               }
@@ -19436,7 +19441,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Replace all notification preferences.",
+        "summary": "Replace notification preferences; optional travelActivity preserves current value when omitted.",
         "security": [
           {
             "bearerAuth": []
@@ -19490,6 +19495,10 @@
                         "end",
                         "timeZone"
                       ]
+                    },
+                    "travelActivity": {
+                      "type": "boolean",
+                      "description": "Travel push notifications enabled"
                     }
                   },
                   "required": [
@@ -19499,7 +19508,8 @@
                     "friendRequests",
                     "postActivity",
                     "showPreview",
-                    "quietHours"
+                    "quietHours",
+                    "travelActivity"
                   ]
                 }
               }
@@ -19567,6 +19577,10 @@
                       "end",
                       "timeZone"
                     ]
+                  },
+                  "travelActivity": {
+                    "type": "boolean",
+                    "description": "Optional; omission preserves current value (true for new preferences)."
                   }
                 },
                 "required": [
