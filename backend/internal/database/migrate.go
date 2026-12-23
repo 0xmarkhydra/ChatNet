@@ -278,6 +278,9 @@ var conversationTranslationSQL string
 //go:embed migrations/089_moderation_appeals.sql
 var moderationAppealsSQL string
 
+//go:embed migrations/090_translation_history.sql
+var translationHistorySQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -560,6 +563,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("migration 089 moderation appeals: %w", err)
 	}
 	// The expiry view must see all additive message columns.
+	if _, err = tx.Exec(ctx, translationHistorySQL); err != nil {
+		return fmt.Errorf("migration 090 translation history: %w", err)
+	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)
 	}

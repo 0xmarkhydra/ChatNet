@@ -19,6 +19,7 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/languagecatalog"
 	"chatnet/internal/redisx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -130,6 +131,8 @@ func main() {
 	mux.HandleFunc("GET /health/provider", s.providerHealth)
 	mux.Handle("POST /api/translate", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translate)))
 	mux.Handle("POST /api/i18n/bundle", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translateUIBundle)))
+	s.mountTranslationHistory(mux)
+	go s.runHistoryCleanup(ctx)
 
 	port := config.Env("PORT", "8084")
 	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.provider, s.model, s.apiStyle)
@@ -184,6 +187,7 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		Target    string `json:"target"`
 		MessageID int64  `json:"messageId,omitempty"`
 		Automatic bool   `json:"automatic,omitempty"`
+		HistoryID string `json:"historyId,omitempty"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -200,6 +204,16 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var historyID uuid.UUID
+	if body.HistoryID != "" {
+		var e error
+		historyID, e = uuid.Parse(body.HistoryID)
+		if e != nil || historyID == uuid.Nil || body.MessageID != 0 || body.Automatic {
+			httpx.Error(w, 400, "historyId is for manually entered translation only")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if body.Automatic {
 		if body.MessageID <= 0 {
 			httpx.Error(w, 400, "messageId required for automatic translation")
@@ -250,13 +264,24 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "text is required and must be <= 8000 characters")
 		return
 	}
+	if historyID != uuid.Nil {
+		value, found, e := lookupHistory(r.Context(), s.db, claims.UserID, historyID, text, target)
+		if e != nil {
+			historyError(w, e)
+			return
+		}
+		if found {
+			httpx.JSON(w, 200, map[string]string{"translatedText": value, "provider": s.provider, "model": s.model, "cache": "history"})
+			return
+		}
+	}
 	if s.apiKey == "" || s.baseURL == "" || s.model == "" {
 		httpx.Error(w, http.StatusServiceUnavailable, "AI translation is not configured")
 		return
 	}
 
 	key := s.cacheKey(text, target)
-	if s.redis != nil && expiresAt == nil && !privateChannel {
+	if s.redis != nil && expiresAt == nil && !privateChannel && historyID == uuid.Nil {
 		if cached, err := s.redis.Get(r.Context(), key).Result(); err == nil && cached != "" {
 			if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
 				return
@@ -282,7 +307,7 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	}
 	translated, usedStyle, err := s.callAI(r, text, target)
 	if err != nil {
-		log.Printf("translate error provider=%s model=%s style=%s: %v", s.provider, s.model, s.apiStyle, err)
+		log.Printf("translate error provider=%s model=%s style=%s", s.provider, s.model, s.apiStyle)
 		httpx.Error(w, http.StatusBadGateway, "AI translation failed")
 		return
 	}
@@ -294,7 +319,7 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
 		return
 	}
-	if s.redis != nil && expiresAt == nil && !privateChannel {
+	if s.redis != nil && expiresAt == nil && !privateChannel && historyID == uuid.Nil {
 		_ = s.redis.Set(r.Context(), key, translated, 24*time.Hour).Err()
 	}
 	if body.MessageID > 0 {
@@ -311,6 +336,13 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if historyID != uuid.Nil {
+		translated, err = s.saveHistory(r.Context(), claims.UserID, historyID, text, target, translated)
+		if err != nil {
+			historyError(w, err)
+			return
+		}
+	}
 	httpx.JSON(w, http.StatusOK, map[string]string{
 		"translatedText": translated,
 		"provider":       s.provider,

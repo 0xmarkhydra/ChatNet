@@ -85,6 +85,8 @@ func main() {
 	mux.Handle("/api/calls", callProxy)
 	mux.Handle("/api/calls/", callProxy)
 	mux.Handle("/api/translate", translateProxy)
+	mux.Handle("/api/translate/history", translateProxy)
+	mux.Handle("/api/translate/history/", translateProxy)
 	mux.Handle("/api/i18n/", translateProxy)
 	mux.Handle("/api/posts", feedProxy)
 	mux.Handle("/api/posts/", feedProxy)
