@@ -382,6 +382,23 @@ func (s *server) revokeGroupInvite(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "group invitation permission required")
 		return
 	}
+	if role == "member" {
+		var creator *int64
+		err := tx.QueryRow(r.Context(), `SELECT created_by FROM group_invite_links
+ WHERE id=$1 AND conversation_id=$2 AND revoked_at IS NULL FOR UPDATE`, inviteID, id).Scan(&creator)
+		if err == pgx.ErrNoRows {
+			httpx.Error(w, 404, "active invitation not found")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, 500, "cannot verify invitation owner")
+			return
+		}
+		if creator == nil || *creator != claims.UserID {
+			httpx.Error(w, 403, "cannot revoke another member's invitation")
+			return
+		}
+	}
 	tag, err := tx.Exec(r.Context(), `UPDATE group_invite_links SET revoked_at=NOW()
  WHERE id=$1 AND conversation_id=$2 AND revoked_at IS NULL`, inviteID, id)
 	if err != nil {

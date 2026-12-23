@@ -38,6 +38,13 @@ func validCommunityFields(v communityFields) bool {
 	return (v.Visibility == "public" || v.Visibility == "private") && len([]rune(v.Description)) <= 500 &&
 		len([]rune(v.Topic)) <= 100 && len([]rune(v.Rules)) <= 5000
 }
+
+// Community metadata is restricted to the owner and eligible administrators;
+// the everyone edit-info setting applies only to the group name and avatar.
+func canEditCommunityProfile(role string, settings groupGovernanceSettings) bool {
+	return (role == "owner" || role == "admin") && groupPermission(role, settings, "edit")
+}
+
 func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -67,7 +74,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot load group")
 		return
 	}
-	v.CanEdit = groupPermission(v.Role, settings, "edit")
+	v.CanEdit = canEditCommunityProfile(v.Role, settings)
 	if v.Role != "" && avatar != "" && s.storage != nil && s.storage.Configured() {
 		v.AvatarURL, _ = s.storage.SignedGetURL(avatar, time.Hour)
 	}
@@ -91,7 +98,7 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !groupPermission(role, cfg, "edit") {
+	if err != nil || !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}

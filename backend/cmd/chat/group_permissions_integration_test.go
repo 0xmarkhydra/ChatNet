@@ -85,16 +85,25 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb, push: onesignalx.New("", "")}
 	mux := http.NewServeMux()
 	for path, h := range map[string]http.HandlerFunc{
-		"GET /api/conversations/{id}/group-settings":      s.getGroupSettings,
-		"PATCH /api/conversations/{id}/group-settings":    s.patchGroupSettings,
-		"PATCH /api/conversations/{id}":                   s.updateGroup,
-		"PUT /api/conversations/{id}/avatar":              s.updateGroupAvatar,
-		"POST /api/conversations/{id}/invites":            s.createGroupInvite,
-		"POST /api/conversations/{id}/channels":           s.createGroupChannel,
-		"POST /api/conversations/{id}/messages":           s.createMessage,
-		"PUT /api/messages/{id}/pin":                      s.setMessagePin,
-		"DELETE /api/messages/{id}/pin":                   s.setMessagePin,
-		"POST /api/conversations/{id}/scheduled-messages": s.scheduleMessage,
+		"PATCH /api/messages/{id}":                                   s.editMessage,
+		"DELETE /api/messages/{id}":                                  s.deleteMessage,
+		"GET /api/conversations/{id}/community":                      s.getCommunityProfile,
+		"PATCH /api/conversations/{id}/community":                    s.patchCommunityProfile,
+		"DELETE /api/conversations/{id}/invites/{inviteId}":          s.revokeGroupInvite,
+		"POST /api/conversations/{id}/activities":                    s.createGroupActivity,
+		"PUT /api/conversations/{id}/activities/{activityId}/pin":    s.setGroupActivityPin,
+		"DELETE /api/conversations/{id}/activities/{activityId}/pin": s.setGroupActivityPin,
+		"POST /api/conversations/{id}/activities/{activityId}/vote":  s.voteGroupActivity,
+		"GET /api/conversations/{id}/group-settings":                 s.getGroupSettings,
+		"PATCH /api/conversations/{id}/group-settings":               s.patchGroupSettings,
+		"PATCH /api/conversations/{id}":                              s.updateGroup,
+		"PUT /api/conversations/{id}/avatar":                         s.updateGroupAvatar,
+		"POST /api/conversations/{id}/invites":                       s.createGroupInvite,
+		"POST /api/conversations/{id}/channels":                      s.createGroupChannel,
+		"POST /api/conversations/{id}/messages":                      s.createMessage,
+		"PUT /api/messages/{id}/pin":                                 s.setMessagePin,
+		"DELETE /api/messages/{id}/pin":                              s.setMessagePin,
+		"POST /api/conversations/{id}/scheduled-messages":            s.scheduleMessage,
 	} {
 		mux.Handle(path, authx.Middleware(secret, h))
 	}
@@ -164,5 +173,119 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT state FROM scheduled_messages WHERE id=$1", pending.ID).Scan(&state); err != nil || state != "failed" {
 		t.Fatalf("state %q %v", state, err)
 	}
+	// Review: three roles, policy matrix, no writes on denied operations.
+	var editIDs [3]int64
+	for actor := range editIDs {
+		if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'before') RETURNING id", room, users[actor]).Scan(&editIDs[actor]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	responseID := func(rec *httptest.ResponseRecorder, field string) int64 {
+		t.Helper()
+		var raw map[string]json.RawMessage
+		var id int64
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw[field], &id); err != nil || id <= 0 {
+			t.Fatalf("missing %s: %v", field, err)
+		}
+		return id
+	}
+	countActivity := func() (int, int) {
+		t.Helper()
+		var a, e int
+		if err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM group_activities WHERE conversation_id=$1),(SELECT count(*) FROM group_activity_events WHERE conversation_id=$1)", room).Scan(&a, &e); err != nil {
+			t.Fatal(err)
+		}
+		return a, e
+	}
+	const poll = `{"kind":"poll","title":"test poll","options":["A","B"]}`
+	const pinnedPoll = `{"kind":"poll","title":"test poll","options":["A","B"],"pin":true}`
+	req(0, "PATCH", settings, `{"whoCanSend":"everyone","whoCanPin":"everyone","whoCanInvite":"everyone","whoCanEditInfo":"everyone"}`, 200)
+	activityID := responseID(req(0, "POST", base+"/activities", poll, 201), "activityId")
+	activityPin := fmt.Sprintf("%s/activities/%d/pin", base, activityID)
+	for _, policy := range []string{"owner", "admins", "everyone"} {
+		req(0, "PATCH", settings, fmt.Sprintf(`{"whoCanSend":%q,"whoCanPin":%q,"whoCanEditInfo":%q}`, policy, policy, policy), 200)
+		for actor := range editIDs {
+			allowed := actor == 0 || (actor == 1 && policy != "owner") || (actor == 2 && policy == "everyone")
+			status := func(ok int) int {
+				if allowed {
+					return ok
+				}
+				return 403
+			}
+			exec("UPDATE messages SET text='before' WHERE id=$1", editIDs[actor])
+			req(actor, "PATCH", fmt.Sprintf("/api/messages/%d", editIDs[actor]), `{"text":"after"}`, status(200))
+			var text string
+			if err := db.QueryRow(ctx, "SELECT text FROM messages WHERE id=$1", editIDs[actor]).Scan(&text); err != nil || (text == "after") != allowed {
+				t.Fatalf("edit policy=%s actor=%d text=%q err=%v", policy, actor, text, err)
+			}
+			communityAllowed := actor == 0 || (actor == 1 && policy != "owner")
+			var profile communityProfile
+			if err := json.Unmarshal(req(actor, "GET", base+"/community", "", 200).Body.Bytes(), &profile); err != nil || profile.CanEdit != communityAllowed {
+				t.Fatalf("community canEdit policy=%s actor=%d: %+v %v", policy, actor, profile, err)
+			}
+			exec("UPDATE conversations SET group_visibility='private',group_rules='before' WHERE id=$1", room)
+			want := 403
+			if communityAllowed {
+				want = 200
+			}
+			req(actor, "PATCH", base+"/community", `{"description":"desc","topic":"topic","rules":"after","visibility":"public"}`, want)
+			var visibility, rules string
+			if err := db.QueryRow(ctx, "SELECT group_visibility,group_rules FROM conversations WHERE id=$1", room).Scan(&visibility, &rules); err != nil || (visibility == "public" && rules == "after") != communityAllowed {
+				t.Fatalf("community mutation policy=%s actor=%d: %s %s %v", policy, actor, visibility, rules, err)
+			}
+			b, e := countActivity()
+			req(actor, "POST", base+"/activities", poll, status(201))
+			req(actor, "POST", base+"/activities", pinnedPoll, status(201))
+			a, ee := countActivity()
+			delta := 0
+			if allowed {
+				delta = 2
+			}
+			if a-b != delta || ee-e != delta {
+				t.Fatalf("activity writes policy=%s actor=%d", policy, actor)
+			}
+			req(0, "DELETE", activityPin, "", 200)
+			req(actor, "PUT", activityPin, "", status(200))
+			var pinned bool
+			if err := db.QueryRow(ctx, "SELECT pinned_at IS NOT NULL FROM group_activities WHERE id=$1", activityID).Scan(&pinned); err != nil || pinned != allowed {
+				t.Fatalf("pin policy=%s actor=%d", policy, actor)
+			}
+			req(0, "PUT", activityPin, "", 200)
+			req(actor, "DELETE", activityPin, "", status(200))
+			if err := db.QueryRow(ctx, "SELECT pinned_at IS NOT NULL FROM group_activities WHERE id=$1", activityID).Scan(&pinned); err != nil || pinned == allowed {
+				t.Fatalf("unpin policy=%s actor=%d", policy, actor)
+			}
+		}
+	}
+	// Separate send/pin policies, vote and recall intentionally unaffected.
+	req(0, "PATCH", settings, `{"whoCanSend":"everyone","whoCanPin":"admins"}`, 200)
+	b, e := countActivity()
+	req(2, "POST", base+"/activities", pinnedPoll, 403)
+	a, ee := countActivity()
+	if a != b || ee != e {
+		t.Fatal("denied pinned creation wrote rows")
+	}
+	req(2, "POST", base+"/activities", poll, 201)
+	req(0, "PATCH", settings, `{"whoCanSend":"owner","whoCanPin":"everyone"}`, 200)
+	req(2, "POST", base+"/activities", pinnedPoll, 403)
+	req(2, "POST", fmt.Sprintf("%s/activities/%d/vote", base, activityID), `{"optionIndex":0}`, 200)
+	req(2, "DELETE", fmt.Sprintf("/api/messages/%d", editIDs[2]), "", 200)
+	req(0, "PATCH", settings, `{"whoCanInvite":"everyone"}`, 200)
+	invitePath := func(actor int) string {
+		id := responseID(req(actor, "POST", base+"/invites", `{"expiresInHours":1}`, 201), "id")
+		return fmt.Sprintf("%s/invites/%d", base, id)
+	}
+	ownerInvite, adminInvite, memberInvite := invitePath(0), invitePath(1), invitePath(2)
+	req(2, "DELETE", ownerInvite, "", 403)
+	req(2, "DELETE", adminInvite, "", 403)
+	req(2, "DELETE", memberInvite, "", 200)
+	req(1, "DELETE", ownerInvite, "", 200)
+	req(0, "DELETE", adminInvite, "", 200)
+	req(1, "DELETE", invitePath(2), "", 200)
+	req(0, "PATCH", settings, `{"whoCanInvite":"owner"}`, 200)
+	req(1, "DELETE", invitePath(0), "", 403)
 	req(2, "POST", fmt.Sprintf("/api/conversations/%d/messages", direct), `{"text":"direct unaffected"}`, 201)
 }
