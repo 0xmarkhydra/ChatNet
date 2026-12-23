@@ -1,6 +1,8 @@
 import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 
 import '../../../api.dart';
 import '../../../theme.dart';
@@ -55,10 +57,9 @@ class ConversationDetailsScreen extends StatelessWidget {
     return Scaffold(
       key: const ValueKey('conversation-details-screen'),
       backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        foregroundColor: dark ? scheme.onSurface : null,
-        title: Text(tr(context, 'chat.details')),
+      appBar: SkyAppBar(
+        title: tr(context, 'chat.details'),
+        scene: group ? SkyScene.explore : SkyScene.chat,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),

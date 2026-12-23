@@ -324,15 +324,11 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
@@ -387,11 +383,11 @@ void main() {
     expect(find.text('File phương tiện'), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-panel'))),
-      const Size(350, 844),
+      const Size(390, 844),
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-avatar'))),
-      const Size(92, 92),
+      const Size(80, 80),
     );
     expect(
       find.byKey(const ValueKey('chat-info-shared-preview')),

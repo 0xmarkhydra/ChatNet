@@ -1,16 +1,13 @@
 import 'package:flutter/widgets.dart';
 
-/// Height of the floating bottom navigation dock on phones.
-const double kSocoDockHeight = 74;
-
-/// Gap the dock keeps from the bottom edge when the device has no safe-area
+/// Gap the floating feed pill keeps from the bottom edge when the device has no safe-area
 /// inset of its own.
 const double kSocoDockMargin = 16;
 
 /// Space between the last item of a page and the top of the dock.
 const double kSocoDockBreathingRoom = 16;
 
-/// Distance from the bottom of the page body to the dock's bottom edge.
+/// Distance from the bottom of the page body to the feed pill's bottom edge.
 double socoDockMargin(BuildContext context) =>
     (kSocoDockMargin - MediaQuery.viewPaddingOf(context).bottom)
         .clamp(0.0, kSocoDockMargin)
@@ -30,7 +27,7 @@ class SocoNavClearance extends InheritedWidget {
     required super.child,
   });
 
-  /// Dock height plus its margin; zero when no dock floats over the page.
+  /// Bottom navigation height; zero when no bar floats over the page.
   final double bottom;
 
   /// Bottom padding for the end of a scrollable page: the area the dock

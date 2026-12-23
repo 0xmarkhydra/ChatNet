@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
 import 'package:soco/theme.dart';
@@ -30,10 +31,9 @@ void main() {
       }
       await tester.pumpAndSettle();
       final search = find.byKey(const ValueKey('explore-search'));
-      final icon = tester.widget<AppIcon>(
-        find.descendant(of: search, matching: find.byType(AppIcon)),
-      );
-      expect(icon.color, dark ? SocoDarkColors.accentText : socoBlue);
+      final icon = find.descendant(of: search, matching: find.byType(AppIcon));
+      // The scene behind the header looks the same in both modes.
+      expect(IconTheme.of(tester.element(icon)).color, SkyColors.ink);
       expect(tester.getSize(search), const Size.square(44));
       await tester.tap(search);
       expect(searches, 1);

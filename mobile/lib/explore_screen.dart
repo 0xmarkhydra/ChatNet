@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_page_header.dart';
+import 'core/widgets/sky_scene.dart';
 
 import 'package:soco/core/theme/soco_dark_theme.dart';
 
@@ -45,6 +46,7 @@ class ExploreScreen extends StatefulWidget {
     this.onBack,
     this.onSearchRequested,
     this.headerSearch,
+    this.destination = '',
     this.onOpenMarket,
   });
 
@@ -71,6 +73,9 @@ class ExploreScreen extends StatefulWidget {
   /// hides its toolbar on this tab.
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+
+  /// Travel Mode destination, empty while Travel Mode is off.
+  final String destination;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -399,7 +404,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         color: _exploreTone(socoCanvas, SocoDarkColors.canvas),
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
-          useDarkPalette: _exploreOled,
           scrollKey: const ValueKey('explore-horizontal-tabs'),
           labels: titles,
           tabKeys: [
@@ -1141,8 +1145,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  /// The place lines give way while the user searches or opens a section.
+  bool get _showsPlace =>
+      category == ExploreCategory.all &&
+      _query.isEmpty &&
+      MediaQuery.sizeOf(context).height >= 680;
+
   Widget _compactHeader(bool showSearch) => MobilePageHeader(
     title: tr(context, 'nav.exploreTab'),
+    scene: SkyScene.explore,
+    sceneHeight: _sceneHeight(showSearch),
     expandedSearch: widget.headerSearch,
     leading: widget.onBack == null
         ? null
@@ -1158,20 +1170,95 @@ class _ExploreScreenState extends State<ExploreScreen> {
           key: const ValueKey('explore-search'),
           tooltip: tr(context, 'common.search'),
           onPressed: widget.onSearchRequested,
-          icon: AppIcon(
-            LucideIcons.search,
-            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-          ),
+          icon: const AppIcon(LucideIcons.search, size: 22),
         ),
-      IconButton(
-        key: const ValueKey('explore-map'),
-        tooltip: tr(context, 'map.openMap'),
-        onPressed: _openMap,
-        icon: const AppIcon(LucideIcons.mapPin),
-      ),
+      _mapButton(),
     ],
-    search: showSearch ? _searchField() : null,
+    body: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_showsPlace)
+            SizedBox(
+              height: 102,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.destination.isEmpty
+                        ? tr(context, 'travel.explore')
+                        : widget.destination,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: SkyColors.ink,
+                      fontSize: 28,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (widget.destination.isNotEmpty) ...[
+                    const SizedBox(height: SocoTokens.space1),
+                    GlassPill(
+                      tr(context, 'travel.modeOn'),
+                      icon: LucideIcons.plane,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (showSearch)
+            SizedBox(
+              key: const ValueKey('explore-search-slot'),
+              height: SocoTokens.touch,
+              child: _searchField(),
+            ),
+        ],
+      ),
+    ),
   );
+
+  double _sceneHeight(bool showSearch) => _showsPlace
+      ? 256
+      : showSearch
+      ? 152
+      : MobilePageHeader.shortScene;
+
+  Widget _mapButton() {
+    final label = tr(context, 'map.openMap');
+    const ink = Color(0xFF1D4ED8);
+    // Narrow phones keep the icon only, so the title stays readable.
+    if (MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(10) > 12) {
+      return IconButton(
+        key: const ValueKey('explore-map'),
+        tooltip: label,
+        style: skyButtonStyle(solid: true),
+        onPressed: _openMap,
+        icon: const AppIcon(LucideIcons.map, size: 22),
+      );
+    }
+    return FilledButton.icon(
+      key: const ValueKey('explore-map'),
+      onPressed: _openMap,
+      style: FilledButton.styleFrom(
+        backgroundColor: SkyColors.ink,
+        foregroundColor: ink,
+        minimumSize: const Size(0, SocoTokens.touch),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: 'Be Vietnam Pro',
+          fontSize: SocoTokens.body,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      icon: const AppIcon(LucideIcons.map, color: ink),
+      label: Text(label),
+    );
+  }
 
   Widget _compactSectionTitle(
     String title,
@@ -1186,8 +1273,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontSize: SocoTokens.subtitle,
+              fontWeight: FontWeight.w700,
               color: _exploreTone(socoText, SocoDarkColors.ink),
             ),
           ),
@@ -1480,43 +1567,35 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ];
     return Padding(
       key: const ValueKey('explore-quick-tiles'),
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           for (final item in actions)
             Expanded(
               child: Material(
-                color: _exploreTone(Colors.white, SocoDarkColors.surface),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-                  side: BorderSide(
-                    color: _exploreTone(socoLine, SocoDarkColors.line),
-                  ),
-                ),
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   key: ValueKey(item.$1),
                   onTap: item.$5,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 3,
-                      vertical: 10,
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 52,
+                          height: 52,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: item.$4,
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusMd,
-                            ),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: AppIcon(
                             item.$3,
-                            size: 18,
+                            size: 24,
                             color: Colors.white,
                           ),
                         ),
@@ -1526,8 +1605,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontSize: SocoTokens.caption,
+                            fontWeight: FontWeight.w600,
                             color: _exploreTone(socoText, SocoDarkColors.ink),
                           ),
                         ),
@@ -1583,11 +1662,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
         fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
           borderSide: BorderSide(color: line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
           borderSide: BorderSide(
             color: _exploreTone(socoBlue, SocoDarkColors.accentText),
           ),
@@ -1856,8 +1935,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = showSearch && widget.headerSearch == null
-        ? MobilePageHeader.withSearch
+    final headerHeight = widget.headerSearch == null
+        ? _sceneHeight(showSearch)
         : MobilePageHeader.height;
     return Material(
       color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
@@ -1872,6 +1951,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               curve: Curves.easeInOutCubic,
               height: widget.hideHeader ? 0 : headerHeight,
               child: ClipRect(
+                clipper: SkySlotClipper(skyTopInset(context)),
                 child: OverflowBox(
                   alignment: Alignment.bottomCenter,
                   minHeight: headerHeight,
@@ -1880,7 +1960,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ignoring: widget.hideHeader,
                     child: ExcludeSemantics(
                       excluding: widget.hideHeader,
-                      child: _compactHeader(showSearch),
+                      child: AnimatedOpacity(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 540),
+                        opacity: widget.hideHeader ? 0 : 1,
+                        child: _compactHeader(showSearch),
+                      ),
                     ),
                   ),
                 ),

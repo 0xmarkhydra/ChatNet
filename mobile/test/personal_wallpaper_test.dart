@@ -59,6 +59,10 @@ void main() {
       find.byKey(const ValueKey('wallpaper-apply-room')),
       120,
     );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('wallpaper-apply-room')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('wallpaper-apply-room')));
     await tester.pumpAndSettle();
 

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/widgets/mobile_page_header.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/theme/soco_tokens.dart';
+import 'features/contacts/presentation/widgets/friends_sky.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
@@ -687,17 +690,19 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
     final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : const Color(0xFFE2E8F0);
+    final line = dark ? SocoDarkColors.line : socoLine;
     final primary = contactTab == 0 || contactTab == 2;
+    final tall = MediaQuery.sizeOf(context).height >= 680;
 
     final collapsed = contactTab == 0 && widget.mobileChromeHidden;
-    Widget slidingControls(List<Widget> children) => ClipRect(
+    Widget slidingControls(Widget child) => ClipRect(
+      clipper: SkySlotClipper(skyTopInset(context)),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: collapsed ? 0.0 : 1.0),
         builder: (context, value, child) => Align(
           alignment: Alignment.bottomCenter,
           heightFactor: value,
-          child: child,
+          child: Opacity(opacity: value, child: child),
         ),
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -705,10 +710,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         curve: Curves.easeInOutCubic,
         child: IgnorePointer(
           ignoring: collapsed,
-          child: ExcludeSemantics(
-            excluding: collapsed,
-            child: Column(mainAxisSize: MainAxisSize.min, children: children),
-          ),
+          child: ExcludeSemantics(excluding: collapsed, child: child),
         ),
       ),
     );
@@ -717,95 +719,101 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       key: const ValueKey('contacts-compact-header'),
       color: canvas,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.only(bottom: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: slidingControls([
-                MobilePageHeader(
-                  inset: false,
-                  expandedSearch: widget.headerSearch,
-                  title: primary
-                      ? tr(context, 'nav.contactsTab')
-                      : tabs[contactTab],
-                  leading: primary
-                      ? null
-                      : IconButton(
-                          tooltip: tr(context, 'ui.back'),
-                          onPressed: () => _selectContactTab(0),
-                          icon: const Icon(Icons.arrow_back_rounded),
-                        ),
-                  actions: [
-                    if (primary)
-                      IconButton(
-                        tooltip: tr(context, 'contacts.scanQr'),
-                        onPressed: widget.onScanQr,
-                        icon: const AppIcon(LucideIcons.qrCode, size: 18),
-                      ),
-                    PopupMenuButton<int>(
-                      tooltip: tr(context, 'ui.add'),
-                      offset: const Offset(0, 46),
-                      color: panel,
-                      surfaceTintColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      onSelected: _selectContactTab,
-                      itemBuilder: (_) => [
-                        for (final index in const [1, 3, 4, 5])
-                          PopupMenuItem<int>(
-                            value: index,
-                            child: Text(tabs[index]),
-                          ),
-                      ],
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: panel,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: line),
-                        ),
-                        child: const AppIcon(
-                          LucideIcons.compass,
-                          size: 20,
-                          color: socoBlue,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('contacts-add-friend'),
-                      tooltip: tr(context, 'contacts.addFriend'),
-                      style: MobilePageHeader.actionStyle(
-                        context,
-                        primary: true,
-                      ),
-                      onPressed: widget.onAddFriend,
-                      icon: const AppIcon(
-                        Icons.person_add_alt_1_rounded,
-                        size: 19,
-                      ),
-                    ),
-                  ],
-                  search: primary
-                      ? MobileHeaderSearchPrompt(
-                          key: const ValueKey('contacts-search-open'),
-                          label: tr(context, 'contacts.searchFriends'),
-                          onTap: widget.onSearchRequested,
-                        )
-                      : null,
+            slidingControls(
+              MobilePageHeader(
+                scene: primary ? SkyScene.dawn : null,
+                sceneHeight: tall ? 272 : 132,
+                body: FriendsSky(
+                  friends: friends,
+                  showPeople: tall,
+                  fetchProfileImage: !widget.api.isDemo,
+                  onOpen: _showFriendProfile,
                 ),
-                if (primary) const SizedBox(height: 8),
-              ]),
+                expandedSearch: widget.headerSearch,
+                title: primary
+                    ? tr(context, 'nav.contactsTab')
+                    : tabs[contactTab],
+                leading: primary
+                    ? null
+                    : IconButton(
+                        tooltip: tr(context, 'ui.back'),
+                        onPressed: () => _selectContactTab(0),
+                        icon: const AppIcon(LucideIcons.arrowLeft),
+                      ),
+                actions: [
+                  if (primary)
+                    IconButton(
+                      tooltip: tr(context, 'contacts.scanQr'),
+                      onPressed: widget.onScanQr,
+                      icon: const AppIcon(LucideIcons.qrCode, size: 22),
+                    ),
+                  PopupMenuButton<int>(
+                    tooltip: tr(context, 'ui.add'),
+                    offset: const Offset(0, 46),
+                    color: panel,
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    onSelected: _selectContactTab,
+                    itemBuilder: (_) => [
+                      for (final index in const [1, 3, 4, 5])
+                        PopupMenuItem<int>(
+                          value: index,
+                          child: Text(tabs[index]),
+                        ),
+                    ],
+                    child: SizedBox.square(
+                      dimension: SocoTokens.touch,
+                      child: Center(
+                        child: Container(
+                          width: SocoTokens.controlMd,
+                          height: SocoTokens.controlMd,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: primary ? SkyColors.glass : panel,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: primary ? SkyColors.glassLine : line,
+                            ),
+                          ),
+                          child: AppIcon(
+                            LucideIcons.layoutGrid,
+                            size: 22,
+                            color: primary ? SkyColors.ink : socoBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('contacts-add-friend'),
+                    tooltip: tr(context, 'contacts.addFriend'),
+                    style: primary
+                        ? skyButtonStyle(solid: true)
+                        : MobilePageHeader.actionStyle(context, primary: true),
+                    onPressed: widget.onAddFriend,
+                    icon: const AppIcon(LucideIcons.userPlus, size: 22),
+                  ),
+                ],
+                search: primary
+                    ? MobileHeaderSearchPrompt(
+                        key: const ValueKey('contacts-search-open'),
+                        label: tr(context, 'contacts.searchFriends'),
+                        onTap: widget.onSearchRequested,
+                      )
+                    : null,
+              ),
             ),
             if (primary)
               MobileSubtabBar(
                 key: const ValueKey('contacts-fixed-tabs'),
                 labels: [
-                  friends.isEmpty ? tabs[0] : '${tabs[0]} (${friends.length})',
+                  friends.isEmpty ? tabs[0] : '${tabs[0]} ${friends.length}',
                   tabs[2],
                 ],
                 tabKeys: const [
@@ -1886,7 +1894,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: ListView(
           key: const ValueKey('contacts-friends-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(17.5, 4, 17.5, 110),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
           children: [
             if (error.isNotEmpty)
               Padding(
@@ -1942,17 +1950,13 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
             for (final person in filtered)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: EdgeInsets.zero,
                 child: InkWell(
                   key: ValueKey('friend-row-${person['id']}'),
                   onTap: () => _showFriendProfile(person),
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
-                    decoration: BoxDecoration(
-                      color: panel,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: line),
-                    ),
+                    constraints: const BoxConstraints(minHeight: 64),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
                         UserAvatar(
@@ -1961,7 +1965,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               person['username']?.toString() ??
                               '',
                           username: person['username']?.toString(),
-                          size: 40,
+                          size: 48,
                           online: person['online'] == true,
                           fetchProfileImage: !widget.api.isDemo,
                         ),
@@ -1982,7 +1986,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: ink,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               Text(
@@ -2022,7 +2026,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                         action(
                           ValueKey('friend-call-${person['id']}'),
-                          Icons.call_outlined,
+                          LucideIcons.phone,
                           false,
                           () => _show('Tính năng đang phát triển.'),
                           tr(

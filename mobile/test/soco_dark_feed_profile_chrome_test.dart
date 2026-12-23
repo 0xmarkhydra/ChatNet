@@ -65,10 +65,15 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      final topbar = tester.widget<AnimatedContainer>(find.byKey(key));
+      final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
       expect(
-        (topbar.decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : Colors.white,
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ColoredBox && widget.color == canvas,
+          ),
+        ),
+        findsOneWidget,
       );
       expect(find.byKey(const ValueKey('fake-profile-search')), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());

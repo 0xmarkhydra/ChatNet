@@ -20,7 +20,10 @@ import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/events_screen.dart';
 import 'features/feed/presentation/feed_thread_composer.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/presentation/widgets/post_stamp.dart';
+import 'features/feed/presentation/widgets/story_postcard.dart';
 import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -47,6 +50,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     this.onToggleCommunities,
     this.onOpenConversation,
     this.onOpenOwnProfile,
+    this.headerBuilder,
   });
 
   final Api api;
@@ -58,6 +62,9 @@ class FeedScreen extends ConsumerStatefulWidget {
   final VoidCallback? onToggleCommunities;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onOpenOwnProfile;
+
+  /// Compact shell header. Receives the story tray while the timeline shows.
+  final Widget Function(Widget? stories)? headerBuilder;
 
   @override
   ConsumerState<FeedScreen> createState() => _FeedScreenState();
@@ -1123,22 +1130,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
     final groups = _storyGroups(seen);
     final user = widget.api.user;
-    final labelHeight =
-        (MediaQuery.textScalerOf(context).scale(_feedStoryLabelSize) *
-                _feedStoryLabelLineHeight)
-            .ceilToDouble();
-    return ColoredBox(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? Theme.of(context).scaffoldBackgroundColor
-          : Colors.white,
+    const tilts = [-3.0, 2.0, -2.0, 3.0];
+    return Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
       child: SizedBox(
-        height: _feedStoryFrameSize + _feedStoryLabelGap + labelHeight + 10,
+        height: StoryPostcard.height + 16,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 5, 8, 5),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
           children: [
-            _StoryCard(
+            StoryPostcard(
               key: const ValueKey('story-create-card'),
               label: tr(context, 'feed.createStory'),
               onTap: uploading ? null : _createStory,
@@ -1146,10 +1149,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               busy: uploading,
               author: user['username']?.toString() ?? '',
               displayName: user['displayName']?.toString() ?? '',
-              demo: widget.api.isDemo,
             ),
-            for (final group in groups)
-              _StoryCard(
+            for (final (index, group) in groups.indexed)
+              StoryPostcard(
                 key: ValueKey('story-group-${group.first['author']}'),
                 label: group.first['author'] == user['username']
                     ? tr(context, 'feed.yourStory')
@@ -1161,7 +1163,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     group.first['authorDisplayName']?.toString() ??
                     group.first['author']?.toString() ??
                     '',
-                demo: widget.api.isDemo,
+                tilt: tilts[index % tilts.length],
+                fetchProfileImage: !widget.api.isDemo,
                 unseen: group.any((story) => !seen.contains(story['id'])),
                 onTap: () => _showStory(
                   group.firstWhere(
@@ -1169,15 +1172,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     orElse: () => group.first,
                   ),
                 ),
-                attachment: group.last['attachment'] is Map
-                    ? object(group.last['attachment'])
-                    : null,
-                text: group.last['text']?.toString(),
-                background: group.last['background']?.toString(),
+                media: _storyPhoto(group.last),
+                text: group.last['text']?.toString() ?? '',
+                colors:
+                    storyBackgrounds[group.last['background']] ??
+                    storyBackgrounds['indigo']!,
               ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget? _storyPhoto(Json story) {
+    final media = story['attachment'];
+    if (media is! Map || media['kind'] != 'image') return null;
+    return FeedAttachmentImage(
+      attachment: object(media),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF3949AB)),
     );
   }
 
@@ -2653,19 +2666,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final dark = theme.brightness == Brightness.dark;
     return Container(
       key: const ValueKey('feed-composer-launcher-surface'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      decoration: BoxDecoration(
-        color: dark ? colors.surface : Colors.white,
-        border: Border(
-          bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
-        ),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      color: context.sovo.bg,
       child: Row(
         children: [
           UserAvatar(
             name: widget.api.user['displayName']?.toString() ?? '',
             username: widget.api.user['username']?.toString(),
-            size: SocoTokens.controlMd,
+            size: 36,
             circular: true,
             showShadow: false,
             fetchProfileImage: !widget.api.isDemo,
@@ -2677,34 +2685,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               onTap: enabled ? _openComposer : null,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      widget.api.user['username']?.toString() ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    tr(
+                      context,
+                      postController.text.trim().isEmpty
+                          ? 'feed.threadPrompt'
+                          : 'feed.continuePost',
                     ),
-                    Text(
-                      tr(
-                        context,
-                        postController.text.trim().isEmpty
-                            ? 'feed.threadPrompt'
-                            : 'feed.continuePost',
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: dark ? colors.onSurfaceVariant : socoMuted,
-                        fontSize: SocoTokens.body,
-                      ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: dark ? colors.onSurfaceVariant : socoMuted,
+                      fontSize: SocoTokens.body,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2741,7 +2737,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
             style: FilledButton.styleFrom(
-              backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
+              backgroundColor: colors.primary,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -2751,7 +2747,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               textStyle: const TextStyle(
                 fontFamily: kSovoFontFamily,
                 fontSize: 13,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             child: Text(tr(context, 'feed.publishShort')),
@@ -2772,6 +2768,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final header = widget.headerBuilder;
+    if (header == null) return _body(context);
+    final timeline =
+        !widget.showCommunities &&
+        !_searchActive &&
+        !showingSaved &&
+        (error.isEmpty || posts.isNotEmpty);
+    return Column(
+      children: [
+        header(timeline ? _storyTray() : null),
+        Expanded(child: _body(context)),
+      ],
+    );
+  }
+
+  Widget _body(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error.isNotEmpty && posts.isEmpty) {
       return EmptyState(
@@ -2790,9 +2802,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
     );
     final theme = Theme.of(context);
-    final canvas = theme.brightness == Brightness.dark
-        ? theme.scaffoldBackgroundColor
-        : Colors.white;
+    final canvas = theme.scaffoldBackgroundColor;
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showFilters = !_searchActive && !showingSaved;
     return ColoredBox(
@@ -2894,7 +2904,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (!compact && showFilters) _filters(),
-                        _storyTray(),
+                        if (widget.headerBuilder == null)
+                          ColoredBox(
+                            color: const Color(0xFF2A2A7E),
+                            child: _storyTray(),
+                          ),
                         _compactComposer(),
                         if (showingSaved)
                           TextButton(
@@ -2991,6 +3005,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         (post['commentCount'] as num?)?.toInt() ?? comments.length;
     final liked = post['liked'] == true;
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
+    final stampPlace = checkInDisplayName(namedPostCheckIn(post));
+    final stampDate = DateTime.tryParse(post['createdAt']?.toString() ?? '');
     final engagementStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 5),
       foregroundColor: muted,
@@ -3004,9 +3020,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
     return Container(
       key: ValueKey('feed-post-${post['id']}'),
-      padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       decoration: BoxDecoration(
-        color: dark ? theme.scaffoldBackgroundColor : Colors.white,
+        color: theme.scaffoldBackgroundColor,
         border: Border(
           bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
         ),
@@ -3077,7 +3093,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ? post['authorDisplayName'].toString()
                           : post['author']?.toString() ?? '',
                       username: post['author']?.toString(),
-                      size: compactAuthor ? 38 : 40,
+                      size: 40,
                       circular: true,
                       showShadow: false,
                       fetchProfileImage: !widget.api.isDemo,
@@ -3111,6 +3127,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ],
                 ),
               ),
+              if (stampDate != null && stampPlace.isNotEmpty)
+                PostStamp(place: stampPlace, date: stampDate),
               IconButton(
                 key: ValueKey('feed-post-options-${post['id']}'),
                 tooltip: tr(context, 'feed.postOptions'),
@@ -3450,108 +3468,5 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
     if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
     return displayDateTime(value);
-  }
-}
-
-const _feedStoryFrameSize = 50.0;
-const _feedStoryLabelGap = 3.0;
-const _feedStoryLabelSize = 11.0;
-const _feedStoryLabelLineHeight = 1.18;
-
-class _StoryCard extends StatelessWidget {
-  const _StoryCard({
-    super.key,
-    required this.label,
-    required this.onTap,
-    required this.author,
-    required this.displayName,
-    this.create = false,
-    this.busy = false,
-    this.unseen = false,
-    this.demo = false,
-    this.attachment,
-    this.text,
-    this.background,
-  });
-
-  final String label, author, displayName;
-  final VoidCallback? onTap;
-  final bool create, busy, unseen, demo;
-  final Json? attachment;
-  final String? text, background;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: create ? 54 : _feedStoryFrameSize,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (create)
-                Container(
-                  width: _feedStoryFrameSize,
-                  height: _feedStoryFrameSize,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: socoSoftBlue,
-                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
-                  ),
-                  child: busy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const AppIcon(
-                          LucideIcons.plus,
-                          color: socoBlue,
-                          size: 24,
-                        ),
-                )
-              else
-                SizedBox.square(
-                  dimension: _feedStoryFrameSize,
-                  child: Center(
-                    child: UserAvatar(
-                      name: displayName,
-                      username: author,
-                      size: 40,
-                      circular: true,
-                      storyStatus: unseen
-                          ? AvatarStoryStatus.unseen
-                          : AvatarStoryStatus.seen,
-                      fetchProfileImage: !demo,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: _feedStoryLabelGap),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: _feedStoryLabelSize,
-                  height: _feedStoryLabelLineHeight,
-                  fontWeight: create || unseen
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? (create
-                            ? Theme.of(context).colorScheme.secondary
-                            : Theme.of(context).colorScheme.onSurface)
-                      : (create ? socoBlue : socoText),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

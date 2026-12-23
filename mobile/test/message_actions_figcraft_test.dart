@@ -70,7 +70,6 @@ Future<void> _tapInMenu(WidgetTester tester, String action) async {
 Future<void> _chooseOwnAction(WidgetTester tester, String action) async {
   await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
   await tester.pumpAndSettle();
-  await _tapInMenu(tester, 'more');
   await _tapInMenu(tester, action);
 }
 
@@ -94,7 +93,6 @@ void main() {
       );
       labelled('reply', reply);
       labelled('copy', copy);
-      await _tapInMenu(tester, 'more');
       labelled('pin', pin);
       labelled('forward', forward);
       expect(_action('edit'), findsNothing);
@@ -105,7 +103,6 @@ void main() {
 
       await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
       await tester.pumpAndSettle();
-      await _tapInMenu(tester, 'more');
       labelled('edit', edit);
       labelled('recall', recall);
       expect(api.mutations, isEmpty);
@@ -128,7 +125,6 @@ void main() {
       }
       expect(_action('reply'), findsOneWidget);
       expect(_action('copy'), findsOneWidget);
-      await _tapInMenu(tester, 'more');
       for (final action in ['save', 'pin', 'forward']) {
         expect(_action(action), findsOneWidget);
       }
@@ -158,7 +154,6 @@ void main() {
     await _open(tester, api, const Size(320, 480));
     await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
     await tester.pumpAndSettle();
-    await _tapInMenu(tester, 'more');
 
     expect(_action('edit'), findsOneWidget);
     await tester.ensureVisible(_action('recall'));
@@ -268,7 +263,6 @@ void main() {
           );
         }
 
-        await _tapInMenu(tester, 'more');
         for (final (action, label) in [
           ('edit', 'Sửa'),
           ('recall', 'Thu hồi'),
@@ -369,11 +363,13 @@ void main() {
               .first;
           final bg =
               tester.widget<Container>(bubble).decoration! as BoxDecoration;
-          await readable(
-            tester.widget<ChatMentionText>(content).style.color!,
-            bg.color!,
-            text,
-          );
+          for (final color in bg.gradient?.colors ?? [bg.color!]) {
+            await readable(
+              tester.widget<ChatMentionText>(content).style.color!,
+              color,
+              text,
+            );
+          }
         }
 
         final field = tester.widget<TextField>(input);
@@ -395,7 +391,7 @@ void main() {
         expect(tester.getSize(input).height, greaterThanOrEqualTo(44));
         expect(
           tester
-              .getSize(find.byKey(const ValueKey('composer-primary-action')))
+              .getSize(find.byKey(const ValueKey('composer-voice-action')))
               .shortestSide,
           greaterThanOrEqualTo(44),
         );

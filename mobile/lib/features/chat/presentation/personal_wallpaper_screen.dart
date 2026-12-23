@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../localization.dart';
 import '../data/chat_wallpaper_prefs.dart';
 
@@ -159,10 +160,14 @@ class _PersonalWallpaperScreenState extends State<PersonalWallpaperScreen> {
     final blurPx = _blur.round();
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: SkyAppBar(
+        title: tr(context, 'wallpaper.photo.title'),
+        backKey: const ValueKey('personal-wallpaper-back'),
+      ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            _Header(title: tr(context, 'wallpaper.photo.title')),
             Expanded(
               child: ListView(
                 key: const ValueKey('personal-wallpaper-list'),
@@ -355,56 +360,6 @@ class _PersonalWallpaperScreenState extends State<PersonalWallpaperScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsets.symmetric(
-        horizontal: SocoTokens.space2,
-        vertical: SocoTokens.space1,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('personal-wallpaper-back'),
-            tooltip: tr(context, 'common.back'),
-            onPressed: () => Navigator.of(context).maybePop(),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              foregroundColor: colors.onSurface,
-              minimumSize: const Size.square(SocoTokens.touch),
-            ),
-            icon: const AppIcon(LucideIcons.chevronLeft, size: 20),
-          ),
-          const SizedBox(width: SocoTokens.space1),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: SocoTokens.subtitle,
-                fontWeight: FontWeight.w800,
-                color: colors.onSurface,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

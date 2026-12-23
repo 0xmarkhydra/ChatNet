@@ -116,8 +116,9 @@ void main() {
       );
       expect(_avatar(201), findsNothing);
       expect(_avatar(202), findsNothing);
-      expect(_avatar(203), findsOneWidget);
-      expect(_avatar(204), findsOneWidget);
+      // A direct chat names the other person in the header only.
+      expect(_avatar(203), findsNothing);
+      expect(_avatar(204), findsNothing);
       await _close(tester);
     },
   );
@@ -149,7 +150,7 @@ void main() {
     );
     for (final id in [211, 212]) {
       expect(_corners(tester, id), const BorderRadius.all(large));
-      expect(_avatar(id), findsOneWidget);
+      expect(_avatar(id), findsNothing);
     }
     expect(
       _corners(tester, 213),
