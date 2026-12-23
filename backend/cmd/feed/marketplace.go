@@ -351,10 +351,19 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil || tx.Commit(ctx) != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
+	notice, err := insertMarketOrderNotice(ctx, tx, id, "seller", "buyer", marketOrderPending)
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		httpx.Error(w, 503, "checkout unavailable")
+		return
+	}
+	s.publishMarketOrderNotices(ctx, []int64{notice})
 	httpx.JSON(w, 201, map[string]any{"id": id, "amountTotal": total, "priceUnit": unit, "status": marketOrderPending, "inventoryReserved": true, "notice": "No money collected in app. Inventory reserved; confirm with the seller."})
 }
 

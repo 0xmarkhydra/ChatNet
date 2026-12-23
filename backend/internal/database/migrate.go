@@ -290,6 +290,9 @@ var travelJournalTripSQL string
 //go:embed migrations/093_travel_notifications.sql
 var travelNotificationsSQL string
 
+//go:embed migrations/094_market_order_notifications.sql
+var marketOrderNotificationsSQL string
+
 //go:embed migrations/095_social_event_details.sql
 var socialEventDetailsSQL string
 
@@ -589,6 +592,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelNotificationsSQL); err != nil {
 		return fmt.Errorf("migration 093 travel notifications: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketOrderNotificationsSQL); err != nil {
+		return fmt.Errorf("migration 094 market order notifications: %w", err)
 	}
 	if _, err = tx.Exec(ctx, socialEventDetailsSQL); err != nil {
 		return fmt.Errorf("migration 095 social event details: %w", err)

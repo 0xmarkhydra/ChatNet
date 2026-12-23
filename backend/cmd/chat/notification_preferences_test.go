@@ -22,7 +22,7 @@ const notificationBodyTest = `{"directMessages":false,"groupMessages":true,"call
 func TestNotificationPreferencesRequiresWholeBody(t *testing.T) {
 	req := func(body string) (onesignalx.Preferences, bool, int) {
 		rec := httptest.NewRecorder()
-		p, _, ok := decodeNotificationPreferences(rec, httptest.NewRequest("PUT", "/api/preferences/notifications", strings.NewReader(body)))
+		p, _, _, ok := decodeNotificationPreferences(rec, httptest.NewRequest("PUT", "/api/preferences/notifications", strings.NewReader(body)))
 		return p, ok, rec.Code
 	}
 	p, ok, _ := req(notificationBodyTest)
@@ -117,5 +117,15 @@ func TestNotificationPreferencesIntegration(t *testing.T) {
 	}
 	if got := req(1, "GET", "", 200); !got.TravelActivity {
 		t.Fatal("another user setting changed")
+	}
+	orderDisabled := strings.Replace(notificationBodyTest, `"directMessages":false`, `"directMessages":false,"orderActivity":false`, 1)
+	if got := req(0, "PUT", orderDisabled, 200); got.OrderActivity || got.TravelActivity {
+		t.Fatal("order preference or travel preservation failed")
+	}
+	if got := req(0, "PUT", notificationBodyTest, 200); got.OrderActivity || got.TravelActivity {
+		t.Fatal("legacy PUT reset optional categories")
+	}
+	if got := req(1, "GET", "", 200); !got.OrderActivity {
+		t.Fatal("other account preference changed")
 	}
 }
