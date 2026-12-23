@@ -59,6 +59,8 @@ Future<void> _switchToAlex(WidgetTester tester) async {
 Future<void> _close(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpAndSettle();
+  // Let the shell's delayed timers finish after unmount.
+  await tester.pump(const Duration(seconds: 2));
   expect(tester.takeException(), isNull);
 }
 
