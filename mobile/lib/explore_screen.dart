@@ -5,7 +5,6 @@ import 'package:soco/presentation/soco_nav_clearance.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'presentation/mobile_header_search.dart';
 
-import 'package:soco/core/theme/soco_dark_theme.dart';
 
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
@@ -174,10 +173,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     tr(context, 'explore.recent'),
     tr(context, 'calls.ambientTab'),
   ];
-  static const purple = Color(0xFF4F46E5);
-  static const canvas = Color(0xFFF6F6FB);
-  static const muted = Color(0xFF5B5B7B);
-
   @override
   void initState() {
     super.initState();
@@ -410,7 +405,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _tabs() {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return ColoredBox(
-        color: _exploreTone(socoCanvas, SocoDarkColors.canvas),
+        color: context.sovo.bg,
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
           useDarkPalette: _exploreOled,
@@ -425,13 +420,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    final surface = _exploreTone(Colors.white, SocoDarkColors.surface);
-    final border = _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line);
-    final selectedFill = _exploreTone(purple, SocoDarkColors.primary);
-    final neutralInk = _exploreTone(
-      const Color(0xFF19233C),
-      SocoDarkColors.ink,
-    );
+    final surface = context.sovo.surface;
+    final border = context.sovo.line;
+    final selectedFill = context.sovo.primary;
+    final neutralInk = context.sovo.text;
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
@@ -482,7 +474,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : neutralInk,
+                      color: selected ? context.sovo.onPrimary : neutralInk,
                     ),
                   ),
                 ),
@@ -535,10 +527,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   bool get _exploreOled => Theme.of(context).brightness == Brightness.dark;
 
-  Color _exploreTone(Color light, Color oled) => _exploreOled ? oled : light;
-
-  Widget _section({required String heading, required Widget child}) => Material(
-    color: _exploreTone(Colors.white, SocoDarkColors.surface),
+    Widget _section({required String heading, required Widget child}) => Material(
+    color: context.sovo.surface,
     borderRadius: BorderRadius.circular(18),
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -550,7 +540,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w700,
-              color: _exploreTone(const Color(0xFF19233C), SocoDarkColors.ink),
+              color: context.sovo.text,
             ),
           ),
           const SizedBox(height: 14),
@@ -568,15 +558,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 44),
             foregroundColor: primary
-                ? Colors.white
-                : _exploreTone(purple, SocoDarkColors.accentText),
+                ? context.sovo.onPrimary
+                : context.sovo.accent,
             backgroundColor: primary
-                ? _exploreTone(purple, SocoDarkColors.primary)
-                : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft),
+                ? context.sovo.primary
+                : context.sovo.surface2,
             side: BorderSide(
               color: primary
-                  ? _exploreTone(purple, SocoDarkColors.primary)
-                  : _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line),
+                  ? context.sovo.primary
+                  : context.sovo.line,
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -676,7 +666,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             const SizedBox(height: 6),
             Text(
               tr(context, 'explore.tryNearby'),
-              style: TextStyle(color: muted),
+              style: TextStyle(color: context.sovo.text2),
             ),
             const SizedBox(height: 12),
             _link(
@@ -749,7 +739,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           Text(
             tr(context, 'explore.communityDirectoryUnavailable'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           ),
           const SizedBox(height: 10),
           _link(tr(context, 'common.retry'), _loadCommunities),
@@ -781,7 +771,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: Text(
                 notice,
                 style: TextStyle(
-                  color: _exploreTone(purple, SocoDarkColors.accentText),
+                  color: context.sovo.accent,
                 ),
               ),
             ),
@@ -794,7 +784,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               tr(context, 'explore.communityDirectoryUnavailable'),
               key: const ValueKey('explore-community-stale-error'),
               style: TextStyle(
-                color: _exploreTone(muted, SocoDarkColors.muted),
+                color: context.sovo.text2,
               ),
             ),
           ),
@@ -805,12 +795,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (communities.isEmpty)
           Text(
             tr(context, 'explore.communityDirectoryEmpty'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           )
         else if (groups.isEmpty)
           Text(
             tr(context, 'explore.noMatchingChatGroups'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(
@@ -851,12 +841,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
               key: ValueKey("explore-community-card-${group['id']}"),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                color: _exploreOled ? context.sovo.surface2 : null,
                 border: Border.all(
-                  color: _exploreTone(
-                    const Color(0xFFE3E3F0),
-                    SocoDarkColors.line,
-                  ),
+                  color: context.sovo.line,
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -866,7 +853,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   Row(
                     children: [
                       CircleAvatar(
-                        backgroundColor: const Color(0xFFEDEBFF),
+                        backgroundColor: context.sovo.primarySoft,
                         child: Text(
                           (group['name'] as String).trim().isEmpty
                               ? '?'
@@ -875,8 +862,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     .characters
                                     .first
                                     .toUpperCase(),
-                          style: const TextStyle(
-                            color: purple,
+                          style: TextStyle(
+                            color: context.sovo.onPrimarySoft,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -898,7 +885,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     Text(
                       group['description'].toString(),
                       style: TextStyle(
-                        color: _exploreTone(muted, SocoDarkColors.muted),
+                        color: context.sovo.text2,
                       ),
                     ),
                   ],
@@ -909,7 +896,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       (group['memberCount'] ?? 0).toString(),
                     ),
                     style: TextStyle(
-                      color: _exploreTone(muted, SocoDarkColors.muted),
+                      color: context.sovo.text2,
                       fontSize: 12,
                     ),
                   ),
@@ -936,9 +923,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     heading: tr(context, 'explore.nearYou'),
     child: Column(
       children: [
-        Text(tr(context, 'explore.scanHint'), style: TextStyle(color: muted)),
+        Text(tr(context, 'explore.scanHint'), style: TextStyle(color: context.sovo.text2)),
         const SizedBox(height: 12),
-        const Icon(Icons.radar_rounded, color: purple, size: 68),
+        AppIcon(Icons.radar_rounded, color: context.sovo.accent, size: 68),
         const SizedBox(height: 12),
         _link(tr(context, 'explore.scan'), _scanNearby),
       ],
@@ -984,7 +971,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ListTile(
             key: ValueKey('explore-shortcut-${item.$1.name}'),
             contentPadding: EdgeInsets.zero,
-            leading: Icon(item.$4, color: purple),
+            leading: AppIcon(item.$4, color: context.sovo.accent),
             title: Text(item.$2),
             subtitle: Text(item.$3),
             trailing: const Icon(Icons.arrow_forward, size: 16),
@@ -994,7 +981,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ListTile(
             key: const ValueKey('explore-shortcut-market'),
             contentPadding: EdgeInsets.zero,
-            leading: const AppIcon(LucideIcons.shoppingBag, color: purple),
+            leading: AppIcon(LucideIcons.shoppingBag, color: context.sovo.accent),
             title: Text(tr(context, 'explore.marketTitle')),
             subtitle: Text(tr(context, 'explore.marketHint')),
             trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
@@ -1193,7 +1180,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: _exploreTone(socoText, SocoDarkColors.ink),
+              color: context.sovo.text,
             ),
           ),
         ),
@@ -1208,7 +1195,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+              color: context.sovo.accent,
             ),
           ),
         ),
@@ -1217,10 +1204,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   );
 
   BoxDecoration get _card => BoxDecoration(
-    color: _exploreTone(Colors.white, SocoDarkColors.surface),
+    color: context.sovo.surface,
     borderRadius: BorderRadius.circular(20),
     border: Border.all(
-      color: _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line),
+      color: context.sovo.line,
     ),
   );
 
@@ -1249,11 +1236,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final busy = friendBusyId == user['id'];
     final filled = relation == 'none' || relation == 'incoming';
     final actionFill = filled
-        ? _exploreTone(socoBlue, SocoDarkColors.primary)
-        : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft);
+        ? context.sovo.primary
+        : context.sovo.surface2;
     final actionInk = filled
-        ? Colors.white
-        : _exploreTone(socoBlue, SocoDarkColors.accentText);
+        ? context.sovo.onPrimary
+        : context.sovo.accent;
     final name = user['displayName']?.toString() ?? '';
     final username = user['username']?.toString() ?? '';
     return Padding(
@@ -1279,7 +1266,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: _exploreTone(socoText, SocoDarkColors.ink),
+                    color: context.sovo.text,
                   ),
                 ),
                 Text(
@@ -1288,7 +1275,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                    color: context.sovo.text2,
                   ),
                 ),
               ],
@@ -1304,10 +1291,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   side: BorderSide(
                     color: filled
                         ? actionFill
-                        : _exploreTone(
-                            const Color(0xFFD5DDF0),
-                            SocoDarkColors.line,
-                          ),
+                        : context.sovo.line,
                   ),
                 ),
                 child: InkWell(
@@ -1368,7 +1352,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     "${index + 1} · ${tr(context, 'explore.hot')}",
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                      color: context.sovo.text2,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1379,7 +1363,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: _exploreTone(socoText, SocoDarkColors.ink),
+                      color: context.sovo.text,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1390,7 +1374,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ).replaceAll('{n}', _count(posts)),
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                      color: context.sovo.text2,
                     ),
                   ),
                 ],
@@ -1401,18 +1385,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
               height: 56,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
+                color: _exploreOled ? context.sovo.surface2 : null,
                 gradient: _exploreOled
                     ? null
-                    : const LinearGradient(
+                    : LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
+                        colors: [context.sovo.primarySoft, context.sovo.surface2],
                       ),
               ),
               child: AppIcon(
                 LucideIcons.hash,
-                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+                color: context.sovo.accent,
               ),
             ),
           ],
@@ -1457,14 +1441,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
         'explore-map-shortcut',
         'map.openMap',
         LucideIcons.mapPin,
-        socoBlue,
+        context.sovo.primary,
         _openMap,
       ),
       (
         'explore-communities',
         'feed.communities',
         LucideIcons.users,
-        socoViolet,
+        context.sovo.secondary,
         () => _select(ExploreCategory.communities),
       ),
       if (widget.onOpenMarket case final open?)
@@ -1472,14 +1456,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
           'explore-market',
           'explore.marketTitle',
           LucideIcons.shoppingBag,
-          socoTeal,
+          context.sovo.info,
           open,
         ),
       (
         'explore-saved',
         'common.saved',
         LucideIcons.bookmark,
-        socoOrange,
+        context.sovo.warning,
         _openSavedPosts,
       ),
     ];
@@ -1491,11 +1475,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
           for (final item in actions)
             Expanded(
               child: Material(
-                color: _exploreTone(Colors.white, SocoDarkColors.surface),
+                color: context.sovo.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                   side: BorderSide(
-                    color: _exploreTone(socoLine, SocoDarkColors.line),
+                    color: context.sovo.line,
                   ),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -1532,7 +1516,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: _exploreTone(socoText, SocoDarkColors.ink),
+                            color: context.sovo.text,
                           ),
                         ),
                       ],
@@ -1639,8 +1623,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _compactAll() {
     final needle = _query.trim().toLowerCase();
-    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
-    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
+    final mutedInk = context.sovo.text2;
+    final line = context.sovo.line;
     final people = peopleItems
         .where(
           (user) =>
@@ -1807,7 +1791,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     const headerHeight = MobilePageHeader.height;
     return Material(
-      color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
+      color: context.sovo.bg,
       child: Column(
         children: [
           if (compact)
