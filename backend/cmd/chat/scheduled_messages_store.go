@@ -213,11 +213,16 @@ func (s *server) dispatchScheduledMessage(ctx context.Context) (messageID, sende
 		VALUES($1,$2,$3,NULLIF($4,0)) RETURNING id`, conversationID, senderID, text, channelID).Scan(&messageID); err != nil {
 		return 0, 0, false, err
 	}
+	unarchived, err := unarchiveForMessage(ctx, tx, conversationID, senderID, channelID)
+	if err != nil {
+		return 0, 0, false, err
+	}
 	if _, err := tx.Exec(ctx, "UPDATE scheduled_messages SET state='sent',body=NULL,message_id=$2 WHERE id=$1", id, messageID); err != nil {
 		return 0, 0, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, 0, false, err
 	}
+	s.notifyUnarchived(ctx, conversationID, unarchived)
 	return messageID, senderID, true, nil
 }

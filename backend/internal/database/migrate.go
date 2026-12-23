@@ -179,6 +179,9 @@ var groupRemindersSQL string
 //go:embed migrations/052_group_polls.sql
 var groupPollsSQL string
 
+//go:embed migrations/053_conversation_archives.sql
+var conversationArchivesSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -363,6 +366,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, groupPollsSQL); err != nil {
 		return fmt.Errorf("apply group polls migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, conversationArchivesSQL); err != nil {
+		return fmt.Errorf("apply conversation archives migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

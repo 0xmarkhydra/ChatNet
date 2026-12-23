@@ -59,9 +59,18 @@ func (s *server) setConversationPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	pinned := r.Method == http.MethodPut
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot change conversation pin")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var pinnedAt *time.Time
-	err := s.db.QueryRow(r.Context(), `
+	err = tx.QueryRow(r.Context(), `
 		UPDATE conversation_members
 		SET pinned_at=CASE WHEN $3::boolean THEN COALESCE(pinned_at,NOW()) ELSE NULL END
 		WHERE conversation_id=$1 AND user_id=$2
@@ -72,6 +81,16 @@ func (s *server) setConversationPin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot change conversation pin")
+		return
+	}
+	if pinned {
+		if _, err = tx.Exec(r.Context(), "DELETE FROM conversation_archives WHERE conversation_id=$1 AND user_id=$2", id, claims.UserID); err != nil {
+			httpx.Error(w, 500, "cannot change conversation pin")
+			return
+		}
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot change conversation pin")
 		return
 	}
 	s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{

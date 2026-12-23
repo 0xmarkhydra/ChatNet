@@ -67,6 +67,7 @@ type conversation struct {
 	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
 	CategoryID          *int64     `json:"categoryId,omitempty"`
 	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	Archived            bool       `json:"archived"`
 	ID                  int64      `json:"id"`
 	Type                string     `json:"type"`
 	Name                string     `json:"name"`
@@ -202,6 +203,8 @@ func main() {
 	mux.Handle("PUT /api/conversations/{id}/category", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.assignCategory)))
 	mux.Handle("GET /api/link-preview", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getLinkPreview)))
 	mux.Handle("GET /api/conversations", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listConversations)))
+	mux.Handle("PUT /api/conversations/{id}/archive", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationArchive)))
+	mux.Handle("DELETE /api/conversations/{id}/archive", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationArchive)))
 	mux.Handle("PUT /api/conversations/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationPin)))
 	mux.Handle("DELETE /api/conversations/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationPin)))
 	mux.Handle("GET /api/conversations/{id}/pins", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPinnedMessages)))
@@ -675,9 +678,24 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid conversation type")
 		return
 	}
+	archiveFilter := 0
+	if keyword != "" || conversationID != 0 {
+		archiveFilter = -1
+	}
+	if raw := r.URL.Query().Get("archived"); raw != "" {
+		archived, err := strconv.ParseBool(raw)
+		if err != nil {
+			httpx.Error(w, 400, "invalid archived filter")
+			return
+		}
+		archiveFilter = 0
+		if archived {
+			archiveFilter = 1
+		}
+	}
 	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	rows, err := s.db.Query(r.Context(), `
-		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
+		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
 		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
 		           SELECT CASE ma.kind
@@ -716,6 +734,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN conversation_archives archive ON archive.conversation_id=c.id AND archive.user_id=$1
         LEFT JOIN LATERAL (
           SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
           FROM messages m
@@ -729,6 +748,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
         LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
           AND (cm.locked_at IS NULL OR $9::boolean)
+          AND ($10::integer=-1 OR (archive.user_id IS NOT NULL)=($10::integer=1))
           AND ($5::bigint=0 OR c.id=$5)
           AND (NOT cm.history_hidden OR EXISTS (
             SELECT 1 FROM messages visible_message
@@ -768,7 +788,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
 		LIMIT $2 OFFSET $3`,
-		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked)
+		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked, archiveFilter)
 	if err != nil {
 		log.Printf("list conversations query failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
@@ -782,7 +802,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.Archived, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
@@ -1505,6 +1525,11 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		m.Attachments[position].ID = savedID
 	}
 
+	unarchived, err := unarchiveForMessage(r.Context(), tx, conversationID, claims.UserID, body.ChannelID)
+	if err != nil {
+		httpx.Error(w, 500, "cannot update conversation archive")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save message")
 		return
@@ -1526,6 +1551,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signChatAttachments(&m, claims.UserID)
 	s.publishConversationEvent(r.Context(), visibleIDs, realtimeEvent{Type: "message", ConversationID: conversationID, Message: &m})
+	s.notifyUnarchived(r.Context(), conversationID, unarchived)
 
 	recipients := make([]int64, 0, len(visibleIDs))
 	for _, uid := range visibleIDs {
