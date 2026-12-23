@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'localization.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
@@ -215,14 +216,21 @@ String postContentWithoutLocation(Map<String, dynamic> post) {
 }
 
 class PublicPostLocationLink extends StatelessWidget {
-  const PublicPostLocationLink({super.key, required this.post});
+  const PublicPostLocationLink({
+    super.key,
+    required this.post,
+    this.checkInOnly = false,
+  });
   final Map<String, dynamic> post;
+
+  /// Shows the typed check-in even when the post also has a GPS location.
+  final bool checkInOnly;
 
   @override
   Widget build(BuildContext context) {
     final location = post['publishLocation'];
     String label, query, tooltip;
-    if (post['visibility'] != 'public' || location is! Map) {
+    if (checkInOnly || post['visibility'] != 'public' || location is! Map) {
       final value = namedPostCheckIn(post);
       label = checkInDisplayName(value);
       if (label.isEmpty) return const SizedBox.shrink();
@@ -276,7 +284,11 @@ class PublicPostLocationLink extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
-                    key: const ValueKey('post-location-name-link'),
+                    key: ValueKey(
+                      checkInOnly
+                          ? 'post-check-in-link'
+                          : 'post-location-name-link',
+                    ),
                     onTap: () => launchUrl(
                       Uri.https('www.google.com', '/maps/search/', {
                         'api': '1',
@@ -289,7 +301,9 @@ class PublicPostLocationLink extends StatelessWidget {
                         vertical: 2,
                       ),
                       child: Text(
-                        label,
+                        checkInOnly
+                            ? '${tr(context, 'feed.checkInShort')} · $label'
+                            : label,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(

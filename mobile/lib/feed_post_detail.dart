@@ -10,6 +10,9 @@ import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'features/feed/presentation/widgets/post_background.dart';
+import 'features/feed/presentation/widgets/post_snap_badge.dart';
+import 'features/feed/presentation/widgets/topic_links.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
@@ -189,7 +192,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   final _expandedThreads = <Object?>{};
   final _drafts = <Object?, TextEditingValue>{};
   final _commentHistory = <LocalHistoryEntry>[];
-  bool newestFirst = true;
+  String commentSort = 'newest';
+  bool get newestFirst => commentSort != 'oldest';
   int? _focusedCommentId;
 
   @override
@@ -721,6 +725,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     return threads.values.toList()..sort((left, right) {
       final a = left.first;
       final b = right.first;
+      if (commentSort == 'engagement') {
+        int score(List<Json> thread) =>
+            ((thread.first['likes'] as num?)?.toInt() ?? 0) +
+            ((thread.first['threadReplyCount'] as num?)?.toInt() ??
+                thread.length - 1);
+        final difference = score(right) - score(left);
+        if (difference != 0) return difference;
+      }
       final aDate = DateTime.tryParse(a['createdAt']?.toString() ?? '');
       final bDate = DateTime.tryParse(b['createdAt']?.toString() ?? '');
       final byDate = aDate != null && bDate != null
@@ -1217,11 +1229,22 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     );
   }
 
+  void _openTopic(String topic) => Navigator.of(context).pushNamed(
+    Uri(
+      path: '/discover',
+      queryParameters: {'tab': 'topics', 'topic': topic},
+    ).toString(),
+  );
+
   Widget _postArticle({bool ancestor = false}) {
     final author = post['author']?.toString() ?? '';
     final display = post['authorDisplayName']?.toString().isNotEmpty == true
         ? post['authorDisplayName'].toString()
         : author;
+    final caption = PostExtras.parse(post['content']?.toString() ?? '').caption;
+    final background = postBackgroundDecoration(
+      post['background']?.toString() ?? '',
+    );
     return Container(
       key: const ValueKey('post-detail-original-article'),
       color: Theme.of(context).colorScheme.surface,
@@ -1276,7 +1299,13 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       onAuthorTap: () => _visit(author),
                       authorKey: const ValueKey('post-detail-author'),
                     ),
+                    PostSnapBadge(post: post),
+                    TopicLinks(post: post, onOpen: _openTopic),
                     PublicPostLocationLink(post: post),
+                    if (post['visibility'] == 'public' &&
+                        post['publishLocation'] is Map &&
+                        namedPostCheckIn(post).isNotEmpty)
+                      PublicPostLocationLink(post: post, checkInOnly: true),
                   ],
                 ),
               ),
@@ -1299,20 +1328,28 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (postContentWithoutLocation(post).trim().isNotEmpty) ...[
+                if (caption.trim().isNotEmpty) ...[
                   const SizedBox(height: 13),
-                  TranslatedPostText(
-                    text: postContentWithoutLocation(post),
-                    api: widget.api,
-                    cache: _translations,
-                    target:
-                        ref.watch(preferencesProvider).value?.targetLanguage ??
-                        '',
-                    colored: false,
-                    onOpen: () {},
-                    maxLines: null,
-                    fontSize: SocoTokens.body,
-                    linkFontSize: SocoTokens.caption,
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(background == null ? 0 : 20),
+                    decoration: background,
+                    child: TranslatedPostText(
+                      text: caption,
+                      api: widget.api,
+                      cache: _translations,
+                      target:
+                          ref
+                              .watch(preferencesProvider)
+                              .value
+                              ?.targetLanguage ??
+                          '',
+                      colored: background != null,
+                      onOpen: () {},
+                      maxLines: null,
+                      fontSize: SocoTokens.body,
+                      linkFontSize: SocoTokens.caption,
+                    ),
                   ),
                 ],
                 PostExtrasView(content: post['content']),
@@ -1599,6 +1636,49 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     );
   }
 
+  /// Sort button sized to the selected label, like the web dropdown.
+  Widget _sortMenu(String key) {
+    const labels = {
+      'newest': 'feed.newest',
+      'oldest': 'feed.oldest',
+      'engagement': 'feed.engagement',
+    };
+    return PopupMenuButton<String>(
+      key: ValueKey(key),
+      initialValue: commentSort,
+      onSelected: (value) => setState(() => commentSort = value),
+      itemBuilder: (_) => [
+        for (final entry in labels.entries)
+          PopupMenuItem(
+            value: entry.key,
+            child: Text(tr(context, entry.value)),
+          ),
+      ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: SocoTokens.touch),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            const AppIcon(LucideIcons.arrowDownUp),
+            Flexible(
+              child: Text(
+                tr(context, labels[commentSort]!),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: SocoTokens.body,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const AppIcon(LucideIcons.chevronDown, size: SocoTokens.iconSm),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _commentDetail(
     Json focused,
     List<Json> comments,
@@ -1618,6 +1698,12 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     }
     List<Json> ordered(Object? id) {
       return [...(children[id] ?? const <Json>[])]..sort((a, b) {
+        if (commentSort == 'engagement') {
+          final difference =
+              ((b['likes'] as num?) ?? 0).toInt() -
+              ((a['likes'] as num?) ?? 0).toInt();
+          if (difference != 0) return difference;
+        }
         final order = (a['id'] as num).compareTo(b['id'] as num);
         return newestFirst ? -order : order;
       });
@@ -1667,34 +1753,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                   : MainAxisAlignment.end,
               overflowAlignment: OverflowBarAlignment.end,
               children: [
-                if (hasReplies)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(LucideIcons.arrowDownUp),
-                      const SizedBox(width: 6),
-                      DropdownButton<bool>(
-                        key: const ValueKey('comment-detail-sort'),
-                        value: newestFirst,
-                        underline: const SizedBox.shrink(),
-                        items: [
-                          DropdownMenuItem(
-                            value: true,
-                            child: Text(tr(context, 'feed.newest')),
-                          ),
-                          DropdownMenuItem(
-                            value: false,
-                            child: Text(tr(context, 'feed.oldest')),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => newestFirst = value);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+                if (hasReplies) _sortMenu('comment-detail-sort'),
                 if (commentLikes > 0)
                   TextButton(
                     key: const ValueKey('comment-detail-reactions'),
@@ -1796,39 +1855,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                if (hasComments)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(LucideIcons.arrowDownUp),
-                      const SizedBox(width: 6),
-                      DropdownButton<bool>(
-                        key: const ValueKey('post-comment-sort'),
-                        value: newestFirst,
-                        underline: const SizedBox.shrink(),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontSize: SocoTokens.body,
-                              fontWeight: FontWeight.w600,
-                            ),
-                        items: [
-                          DropdownMenuItem(
-                            value: true,
-                            child: Text(tr(context, 'feed.newest')),
-                          ),
-                          DropdownMenuItem(
-                            value: false,
-                            child: Text(tr(context, 'feed.oldest')),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => newestFirst = value);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+                if (hasComments) _sortMenu('post-comment-sort'),
                 if (hasLikes)
                   TextButton(
                     key: const ValueKey('post-detail-reactions'),
