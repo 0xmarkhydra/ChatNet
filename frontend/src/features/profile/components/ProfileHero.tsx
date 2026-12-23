@@ -22,9 +22,10 @@ type Props = {
   bio?: string
   headingRef?: RefObject<HTMLHeadingElement | null>
   note?: ReactNode
+  stats?: ReactNode
 }
 
-export default function ProfileHero({ displayName, username, city, workplace, school, friendCount, coverUrl, fallbackCoverTone, coverAction, avatar, actions, identityNotice, desktopMasthead = false, compact = false, centered = false, bio, headingRef, note }: Props) {
+export default function ProfileHero({ displayName, username, city, workplace, school, friendCount, coverUrl, fallbackCoverTone, coverAction, avatar, actions, identityNotice, desktopMasthead = false, compact = false, centered = false, bio, headingRef, note, stats }: Props) {
   const trUi = useUiTranslation()
   const [failedCover, setFailedCover] = useState<string>()
   const showCover = coverUrl && coverUrl !== failedCover
@@ -50,7 +51,8 @@ export default function ProfileHero({ displayName, username, city, workplace, sc
           <div className="min-w-0 max-w-full wrap-anywhere">
             <h1 ref={headingRef} tabIndex={-1} dir="auto" className="profile-mobile-name focus:outline-none"><span className="block text-profile-mobile-name leading-tight font-bold text-foreground">{displayName}</span></h1>
             <p className="profile-mobile-handle m-0 mt-ui-1 text-ui-body text-muted-foreground">@{username}</p>
-            {friendCount !== undefined && friendCount > 0 && <p className="profile-mobile-friend-count m-0 mt-ui-1 text-ui-body font-semibold text-foreground">{trUi('profile.heroFriendCount', { count: friendCount })}</p>}
+            {stats}
+            {!stats && friendCount !== undefined && friendCount > 0 && <p className="profile-mobile-friend-count m-0 mt-ui-1 text-ui-body font-semibold text-foreground">{trUi('profile.heroFriendCount', { count: friendCount })}</p>}
             {bio?.trim() && <p dir="auto" className="profile-mobile-bio m-0 mt-ui-3 text-profile-detail leading-normal text-foreground wrap-anywhere">{bio}</p>}
             {identityNotice}
           </div>
@@ -86,7 +88,8 @@ export default function ProfileHero({ displayName, username, city, workplace, sc
               compact && 'app-mobile:text-[length:var(--text-lg)]', desktopMasthead && 'app-desktop:text-[length:--spacing(8)] app-desktop:font-bold')}>{displayName}</span></h1>
           <div className={cn('profile-page-identity-summary', compact && 'app-mobile:flex app-mobile:flex-wrap app-mobile:items-baseline app-mobile:gap-x-2.25 app-mobile:gap-y-0.75')}>
             {!desktopMasthead && <div className={cn('profile-page-identity-meta flex flex-wrap items-center gap-x-2.75 gap-y-1.25 text-[length:var(--text-sm)] leading-normal font-medium text-muted-foreground', compact && 'app-mobile:m-0 app-mobile:text-[length:var(--text-xs)]')}>@{username}</div>}
-            {friendCount !== undefined && friendCount > 0 &&
+            {stats}
+            {!stats && friendCount !== undefined && friendCount > 0 &&
               <p className={cn('profile-page-friend-summary mx-0 mt-1.25 mb-0 text-[length:var(--text-sm)] font-bold text-foreground', compact && 'app-mobile:m-0 app-mobile:text-[length:var(--text-xs)]')}>{trUi('profile.heroFriendCount', { count: friendCount })}</p>}
           </div>
           {desktopMasthead && bio?.trim() && <p dir="auto" className="m-0 mt-ui-1 text-ui-body font-normal text-foreground wrap-anywhere">{bio}</p>}

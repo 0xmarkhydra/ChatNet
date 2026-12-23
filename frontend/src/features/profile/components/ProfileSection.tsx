@@ -1,4 +1,7 @@
-import ProfileJourney, {JourneySummary} from './ProfileJourney'
+import ProfileJourney from './ProfileJourney'
+import ProfileJourneyLine, { ProfileJourneyFilter } from './ProfileJourneyLine'
+import ProfileTravelStats from './ProfileTravelStats'
+import { useProfileJourney } from '../hooks/useProfileJourney'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from "react-router-dom";
@@ -251,6 +254,7 @@ export default function ProfileSection({
   const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
   const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });
+  const journey = useProfileJourney({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, passport, posts: profilePosts, enabled: mobileTimeline });
   const profileFriends = useProfileFriends({ apiFetch, enabled: !isProfileDesktop, initialFriends: friends, sessionId: session.sessionId });
   const mediaSelected = mobileTimeline && (timelineView === "image" || timelineView === "video");
   const activeSettings = mobileTimeline ? settingsView : null;
@@ -501,6 +505,7 @@ export default function ProfileSection({
               displayName={displayName}
               city={profileMedia?.city} workplace={profileMedia?.workplace} school={profileMedia?.school}
               friendCount={friendCount}
+              stats={mobileTimeline ? <ProfileTravelStats passport={passport.data} tripCount={journey.tripCount} friendCount={friendCount} className="justify-center" /> : undefined}
               coverUrl={profileMedia?.coverSet ? profileAssetUrl(name, "cover", profileMedia.updatedAt) : undefined}
               fallbackCoverTone={isProfileDesktop ? undefined : avatarTone(displayName)}
               coverAction={<span className={mobileTimeline ? "contents" : profileCoverActionWrapClass}><button type="button" className={mobileTimeline ? "absolute right-4 bottom-9 z-20 grid size-control-touch place-items-center rounded-ui-md border-0 bg-black/60 text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" : cn(profileCoverActionClass, !profileTimelineOpen && !isProfileDesktop && 'app-mobile:top-1.5 app-mobile:right-2.5 app-mobile:bottom-auto app-mobile:min-h-11 app-mobile:px-2.25')}
@@ -541,6 +546,7 @@ export default function ProfileSection({
                 onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />
             </div>}
 
+            {mobileTimeline && <ProfileJourneyLine journey={journey} className="px-ui-4" onOpenTravel={() => setTimelineView("travel")} onSelect={() => setTimelineView("posts")} onCheckIn={onCheckIn} />}
             {mobileTimeline && (
               <div className="sticky top-[var(--cover-header-offset)] z-20 w-full shrink-0" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties}>
                 <ProfileMobileTabs tabs={mobileTabs} active={timelineView} onChange={tab => {
@@ -586,7 +592,6 @@ export default function ProfileSection({
                   <ProfileDetailsCard username={name} bio={mobileTimeline ? undefined : profileMedia?.bio} city={profileMedia?.city}
                     workplace={profileMedia?.workplace} school={profileMedia?.school} iconEdit={mobileTimeline}
                     hasPrivateEmail={Boolean(session.user.email)} onEdit={() => mobileTimeline ? openEdit(false) : setProfileEditorOpen(true)} />
-                  {mobileTimeline && <JourneySummary owner passport={passport} onOpen={()=>setTimelineView("travel")}/>}
                   {mobileTimeline && <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
                     onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />}
                   <StoryHighlights onCreateStory={onCreateStory} key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : profileAboutCardClass} owner mobileProfile={mobileTimeline} />
@@ -656,6 +661,7 @@ export default function ProfileSection({
                   </div>
                 )}
 
+                {mobileTimeline && <div className="-mx-ui-4"><ProfileJourneyFilter journey={journey} empty={!profilePostsBusy && !profilePosts.some(post => journey.keep?.(post))} /></div>}
                 {profilePostsBusy && !profilePostsError && profilePosts.length === 0 && !pendingPost && <ProfileTimelineSkeleton />}
                 <div className={mobileTimeline ? "profile-mobile-full-bleed -mx-ui-4 w-[calc(100%+2*var(--soco-space-4))] max-w-none flex flex-col gap-0.5 border-x-0 border-t-8 border-b-0 border-solid border-background pt-2.5 pb-2" : "feed zalo-feed profile-timeline-legacy-feed pt-2.5 app-mobile:-mx-ui-3 app-mobile:w-[calc(100%+2*var(--soco-space-3))]"}>
                   {pendingPost && (
@@ -676,7 +682,7 @@ export default function ProfileSection({
                       <MediaAttachmentsView items={pendingPost.attachments} />
                     </article>
                   )}
-                  {renderPosts(visibleProfilePosts, false, undefined, "thread")}
+                  {renderPosts(mobileTimeline && journey.keep ? visibleProfilePosts.filter(journey.keep) : visibleProfilePosts, false, undefined, "thread")}
                 </div>
                 {!profilePostsBusy &&
                   !profilePostsError &&

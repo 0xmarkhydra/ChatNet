@@ -1,4 +1,7 @@
-import ProfileJourney, {JourneySummary} from './ProfileJourney'
+import ProfileJourney from './ProfileJourney'
+import ProfileJourneyLine, { ProfileJourneyFilter } from './ProfileJourneyLine'
+import ProfileTravelStats from './ProfileTravelStats'
+import { useProfileJourney } from '../hooks/useProfileJourney'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import type { ProfileRequest } from '../api/profile'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -45,7 +48,7 @@ type Props = {
   postsBusy: boolean
   postsError: string
   hasMorePosts: boolean
-  postCards: ReactNode
+  postCards: (keep?: (post: Post) => boolean) => ReactNode
   profileNote: ReactNode
   onEditProfile: () => void
   onChangeAvatar: (opener: HTMLButtonElement | null) => void
@@ -76,6 +79,7 @@ export default function ProfilePage({
 
   const passport = useTravelPassport({ request, username, sessionKey, owner: true, enabled: true, revision: JSON.stringify(posts.map(post => [post.id, post.visibility, post.content, post.publishLocation])) })
   const [section, setSection] = useProfileTabRoute(username)
+  const journey = useProfileJourney({ request, username, sessionKey, owner: true, passport, posts })
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
   const media = useMemo(() => selectProfileMedia(posts), [posts])
   const tabs = useProfileContentTabs({ about: true, friends: true, travel: 'owner' })
@@ -83,7 +87,7 @@ export default function ProfilePage({
 
   return (
     <div className="profile-page profile-page-desktop box-border h-full min-h-0 w-full overflow-x-hidden overflow-y-auto bg-surface-page pb-8.5 text-foreground [scrollbar-gutter:stable] app-mobile:pr-4 app-mobile:pl-7.75 app-desktop:profile-below-1200:px-4.25 profile-below-1200:pb-6.5 motion-reduce:[&_*]:scroll-auto motion-reduce:[&_*]:transition-none" aria-label={trUi("profile.profile")}>
-      <ProfileHero desktopMasthead bio={bio} displayName={displayName} username={username} city={city} workplace={workplace} school={school} friendCount={acceptedFriends.length}        coverUrl={coverSet ? coverUrl : undefined}
+      <ProfileHero desktopMasthead bio={bio} displayName={displayName} username={username} city={city} workplace={workplace} school={school} stats={<ProfileTravelStats passport={passport.data} tripCount={journey.tripCount} friendCount={acceptedFriends.length} />} coverUrl={coverSet ? coverUrl : undefined}
         coverAction={<span className={profileCoverActionWrapClass}><button type="button" className={profileCoverActionClass} onClick={onChangeCover}
           disabled={editBusy} title={trUi("common.ui.changeCover")}><Camera size={17} aria-hidden="true" /><span>{coverSet ? trUi("profile.coverChange") : trUi('profile.addCover')}</span></button></span>}
         avatar={<>
@@ -104,6 +108,9 @@ export default function ProfilePage({
               </DropdownMenuContent>
             </DropdownMenu>
         </span>} />
+      <div className="bg-card">
+        <ProfileJourneyLine journey={journey} className="mx-auto box-border w-full max-w-profile-page px-ui-4" onOpenTravel={() => setSection('travel')} onSelect={() => setSection('posts')} onCheckIn={onCheckIn} />
+      </div>
       <div data-slot="profile-sticky-tabs" className="sticky top-0 z-12 w-full border-0 border-b border-solid border-border-subtle bg-card">
       <ProfileTabs className="app-desktop:max-w-profile-page app-desktop:relative app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:min-h-14 app-desktop:gap-0 app-desktop:shadow-none app-desktop:px-0" tabs={tabs} active={section} onChange={setSection}
         action={<DropdownMenu>
@@ -119,7 +126,7 @@ export default function ProfilePage({
 
       <div className={`${profileColumnsClass} app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:max-w-profile-page app-desktop:px-0`}>
         {section !== 'travel' && <ProfileSidebar username={username} email={email} bio={bio} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
-          highlights={<>{highlights}{section === 'posts' && <JourneySummary owner passport={passport} onOpen={()=>setSection('travel')}/>}</>}
+          highlights={highlights}
           onEditProfile={onEditProfile} onShowMedia={() => setSection('image')} onShowFriends={() => setSection('friends')}
           onViewFriend={onViewFriend} onOpenPost={onOpenPost} />}
         <section className={section === 'travel' ? "profile-page-main col-span-full min-w-0" : "profile-page-main min-w-0"} aria-label={trUi("profile.profileContent")}>
@@ -150,7 +157,8 @@ export default function ProfilePage({
                 )}
                 {postsError && <div className={profileErrorClass} role="alert">{postsError}
                   <span className={profileErrorButtonWrapClass}><button type="button" className={profileErrorButtonClass} onClick={onReloadPosts}>{trUi("common.retry")}</button></span></div>}
-                <div className={profilePostFeedClass}>{postCards}</div>
+                <ProfileJourneyFilter journey={journey} empty={!postsBusy && !posts.some(post => journey.keep?.(post))} />
+                <div className={profilePostFeedClass}>{postCards(journey.keep)}</div>
                 {!postsBusy && !postsError && posts.length === 0 && !pendingPost &&
                   <div className={profileBlankClass}><ImageIcon size={30} aria-hidden="true" /><p>{trUi('profile.noOwnPosts')}</p>
                     <span className={profileBlankButtonWrapClass}><button type="button" className={profileBlankButtonClass} onClick={onCreatePost}>{trUi("feed.firstPost")}</button></span></div>}

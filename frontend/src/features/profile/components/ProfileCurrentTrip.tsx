@@ -1,24 +1,27 @@
-import { MapPin } from 'lucide-react'
-import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
+import type { ReactNode } from 'react'
+import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { TravelTrip } from '../api/travelPassport'
+import { tripProgress } from '../utils/journeyStops'
 
-export default function ProfileCurrentTrip({ trip }: { trip?: TravelTrip | null }) {
+export default function ProfileCurrentTrip({ trip, actions }: { trip: TravelTrip; actions?: ReactNode }) {
   const t = useUiTranslation()
   const locale = useUiLocale()
-  if (!trip) return null
-  const format = (day: string) => {
-    const date = new Date(day + 'T00:00:00Z')
-    return Number.isNaN(date.getTime()) ? day : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date)
-  }
-  return <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-ui-4 py-ui-2">
-    <div className="flex w-full min-w-0 items-center gap-3 rounded-ui-lg border border-emerald-200 bg-emerald-50 p-ui-3 text-emerald-950">
-      <MapPin aria-hidden="true" className="size-8 shrink-0" />
-      <div className="min-w-0 wrap-anywhere">
-        <p className="m-0 text-xs font-semibold">{t('profile.travelCurrentTrip')}</p>
-        <strong>{trip.title} · {trip.destination}</strong>
-        <p className="m-0 text-sm">{format(trip.startDate)} – {format(trip.endDate)}</p>
-        {trip.lookingForCompanion && <span className="text-xs font-semibold">{t('profile.travelCompanion')}</span>}
-      </div>
+  const progress = tripProgress(trip)
+  const format = (day: string) => formatUiDate(day + 'T00:00:00Z', locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  return <section aria-label={t('profile.travelCurrentTrip')} className="flex min-w-0 flex-wrap items-center justify-between gap-ui-3 rounded-ui-lg bg-slate-900 p-ui-4 text-white">
+    <div className="grid min-w-0 flex-1 basis-60 gap-ui-1 wrap-anywhere">
+      <p className="m-0 flex items-center gap-ui-2 text-ui-label font-semibold">
+        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--soco-orange)" />
+        <span>{progress
+          ? t('profile.journeyAt', { place: trip.destination }) + ' · ' + t('profile.journeyDay', { day: progress.day, total: progress.total })
+          : t('profile.travelCurrentTrip') + ' · ' + trip.destination}</span>
+      </p>
+      <strong className="text-ui-subtitle">{trip.title}</strong>
+      <p className="m-0 text-ui-label text-white/80">
+        {format(trip.startDate)} – {format(trip.endDate)}
+        {trip.lookingForCompanion && ' · ' + t('profile.travelCompanion')}
+      </p>
     </div>
-  </div>
+    {actions && <div className="flex flex-wrap gap-ui-2 text-ui-body font-semibold">{actions}</div>}
+  </section>
 }
