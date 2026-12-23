@@ -50,7 +50,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,
    CASE WHEN m.role IS NOT NULL THEN c.group_rules ELSE '' END,c.group_visibility,
    (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id),
-   COALESCE(m.role,''),COALESCE(gs.admin_can_edit_info,TRUE),COALESCE(c.group_avatar_ref,''),
+   COALESCE(m.role,''),COALESCE(gs.who_can_edit_info,CASE WHEN COALESCE(gs.admin_can_edit_info,TRUE) THEN 'admins' ELSE 'owner' END),COALESCE(c.group_avatar_ref,''),
    EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$2 AND status='pending')
    FROM conversations c
    LEFT JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$2
@@ -58,7 +58,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
    WHERE c.id=$1 AND c.type='group' AND (m.role IS NOT NULL OR
      ($3::boolean AND c.group_visibility='public' AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
        (b.blocker_id=$2 AND b.blocked_id=c.created_by) OR (b.blocked_id=$2 AND b.blocker_id=c.created_by))))`, id, claims.UserID, r.URL.Query().Get("preview") == "1").
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount, &v.Role, &settings.AdminCanEditInfo, &avatar, &v.Pending)
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount, &v.Role, &settings.WhoCanEditInfo, &avatar, &v.Pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "group not found")
 		return

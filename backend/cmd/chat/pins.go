@@ -186,6 +186,19 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "unsupported conversation type")
 		return
 	}
+	if conversationType == "group" {
+		// Re-read settings after locking the parent to serialize with changes.
+		var parent int64
+		if err := tx.QueryRow(r.Context(), `SELECT id FROM conversations WHERE id=$1 FOR SHARE`, conversationID).Scan(&parent); err != nil {
+			httpx.Error(w, 500, "cannot verify pin permission")
+			return
+		}
+		role, cfg, err := groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, false)
+		if err != nil || !groupPermission(role, cfg, "pin") {
+			httpx.Error(w, 403, "group pin permission required")
+			return
+		}
+	}
 	if deleted && pinned {
 		httpx.Error(w, http.StatusConflict, "cannot pin a recalled message")
 		return

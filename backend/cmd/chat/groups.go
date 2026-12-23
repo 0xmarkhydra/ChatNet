@@ -118,6 +118,11 @@ func (s *server) updateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	role, settings, err = groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, true)
+	if err != nil || !groupPermission(role, settings, "edit") {
+		httpx.Error(w, http.StatusForbidden, "group edit permission required")
+		return
+	}
 	var oldName string
 	if err := tx.QueryRow(r.Context(), `SELECT COALESCE(name,'') FROM conversations WHERE id=$1 AND type='group' FOR UPDATE`, conversationID).Scan(&oldName); err != nil {
 		httpx.Error(w, http.StatusNotFound, "group not found")
@@ -127,12 +132,7 @@ func (s *server) updateGroup(w http.ResponseWriter, r *http.Request) {
 		UPDATE conversations c
 		SET name=$1
 		WHERE c.id=$2 AND c.type='group'
-		  AND EXISTS (
-		    SELECT 1 FROM conversation_members cm
-		    WHERE cm.conversation_id=c.id AND cm.user_id=$3
-		      AND (cm.role='owner' OR (cm.role='admin' AND COALESCE((SELECT gs.admin_can_edit_info FROM group_settings gs WHERE gs.conversation_id=c.id),TRUE)))
-		  )
-	`, name, conversationID, claims.UserID)
+	`, name, conversationID)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.Error(w, http.StatusForbidden, "group edit permission required")
 		return

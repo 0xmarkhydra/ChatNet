@@ -16,10 +16,15 @@ import (
 )
 
 type groupGovernanceSettings struct {
-	RequireApproval  bool `json:"requireApproval"`
-	AdminCanInvite   bool `json:"adminCanInvite"`
-	AdminCanApprove  bool `json:"adminCanApprove"`
-	AdminCanEditInfo bool `json:"adminCanEditInfo"`
+	RequireApproval     bool   `json:"requireApproval"`
+	AdminCanInvite      bool   `json:"adminCanInvite"`
+	AdminCanApprove     bool   `json:"adminCanApprove"`
+	AdminCanEditInfo    bool   `json:"adminCanEditInfo"`
+	WhoCanSend          string `json:"whoCanSend"`
+	WhoCanEditInfo      string `json:"whoCanEditInfo"`
+	WhoCanInvite        string `json:"whoCanInvite"`
+	WhoCanPin           string `json:"whoCanPin"`
+	WhoCanCreateChannel string `json:"whoCanCreateChannel"`
 }
 
 type groupInviteLink struct {
@@ -39,40 +44,146 @@ type groupJoinRequest struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-func (s *server) groupGovernance(ctx context.Context, groupID, userID int64) (string, groupGovernanceSettings, error) {
+const groupSettingsColumns = `COALESCE(gs.require_approval,FALSE), COALESCE(gs.admin_can_invite,TRUE),
+ COALESCE(gs.admin_can_approve,TRUE), COALESCE(gs.admin_can_edit_info,TRUE),
+ COALESCE(gs.who_can_send,'everyone'),
+ COALESCE(gs.who_can_edit_info,CASE WHEN COALESCE(gs.admin_can_edit_info,TRUE) THEN 'admins' ELSE 'owner' END),
+ COALESCE(gs.who_can_invite,CASE WHEN COALESCE(gs.admin_can_invite,TRUE) THEN 'admins' ELSE 'owner' END),
+ COALESCE(gs.who_can_pin,'everyone'), COALESCE(gs.who_can_create_channel,'owner')`
+
+const groupSettingsQuery = `SELECT cm.role,` + groupSettingsColumns + `
+ FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
+ LEFT JOIN group_settings gs ON gs.conversation_id=cm.conversation_id
+ WHERE cm.conversation_id=$1 AND cm.user_id=$2`
+
+func scanGroupSettings(row pgx.Row) (string, groupGovernanceSettings, error) {
 	var role string
-	v := groupGovernanceSettings{}
-	err := s.db.QueryRow(ctx, `
-  SELECT cm.role, COALESCE(gs.require_approval,FALSE),
-   COALESCE(gs.admin_can_invite,TRUE), COALESCE(gs.admin_can_approve,TRUE),
-   COALESCE(gs.admin_can_edit_info,TRUE)
-  FROM conversation_members cm
-  JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
-  LEFT JOIN group_settings gs ON gs.conversation_id=cm.conversation_id
-  WHERE cm.conversation_id=$1 AND cm.user_id=$2
- `, groupID, userID).Scan(&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo)
+	var v groupGovernanceSettings
+	err := row.Scan(&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo,
+		&v.WhoCanSend, &v.WhoCanEditInfo, &v.WhoCanInvite, &v.WhoCanPin, &v.WhoCanCreateChannel)
 	return role, v, err
 }
 
-func groupPermission(role string, v groupGovernanceSettings, action string) bool {
-	if role == "owner" {
-		return true
+func (s *server) groupGovernance(ctx context.Context, groupID, userID int64) (string, groupGovernanceSettings, error) {
+	return scanGroupSettings(s.db.QueryRow(ctx, groupSettingsQuery, groupID, userID))
+}
+
+func legacyGroupPolicy(admin bool) string {
+	if admin {
+		return "admins"
 	}
-	if role != "admin" {
+	return "owner"
+}
+
+func validGroupPolicy(policy string) bool {
+	return policy == "everyone" || policy == "admins" || policy == "owner"
+}
+
+func groupPermission(role string, v groupGovernanceSettings, action string) bool {
+	if role != "owner" && role != "admin" && role != "member" {
 		return false
 	}
+	var policy string
 	switch action {
 	case "invite":
-		return v.AdminCanInvite
-	case "approve":
-		return v.AdminCanApprove
+		policy = v.WhoCanInvite
+		if policy == "" {
+			policy = legacyGroupPolicy(v.AdminCanInvite)
+		}
 	case "edit":
-		return v.AdminCanEditInfo
+		policy = v.WhoCanEditInfo
+		if policy == "" {
+			policy = legacyGroupPolicy(v.AdminCanEditInfo)
+		}
+	case "send":
+		policy = v.WhoCanSend
+		if policy == "" {
+			policy = "everyone"
+		}
+	case "pin":
+		policy = v.WhoCanPin
+		if policy == "" {
+			policy = "everyone"
+		}
+	case "channel":
+		policy = v.WhoCanCreateChannel
+		if policy == "" {
+			policy = "owner"
+		}
+	case "approve":
+		policy = legacyGroupPolicy(v.AdminCanApprove)
 	case "audit":
-		return true
+		policy = "admins"
 	default:
 		return false
 	}
+	return validGroupPolicy(policy) && (role == "owner" || policy == "everyone" || (role == "admin" && policy == "admins"))
+}
+
+type groupSettingsPatch struct {
+	RequireApproval     *bool   `json:"requireApproval"`
+	AdminCanInvite      *bool   `json:"adminCanInvite"`
+	AdminCanApprove     *bool   `json:"adminCanApprove"`
+	AdminCanEditInfo    *bool   `json:"adminCanEditInfo"`
+	WhoCanSend          *string `json:"whoCanSend"`
+	WhoCanEditInfo      *string `json:"whoCanEditInfo"`
+	WhoCanInvite        *string `json:"whoCanInvite"`
+	WhoCanPin           *string `json:"whoCanPin"`
+	WhoCanCreateChannel *string `json:"whoCanCreateChannel"`
+}
+
+func applyGroupSettings(v groupGovernanceSettings, p groupSettingsPatch) (groupGovernanceSettings, bool) {
+	if p.RequireApproval != nil {
+		v.RequireApproval = *p.RequireApproval
+	}
+	if p.AdminCanApprove != nil {
+		v.AdminCanApprove = *p.AdminCanApprove
+	}
+	for _, pair := range []struct {
+		dst *string
+		src *string
+	}{
+		{&v.WhoCanSend, p.WhoCanSend}, {&v.WhoCanPin, p.WhoCanPin}, {&v.WhoCanCreateChannel, p.WhoCanCreateChannel},
+	} {
+		if pair.src != nil {
+			if !validGroupPolicy(*pair.src) {
+				return v, false
+			}
+			*pair.dst = *pair.src
+		}
+	}
+	for _, pair := range []struct {
+		policy    *string
+		legacy    *bool
+		newPolicy *string
+		oldFlag   *bool
+	}{
+		{&v.WhoCanEditInfo, &v.AdminCanEditInfo, p.WhoCanEditInfo, p.AdminCanEditInfo},
+		{&v.WhoCanInvite, &v.AdminCanInvite, p.WhoCanInvite, p.AdminCanInvite},
+	} {
+		if pair.newPolicy != nil {
+			if !validGroupPolicy(*pair.newPolicy) || (pair.oldFlag != nil && *pair.oldFlag != (*pair.newPolicy != "owner")) {
+				return v, false
+			}
+			*pair.policy = *pair.newPolicy
+		} else if pair.oldFlag != nil && *pair.oldFlag != (*pair.policy != "owner") {
+			// An unchanged legacy switch must not collapse the wider everyone policy.
+			*pair.policy = legacyGroupPolicy(*pair.oldFlag)
+		}
+		*pair.legacy = *pair.policy != "owner"
+	}
+	return v, true
+}
+
+// The caller has locked the conversation and membership before reading policy.
+// Direct conversations keep their existing send behavior.
+func groupSendAllowed(ctx context.Context, tx pgx.Tx, conversationID, userID int64) (bool, error) {
+	var roomType, role, policy string
+	err := tx.QueryRow(ctx, `SELECT c.type, cm.role, COALESCE(gs.who_can_send,'everyone')
+ FROM conversations c JOIN conversation_members cm ON cm.conversation_id=c.id
+ LEFT JOIN group_settings gs ON gs.conversation_id=c.id
+ WHERE c.id=$1 AND cm.user_id=$2`, conversationID, userID).Scan(&roomType, &role, &policy)
+	return roomType != "group" || groupPermission(role, groupGovernanceSettings{WhoCanSend: policy}, "send"), err
 }
 
 func inviteHash(token string) (string, bool) {
@@ -118,8 +229,8 @@ func (s *server) patchGroupSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var body groupGovernanceSettings
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil {
+	var patch groupSettingsPatch
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&patch) != nil {
 		httpx.Error(w, 400, "invalid settings")
 		return
 	}
@@ -129,17 +240,25 @@ func (s *server) patchGroupSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var role string
-	err = tx.QueryRow(r.Context(), `SELECT role FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 FOR UPDATE`, id, claims.UserID).Scan(&role)
+	role, current, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
 	if err != nil || role != "owner" {
 		httpx.Error(w, 403, "group owner permission required")
 		return
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO group_settings(conversation_id,require_approval,admin_can_invite,admin_can_approve,admin_can_edit_info)
- VALUES($1,$2,$3,$4,$5)
+	body, valid := applyGroupSettings(current, patch)
+	if !valid {
+		httpx.Error(w, 400, "invalid or conflicting group permissions")
+		return
+	}
+	_, err = tx.Exec(r.Context(), `INSERT INTO group_settings(conversation_id,require_approval,admin_can_invite,admin_can_approve,admin_can_edit_info,
+ who_can_send,who_can_edit_info,who_can_invite,who_can_pin,who_can_create_channel)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
  ON CONFLICT(conversation_id) DO UPDATE SET require_approval=EXCLUDED.require_approval,
- admin_can_invite=EXCLUDED.admin_can_invite,admin_can_approve=EXCLUDED.admin_can_approve,admin_can_edit_info=EXCLUDED.admin_can_edit_info`,
-		id, body.RequireApproval, body.AdminCanInvite, body.AdminCanApprove, body.AdminCanEditInfo)
+ admin_can_invite=EXCLUDED.admin_can_invite,admin_can_approve=EXCLUDED.admin_can_approve,admin_can_edit_info=EXCLUDED.admin_can_edit_info,
+ who_can_send=EXCLUDED.who_can_send,who_can_edit_info=EXCLUDED.who_can_edit_info,who_can_invite=EXCLUDED.who_can_invite,
+ who_can_pin=EXCLUDED.who_can_pin,who_can_create_channel=EXCLUDED.who_can_create_channel`,
+		id, body.RequireApproval, body.AdminCanInvite, body.AdminCanApprove, body.AdminCanEditInfo,
+		body.WhoCanSend, body.WhoCanEditInfo, body.WhoCanInvite, body.WhoCanPin, body.WhoCanCreateChannel)
 	if err != nil || writeGroupAudit(r.Context(), tx, id, claims.UserID, "settings.updated", nil, body) != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 500, "cannot update settings")
 		return
@@ -196,18 +315,16 @@ func (s *server) createGroupInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 func groupGovernanceTx(ctx context.Context, tx pgx.Tx, groupID, userID int64, lock bool) (string, groupGovernanceSettings, error) {
-	role := ""
-	v := groupGovernanceSettings{}
 	lockSuffix := ""
 	if lock {
+		// Serialize permission changes with authorized writes, including first settings insert.
+		var id int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM conversations WHERE id=$1 AND type='group' FOR UPDATE`, groupID).Scan(&id); err != nil {
+			return "", groupGovernanceSettings{}, err
+		}
 		lockSuffix = " FOR UPDATE OF cm"
 	}
-	err := tx.QueryRow(ctx, `SELECT cm.role,COALESCE(gs.require_approval,FALSE),COALESCE(gs.admin_can_invite,TRUE),
- COALESCE(gs.admin_can_approve,TRUE),COALESCE(gs.admin_can_edit_info,TRUE)
- FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
- LEFT JOIN group_settings gs ON gs.conversation_id=cm.conversation_id
- WHERE cm.conversation_id=$1 AND cm.user_id=$2`+lockSuffix, groupID, userID).Scan(&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo)
-	return role, v, err
+	return scanGroupSettings(tx.QueryRow(ctx, groupSettingsQuery+lockSuffix, groupID, userID))
 }
 
 func (s *server) listGroupInvites(w http.ResponseWriter, r *http.Request) {
