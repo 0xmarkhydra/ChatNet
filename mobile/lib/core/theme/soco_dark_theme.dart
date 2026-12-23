@@ -5,17 +5,17 @@ import 'soco_tokens.dart';
 
 /// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
 abstract final class SocoDarkColors {
-  static const canvas = Color(0xFF111827);
-  static const surface = Color(0xFF1C2538);
-  static const surfaceSoft = Color(0xFF26314A);
-  static const surfaceMuted = Color(0xFF212B41);
+  static const canvas = Color(0xFF18191A);
+  static const surface = Color(0xFF242526);
+  static const surfaceSoft = Color(0xFF323436);
+  static const surfaceMuted = Color(0xFF3A3B3C);
   static const accentSoft = Color(0x701E3A8A);
   static const violet = Color(0xFFA78BFA);
   static const skeletonBase = surfaceSoft;
   static const skeletonHighlight = line;
-  static const line = Color(0xFF33415E);
-  static const ink = Color(0xFFF4F7FC);
-  static const muted = Color(0xFFA1B2CA);
+  static const line = Color(0xFF3E4042);
+  static const ink = Color(0xFFE4E6EB);
+  static const muted = Color(0xFFB0B3B8);
   static const accentText = Color(0xFF60A5FA);
   static const primary = Color(0xFF2563EB);
   static const onPrimary = Color(0xFFFFFFFF);
@@ -23,8 +23,8 @@ abstract final class SocoDarkColors {
   static const greenText = Color(0xFF2DD4BF);
   static const emeraldText = Color(0xFF4ADE80);
   static const orangeText = Color(0xFFFBBF24);
-  static const navSurface = Color(0xDB1C2538);
-  static const navMuted = Color(0xFF94A3B8);
+  static const navSurface = Color(0xDB242526);
+  static const navMuted = Color(0xFFB0B3B8);
 }
 
 /// Real dark Material theme for migrated surfaces. Do not nest it inside the

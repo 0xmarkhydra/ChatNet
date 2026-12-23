@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'core/widgets/app_icon.dart';
+
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
 
@@ -253,57 +255,37 @@ class PublicPostLocationLink extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
+    final color = theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : Colors.grey.shade600;
     return Padding(
-      padding: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.only(top: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Icon(
-              Icons.location_on_outlined,
-              size: 14,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(width: 4),
+          AppIcon(LucideIcons.mapPin, size: 13, color: color),
+          const SizedBox(width: 3),
           Flexible(
             child: Tooltip(
               message: '$label · $tooltip',
               child: Semantics(
                 link: true,
-                child: Material(
-                  color: theme.brightness == Brightness.dark
-                      ? theme.colorScheme.surfaceContainer
-                      : Colors.grey.shade100,
+                child: InkWell(
                   borderRadius: BorderRadius.circular(6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    key: const ValueKey('post-location-name-link'),
-                    onTap: () => launchUrl(
-                      Uri.https('www.google.com', '/maps/search/', {
-                        'api': '1',
-                        'query': query,
-                      }),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.brightness == Brightness.dark
-                              ? theme.colorScheme.onSurfaceVariant
-                              : Colors.grey.shade700,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                        ),
-                      ),
+                  key: const ValueKey('post-location-name-link'),
+                  onTap: () => launchUrl(
+                    Uri.https('www.google.com', '/maps/search/', {
+                      'api': '1',
+                      'query': query,
+                    }),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: color,
+                      height: 1.3,
                     ),
                   ),
                 ),

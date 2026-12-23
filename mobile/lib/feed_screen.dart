@@ -2990,6 +2990,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 10),
                 if (postContentWithoutLocation(post).isNotEmpty) ...[
                   Padding(
                     padding: EdgeInsets.zero,
@@ -3328,6 +3329,9 @@ class _StoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final createInk = dark ? theme.colorScheme.secondary : socoBlue;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
@@ -3345,19 +3349,17 @@ class _StoryCard extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: socoSoftBlue,
-                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
+                    color: dark
+                        ? theme.colorScheme.surfaceContainer
+                        : socoSoftBlue,
+                    border: Border.all(color: createInk.withValues(alpha: .45)),
                   ),
                   child: busy
                       ? const SizedBox.square(
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const AppIcon(
-                          LucideIcons.plus,
-                          color: socoBlue,
-                          size: 24,
-                        ),
+                      : AppIcon(LucideIcons.plus, color: createInk, size: 24),
                 )
               else
                 SizedBox.square(
@@ -3387,11 +3389,9 @@ class _StoryCard extends StatelessWidget {
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? (create
-                            ? Theme.of(context).colorScheme.secondary
-                            : Theme.of(context).colorScheme.onSurface)
-                      : (create ? socoBlue : socoText),
+                  color: create
+                      ? createInk
+                      : (dark ? theme.colorScheme.onSurface : socoText),
                 ),
               ),
             ],
