@@ -345,9 +345,9 @@ class _TravelListState extends State<_TravelList> {
             builder: (_) =>
                 FractionallySizedBox(heightFactor: .92, child: editor),
           )
-        : await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => editor),
-          );
+        : await Navigator.of(
+            context,
+          ).push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (ok == true && _current) await _load();
   }
 
@@ -767,6 +767,7 @@ class _TravelEditorState extends State<_TravelEditor> {
     placeSearch.dispose();
     super.dispose();
   }
+
   @override
   void initState() {
     super.initState();
@@ -1120,6 +1121,9 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
+                  tooltip: MaterialLocalizations.of(
+                    context,
+                  ).deleteButtonTooltip,
                   icon: const Icon(Icons.close),
                   onPressed: busy
                       ? null
