@@ -5596,6 +5596,181 @@
         "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
       }
     },
+    "/api/feed/travel/me/trips": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_trips",
+        "tags": [
+          "feed"
+        ],
+        "summary": "List own and accepted trips, excluding bidirectional owner blocks, ordered by start date, trip ID and owner ID descending. Pending invitations remain separate.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque nextCursor from the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "trips": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "destination": {
+                            "type": "string"
+                          },
+                          "startDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "lookingForCompanion": {
+                            "type": "boolean"
+                          },
+                          "cover": {
+                            "type": "object",
+                            "description": "Existing trip cover metadata, omitted if unavailable"
+                          },
+                          "ownerId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "ownerUsername": {
+                            "type": "string"
+                          },
+                          "ownerDisplayName": {
+                            "type": "string"
+                          },
+                          "isOwner": {
+                            "type": "boolean"
+                          },
+                          "canEdit": {
+                            "type": "boolean"
+                          },
+                          "memberCount": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "timeGroup": {
+                            "type": "string",
+                            "enum": [
+                              "current",
+                              "upcoming",
+                              "past",
+                              "undated"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "destination",
+                          "startDate",
+                          "endDate",
+                          "shared",
+                          "current",
+                          "lookingForCompanion",
+                          "ownerId",
+                          "ownerUsername",
+                          "ownerDisplayName",
+                          "isOwner",
+                          "canEdit",
+                          "memberCount",
+                          "timeGroup"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "trips",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/feed/travel_my_trips.go#listMyTravelTrips"
+      }
+    },
     "/api/feed/travel/shared/{username}/{id}/stages": {
       "get": {
         "operationId": "feed_get_api_feed_travel_shared_by_username_by_id_stages",
