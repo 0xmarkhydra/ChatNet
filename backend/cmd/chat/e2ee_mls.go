@@ -122,7 +122,7 @@ func (s *server) allowMLSRelay(w http.ResponseWriter, r *http.Request, userID in
 func (s *server) guardPlaintextDuringMLS(w http.ResponseWriter, r *http.Request, tx pgx.Tx, conversationID int64) bool {
 	var roomType string
 	if err := tx.QueryRow(r.Context(), `
-		SELECT type FROM conversations WHERE id=$1 FOR SHARE
+		SELECT CASE WHEN saved_owner_id IS NOT NULL THEN 'saved' ELSE type END FROM conversations WHERE id=$1 FOR SHARE
 	`, conversationID).Scan(&roomType); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify conversation encryption mode")
 		return false
@@ -173,7 +173,7 @@ func (s *server) getMLSConversationStatus(w http.ResponseWriter, r *http.Request
 	// Status snapshot must use the same parent lock as the plaintext sender
 	// and MLS bootstrap to avoid informing the UI of an impossible state.
 	err := s.db.QueryRow(r.Context(), `
-		SELECT c.type,
+		SELECT CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,
 			COALESCE(g.epoch, 0),
 			EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id)
 		FROM conversations c
@@ -191,7 +191,7 @@ func (s *server) getMLSConversationStatus(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"mode": mode, "epoch": epoch,
-		"pilotEnabled":  config.Env("CHATNET_E2EE_EXPERIMENTAL", "") == "1",
+		"pilotEnabled":  roomType != "saved" && config.Env("CHATNET_E2EE_EXPERIMENTAL", "") == "1",
 		"autoEnabled":   mlsAutoDefaultEnabled() && roomType == "direct" && epoch == 0,
 		"legacyHistory": hasHistory,
 	})
@@ -230,7 +230,7 @@ func (s *server) publishMLSEvent(w http.ResponseWriter, r *http.Request) {
 	// very first MLS Commit. Legacy senders hold FOR SHARE on this same row.
 	var conversationType string
 	if err = tx.QueryRow(r.Context(), `
-		SELECT type FROM conversations WHERE id=$1 FOR UPDATE
+		SELECT CASE WHEN saved_owner_id IS NOT NULL THEN 'saved' ELSE type END FROM conversations WHERE id=$1 FOR UPDATE
 	`, conversationID).Scan(&conversationType); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot lock MLS conversation")
 		return
@@ -250,6 +250,10 @@ func (s *server) publishMLSEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Lock the sender device to prevent concurrent revocation or key swap.
+	if conversationType == "saved" {
+		httpx.Error(w, 403, "saved messages do not use MLS")
+		return
+	}
 	var publicKey []byte
 	err = tx.QueryRow(r.Context(), `
 		SELECT identity_key FROM e2ee_devices

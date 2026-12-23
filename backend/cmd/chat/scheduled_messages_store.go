@@ -38,7 +38,7 @@ func scanScheduled(row pgx.Row) (scheduledMessage, error) {
 // Lock the conversation before reading MLS state, as with the immediate send path.
 func checkScheduledRoom(ctx context.Context, tx pgx.Tx, conversationID, userID, channelID int64) error {
 	var roomType string
-	err := tx.QueryRow(ctx, `SELECT c.type FROM conversations c
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		WHERE c.id=$1 AND cm.user_id=$2 FOR SHARE OF c, cm`, conversationID, userID).Scan(&roomType)
 	if errors.Is(err, pgx.ErrNoRows) {

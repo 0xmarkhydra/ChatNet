@@ -48,7 +48,7 @@ func directMessageAllowedForPeer(ctx context.Context, tx pgx.Tx, sender, peer, r
 func directMessageAllowed(ctx context.Context, tx pgx.Tx, room, sender int64) (bool, error) {
 	var kind string
 	var peer int64
-	err := tx.QueryRow(ctx, `SELECT c.type,COALESCE((SELECT cm.user_id FROM conversation_members cm
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE((SELECT cm.user_id FROM conversation_members cm
  WHERE cm.conversation_id=c.id AND cm.user_id<>$2 ORDER BY cm.user_id LIMIT 1),0)
  FROM conversations c WHERE c.id=$1`, room, sender).Scan(&kind, &peer)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -32,8 +32,12 @@ func (s *server) setConversationReadState(w http.ResponseWriter, r *http.Request
 	}
 	defer tx.Rollback(r.Context())
 	var kind string
-	if err = tx.QueryRow(r.Context(), `SELECT c.type FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE cm.conversation_id=$1 AND cm.user_id=$2 FOR UPDATE OF cm`, id, claims.UserID).Scan(&kind); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE cm.conversation_id=$1 AND cm.user_id=$2 FOR UPDATE OF cm`, id, claims.UserID).Scan(&kind); err != nil {
 		httpx.Error(w, 403, "not a conversation member")
+		return
+	}
+	if kind == "saved" && *input.Unread {
+		httpx.Error(w, 400, "saved messages cannot be unread")
 		return
 	}
 	var lastRead int64
