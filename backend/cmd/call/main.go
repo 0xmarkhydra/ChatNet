@@ -171,6 +171,8 @@ func main() {
 	mux.Handle("POST /api/calls/{id}/join", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.joinCall)))
 	mux.Handle("POST /api/calls/{id}/invite", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.inviteCall)))
 	mux.Handle("GET /api/calls/translation/languages", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.callTranslationLanguages)))
+	mux.Handle("GET /api/calls/translation/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCallTranslationSettings)))
+	mux.Handle("PUT /api/calls/translation/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putCallTranslationSettings)))
 	mux.Handle("GET /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCallTranslationSession)))

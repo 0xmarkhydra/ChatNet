@@ -209,6 +209,9 @@ var structuredMessagesSQL string
 //go:embed migrations/063_call_callback_reminders.sql
 var callbackRemindersSQL string
 
+//go:embed migrations/065_call_translation_settings.sql
+var callTranslationSettingsSQL string
+
 //go:embed migrations/066_travel_expenses.sql
 var travelExpensesSQL string
 
@@ -438,6 +441,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, callbackRemindersSQL); err != nil {
 		return fmt.Errorf("migration 063 call callback reminders: %w", err)
+	}
+	if _, err = tx.Exec(ctx, callTranslationSettingsSQL); err != nil {
+		return fmt.Errorf("migration 065 call translation settings: %w", err)
 	}
 	if _, err = tx.Exec(ctx, travelExpensesSQL); err != nil {
 		return fmt.Errorf("apply travel expenses migration: %w", err)
