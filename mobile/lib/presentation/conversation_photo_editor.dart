@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/localization.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -158,7 +159,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox.square(
                           dimension: 136,
-                          child: Icon(Icons.image_outlined),
+                          child: AppIcon(LucideIcons.image),
                         ),
                       ),
                     )
@@ -172,7 +173,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
             ),
             TextButton.icon(
               onPressed: busy ? null : choose,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
+              icon: const AppIcon(LucideIcons.imagePlus),
               label: Text(
                 bytes == null
                     ? _t('ui.choosePhoto')
@@ -192,7 +193,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
                         remove = true;
                         error = '';
                       }),
-                icon: const Icon(Icons.delete_outline),
+                icon: const AppIcon(LucideIcons.trash2),
                 label: Text(_t('ui.removePhoto')),
               ),
             if (bytes != null || remove)

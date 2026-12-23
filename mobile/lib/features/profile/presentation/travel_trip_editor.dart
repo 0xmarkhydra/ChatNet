@@ -76,7 +76,7 @@ extension _TripEditorView on _TravelEditorState {
                   ),
                   contentPadding: EdgeInsets.zero,
                   title: Text(_presetLabel(id)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const AppIcon(LucideIcons.chevronRight),
                   onTap: () => Navigator.of(sheet).pop(id),
                 ),
               if (tripCoverUpload)
@@ -770,7 +770,7 @@ extension _StageEditorView on _TravelEditorState {
                                   )
                                   .toList(),
                             ),
-                      icon: const Icon(Icons.close),
+                      icon: const AppIcon(LucideIcons.x),
                     ),
                   ),
                 ],

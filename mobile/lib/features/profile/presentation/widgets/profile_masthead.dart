@@ -207,7 +207,7 @@ class ProfileMasthead extends StatelessWidget {
                   displayName,
                   style: TextStyle(
                     fontSize: 24,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                     height: 1.2,
                     color: compactOwner || dark

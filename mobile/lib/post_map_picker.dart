@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -119,8 +120,8 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                                 point: point,
                                 width: 42,
                                 height: 42,
-                                child: const Icon(
-                                  Icons.location_on,
+                                child: const AppIcon(
+                                  LucideIcons.mapPin,
                                   size: 38,
                                   color: Color(0xFF2464BA),
                                 ),
@@ -134,7 +135,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                             color: Colors.white,
                             child: Text(
                               '© OpenStreetMap contributors',
-                              style: TextStyle(fontSize: 10),
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                         ),
@@ -149,7 +150,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                         child: IconButton(
                           tooltip: _t('explore.home'),
                           onPressed: locating ? null : locate,
-                          icon: const Icon(Icons.my_location),
+                          icon: const AppIcon(LucideIcons.locateFixed),
                         ),
                       ),
                     ),

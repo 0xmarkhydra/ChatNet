@@ -66,13 +66,13 @@ ThemeData buildSocoTheme({
         color: socoNavy,
         fontSize: 30,
         height: 1.15,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       headlineSmall: TextStyle(
         color: socoNavy,
         fontSize: 22,
         height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       titleLarge: TextStyle(
         color: socoNavy,

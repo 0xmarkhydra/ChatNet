@@ -2,6 +2,9 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'common.confirm': 'Xác nhận',
+    'common.edit': 'Sửa',
+    'contacts.friends': 'Bạn bè',
     'profile.passportBrand': 'SOVO PASSPORT',
     'chat.closeConversationInfo': 'Đóng thông tin hội thoại',
     'chat.manageConversation': 'Quản lý hội thoại',
@@ -1359,6 +1362,9 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Bỏ khỏi bộ sưu tập',
   },
   'en': {
+    'common.confirm': 'Confirm',
+    'common.edit': 'Edit',
+    'contacts.friends': 'Friends',
     'profile.passportBrand': 'SOVO PASSPORT',
     'chat.closeConversationInfo': 'Close chat info',
     'chat.manageConversation': 'Manage chat',
@@ -2711,6 +2717,9 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Remove from collection',
   },
   'zh': {
+    'common.confirm': '确认',
+    'common.edit': '编辑',
+    'contacts.friends': '好友',
     'profile.passportBrand': 'SOVO 护照',
     'chat.closeConversationInfo': '关闭会话信息',
     'chat.manageConversation': '管理会话',
@@ -3901,6 +3910,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'common.confirm': '確認',
+    'common.edit': '編集',
+    'contacts.friends': '友だち',
     'profile.passportBrand': 'SOVO パスポート',
     'chat.closeConversationInfo': '会話情報を閉じる',
     'chat.manageConversation': '会話を管理',
@@ -5096,6 +5108,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'common.confirm': '확인',
+    'common.edit': '수정',
+    'contacts.friends': '친구',
     'profile.passportBrand': 'SOVO 여권',
     'chat.closeConversationInfo': '대화 정보 닫기',
     'chat.manageConversation': '대화 관리',

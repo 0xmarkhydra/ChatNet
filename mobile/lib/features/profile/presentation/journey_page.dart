@@ -911,7 +911,7 @@ class _JourneyPageState extends State<JourneyPage> {
                       context,
                     ).formatShortDate(album.date!.toLocal()),
                   ),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const AppIcon(LucideIcons.chevronRight),
             onTap: () => openJourneyAlbum(context, album, widget.onOpenPost),
           ),
       ]);

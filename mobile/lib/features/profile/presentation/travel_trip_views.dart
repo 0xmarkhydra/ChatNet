@@ -789,7 +789,7 @@ extension _TripListViews on _TravelListState {
         ),
         _TripFooter(
           label: tr(context, 'profile.travelAddStop'),
-          icon: Icons.add,
+          icon: LucideIcons.plus,
           onPressed: writing ? null : () => _edit(),
         ),
       ],

@@ -521,7 +521,7 @@ class _TravelListState extends State<_TravelList> {
                   : kind == 'recaps'
                   ? _recap
                   : () => _edit(),
-              icon: const Icon(Icons.add),
+              icon: const AppIcon(LucideIcons.plus),
               label: Text(
                 tr(
                   context,
@@ -619,7 +619,7 @@ class _TravelListState extends State<_TravelList> {
                                       height: 80,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) =>
-                                          const Icon(Icons.broken_image),
+                                          const AppIcon(LucideIcons.imageOff),
                                     ),
                               ],
                             ),
@@ -1131,7 +1131,7 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const AppIcon(LucideIcons.x),
                   onPressed: busy
                       ? null
                       : () => change(
