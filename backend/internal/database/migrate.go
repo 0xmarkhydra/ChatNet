@@ -185,6 +185,9 @@ var conversationArchivesSQL string
 //go:embed migrations/054_direct_message_privacy.sql
 var directMessagePrivacySQL string
 
+//go:embed migrations/055_user_follows.sql
+var userFollowsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -375,6 +378,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, directMessagePrivacySQL); err != nil {
 		return fmt.Errorf("apply direct message privacy migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, userFollowsSQL); err != nil {
+		return fmt.Errorf("apply user follows migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

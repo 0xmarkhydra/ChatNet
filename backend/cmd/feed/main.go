@@ -308,6 +308,8 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
 		         AND ((f.user_low=$2 AND f.user_high=p.user_id) OR (f.user_high=$2 AND f.user_low=p.user_id))
 		       ) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
+		          SELECT 1 FROM user_follows f WHERE f.follower_id=$2 AND f.followed_id=p.user_id
+		       )) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
 		          SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
 		          WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow'
 		       )))))

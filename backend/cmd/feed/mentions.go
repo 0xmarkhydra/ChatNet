@@ -150,6 +150,10 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
         SELECT n.id, COALESCE(n.post_id,0), u.username, u.display_name, n.created_at, n.read_at, n.kind
         FROM activity_notifications n JOIN users u ON u.id=n.actor_id
         WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+activityVisibilitySQL+`
+        UNION ALL
+        SELECT n.id, 0::bigint, u.username, u.display_name, n.created_at, n.read_at, 'follow'
+        FROM user_follow_notifications n JOIN users u ON u.id=n.actor_id
+        WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+followNotificationVisibilitySQL+`
         )
         SELECT v.id, v.post_id, v.username, v.display_name, v.created_at, v.read_at, v.kind,
           COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0)

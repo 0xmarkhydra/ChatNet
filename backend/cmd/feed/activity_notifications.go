@@ -26,6 +26,10 @@ const activityVisibilitySQL = `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
             (b.blocker_id=$2 AND b.blocked_id=a.creator_id) OR
             (b.blocked_id=$2 AND b.blocker_id=a.creator_id)))))`
 
+const followNotificationVisibilitySQL = `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+    (b.blocker_id=$2 AND b.blocked_id=n.actor_id) OR
+    (b.blocked_id=$2 AND b.blocker_id=n.actor_id))`
+
 func insertPostActivity(ctx context.Context, tx pgx.Tx, postID, recipient, actor int64, kind string, eventID int64, commentID *int64) (bool, error) {
 	if recipient == actor || recipient <= 0 {
 		return false, nil
@@ -78,7 +82,11 @@ func (s *server) updateNotificationState(w http.ResponseWriter, r *http.Request,
         UPDATE activity_notifications n SET %s
         WHERE n.user_id=$2 AND ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
           AND `+activityVisibilitySQL+` RETURNING n.id
-    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)`, change, change)
+    ), follows AS (
+        UPDATE user_follow_notifications n SET %s
+        WHERE n.user_id=$2 AND ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
+          AND `+followNotificationVisibilitySQL+` RETURNING n.id
+    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)`, change, change, change)
 	var count int64
 	if err := s.db.QueryRow(r.Context(), query, id, claims.UserID).Scan(&count); err != nil {
 		httpx.Error(w, 500, "cannot update notification")

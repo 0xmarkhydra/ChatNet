@@ -100,6 +100,10 @@ func (s *server) blockUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if err = lockFollowPair(r.Context(), tx, claims.UserID, targetID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
+		return
+	}
 	var id int64
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO user_blocks(blocker_id,blocked_id)
@@ -117,6 +121,14 @@ func (s *server) blockUser(w http.ResponseWriter, r *http.Request) {
 	// Preserve accepted friendships in the directory. Only unaccepted
 	// invitations are cancelled by a block; contact actions remain forbidden.
 	low, high := orderedUserPair(claims.UserID, targetID)
+	if _, err = tx.Exec(r.Context(), "DELETE FROM user_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)", claims.UserID, targetID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), "UPDATE user_follow_notifications SET dismissed_at=COALESCE(dismissed_at,NOW()) WHERE (user_id=$1 AND actor_id=$2) OR (user_id=$2 AND actor_id=$1)", claims.UserID, targetID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
+		return
+	}
 	if _, err = tx.Exec(r.Context(), "DELETE FROM friend_connections WHERE user_low=$1 AND user_high=$2 AND status='pending'", low, high); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
 		return

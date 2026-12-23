@@ -17,6 +17,7 @@ import (
 )
 
 type profileState struct {
+	followProfileStats
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayName"`
 	Bio         string    `json:"bio"`
@@ -97,7 +98,8 @@ func (s *server) profileForUserID(r *http.Request, userID int64) (profileState, 
 	}
 	profile.AvatarSet = avatarRef != ""
 	profile.CoverSet = coverRef != ""
-	return profile, nil
+	profile.followProfileStats, err = s.followStats(r.Context(), userID, userID)
+	return profile, err
 }
 
 func (s *server) getProfile(w http.ResponseWriter, r *http.Request) {
@@ -325,6 +327,11 @@ func (s *server) getUserProfile(w http.ResponseWriter, r *http.Request) {
 		&result.AvatarSet, &result.CoverSet, &result.UpdatedAt, &result.AllowFriendRequests, &result.FriendCount)
 	if err != nil {
 		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	result.followProfileStats, err = s.followStats(r.Context(), result.ID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load follows")
 		return
 	}
 	httpx.JSON(w, 200, result)
