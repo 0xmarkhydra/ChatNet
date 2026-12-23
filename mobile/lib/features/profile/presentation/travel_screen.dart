@@ -16,6 +16,7 @@ import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
+part 'travel_trip_access.dart';
 part 'travel_trip_editor.dart';
 part 'travel_trip_views.dart';
 
@@ -339,6 +340,8 @@ class _TravelListState extends State<_TravelList> {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
+            // The stage editor draws its own handle.
+            showDragHandle: false,
             clipBehavior: Clip.antiAlias,
             backgroundColor: context.sovo.surface,
             shape: const RoundedRectangleBorder(

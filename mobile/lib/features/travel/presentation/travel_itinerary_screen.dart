@@ -1,188 +1,176 @@
 import 'package:flutter/material.dart';
 
+import '../../../api.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
-import '../../../core/widgets/sky_app_bar.dart';
-import '../../../core/theme/sovo_colors.dart';
-import '../../../core/theme/soco_dark_theme.dart';
-import '../../../core/theme/soco_tokens.dart';
-import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../../profile/profile.dart';
 
-/// TV-05 Itinerary, TV-06 Offline Documents & TV-07 Journey Journal.
+/// TV-05 Itinerary, TV-06 Documents & TV-07 Journey Journal of one trip.
 class TravelItineraryScreen extends StatefulWidget {
   const TravelItineraryScreen({
     super.key,
-    required this.tripTitle,
+    required this.api,
+    required this.trip,
     this.initialTab = 0,
   });
 
-  final String tripTitle;
+  final Api api;
+  final Json trip;
   final int initialTab;
 
   @override
   State<TravelItineraryScreen> createState() => _TravelItineraryScreenState();
 }
 
-class _StopItem {
-  _StopItem({
-    required this.time,
-    required this.title,
-    required this.note,
-    required this.day,
-    this.done = false,
-  });
-  final String time;
-  final String title;
-  final String note;
-  final int day;
-  bool done;
-}
-
-class _DocItem {
-  const _DocItem({
-    required this.title,
-    required this.meta,
-    required this.code,
-    required this.icon,
-  });
-  final String title;
-  final String meta;
-  final String code;
-  final IconData icon;
-}
-
-class _JournalItem {
-  const _JournalItem({
-    required this.time,
-    required this.place,
-    required this.note,
-  });
-  final String time;
-  final String place;
-  final String note;
+/// A stage has no time or title field. A note such as "09:30 Museum" plus
+/// further lines supplies them, and a linked place supplies the title.
+({String time, String title, String detail}) travelStopText(Json stage) {
+  final note = (stage['note'] ?? '').toString().trim();
+  final match = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)').firstMatch(note);
+  final time = match == null
+      ? ''
+      : '${match.group(1)!.padLeft(2, '0')}:${match.group(2)}';
+  final text = note.substring(match?.end ?? 0).trim();
+  final place = (stage['placeName'] ?? '').toString().trim();
+  if (place.isNotEmpty) return (time: time, title: place, detail: text);
+  final [title, ...rest] = text.split('\n');
+  return (time: time, title: title.trim(), detail: rest.join('\n').trim());
 }
 
 class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
+  late final TravelTrips _trips = TravelTrips(widget.api);
   late int _tab = widget.initialTab.clamp(0, 2);
-  int _selectedDay = 3;
+  late String _day = _days.contains(_today) ? _today : _days.firstOrNull ?? '';
+  final _today = DateTime.now().toIso8601String().substring(0, 10);
+  List<Json> _stages = [], _notes = [];
+  bool _busy = true, _failed = false;
 
-  final List<_StopItem> _stops = [
-    _StopItem(
-      day: 1,
-      time: '14:00',
-      title: 'Haneda → Shibuya',
-      note: 'Narita / Haneda Express · 45m',
-      done: true,
-    ),
-    _StopItem(
-      day: 2,
-      time: '10:00',
-      title: 'Meiji Jingu & Harajuku',
-      note: 'Morning walk & coffee',
-      done: true,
-    ),
-    _StopItem(
-      day: 3,
-      time: '07:45',
-      title: 'Shibuya Station → Kamakura',
-      note: 'JR Shonan-Shinjuku · 56m · 950 JPY',
-      done: true,
-    ),
-    _StopItem(
-      day: 3,
-      time: '09:30',
-      title: 'Kotoku-in Great Buddha',
-      note: 'Ticket 300 JPY · 15°C sunny',
-      done: true,
-    ),
-    _StopItem(
-      day: 3,
-      time: '12:15',
-      title: 'Lunch · Shirasu-don',
-      note: 'Komachi-dori seaside',
-    ),
-    _StopItem(
-      day: 3,
-      time: '14:30',
-      title: 'Enoden Line & Enoshima',
-      note: 'Slam Dunk crossing & sunset',
-    ),
-    _StopItem(
-      day: 4,
-      time: '18:30',
-      title: 'Shibuya Sky Observation Deck',
-      note: 'Reserved slot · #SS-204',
-    ),
-  ];
-
-  final List<_DocItem> _docs = [
-    const _DocItem(
-      title: 'Flight JL070 (SGN → HND)',
-      meta: 'Terminal 3 · Seat 21A',
-      code: 'JL-7084A',
-      icon: LucideIcons.plane,
-    ),
-    const _DocItem(
-      title: 'Shibuya Stream Excel Hotel',
-      meta: 'Check-in 15:00 · 4 nights',
-      code: 'BK-9921',
-      icon: LucideIcons.bedDouble,
-    ),
-    const _DocItem(
-      title: 'JR East Pass (5 Days)',
-      meta: 'Active · QR cached locally',
-      code: 'JR-55102',
-      icon: LucideIcons.trainFront,
-    ),
-    const _DocItem(
-      title: 'Travel Insurance',
-      meta: 'Policy PDF saved on device',
-      code: 'INS-4429',
-      icon: LucideIcons.shieldCheck,
-    ),
-  ];
-
-  final List<_JournalItem> _journal = [
-    const _JournalItem(
-      time: 'Day 2 · 17:40',
-      place: 'Shibuya Crossing',
-      note:
-          'First winter evening in Tokyo. Clear sky and warm ramen right after.',
-    ),
-    const _JournalItem(
-      time: 'Day 3 · 09:50',
-      place: 'Kamakura',
-      note: 'Quiet morning breeze near Kotoku-in before the crowd arrived.',
-    ),
-  ];
-
-  Future<void> _addStop() async {
-    final created = await showDialog<_StopItem>(
-      context: context,
-      builder: (_) => _AddStopDialog(day: _selectedDay),
-    );
-    if (created != null && mounted) {
-      setState(() => _stops.add(created));
-    }
+  /// Trip days, plus days that still hold stops after the dates changed.
+  List<String> get _days {
+    final start = DateTime.tryParse('${widget.trip['startDate']}T00:00Z');
+    final end = DateTime.tryParse('${widget.trip['endDate']}T00:00Z');
+    return {
+      if (start != null && end != null)
+        for (var i = 0; i <= end.difference(start).inDays && i < 366; i++)
+          DateTime.utc(
+            start.year,
+            start.month,
+            start.day + i,
+          ).toIso8601String().substring(0, 10),
+      for (final stage in _stages) '${stage['day']}',
+    }.toList()..sort();
   }
 
-  Future<void> _addJournal() async {
-    final entry = await showDialog<_JournalItem>(
-      context: context,
-      builder: (_) =>
-          _AddJournalDialog(day: _selectedDay, fallbackPlace: widget.tripTitle),
-    );
-    if (entry != null && mounted) {
-      setState(() => _journal.insert(0, entry));
+  List<Json> get _dayStages {
+    final rows = _stages.where((s) => s['day'] == _day).toList();
+    // Stops without a time go last.
+    String order(Json s) {
+      final time = travelStopText(s).time;
+      return '${time.isEmpty ? '99' : time} ${s['id']}';
     }
+
+    return rows..sort((a, b) => order(a).compareTo(order(b)));
   }
 
   @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final [stages, notes] = await Future.wait([
+        _trips.stages(widget.trip),
+        _trips.notes(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _stages = stages;
+        final days = _days;
+        if (!days.contains(_day)) _day = days.firstOrNull ?? '';
+        // The journal belongs to the user, so keep the days of this trip.
+        _notes = notes.where((n) => days.contains(n['day'])).toList()
+          ..sort((a, b) => '${b['day']}'.compareTo('${a['day']}'));
+      });
+    } catch (_) {
+      // Rows from an earlier load stay visible under the notice.
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editStage([Json? stage]) async {
+    final reload = await _trips.editStage(
+      context,
+      widget.trip,
+      stage ?? {'day': _day},
+    );
+    if (reload && mounted) await _load();
+  }
+
+  Future<void> _editNote([Json? note]) async {
+    final day = _days.contains(_today) ? _today : _day;
+    final reload = await _trips.editNote(
+      context,
+      widget.trip,
+      note ?? {'day': day},
+    );
+    if (reload && mounted) await _load();
+  }
+
+  Future<void> _deleteStage(Json stage) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, 'profile.travelStopDelete')),
+        content: Text(travelStopText(stage).title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(context, 'common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, 'profile.travelStopDelete')),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await _trips.deleteStage(widget.trip, stage);
+      if (mounted) await _load();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr(context, 'profile.tripWriteFailed'))),
+      );
+    }
+  }
+
+  String _shortDay(String day) {
+    final date = DateTime.tryParse(day);
+    return date == null
+        ? ''
+        : MaterialLocalizations.of(context).formatShortMonthDay(date);
+  }
+
+  String _dayLabel(String day) =>
+      '${tr(context, 'travelHub.day')} ${_days.indexOf(day) + 1}';
+
+  @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
     final tabs = [
       tr(context, 'travelHub.itinerary'),
       tr(context, 'travelHub.docs'),
@@ -191,12 +179,16 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
     return Scaffold(
       key: const ValueKey('travel-itinerary-screen'),
       backgroundColor: context.sovo.bg,
-      appBar: SkyAppBar(scene: SkyScene.explore, title: widget.tripTitle),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: '${widget.trip['title'] ?? ''}',
+      ),
       bottomNavigationBar: _tab == 1
           ? null
           : SovoBottomBar(
               child: FilledButton.icon(
-                onPressed: _tab == 0 ? _addStop : _addJournal,
+                key: const ValueKey('travel-plan-add'),
+                onPressed: _tab == 0 ? _editStage : _editNote,
                 icon: AppIcon(
                   _tab == 0 ? LucideIcons.plus : LucideIcons.pencil,
                   size: SocoTokens.iconSm,
@@ -220,341 +212,171 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
               itemKey: (i) => ValueKey('travel-plan-tab-$i'),
             ),
           ),
+          if (_busy && _tab != 1) const LinearProgressIndicator(),
           Expanded(
-            child: switch (_tab) {
-              0 => _buildItinerary(dark, colors, accent),
-              1 => _buildDocs(dark, colors, accent),
-              _ => _buildJournal(dark, colors, accent),
-            },
+            child: _tab == 1
+                ? Center(child: _message('ui.comingSoon'))
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(SocoTokens.space4),
+                      children: [
+                        if (_failed) ...[
+                          _message('travelHub.planFailed'),
+                          Center(
+                            child: TextButton(
+                              onPressed: _load,
+                              child: Text(tr(context, 'common.retry')),
+                            ),
+                          ),
+                        ],
+                        ...(_tab == 0 ? _itinerary() : _journal()),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildItinerary(bool dark, ColorScheme colors, Color accent) {
-    final dayStops = _stops.where((s) => s.day == _selectedDay).toList();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        SocoTokens.space4,
-        SocoTokens.space3,
-        SocoTokens.space4,
-        96,
-      ),
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final day in [1, 2, 3, 4])
-                Padding(
-                  padding: const EdgeInsets.only(right: SocoTokens.space2),
-                  child: ChoiceChip(
-                    label: Text('${tr(context, 'travelHub.day')} $day'),
-                    selected: _selectedDay == day,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _selectedDay = day),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: SocoTokens.space3),
-        if (dayStops.isNotEmpty)
-          SovoCard(
-            child: Column(
-              children: [
-                for (final stop in dayStops)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: SocoTokens.space3,
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 46,
-                          child: Text(
-                            stop.time,
-                            style: TextStyle(
-                              fontSize: SocoTokens.label,
-                              fontWeight: FontWeight.w600,
-                              color: stop.done ? accent : context.sovo.text2,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: SovoRow(
-                            icon: LucideIcons.mapPin,
-                            color: stop.done
-                                ? SovoTileColors.teal
-                                : SovoTileColors.sky,
-                            title: stop.title,
-                            subtitle: stop.note,
-                            trailing: IconButton(
-                              tooltip: tr(context, 'travelHub.toggleDone'),
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                              ),
-                              onPressed: () =>
-                                  setState(() => stop.done = !stop.done),
-                              icon: AppIcon(
-                                stop.done
-                                    ? LucideIcons.circleCheck
-                                    : LucideIcons.circle,
-                                color: stop.done
-                                    ? (dark
-                                          ? SocoDarkColors.emeraldText
-                                          : SocoTokens.emerald)
-                                    : context.sovo.text3,
-                                size: SocoTokens.iconMd,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (dayStops.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: SocoTokens.space6),
-            child: Text(
-              tr(context, 'travelHub.emptyDay'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colors.onSurfaceVariant),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildDocs(bool dark, ColorScheme colors, Color accent) => ListView(
+  Widget _message(String key) => Padding(
     padding: const EdgeInsets.all(SocoTokens.space4),
-    children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: SocoTokens.space3),
-        child: Text(
-          tr(context, 'travelHub.localNote'),
-          style: TextStyle(
-            fontSize: SocoTokens.caption,
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-      ),
-      SovoCard(
-        child: Column(
+    child: Text(
+      tr(context, key),
+      textAlign: TextAlign.center,
+      style: TextStyle(color: context.sovo.text2),
+    ),
+  );
+
+  List<Widget> _itinerary() {
+    final stages = _dayStages;
+    final timed = stages.any((s) => travelStopText(s).time.isNotEmpty);
+    return [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           children: [
-            for (final (index, doc) in _docs.indexed)
-              SovoRow(
-                icon: doc.icon,
-                color: const [
-                  SovoTileColors.blue,
-                  SovoTileColors.violet,
-                  SovoTileColors.teal,
-                  SovoTileColors.slate,
-                ][index % 4],
-                title: doc.title,
-                subtitle: doc.meta,
-                value: doc.code,
+            for (final day in _days)
+              Padding(
+                padding: const EdgeInsets.only(right: SocoTokens.space2),
+                child: ChoiceChip(
+                  key: ValueKey('travel-day-$day'),
+                  label: Text(_dayLabel(day)),
+                  selected: _day == day,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _day = day),
+                ),
               ),
           ],
         ),
       ),
-    ],
-  );
+      if (_day.isNotEmpty)
+        SovoSectionTitle(
+          [
+            _shortDay(_day),
+            if (stages.isNotEmpty)
+              tr(
+                context,
+                'travelHub.stopCount',
+              ).replaceAll('{n}', '${stages.length}'),
+          ].join(' · '),
+        ),
+      if (stages.isNotEmpty)
+        SovoCard(
+          child: Column(
+            children: [for (final stage in stages) _stageRow(stage, timed)],
+          ),
+        )
+      else if (!_busy && !_failed)
+        _message('travelHub.emptyDay'),
+    ];
+  }
 
-  Widget _buildJournal(bool dark, ColorScheme colors, Color accent) => ListView(
-    padding: const EdgeInsets.fromLTRB(
-      SocoTokens.space4,
-      SocoTokens.space4,
-      SocoTokens.space4,
-      96,
-    ),
-    children: [
-      for (final entry in _journal)
-        Padding(
-          padding: const EdgeInsets.only(bottom: SocoTokens.space3),
-          child: SovoCard(
-            padding: const EdgeInsets.all(SocoTokens.space4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    AppIcon(LucideIcons.mapPin, size: 14, color: accent),
-                    const SizedBox(width: SocoTokens.space1),
-                    Expanded(
-                      child: Text(
-                        entry.place,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      entry.time,
-                      style: TextStyle(
-                        fontSize: SocoTokens.caption,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+  Widget _stageRow(Json stage, bool timed) {
+    final stop = travelStopText(stage);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: SocoTokens.space3),
+      child: Row(
+        children: [
+          if (timed)
+            SizedBox(
+              width: 46,
+              child: Text(
+                stop.time,
+                style: TextStyle(
+                  fontSize: SocoTokens.label,
+                  fontWeight: FontWeight.w600,
+                  color: context.sovo.text2,
                 ),
-                const SizedBox(height: SocoTokens.space2),
-                Text(
-                  entry.note,
-                  style: TextStyle(
-                    fontSize: SocoTokens.body,
-                    height: 1.4,
-                    color: colors.onSurfaceVariant,
+              ),
+            ),
+          Expanded(
+            child: SovoRow(
+              key: ValueKey('travel-stop-${stage['id']}'),
+              icon: LucideIcons.mapPin,
+              color: SovoTileColors.sky,
+              title: stop.title.isEmpty
+                  ? tr(context, 'profile.travelStop')
+                  : stop.title,
+              subtitle: stop.detail,
+              onTap: () => _editStage(stage),
+              trailing: IconButton(
+                tooltip: tr(context, 'profile.travelStopDelete'),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                ),
+                onPressed: () => _deleteStage(stage),
+                icon: AppIcon(
+                  LucideIcons.trash2,
+                  color: context.sovo.text3,
+                  size: SocoTokens.iconMd,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _journal() => [
+    if (_notes.isEmpty && !_busy && !_failed)
+      _message('travelHub.emptyJournal'),
+    for (final note in _notes)
+      Padding(
+        padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+        child: SovoCard(
+          child: InkWell(
+            key: ValueKey('travel-note-${note['id']}'),
+            onTap: () => _editNote(note),
+            child: Padding(
+              padding: const EdgeInsets.all(SocoTokens.space4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${_dayLabel('${note['day']}')} · ${_shortDay('${note['day']}')}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: context.sovo.text,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: SocoTokens.space2),
+                  Text(
+                    '${note['note'] ?? ''}',
+                    style: TextStyle(
+                      fontSize: SocoTokens.body,
+                      height: 1.4,
+                      color: context.sovo.text2,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-    ],
-  );
-}
-
-class _AddStopDialog extends StatefulWidget {
-  const _AddStopDialog({required this.day});
-  final int day;
-
-  @override
-  State<_AddStopDialog> createState() => _AddStopDialogState();
-}
-
-class _AddStopDialogState extends State<_AddStopDialog> {
-  final _timeCtrl = TextEditingController(text: '16:00');
-  final _titleCtrl = TextEditingController();
-  final _noteCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _timeCtrl.dispose();
-    _titleCtrl.dispose();
-    _noteCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr(context, 'travelHub.addStop')),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
-          controller: _timeCtrl,
-          decoration: InputDecoration(labelText: tr(context, 'travelHub.time')),
-        ),
-        const SizedBox(height: SocoTokens.space2),
-        TextField(
-          controller: _titleCtrl,
-          decoration: InputDecoration(
-            labelText: tr(context, 'travelHub.stopTitle'),
-          ),
-        ),
-        const SizedBox(height: SocoTokens.space2),
-        TextField(
-          controller: _noteCtrl,
-          decoration: InputDecoration(labelText: tr(context, 'travelHub.note')),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr(context, 'common.cancel')),
       ),
-      FilledButton(
-        onPressed: () {
-          final title = _titleCtrl.text.trim();
-          if (title.isEmpty) return;
-          Navigator.pop(
-            context,
-            _StopItem(
-              day: widget.day,
-              time: _timeCtrl.text.trim().isEmpty
-                  ? '16:00'
-                  : _timeCtrl.text.trim(),
-              title: title,
-              note: _noteCtrl.text.trim(),
-            ),
-          );
-        },
-        child: Text(tr(context, 'common.save')),
-      ),
-    ],
-  );
-}
-
-class _AddJournalDialog extends StatefulWidget {
-  const _AddJournalDialog({required this.day, required this.fallbackPlace});
-  final int day;
-  final String fallbackPlace;
-
-  @override
-  State<_AddJournalDialog> createState() => _AddJournalDialogState();
-}
-
-class _AddJournalDialogState extends State<_AddJournalDialog> {
-  final _placeCtrl = TextEditingController();
-  final _noteCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _placeCtrl.dispose();
-    _noteCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr(context, 'travelHub.addJournal')),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
-          controller: _placeCtrl,
-          decoration: InputDecoration(
-            labelText: tr(context, 'travelHub.place'),
-          ),
-        ),
-        const SizedBox(height: SocoTokens.space2),
-        TextField(
-          controller: _noteCtrl,
-          maxLines: 3,
-          decoration: InputDecoration(labelText: tr(context, 'travelHub.note')),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr(context, 'common.cancel')),
-      ),
-      FilledButton(
-        onPressed: () {
-          final place = _placeCtrl.text.trim();
-          final note = _noteCtrl.text.trim();
-          if (place.isEmpty && note.isEmpty) return;
-          final now = TimeOfDay.now();
-          Navigator.pop(
-            context,
-            _JournalItem(
-              time:
-                  'Day ${widget.day} · ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-              place: place.isEmpty ? widget.fallbackPlace : place,
-              note: note,
-            ),
-          );
-        },
-        child: Text(tr(context, 'common.save')),
-      ),
-    ],
-  );
+  ];
 }

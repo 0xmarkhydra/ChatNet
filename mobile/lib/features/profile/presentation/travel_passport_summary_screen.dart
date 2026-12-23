@@ -186,7 +186,7 @@ class _TravelPassportSummaryScreenState
             _badgesPreviewCard(context, summary.earned!),
             const SizedBox(height: 12),
           ],
-          _travelHubEntryCard(context, summary.current),
+          _travelHubEntryCard(context),
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -501,9 +501,7 @@ class _TravelPassportSummaryScreenState
     ],
   );
 
-  Widget _travelHubEntryCard(BuildContext context, Json? currentTrip) {
-    final title = currentTrip?['title']?.toString().trim() ?? '';
-    final destination = currentTrip?['destination']?.toString().trim() ?? '';
+  Widget _travelHubEntryCard(BuildContext context) {
     return SovoCard(
       child: SovoRow(
         key: const ValueKey('passport-open-travel-hub'),
@@ -514,11 +512,7 @@ class _TravelPassportSummaryScreenState
             '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => TravelHubScreen(
-              api: widget.api,
-              tripTitle: title.isNotEmpty ? title : 'Tokyo — Kamakura 2026',
-              destination: destination.isNotEmpty ? destination : 'Tokyo, JP',
-            ),
+            builder: (_) => TravelHubScreen(api: widget.api),
           ),
         ),
       ),

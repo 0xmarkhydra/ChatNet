@@ -14,30 +14,104 @@ import 'travel_expenses_screen.dart';
 import 'travel_itinerary_screen.dart';
 import 'travel_safety_screen.dart';
 
-/// TV-01 Sovo Travel Hub uniting itinerary, offline docs, journal,
-/// multi-currency expenses, utilities, safety packs, and passport.
+/// TV-01 Sovo Travel Hub uniting itinerary, docs, journal, expenses,
+/// utilities, safety packs, and passport around the user's own trip.
 class TravelHubScreen extends StatefulWidget {
-  const TravelHubScreen({
-    super.key,
-    required this.api,
-    this.tripTitle = 'Tokyo — Kamakura 2026',
-    this.destination = 'Tokyo, JP',
-  });
+  const TravelHubScreen({super.key, required this.api});
 
   final Api api;
-  final String tripTitle;
-  final String destination;
 
   @override
   State<TravelHubScreen> createState() => _TravelHubScreenState();
 }
 
+/// The trip to show: under way first (the one marked current wins), then the
+/// nearest upcoming one. Finished trips stay in the full list.
+Json? travelHubTrip(List<Json> trips, String today) {
+  String day(Json trip, String key) => (trip[key] ?? '').toString();
+  final open = trips.where((t) => day(t, 'endDate').compareTo(today) >= 0);
+  final active =
+      open.where((t) => day(t, 'startDate').compareTo(today) <= 0).toList()
+        ..sort((a, b) {
+          final current =
+              (b['current'] == true ? 1 : 0) - (a['current'] == true ? 1 : 0);
+          return current != 0
+              ? current
+              : day(b, 'startDate').compareTo(day(a, 'startDate'));
+        });
+  if (active.isNotEmpty) return active.first;
+  final upcoming = open.toList()
+    ..sort((a, b) => day(a, 'startDate').compareTo(day(b, 'startDate')));
+  return upcoming.firstOrNull;
+}
+
 class _TravelHubScreenState extends State<TravelHubScreen> {
+  late final TravelTrips _trips = TravelTrips(widget.api);
+  Json? _trip;
+  bool _busy = true, _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final rows = await _trips.trips();
+      if (!mounted) return;
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      setState(() => _trip = travelHubTrip(rows, today));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openPlan(int tab) async {
+    if (_busy) return;
+    final trip = _trip;
+    if (trip == null) {
+      if (_failed || await _trips.create(context)) await _load();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TravelItineraryScreen(api: widget.api, trip: trip, initialTab: tab),
+      ),
+    );
+  }
+
+  Future<void> _openAllTrips() async {
+    await _trips.openAll(context);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tokyoNow = DateTime.now().toUtc().add(const Duration(hours: 9));
-    final clock =
-        '${tokyoNow.hour.toString().padLeft(2, '0')}:${tokyoNow.minute.toString().padLeft(2, '0')}';
+    final trip = _trip;
+    final title = (trip?['title'] ?? '').toString();
+    final destination = (trip?['destination'] ?? '').toString();
+    final local = MaterialLocalizations.of(context);
+    final dates = [
+      for (final key in ['startDate', 'endDate'])
+        if (DateTime.tryParse((trip?[key] ?? '').toString()) case final date?)
+          local.formatShortMonthDay(date),
+    ].join(' – ');
+    final planHint = trip != null
+        ? title
+        : _busy
+        ? tr(context, 'common.loading')
+        : tr(
+            context,
+            _failed ? 'travelHub.loadFailed' : 'travelHub.noTripHint',
+          );
 
     void push(Widget screen) => Navigator.of(
       context,
@@ -96,15 +170,19 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
       appBar: SkyAppBar(
         scene: SkyScene.explore,
         title: tr(context, 'travelHub.title'),
-        bodyHeight: 104,
+        bodyHeight: 72,
         body: SkyHeadline(
-          title: widget.destination,
-          caption: '$clock (UTC+9) · ${widget.tripTitle}',
-          pills: const [
-            (LucideIcons.banknote, '1 JPY ≈ 168đ'),
-            (LucideIcons.languages, 'JA ↔ VI'),
-            (LucideIcons.siren, 'SOS 110'),
-          ],
+          title: trip != null
+              ? (destination.isEmpty ? title : destination)
+              : _busy || _failed
+              ? tr(context, 'profile.travelTrips')
+              : tr(context, 'travelHub.noTrip'),
+          caption: trip != null
+              ? [
+                  if (destination.isNotEmpty) title,
+                  dates,
+                ].where((part) => part.isNotEmpty).join(' · ')
+              : planHint,
         ),
       ),
       body: ListView(
@@ -133,7 +211,7 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                 LucideIcons.calendarDays,
                 tr(context, 'travelHub.itinerary'),
                 SovoTileColors.violet,
-                () => push(TravelItineraryScreen(tripTitle: widget.tripTitle)),
+                () => _openPlan(0),
               ),
               quickTile(
                 LucideIcons.wallet,
@@ -157,35 +235,31 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   key: const ValueKey('travel-hub-itinerary'),
                   icon: LucideIcons.route,
                   title: tr(context, 'travelHub.itinerary'),
-                  subtitle: widget.tripTitle,
-                  onTap: () =>
-                      push(TravelItineraryScreen(tripTitle: widget.tripTitle)),
+                  subtitle: planHint,
+                  onTap: () => _openPlan(0),
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-docs'),
                   icon: LucideIcons.ticket,
                   color: SovoTileColors.violet,
                   title: tr(context, 'travelHub.docs'),
-                  subtitle: 'JL070 · Hotel · JR Pass',
-                  onTap: () => push(
-                    TravelItineraryScreen(
-                      tripTitle: widget.tripTitle,
-                      initialTab: 1,
-                    ),
-                  ),
+                  subtitle: tr(context, 'ui.comingSoon'),
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-journal'),
                   icon: LucideIcons.bookOpen,
                   color: SovoTileColors.amber,
                   title: tr(context, 'travelHub.journal'),
-                  subtitle: widget.destination,
-                  onTap: () => push(
-                    TravelItineraryScreen(
-                      tripTitle: widget.tripTitle,
-                      initialTab: 2,
-                    ),
-                  ),
+                  subtitle: planHint,
+                  onTap: () => _openPlan(2),
+                ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-trips'),
+                  icon: LucideIcons.briefcase,
+                  color: SovoTileColors.sky,
+                  title: tr(context, 'profile.travelTrips'),
+                  subtitle: tr(context, 'profile.travelViewAll'),
+                  onTap: _openAllTrips,
                 ),
                 SovoRow(
                   key: const ValueKey('travel-hub-expenses'),
