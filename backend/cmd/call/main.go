@@ -166,6 +166,7 @@ func main() {
 	mux.Handle("GET /api/calls/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCall)))
 	mux.Handle("GET /api/calls/{id}/participants", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listParticipants)))
 	mux.Handle("POST /api/calls/{id}/join", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.joinCall)))
+	mux.Handle("POST /api/calls/{id}/invite", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.inviteCall)))
 	mux.Handle("GET /api/calls/translation/languages", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.callTranslationLanguages)))
 	mux.Handle("GET /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setCallTranslationConsent)))
