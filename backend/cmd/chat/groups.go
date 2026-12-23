@@ -21,6 +21,7 @@ type groupMember struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	Nickname    string `json:"nickname"`
 	Online      bool   `json:"online"`
 }
 
@@ -39,9 +40,11 @@ func (s *server) groupRole(ctx context.Context, conversationID, userID int64) (s
 
 func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]groupMember, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT u.id,u.username,u.display_name,u.show_online_status,cm.role
+		SELECT u.id,u.username,u.display_name,u.show_online_status,cm.role,
+  CASE WHEN c.type='group' THEN cm.nickname ELSE '' END
 		FROM conversation_members cm
 		JOIN users u ON u.id=cm.user_id
+		JOIN conversations c ON c.id=cm.conversation_id
 		WHERE cm.conversation_id=$1
 		ORDER BY
 		  CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
@@ -56,7 +59,7 @@ func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]grou
 	for rows.Next() {
 		var item groupMember
 		var showOnline bool
-		if err := rows.Scan(&item.ID, &item.Username, &item.DisplayName, &showOnline, &item.Role); err != nil {
+		if err := rows.Scan(&item.ID, &item.Username, &item.DisplayName, &showOnline, &item.Role, &item.Nickname); err != nil {
 			return nil, err
 		}
 		item.Online = showOnline && s.redis.Exists(ctx, presenceKey(item.ID)).Val() > 0
