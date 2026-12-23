@@ -387,7 +387,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)
-	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community") ||
+	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community" && b.TargetType != "place_review") ||
 		utf8.RuneCountInString(b.Reason) < 5 || utf8.RuneCountInString(b.Reason) > 500 {
 		httpx.Error(w, 400, "invalid report")
 		return
@@ -408,6 +408,8 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND `+feedAccessSQL+` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "story":
 		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`, b.TargetID, c.UserID).Scan(&allowed)
+	case "place_review":
+		err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM place_reviews v WHERE v.id=$1 AND "+placeReviewAccessSQL+")", b.TargetID, c.UserID).Scan(&allowed)
 	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot check report")

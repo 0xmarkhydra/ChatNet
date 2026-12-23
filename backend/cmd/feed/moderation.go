@@ -91,6 +91,7 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
                COALESCE(CASE fr.target_type
                  WHEN 'community' THEN (SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group')
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
+                 WHEN 'place_review' THEN (SELECT LEFT(v.comment,500) FROM place_reviews v WHERE v.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
                END,'[Nội dung không còn tồn tại]'),
@@ -189,6 +190,8 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 			query = "DELETE FROM comments WHERE id=$1"
 		case "story":
 			query = "DELETE FROM stories WHERE id=$1"
+		case "place_review":
+			query = "UPDATE place_reviews SET removed_at=COALESCE(removed_at,NOW()) WHERE id=$1"
 		default:
 			httpx.Error(w, 400, "unsupported content type")
 			return
