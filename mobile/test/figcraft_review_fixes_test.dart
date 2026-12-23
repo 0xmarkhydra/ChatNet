@@ -116,16 +116,25 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'Osaka');
     await tap(find.byType(FilledButton).last);
     expect(find.textContaining('Osaka'), findsOneWidget);
-    await tap(key('saved-messages'));
-    await tester.enterText(find.byType(TextField).last, 'pass 123');
-    await tap(key('saved-add'));
-    expect(find.text('pass 123'), findsWidgets);
-    await tap(find.byType(CloseButton).last);
+    // The demo answers after a short delay without scheduling a frame.
+    Future<void> tapAndLoad(Finder item) async {
+      await tap(item);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await tapAndLoad(key('saved-messages'));
+    await tester.enterText(key('saved-note-field'), 'pass 123');
+    await tapAndLoad(key('saved-add'));
     expect(find.text('pass 123'), findsOneWidget);
-    await tap(key('saved-messages'));
-    await tap(find.byTooltip('Xóa ghi chú'));
-    await tap(find.byType(CloseButton).last);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
+    await tapAndLoad(key('saved-messages'));
+    expect(find.text('pass 123'), findsOneWidget);
+    await tapAndLoad(find.byTooltip('Xóa ghi chú'));
     expect(find.text('pass 123'), findsNothing);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
     await tap(key('nav-feed'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();

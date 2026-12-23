@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'features/chat/data/chat_records_demo.dart';
 import 'features/profile/data/travel_badge_demo.dart';
 
 class DemoApi extends Api {
@@ -19,6 +20,7 @@ class DemoApi extends Api {
   bool get isDemo => true;
   int serial = 100;
   final _travelBadges = TravelBadgeDemo();
+  late final _chatRecords = ChatRecordsDemo(this);
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
@@ -709,11 +711,18 @@ class DemoApi extends Api {
       return {...profile};
     }
     if (parts[1] == 'conversations') {
+      final record = _chatRecords.handle(method, uri, data);
+      if (record != null) return record.value;
       if (parts.length == 2) {
+        final archived = uri.queryParameters['archived'] == 'true';
+        final only = uri.queryParameters['id'];
         final type = uri.queryParameters['type'];
         final matching = rooms
             .where(
               (room) =>
+                  (only != null
+                      ? '${room['id']}' == only
+                      : (room['archived'] == true) == archived) &&
                   (type == null || room['type'] == type) &&
                   (uri.queryParameters['unread'] != 'true' ||
                       ((room['unreadCount'] as num?) ?? 0) > 0 ||
