@@ -198,12 +198,40 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
     }
   }
 
+  String? _formatEventSchedule(BuildContext context, Json event) {
+    final startRaw = event['startsAt']?.toString();
+    final start = startRaw == null
+        ? null
+        : DateTime.tryParse(startRaw)?.toLocal();
+    if (start == null) return null;
+    final loc = MaterialLocalizations.of(context);
+    final use24h = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false;
+    final startDate = loc.formatMediumDate(start);
+    final startTime = loc.formatTimeOfDay(
+      TimeOfDay.fromDateTime(start),
+      alwaysUse24HourFormat: use24h,
+    );
+    final endRaw = event['endsAt']?.toString();
+    final end = endRaw == null ? null : DateTime.tryParse(endRaw)?.toLocal();
+    if (end != null && end.isAfter(start)) {
+      final endTime = loc.formatTimeOfDay(
+        TimeOfDay.fromDateTime(end),
+        alwaysUse24HourFormat: use24h,
+      );
+      if (DateUtils.isSameDay(start, end)) {
+        return '$startDate · $startTime – $endTime';
+      }
+      final endDate = loc.formatMediumDate(end);
+      return '$startDate $startTime – $endDate $endTime';
+    }
+    return '$startDate · $startTime';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final sovo = context.sovo;
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: sovo.bg,
       appBar: SkyAppBar(
         title: tr(context, 'events.title'),
         scene: SkyScene.feed,
@@ -234,7 +262,7 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                   ? Center(
                       child: Text(
                         tr(context, 'events.empty'),
-                        style: TextStyle(color: colors.onSurfaceVariant),
+                        style: TextStyle(color: sovo.text2),
                       ),
                     )
                   : ListView.separated(
@@ -248,15 +276,16 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                         final going = (ev['goingCount'] as num?)?.toInt() ?? 0;
                         final interested =
                             (ev['interestedCount'] as num?)?.toInt() ?? 0;
+                        final schedule = _formatEventSchedule(context, ev);
                         return Container(
                           key: ValueKey('social-event-${ev['id']}'),
                           padding: const EdgeInsets.all(SocoTokens.space4),
                           decoration: BoxDecoration(
-                            color: context.sovo.surface,
+                            color: sovo.surface,
                             borderRadius: BorderRadius.circular(
                               SocoTokens.radiusLg,
                             ),
-                            border: Border.all(color: context.sovo.line),
+                            border: Border.all(color: sovo.line),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -266,18 +295,42 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                 style: TextStyle(
                                   fontSize: SocoTokens.subtitle,
                                   fontWeight: FontWeight.w700,
-                                  color: colors.onSurface,
+                                  color: sovo.text,
                                 ),
                               ),
+                              if (schedule != null) ...[
+                                const SizedBox(height: SocoTokens.space1),
+                                Row(
+                                  children: [
+                                    AppIcon(
+                                      LucideIcons.calendar,
+                                      size: SocoTokens.iconSm,
+                                      color: sovo.accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        schedule,
+                                        key: ValueKey('event-time-${ev['id']}'),
+                                        style: TextStyle(
+                                          fontSize: SocoTokens.caption,
+                                          fontWeight: FontWeight.w600,
+                                          color: sovo.text2,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               if ((ev['location']?.toString() ?? '')
                                   .isNotEmpty) ...[
-                                const SizedBox(height: 4),
+                                const SizedBox(height: SocoTokens.space1),
                                 Row(
                                   children: [
                                     AppIcon(
                                       LucideIcons.mapPin,
                                       size: SocoTokens.iconSm,
-                                      color: context.sovo.accent,
+                                      color: sovo.accent,
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
@@ -285,7 +338,7 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                         ev['location'].toString(),
                                         style: TextStyle(
                                           fontSize: SocoTokens.caption,
-                                          color: colors.onSurfaceVariant,
+                                          color: sovo.text2,
                                         ),
                                       ),
                                     ),
@@ -299,11 +352,11 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                   ev['description'].toString(),
                                   style: TextStyle(
                                     fontSize: SocoTokens.body,
-                                    color: colors.onSurface,
+                                    color: sovo.text,
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 8),
+                              const SizedBox(height: SocoTokens.space2),
                               Text(
                                 tr(context, 'events.counts')
                                     .replaceAll('{going}', '$going')
@@ -311,7 +364,7 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                 style: TextStyle(
                                   fontSize: SocoTokens.caption,
                                   fontWeight: FontWeight.w600,
-                                  color: colors.onSurfaceVariant,
+                                  color: sovo.text2,
                                 ),
                               ),
                               const SizedBox(height: 10),
@@ -330,6 +383,8 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                                 'event-rsvp-${ev['id']}-$st',
                                               ),
                                               style: FilledButton.styleFrom(
+                                                backgroundColor: sovo.primary,
+                                                foregroundColor: Colors.white,
                                                 minimumSize:
                                                     const Size.fromHeight(
                                                       SocoTokens.touch,
@@ -351,6 +406,10 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                                 'event-rsvp-${ev['id']}-$st',
                                               ),
                                               style: OutlinedButton.styleFrom(
+                                                foregroundColor: sovo.text,
+                                                side: BorderSide(
+                                                  color: sovo.line,
+                                                ),
                                                 minimumSize:
                                                     const Size.fromHeight(
                                                       SocoTokens.touch,
