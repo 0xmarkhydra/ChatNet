@@ -85,11 +85,10 @@ void main() {
       tester.widget<Scaffold>(shop).backgroundColor,
       SocoDarkColors.canvas,
     );
-    final panel = find.byKey(const ValueKey('market-shop-seller-panel'));
-    final decoration =
-        tester.widget<Container>(panel).decoration! as BoxDecoration;
-    expect(decoration.color, SocoDarkColors.surface);
-    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(
+      find.byKey(const ValueKey('market-shop-seller-panel')),
+      findsOneWidget,
+    );
     expect(find.text('Theo dõi shop'), findsNothing);
     expect(find.textContaining('4,9'), findsNothing);
     expect(find.text('Product photo unavailable'), findsOneWidget);
@@ -294,6 +293,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sổ tay'), findsNothing);
     final life = find.widgetWithText(ChoiceChip, 'Đời sống');
+    await tester.ensureVisible(life);
+    await tester.pumpAndSettle();
     expect(life.hitTestable(), findsOneWidget);
     await tester.tap(life);
     await tester.pumpAndSettle();

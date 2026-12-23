@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/app_icon.dart';
@@ -32,11 +33,11 @@ void main() {
             (widget.icon as AppIcon).icon == LucideIcons.qrCode,
       );
       await tap(qr);
-      final dialog = find.byType(AlertDialog);
-      expect(dialog, findsOneWidget);
-      Navigator.of(tester.element(dialog)).pop();
+      final qrPage = find.byType(QrImageView);
+      expect(qrPage, findsOneWidget);
+      Navigator.of(tester.element(qrPage)).pop();
       await tester.pumpAndSettle();
-      expect(dialog, findsNothing);
+      expect(qrPage, findsNothing);
 
       if (width <= 760) {
         await tap(key('header-search-open'));

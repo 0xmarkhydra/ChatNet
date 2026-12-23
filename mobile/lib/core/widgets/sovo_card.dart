@@ -25,9 +25,10 @@ class SovoCard extends StatelessWidget {
 
 /// Heading above a [SovoCard].
 class SovoSectionTitle extends StatelessWidget {
-  const SovoSectionTitle(this.text, {super.key});
+  const SovoSectionTitle(this.text, {super.key, this.textKey});
 
   final String text;
+  final Key? textKey;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -39,6 +40,7 @@ class SovoSectionTitle extends StatelessWidget {
       header: true,
       child: Text(
         text,
+        key: textKey,
         style: TextStyle(
           fontSize: SocoTokens.subtitle,
           fontWeight: FontWeight.w700,

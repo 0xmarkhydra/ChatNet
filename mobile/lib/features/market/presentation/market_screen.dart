@@ -1,43 +1,21 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/widgets/sky_scene.dart';
-import '../../../core/widgets/sky_app_bar.dart';
-import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/mobile_subtab_bar.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
-import '../../../theme.dart';
 import '../../../widgets.dart';
+import 'market_order_tracking_screen.dart';
+import 'market_product_pages.dart';
+import 'widgets/market_product_card.dart';
+
+export 'market_product_pages.dart';
+export 'widgets/market_product_card.dart' show formatMarketPrice;
 
 enum MarketSection { products, cart, orders, sell }
-
-/// Lets the shell render the cart header (back, count, clear) in place of its
-/// shared header while the cart section is open.
-class MarketController extends ChangeNotifier {
-  bool cartMode = false;
-  int cartCount = 0;
-  VoidCallback? back;
-  VoidCallback? clear;
-
-  void update(bool mode, int count) {
-    if (mode == cartMode && count == cartCount) return;
-    cartMode = mode;
-    cartCount = count;
-    notifyListeners();
-  }
-}
-
-String formatMarketPrice(int amount, String unit) {
-  final digits = amount.toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
-    buf.write(digits[i]);
-  }
-  return unit.toUpperCase() == 'VND' ? '${buf.toString()}đ' : '$buf $unit';
-}
 
 class MarketScreen extends StatefulWidget {
   const MarketScreen({
@@ -46,12 +24,10 @@ class MarketScreen extends StatefulWidget {
     this.query = '',
     this.initialSection = MarketSection.products,
     this.onOpenConversation,
-    this.controller,
     this.sectionRequest,
     this.sectionRequestId = 0,
   });
 
-  final MarketController? controller;
   final MarketSection? sectionRequest;
   final int sectionRequestId;
   final Api api;
@@ -64,11 +40,12 @@ class MarketScreen extends StatefulWidget {
 }
 
 class _MarketScreenState extends State<MarketScreen> {
-  static const _paymentNotice =
-      'Chưa cấu hình phương thức thanh toán. Không thu tiền hoặc đặt đơn thật; chức năng đơn hiện dùng để kiểm thử.';
-  static const _aiNotice =
-      'Trợ lý AI đăng bán sẽ được tích hợp ở bước tiếp theo. Đây là biểu mẫu dự phòng để tạo bản nháp, chưa phải AI.';
-  static const _categories = ['Tất cả', 'Công nghệ', 'Đời sống', 'Thiết kế'];
+  static const _categories = {
+    'Tất cả': 'market.order.all',
+    'Công nghệ': 'market.categoryTech',
+    'Đời sống': 'market.categoryLife',
+    'Thiết kế': 'market.categoryDesign',
+  };
 
   late MarketSection section = widget.initialSection;
   String selectedCategory = 'Tất cả';
@@ -79,7 +56,6 @@ class _MarketScreenState extends State<MarketScreen> {
   List<Json> myProducts = [];
   List<Json> cart = [];
   List<Json> orders = [];
-  final Set<int> selectedCartIds = {};
 
   bool loading = true;
   bool busy = false;
@@ -94,11 +70,6 @@ class _MarketScreenState extends State<MarketScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller?.back = () =>
-        setState(() => section = MarketSection.products);
-    widget.controller?.clear = () {
-      if (!busy) _clearCart();
-    };
     _loadAll();
   }
 
@@ -116,8 +87,6 @@ class _MarketScreenState extends State<MarketScreen> {
 
   @override
   void dispose() {
-    widget.controller?.back = null;
-    widget.controller?.clear = null;
     titleController.dispose();
     descriptionController.dispose();
     priceController.dispose();
@@ -138,13 +107,9 @@ class _MarketScreenState extends State<MarketScreen> {
         widget.api.request('GET', '/api/marketplace/products/mine'),
       ]);
       if (!mounted) return;
-      final loadedCart = objects(object(results[1])['items']);
       setState(() {
         products = objects(object(results[0])['products']);
-        cart = loadedCart;
-        selectedCartIds
-          ..clear()
-          ..addAll(loadedCart.map((e) => (e['id'] as num).toInt()));
+        cart = objects(object(results[1])['items']);
         orders = objects(object(results[2])['orders']);
         myProducts = objects(object(results[3])['products']);
         loading = false;
@@ -158,14 +123,11 @@ class _MarketScreenState extends State<MarketScreen> {
     }
   }
 
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
   void _toastLocalized(String key) {
     if (!mounted) return;
-    _toast(tr(context, key));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr(context, key))));
   }
 
   Future<void> _addToCart(Json product, {int delta = 1}) async {
@@ -180,7 +142,7 @@ class _MarketScreenState extends State<MarketScreen> {
         'quantity': nextQty,
       });
       await _loadAll();
-      _toast('Đã cập nhật giỏ hàng.');
+      _toastLocalized('market.cartUpdated');
     } catch (_) {
       _toastLocalized('market.actionAddFailed');
     } finally {
@@ -226,20 +188,27 @@ class _MarketScreenState extends State<MarketScreen> {
     }
   }
 
-  Future<void> _checkoutSeller(int sellerId) async {
+  /// The server turns the whole cart of one seller into one order.
+  Future<void> _checkout(Iterable<int> sellerIds) async {
     if (busy) return;
     setState(() => busy = true);
+    var created = 0;
     try {
-      final key = 'soco_${sellerId}_${DateTime.now().millisecondsSinceEpoch}';
-      await widget.api.request('POST', '/api/marketplace/orders', {
-        'sellerId': sellerId,
-        'idempotencyKey': key,
-      });
+      for (final sellerId in sellerIds.toList()) {
+        await widget.api.request('POST', '/api/marketplace/orders', {
+          'sellerId': sellerId,
+          'idempotencyKey':
+              'soco_${sellerId}_${DateTime.now().millisecondsSinceEpoch}',
+        });
+        created++;
+      }
       await _loadAll();
       if (!mounted) return;
       setState(() => section = MarketSection.orders);
-      _toast('Đã tạo đơn kiểm thử (chưa thu tiền online).');
+      _toastLocalized('market.ordersCreated');
     } catch (_) {
+      // Drop the lines that are already ordered, so a retry can continue.
+      if (created > 0) await _loadAll();
       _toastLocalized('market.actionOrderUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
@@ -253,15 +222,15 @@ class _MarketScreenState extends State<MarketScreen> {
     );
     final unit = unitController.text.trim().toUpperCase();
     if (title.length < 2) {
-      _toast('Nhập tên sản phẩm ít nhất 2 ký tự.');
+      _toastLocalized('market.nameTooShort');
       return;
     }
     if (price == null || price <= 0) {
-      _toast('Nhập giá niêm yết lớn hơn 0.');
+      _toastLocalized('market.priceInvalid');
       return;
     }
     if (!RegExp(r'^[A-Z]{2,16}$').hasMatch(unit)) {
-      _toast('Đơn vị giá phải từ 2-16 chữ cái in hoa (VD: VND).');
+      _toastLocalized('market.unitInvalid');
       return;
     }
     setState(() => busy = true);
@@ -278,7 +247,7 @@ class _MarketScreenState extends State<MarketScreen> {
       priceController.clear();
       setState(() => stockDraft = 1);
       await _loadAll();
-      _toast('Đã tạo bản nháp sản phẩm.');
+      _toastLocalized('market.draftCreated');
     } catch (_) {
       _toastLocalized('market.actionDraftUnconfirmed');
     } finally {
@@ -292,7 +261,7 @@ class _MarketScreenState extends State<MarketScreen> {
     try {
       await widget.api.request('POST', '/api/marketplace/products/$id/publish');
       await _loadAll();
-      _toast('Đã đăng bán sản phẩm lên Chợ Sovo.');
+      _toastLocalized('market.published');
     } catch (_) {
       _toastLocalized('market.actionPublishUnconfirmed');
     } finally {
@@ -303,7 +272,7 @@ class _MarketScreenState extends State<MarketScreen> {
   Future<void> _openChatWithSeller(Json productOrOrder) async {
     final username = productOrOrder['sellerUsername']?.toString() ?? '';
     if (username.isEmpty || widget.onOpenConversation == null) {
-      _toast('Đã mở hộp thoại liên hệ người bán.');
+      _toastLocalized('market.actionChatFailed');
       return;
     }
     try {
@@ -340,224 +309,81 @@ class _MarketScreenState extends State<MarketScreen> {
     }).toList();
   }
 
-  Widget _noticeBanner({
-    required IconData icon,
-    required String text,
-    Color bg = const Color(0xFFFFFBEB),
-    Color border = const Color(0xFFFDE68A),
-    Color fg = const Color(0xFF92400E),
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppIcon(icon, size: 17, color: fg),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: fg,
-                fontSize: 12,
-                height: 1.38,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+  Widget _subNav() {
+    const sections = MarketSection.values;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: SocoTokens.space2),
+      child: MobileSubtabBar(
+        key: const ValueKey('market-sub-nav'),
+        labels: [
+          tr(context, 'market.productsHeading'),
+          tr(context, 'market.cartTab').replaceFirst('{count}', '$_cartCount'),
+          tr(context, 'market.orders'),
+          tr(context, 'market.sell'),
         ],
+        tabKeys: [for (final s in sections) ValueKey('market-tab-${s.name}')],
+        selectedIndex: section.index,
+        onSelected: (i) => setState(() => section = sections[i]),
       ),
     );
   }
 
-  /// Cart and orders live on their own page (opened from the header cart
-  /// button), so the market tab bar only carries browsing and selling.
-  Widget _subNav() {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final inactive = dark ? SocoDarkColors.muted : socoMuted;
-    final selected = dark ? SocoDarkColors.accentText : socoBlue;
-    final inCart =
-        section == MarketSection.cart || section == MarketSection.orders;
-    final tabs = inCart
-        ? [
-            (MarketSection.cart, LucideIcons.shoppingCart, 'Giỏ ($_cartCount)'),
-            (MarketSection.orders, LucideIcons.receiptText, 'Đơn hàng'),
-          ]
-        : [
-            (MarketSection.products, LucideIcons.shoppingBag, 'Sản phẩm'),
-            (MarketSection.sell, LucideIcons.circlePlus, 'Bán hàng'),
-          ];
-    if (MediaQuery.sizeOf(context).width <= 760) {
-      return MobileSubtabBar(
-        key: const ValueKey('market-sub-nav'),
-        labels: [for (final item in tabs) item.$3],
-        tabKeys: [
-          for (final item in tabs) ValueKey('market-tab-${item.$1.name}'),
-        ],
-        selectedIndex: tabs.indexWhere((item) => item.$1 == section),
-        onSelected: (i) => setState(() => section = tabs[i].$1),
-      );
-    }
-    return Container(
-      key: const ValueKey('market-sub-nav'),
-      margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: dark ? SocoDarkColors.surface : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: dark ? SocoDarkColors.line : const Color(0xFFEDF1F7),
-        ),
-      ),
-      child: Row(
-        children: [
-          for (final item in tabs)
-            Expanded(
-              child: InkWell(
-                key: ValueKey('market-tab-${item.$1.name}'),
-                onTap: () => setState(() => section = item.$1),
-                borderRadius: BorderRadius.circular(20),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 11,
-                    horizontal: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: section == item.$1
-                        ? (dark ? SocoDarkColors.surfaceSoft : socoSoftBlue)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AppIcon(
-                        item.$2,
-                        size: 16,
-                        color: section == item.$1 ? selected : inactive,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          item.$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: section == item.$1 ? selected : inactive,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  static const _listPadding = EdgeInsets.fromLTRB(
+    SocoTokens.space4,
+    SocoTokens.space1,
+    SocoTokens.space4,
+    108,
+  );
 
   Widget _buildProductsView() {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
-    final line = dark ? colors.outlineVariant : socoLine;
+    final sovo = context.sovo;
     final items = _filteredProducts;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+      borderSide: BorderSide(color: sovo.line),
+    );
     return ListView(
       key: const ValueKey('market-products-list'),
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
+      padding: _listPadding,
       children: [
-        SizedBox(
-          height: 48,
-          child: TextField(
-            key: const ValueKey('market-local-search'),
-            onChanged: (value) => setState(() => localQuery = value),
-            style: TextStyle(fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: tr(context, 'market.searchHint'),
-              hintStyle: TextStyle(
-                fontSize: 13.5,
-                color: dark ? SocoDarkColors.muted : socoMuted,
-              ),
-              prefixIcon: AppIcon(
-                LucideIcons.search,
-                size: 18,
-                color: dark ? colors.onSurfaceVariant : socoMuted,
-              ),
-              isDense: true,
-              filled: true,
-              fillColor: dark ? colors.surface : Colors.white,
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(color: line),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(color: line),
-              ),
+        TextField(
+          key: const ValueKey('market-local-search'),
+          onChanged: (value) => setState(() => localQuery = value),
+          decoration: InputDecoration(
+            hintText: tr(context, 'market.searchHint'),
+            prefixIcon: AppIcon(
+              LucideIcons.search,
+              size: 18,
+              color: sovo.text2,
             ),
+            isDense: true,
+            filled: true,
+            fillColor: sovo.surface,
+            border: border,
+            enabledBorder: border,
           ),
         ),
         if (widget.api.isDemo) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: SocoTokens.space2),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
+              spacing: SocoTokens.space2,
               children: [
-                for (final cat in _categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(cat),
-                      showCheckmark: false,
-                      selected: selectedCategory == cat,
-                      onSelected: (_) => setState(() => selectedCategory = cat),
-                      selectedColor: dark ? colors.primary : socoBlue,
-                      labelStyle: TextStyle(
-                        color: selectedCategory == cat
-                            ? (dark ? colors.onPrimary : Colors.white)
-                            : (dark ? colors.onSurface : socoText),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      backgroundColor: dark ? colors.surface : Colors.white,
-                      side: BorderSide(
-                        color: selectedCategory == cat
-                            ? (dark ? colors.primary : socoBlue)
-                            : line,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
+                for (final MapEntry(:key, :value) in _categories.entries)
+                  ChoiceChip(
+                    label: Text(tr(context, value)),
+                    selected: selectedCategory == key,
+                    onSelected: (_) => setState(() => selectedCategory = key),
                   ),
               ],
             ),
           ),
         ],
-        const SizedBox(height: 12),
-        Semantics(
-          header: true,
-          child: Text(
-            tr(context, 'market.productsHeading'),
-            key: const ValueKey('market-products-heading'),
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: dark ? colors.onSurface : socoText,
-            ),
-          ),
+        SovoSectionTitle(
+          tr(context, 'market.productsHeading'),
+          textKey: const ValueKey('market-products-heading'),
         ),
-        const SizedBox(height: 8),
         if (items.isEmpty)
           EmptyState(
             icon: LucideIcons.store,
@@ -570,309 +396,88 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
           )
         else
-          _MarketProductGrid(
-            count: items.length,
-            itemBuilder: (context, idx) {
-              final item = items[idx];
-              final price = formatMarketPrice(
-                (item['priceAmount'] as num?)?.toInt() ?? 0,
-                item['priceUnit']?.toString() ?? 'VND',
-              );
-              return _ProductCard(
-                product: item,
-                showSamplePhoto: widget.api.isDemo,
-                formattedPrice: price,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => MarketProductDetailScreen(
-                      api: widget.api,
-                      product: item,
-                      allProducts: products,
-                      onAddToCart: () => _addToCart(item),
-                      onBuyNow: () async {
-                        await _addToCart(item);
-                        if (!context.mounted) return;
-                        Navigator.of(context).pop();
-                        setState(() => section = MarketSection.cart);
-                      },
-                      onChatSeller: () => _openChatWithSeller(item),
-                    ),
-                  ),
-                ),
-                onQuickCart: () => _addToCart(item),
-              );
-            },
+          MarketProductGrid(
+            products: items,
+            demo: widget.api.isDemo,
+            onOpen: _openProduct,
+            onQuickCart: _addToCart,
           ),
       ],
     );
   }
 
-  Widget _transactionThumbnail(Json item) {
+  void _openProduct(Json item) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (route) => MarketProductDetailScreen(
+        api: widget.api,
+        product: item,
+        allProducts: products,
+        onAddToCart: () => _addToCart(item),
+        onBuyNow: () async {
+          await _addToCart(item);
+          if (!route.mounted) return;
+          Navigator.of(route).pop();
+          setState(() => section = MarketSection.cart);
+        },
+        onChatSeller: () => _openChatWithSeller(item),
+      ),
+    ),
+  );
+
+  Widget _thumbnail(Json item) {
     final placeholder = Semantics(
       key: const ValueKey('market-item-photo-placeholder'),
       label: tr(context, 'market.photoUnavailable'),
-      child: const ColoredBox(
-        color: socoSoftBlue,
-        child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
+      child: ColoredBox(
+        color: context.sovo.primarySoft,
+        child: AppIcon(LucideIcons.shoppingBag, color: context.sovo.accent),
       ),
     );
-    if (!widget.api.isDemo) return placeholder;
-    final index = ((item['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
-    return Image.asset(
-      'assets/market-$index.png',
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => placeholder,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+      child: SizedBox.square(
+        dimension: 64,
+        child: widget.api.isDemo
+            ? Image.asset(
+                marketSamplePhoto(item),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => placeholder,
+              )
+            : placeholder,
+      ),
     );
   }
 
-  Widget _buildCartView() {
-    final grouped = <int, List<Json>>{};
-    for (final line in cart) {
-      final sid = (line['sellerId'] as num?)?.toInt() ?? 0;
-      grouped.putIfAbsent(sid, () => []).add(line);
-    }
-    var selectedTotal = 0;
-    var selectedQty = 0;
-    for (final line in cart) {
-      final id = (line['id'] as num?)?.toInt() ?? -1;
-      if (!selectedCartIds.contains(id)) continue;
-      final qty = (line['quantity'] as num?)?.toInt() ?? 1;
-      selectedQty += qty;
-      selectedTotal += ((line['priceAmount'] as num?)?.toInt() ?? 0) * qty;
-    }
-    final checkoutSeller = grouped.entries
-        .where(
-          (e) => e.value.any(
-            (l) => selectedCartIds.contains((l['id'] as num?)?.toInt()),
-          ),
-        )
-        .map((e) => e.key)
-        .firstOrNull;
-    final list = ListView(
-      key: const ValueKey('market-cart-list'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+  /// Photo, title, one supporting line and the price.
+  Widget _itemSummary(Json item, String detail, String price) {
+    final sovo = context.sovo;
+    return Row(
       children: [
-        _noticeBanner(icon: LucideIcons.info, text: _paymentNotice),
-        const SizedBox(height: 12),
-        if (cart.isEmpty)
-          EmptyState(
-            icon: LucideIcons.shoppingCart,
-            title: 'Giỏ hàng đang trống',
-            description: 'Thêm sản phẩm từ Chợ Sovo để tạo đơn kiểm thử.',
-            action: FilledButton(
-              onPressed: () => setState(() => section = MarketSection.products),
-              child: Text(tr(context, 'market.viewProducts')),
-            ),
-          )
-        else ...[
-          for (final entry in grouped.entries)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: socoLine),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: entry.value.every(
-                          (l) => selectedCartIds.contains(
-                            (l['id'] as num?)?.toInt(),
-                          ),
-                        ),
-                        onChanged: (checked) => setState(() {
-                          for (final l in entry.value) {
-                            final id = (l['id'] as num?)?.toInt();
-                            if (id == null) continue;
-                            checked == true
-                                ? selectedCartIds.add(id)
-                                : selectedCartIds.remove(id);
-                          }
-                        }),
-                      ),
-                      const AppIcon(
-                        LucideIcons.store,
-                        size: 18,
-                        color: socoBlue,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          entry.value.first['sellerName']?.toString() ??
-                              'Gian hàng #${entry.key}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: socoText,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _openChatWithSeller(entry.value.first),
-                        child: Text(tr(context, 'market.messageShop')),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 12),
-                  for (final line in entry.value)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: selectedCartIds.contains(
-                              (line['id'] as num?)?.toInt(),
-                            ),
-                            onChanged: (checked) {
-                              final id = (line['id'] as num?)?.toInt();
-                              if (id == null) return;
-                              setState(() {
-                                if (checked == true) {
-                                  selectedCartIds.add(id);
-                                } else {
-                                  selectedCartIds.remove(id);
-                                }
-                              });
-                            },
-                          ),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(
-                              width: 52,
-                              height: 52,
-                              child: _transactionThumbnail(line),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  line['title']?.toString() ?? '',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: socoText,
-                                  ),
-                                ),
-                                if (line['variant'] != null)
-                                  Text(
-                                    line['variant'].toString(),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: socoMuted,
-                                    ),
-                                  ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  formatMarketPrice(
-                                    (line['priceAmount'] as num?)?.toInt() ?? 0,
-                                    line['priceUnit']?.toString() ?? 'VND',
-                                  ),
-                                  style: const TextStyle(
-                                    color: socoBlue,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          _QtyStepper(
-                            value: (line['quantity'] as num?)?.toInt() ?? 1,
-                            busy: busy,
-                            onChanged: (next) => _updateCartQty(line, next),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: socoLine),
-            ),
-            child: Column(
-              children: [
-                _summaryRow(
-                  'Tạm tính ($selectedQty sản phẩm)',
-                  formatMarketPrice(selectedTotal, 'VND'),
-                ),
-                const SizedBox(height: 6),
-                _summaryRow('Đơn vị hiển thị', 'VND (không thu tiền online)'),
-                const Divider(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      tr(context, 'market.totalListed'),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: socoText,
-                      ),
-                    ),
-                    Text(
-                      formatMarketPrice(selectedTotal, 'VND'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-    if (cart.isEmpty) return list;
-    return Column(
-      children: [
-        Expanded(child: list),
-        Container(
-          margin: const EdgeInsets.only(bottom: 92),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: socoLine)),
-          ),
-          child: Row(
+        _thumbnail(item),
+        const SizedBox(width: SocoTokens.space3),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    tr(context, 'market.totalListed'),
-                    style: TextStyle(fontSize: 11, color: socoMuted),
-                  ),
-                  Text(
-                    formatMarketPrice(selectedTotal, 'VND'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                      color: socoBlue,
-                    ),
-                  ),
-                ],
+              Text(
+                item['title']?.toString() ?? '',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, color: sovo.text),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: FilledButton(
-                  key: ValueKey('market-checkout-${checkoutSeller ?? 0}'),
-                  onPressed: busy || checkoutSeller == null
-                      ? null
-                      : () => _checkoutSeller(checkoutSeller),
-                  child: Text('Tạo đơn hàng ($selectedQty)'),
+              if (detail.isNotEmpty)
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: sovo.text2, fontSize: 13),
+                ),
+              const SizedBox(height: 2),
+              Text(
+                price,
+                style: TextStyle(
+                  color: sovo.accent,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -882,89 +487,209 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
-  Widget _summaryRow(String label, String value) => Row(
-    children: [
-      Expanded(
-        flex: 3,
-        child: Text(
-          label,
-          style: const TextStyle(color: socoMuted, fontSize: 12.5),
-        ),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        flex: 2,
-        child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: const TextStyle(
-            color: socoText,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
+  Widget _buildCartView() {
+    if (cart.isEmpty) {
+      return ListView(
+        key: const ValueKey('market-cart-list'),
+        padding: _listPadding,
+        children: [
+          EmptyState(
+            icon: LucideIcons.shoppingCart,
+            title: tr(context, 'market.cartEmpty'),
+            description: tr(context, 'market.cartEmptyHint'),
+            action: FilledButton(
+              onPressed: () => setState(() => section = MarketSection.products),
+              child: Text(tr(context, 'market.viewProducts')),
+            ),
           ),
-        ),
-      ),
-    ],
-  );
-
-  Widget _buildOrdersView() {
-    const filters = [
-      ('all', 'Tất cả'),
-      ('pending', 'Chờ xác nhận'),
-      ('shipping', 'Đang giao'),
-      ('completed', 'Hoàn tất'),
-    ];
-    final visible = orders.where((o) {
-      final status = o['status']?.toString() ?? '';
-      return switch (orderFilter) {
-        'pending' =>
-          status == 'awaiting_payment_configuration' || status == 'pending',
-        'shipping' => status == 'shipping',
-        'completed' => status == 'completed',
-        _ => true,
-      };
-    }).toList();
-    return ListView(
-      key: const ValueKey('market-orders-list'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 108),
+        ],
+      );
+    }
+    final sovo = context.sovo;
+    final bySeller = <int, List<Json>>{};
+    final totals = <String, int>{};
+    for (final line in cart) {
+      (bySeller[(line['sellerId'] as num?)?.toInt() ?? 0] ??= []).add(line);
+      final unit = line['priceUnit']?.toString() ?? 'VND';
+      totals[unit] =
+          (totals[unit] ?? 0) +
+          ((line['priceAmount'] as num?)?.toInt() ?? 0) *
+              ((line['quantity'] as num?)?.toInt() ?? 1);
+    }
+    final danger = Theme.of(context).colorScheme.error;
+    return Column(
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final f in filters)
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-                showCheckmark: false,
-                label: Text(f.$2),
-                selected: orderFilter == f.$1,
-                onSelected: (_) => setState(() => orderFilter = f.$1),
-                selectedColor: socoBlue,
-                labelStyle: TextStyle(
-                  color: orderFilter == f.$1 ? Colors.white : socoText,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-                backgroundColor: Colors.white,
-                side: BorderSide(
-                  color: orderFilter == f.$1 ? socoBlue : socoLine,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+        Expanded(
+          child: ListView(
+            key: const ValueKey('market-cart-list'),
+            padding: const EdgeInsets.fromLTRB(
+              SocoTokens.space4,
+              SocoTokens.space1,
+              SocoTokens.space4,
+              SocoTokens.space4,
+            ),
+            children: [
+              MarketNotice(
+                icon: LucideIcons.info,
+                text: tr(context, 'market.paymentNotice'),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  key: const ValueKey('market-cart-clear'),
+                  onPressed: busy ? null : _clearCart,
+                  style: TextButton.styleFrom(foregroundColor: danger),
+                  child: Text(tr(context, 'market.clearCart')),
                 ),
               ),
-          ],
+              for (final lines in bySeller.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+                  child: SovoCard(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                marketSellerLabel(context, lines.first),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: sovo.text,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => _openChatWithSeller(lines.first),
+                              child: Text(tr(context, 'market.messageShop')),
+                            ),
+                          ],
+                        ),
+                        for (final line in lines) ...[
+                          _itemSummary(
+                            line,
+                            line['variant']?.toString() ?? '',
+                            marketPriceOf(line),
+                          ),
+                          Row(
+                            children: [
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _updateCartQty(line, 0),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: danger,
+                                  padding: EdgeInsets.zero,
+                                ),
+                                child: Text(tr(context, 'market.removeItem')),
+                              ),
+                              const Spacer(),
+                              _QtyStepper(
+                                value: (line['quantity'] as num?)?.toInt() ?? 1,
+                                busy: busy,
+                                min: 1,
+                                onChanged: (next) => _updateCartQty(line, next),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
+        Container(
+          margin: const EdgeInsets.only(bottom: 92),
+          padding: const EdgeInsets.all(SocoTokens.space4),
+          decoration: BoxDecoration(
+            color: sovo.surface,
+            border: Border.symmetric(horizontal: BorderSide(color: sovo.line)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    tr(context, 'market.totalListed'),
+                    style: TextStyle(color: sovo.text2),
+                  ),
+                  const SizedBox(width: SocoTokens.space3),
+                  Expanded(
+                    child: Text(
+                      [
+                        for (final MapEntry(:key, :value) in totals.entries)
+                          formatMarketPrice(value, key),
+                      ].join(' + '),
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: SocoTokens.section,
+                        color: sovo.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SocoTokens.space2),
+              FilledButton(
+                key: ValueKey('market-checkout-${bySeller.keys.first}'),
+                onPressed: busy ? null : () => _checkout(bySeller.keys),
+                child: Text(
+                  tr(
+                    context,
+                    'market.createOrders',
+                  ).replaceFirst('{count}', '${bySeller.length}'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _orderStage(Json order) => switch (order['status']) {
+    'shipping' => 'shipping',
+    'completed' => 'completed',
+    _ => 'pending',
+  };
+
+  Widget _buildOrdersView() {
+    final visible = [
+      for (final order in orders)
+        if (orderFilter == 'all' || _orderStage(order) == orderFilter) order,
+    ];
+    return ListView(
+      key: const ValueKey('market-orders-list'),
+      padding: _listPadding,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            spacing: SocoTokens.space2,
+            children: [
+              for (final f in const ['all', 'pending', 'shipping', 'completed'])
+                ChoiceChip(
+                  label: Text(tr(context, 'market.order.$f')),
+                  selected: orderFilter == f,
+                  onSelected: (_) => setState(() => orderFilter = f),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: SocoTokens.space3),
         if (visible.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: LucideIcons.receiptText,
-            title: 'Chưa có đơn hàng nào',
-            description:
-                'Tạo đơn từ Giỏ hàng để theo dõi hành trình giao nhận.',
+            title: tr(context, 'market.ordersEmpty'),
+            description: tr(context, 'market.ordersEmptyHint'),
           )
         else
           for (final order in visible) _orderCard(order),
@@ -973,860 +698,341 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Widget _orderCard(Json order) {
-    final status = order['status']?.toString() ?? '';
-    final isShipping = status == 'shipping';
-    final isCompleted = status == 'completed';
-    final (badgeText, badgeBg, badgeFg) = isShipping
-        ? ('Đang giao', socoSoftBlue, socoBlue)
-        : isCompleted
-        ? ('Hoàn tất', const Color(0xFFECFDF5), const Color(0xFF047857))
-        : ('Chờ xác nhận', const Color(0xFFFFFBEB), const Color(0xFFB45309));
-    final price = formatMarketPrice(
-      (order['amountTotal'] as num?)?.toInt() ?? 0,
-      order['priceUnit']?.toString() ?? 'VND',
-    );
-    return Container(
+    final sovo = context.sovo;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final stage = _orderStage(order);
+    // Orders have no delivery data on the server; only the demo tracks them.
+    final track = widget.api.isDemo && stage != 'pending';
+    return Padding(
       key: ValueKey('market-order-${order['id']}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: socoLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              UserAvatar(
-                name: order['sellerName']?.toString() ?? '',
-                size: 24,
-                fetchProfileImage: false,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${order['sellerName'] ?? 'Gian hàng #${order['sellerId']}'} · #SC-${order['id']}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    color: socoText,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    color: badgeFg,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: _transactionThumbnail(order),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      order['title']?.toString() ?? 'Đơn hàng Chợ Sovo',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: socoText,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'SL: ${order['quantity'] ?? 1} · ${isShipping ? 'Giao nội thành Q.1' : 'Đặt giữ kiểm thử'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      price,
-                      style: const TextStyle(
-                        color: socoBlue,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (isShipping) ...[
-            const SizedBox(height: 10),
-            InkWell(
-              key: ValueKey('order-track-${order['id']}'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => MarketOrderTrackingScreen(
-                    order: order,
-                    onChatSeller: () => _openChatWithSeller(order),
-                  ),
-                ),
-              ),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDFA),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x4014B8A6)),
-                ),
-                child: Row(
-                  children: [
-                    const AppIcon(LucideIcons.truck, size: 16, color: socoTeal),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isShipping
-                            ? 'Shipper cách bạn 1,2 km · Xem hành trình'
-                            : isCompleted
-                            ? 'Đã giao thành công · Xem chi tiết hành trình'
-                            : 'Xem tiến độ & hành trình đơn hàng',
-                        style: const TextStyle(
-                          color: Color(0xFF0F766E),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const AppIcon(
-                      LucideIcons.chevronRight,
-                      size: 16,
-                      color: Color(0xFF0F766E),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFEFF4FF),
-                    foregroundColor: const Color(0xFF334155),
-                  ),
-                  onPressed: () => _openChatWithSeller(order),
-                  child: Text(isCompleted ? 'Mua lại' : 'Nhắn shop'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  style: isCompleted || isShipping
-                      ? null
-                      : FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: socoMuted,
-                          side: const BorderSide(color: socoLine),
-                        ),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => MarketOrderTrackingScreen(
-                        order: order,
-                        onChatSeller: () => _openChatWithSeller(order),
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    isCompleted
-                        ? 'Đánh giá ★'
-                        : isShipping
-                        ? 'Đã nhận hàng'
-                        : 'Hủy đơn',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSellView() {
-    return ListView(
-      key: const ValueKey('market-sell-view'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 112),
-      children: [
-        _noticeBanner(icon: LucideIcons.info, text: _paymentNotice),
-        const SizedBox(height: 10),
-        _noticeBanner(
-          icon: LucideIcons.sparkles,
-          text: _aiNotice,
-          bg: socoSoftBlue,
-          border: const Color(0x402563EB),
-          fg: socoBlue,
-        ),
-        const SizedBox(height: 12),
-        if (widget.api.isDemo)
-          SizedBox(
-            height: 78,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  InkWell(
-                    key: const ValueKey('sell-add-photo'),
-                    onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: 78,
-                      decoration: BoxDecoration(
-                        color: socoSoftBlue,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: socoBlue),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AppIcon(
-                            LucideIcons.images,
-                            size: 24,
-                            color: socoBlue,
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            tr(context, 'market.media'),
-                            style: TextStyle(fontSize: 11, color: socoBlue),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  for (final i in [1, 2, 3])
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          'assets/market-$i.png',
-                          width: 78,
-                          height: 78,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              const SizedBox(width: 78, height: 78),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          )
-        else
-          Text(
-            tr(context, 'market.draftUploadsUnavailable'),
-            style: const TextStyle(color: socoMuted),
-          ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: socoLine),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                tr(context, 'market.productName'),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: socoText,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                key: const ValueKey('sell-title'),
-                controller: titleController,
-                decoration: InputDecoration(
-                  hintText: tr(context, 'market.productNameHint'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                tr(context, 'market.description'),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: socoText,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                key: const ValueKey('sell-description'),
-                controller: descriptionController,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: tr(context, 'market.descriptionHint'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr(context, 'market.listedPrice'),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                            color: socoText,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          key: const ValueKey('sell-price'),
-                          controller: priceController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(hintText: '250000'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr(context, 'market.priceUnit'),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                            color: socoText,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          key: const ValueKey('sell-unit'),
-                          controller: unitController,
-                          textCapitalization: TextCapitalization.characters,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, 'market.quantity'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                          color: socoText,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      _QtyStepper(
-                        value: stockDraft,
-                        busy: busy,
-                        min: 1,
-                        onChanged: (next) => setState(() => stockDraft = next),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                tr(context, 'market.priceUnitNote'),
-                style: TextStyle(color: socoMuted, fontSize: 11.5),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                key: const ValueKey('sell-create-draft'),
-                onPressed: busy ? null : _createDraft,
-                child: Text(tr(context, 'market.createDraft')),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: socoLine),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Danh sách sản phẩm của tôi (${myProducts.length})',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                  color: socoText,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (myProducts.isEmpty)
-                Text(
-                  tr(context, 'market.noProducts'),
-                  style: TextStyle(color: socoMuted, fontSize: 12.5),
-                )
-              else
-                for (final item in myProducts)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: socoSurfaceMuted,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: socoLine),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item['title']?.toString() ?? '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: socoText,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${formatMarketPrice((item['priceAmount'] as num?)?.toInt() ?? 0, item['priceUnit']?.toString() ?? 'VND')} · Kho: ${item['stock'] ?? 0}',
-                                style: const TextStyle(
-                                  color: socoMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (item['status'] == 'draft')
-                          FilledButton.tonal(
-                            onPressed: busy
-                                ? null
-                                : () => _publishDraft(
-                                    (item['id'] as num).toInt(),
-                                  ),
-                            child: Text(tr(context, 'market.publish')),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              tr(context, 'market.onSale'),
-                              style: TextStyle(
-                                color: Color(0xFF047857),
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final cartMode = controller != null && section == MarketSection.cart;
-    if (controller != null) {
-      final count = cart.length;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => controller.update(cartMode, count),
-      );
-    }
-    return ColoredBox(
-      color: socoCanvas,
-      child: Column(
-        children: [
-          if (!cartMode && controller == null && section == MarketSection.cart)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 20, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('market-cart-back'),
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () =>
-                        setState(() => section = MarketSection.products),
-                    icon: const AppIcon(LucideIcons.arrowLeft, color: socoText),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Giỏ hàng (${cart.length})',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 22,
-                        color: socoText,
-                      ),
-                    ),
-                  ),
-                  if (cart.isNotEmpty)
-                    TextButton(
-                      key: const ValueKey('market-cart-clear'),
-                      onPressed: busy ? null : _clearCart,
-                      child: Text(tr(context, 'market.clearSelection')),
-                    ),
-                ],
-              ),
-            ),
-          if (!cartMode && section == MarketSection.orders)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 20, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('market-orders-back'),
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () =>
-                        setState(() => section = MarketSection.products),
-                    icon: const AppIcon(LucideIcons.arrowLeft, color: socoText),
-                  ),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'market.orders'),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 22,
-                        color: socoText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          _subNav(),
-          Expanded(
-            child: loading
-                ? const Center(child: CircularProgressIndicator())
-                : _loadFailed
-                ? EmptyState(
-                    icon: LucideIcons.cloudOff,
-                    title: tr(context, 'market.catalogInterrupted'),
-                    description: tr(context, 'market.catalogUnavailable'),
-                    action: FilledButton(
-                      onPressed: _loadAll,
-                      child: Text(tr(context, 'market.retryCatalog')),
-                    ),
-                  )
-                : switch (section) {
-                    MarketSection.products => _buildProductsView(),
-                    MarketSection.cart => _buildCartView(),
-                    MarketSection.orders => _buildOrdersView(),
-                    MarketSection.sell => _buildSellView(),
-                  },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-const _marketDetailActions = <String, (String, String, String)>{
-  'vi': ('Xem trang', 'Nhắn shop', 'Đặt mua ngay'),
-  'en': ('View shop', 'Message seller', 'Buy now'),
-  'zh': ('查看店铺', '联系卖家', '立即购买'),
-  'ja': ('ショップを見る', '出品者に連絡', '今すぐ購入'),
-  'ko': ('상점 보기', '판매자에게 메시지', '지금 구매'),
-};
-String _marketSellerLabel(BuildContext context, Json product) {
-  final name = product['sellerName']?.toString().trim() ?? '';
-  if (name.isNotEmpty) return name;
-  const labels = <String, String>{
-    'vi': 'Gian hàng',
-    'en': 'Shop',
-    'zh': '店铺',
-    'ja': 'ショップ',
-    'ko': '상점',
-  };
-  final label = labels[UiTranslations.localeOf(context)] ?? labels['en']!;
-  final id = product['sellerId'];
-  return id is int && id > 0 ? '$label #$id' : label;
-}
-
-bool _marketUsesNaturalCardHeight(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(15) > 15;
-
-class _MarketProductGrid extends StatelessWidget {
-  const _MarketProductGrid({
-    required this.count,
-    required this.itemBuilder,
-    this.seller = false,
-  });
-
-  final int count;
-  final IndexedWidgetBuilder itemBuilder;
-  final bool seller;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_marketUsesNaturalCardHeight(context)) {
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: count,
-        gridDelegate: seller
-            ? const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: .68,
-              )
-            : const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 240,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                mainAxisExtent: 248,
-              ),
-        itemBuilder: itemBuilder,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 12.0;
-        final columns = seller
-            ? 2
-            : (constraints.maxWidth / 252).ceil().clamp(1, count);
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (var i = 0; i < count; i++)
-              SizedBox(width: width, child: itemBuilder(context, i)),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _ProductCard extends StatelessWidget {
-  const _ProductCard({
-    required this.product,
-    required this.showSamplePhoto,
-    required this.formattedPrice,
-    required this.onTap,
-    required this.onQuickCart,
-  });
-
-  final Json product;
-  final bool showSamplePhoto;
-  final String formattedPrice;
-  final VoidCallback onTap;
-  final VoidCallback onQuickCart;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
-    final accent = dark ? colors.secondary : socoBlue;
-    final muted = dark ? colors.onSurfaceVariant : socoMuted;
-    final imageIndex = ((product['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
-    final natural = _marketUsesNaturalCardHeight(context);
-    final sellerLabel = _marketSellerLabel(context, product);
-    final details = Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-      child: Column(
-        mainAxisSize: natural ? MainAxisSize.min : MainAxisSize.max,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            formattedPrice,
-            maxLines: natural ? null : 1,
-            overflow: natural ? null : TextOverflow.ellipsis,
-            style: TextStyle(
-              color: accent,
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            product['title']?.toString() ?? '',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
-              color: dark ? colors.onSurface : socoText,
-            ),
-          ),
-          if (natural) const SizedBox(height: 8) else const Spacer(),
-          Row(
-            children: [
-              UserAvatar(name: sellerLabel, size: 18, fetchProfileImage: false),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  sellerLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: muted),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        key: ValueKey("market-card-surface-${product['id']}"),
-        decoration: BoxDecoration(
-          color: dark ? colors.surface : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: dark ? colors.outlineVariant : socoLine),
-        ),
-        clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+      child: SovoCard(
+        padding: const EdgeInsets.all(14),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Stack(
+            Row(
               children: [
-                Container(
-                  height: 132,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: dark ? colors.surfaceContainer : null,
-                    gradient: dark
-                        ? null
-                        : const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
-                          ),
+                Expanded(
+                  child: Text(
+                    'SC-${order['id']} · ${marketSellerLabel(context, order)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: sovo.text2, fontSize: 13),
                   ),
-                  child: showSamplePhoto
-                      ? Image.asset(
-                          'assets/market-$imageIndex.png',
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Center(
-                            child: AppIcon(
-                              LucideIcons.shoppingBag,
-                              size: 36,
-                              color: accent,
-                            ),
-                          ),
-                        )
-                      : Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              tr(context, 'market.photoUnavailable'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: muted, fontSize: 12),
-                            ),
-                          ),
-                        ),
                 ),
-                Positioned(
-                  top: 1,
-                  right: 1,
-                  child: Tooltip(
-                    message: tr(context, 'market.addToCart'),
-                    child: InkWell(
-                      key: ValueKey('market-card-cart-${product['id']}'),
-                      onTap: onQuickCart,
-                      customBorder: const CircleBorder(),
-                      child: SizedBox.square(
-                        dimension: 44,
-                        child: Center(
-                          child: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: dark ? colors.surface : Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: AppIcon(
-                              LucideIcons.shoppingCart,
-                              size: 16,
-                              color: accent,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                const SizedBox(width: SocoTokens.space2),
+                Text(
+                  tr(context, 'market.order.$stage'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: switch (stage) {
+                      'pending' =>
+                        dark
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFFB45309),
+                      'completed' =>
+                        dark
+                            ? const Color(0xFF4ADE80)
+                            : const Color(0xFF15803D),
+                      _ => sovo.accent,
+                    },
                   ),
                 ),
               ],
             ),
-            if (natural) details else Expanded(child: details),
+            const SizedBox(height: SocoTokens.space3),
+            _itemSummary(
+              order,
+              '${tr(context, 'market.quantity')}: ${order['quantity'] ?? 1}',
+              marketPriceOf(order, 'amountTotal'),
+            ),
+            const SizedBox(height: SocoTokens.space3),
+            Row(
+              spacing: SocoTokens.space2,
+              children: [
+                if (track)
+                  Expanded(
+                    child: FilledButton(
+                      key: ValueKey('order-track-${order['id']}'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => MarketOrderTrackingScreen(
+                            order: order,
+                            onChatSeller: () => _openChatWithSeller(order),
+                          ),
+                        ),
+                      ),
+                      child: Text(tr(context, 'market.trackShort')),
+                    ),
+                  ),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _openChatWithSeller(order),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: sovo.accent,
+                    ),
+                    child: Text(tr(context, 'market.messageShop')),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildSellView() => ListView(
+    key: const ValueKey('market-sell-view'),
+    padding: _listPadding,
+    children: [
+      if (myProducts.isNotEmpty) ...[
+        SovoSectionTitle(tr(context, 'market.myProducts')),
+        SovoCard(
+          child: Column(
+            children: [for (final item in myProducts) _myProduct(item)],
+          ),
+        ),
+      ],
+      SovoSectionTitle(tr(context, 'market.newListing')),
+      if (widget.api.isDemo)
+        _samplePhotos()
+      else
+        Text(
+          tr(context, 'market.draftUploadsUnavailable'),
+          style: TextStyle(color: context.sovo.text2),
+        ),
+      _field(
+        'market.productName',
+        TextField(
+          key: const ValueKey('sell-title'),
+          controller: titleController,
+          decoration: InputDecoration(
+            hintText: tr(context, 'market.productNameHint'),
+          ),
+        ),
+      ),
+      _field(
+        'market.description',
+        TextField(
+          key: const ValueKey('sell-description'),
+          controller: descriptionController,
+          maxLines: 3,
+          decoration: InputDecoration(
+            hintText: tr(context, 'market.descriptionHint'),
+          ),
+        ),
+      ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: SocoTokens.space3,
+        children: [
+          Expanded(
+            flex: 2,
+            child: _field(
+              'market.listedPrice',
+              TextField(
+                key: const ValueKey('sell-price'),
+                controller: priceController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(hintText: '250000'),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _field(
+              'market.priceUnit',
+              TextField(
+                key: const ValueKey('sell-unit'),
+                controller: unitController,
+                textCapitalization: TextCapitalization.characters,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: SocoTokens.space3),
+      Row(
+        children: [
+          Expanded(child: _fieldLabel('market.quantity')),
+          _QtyStepper(
+            value: stockDraft,
+            busy: busy,
+            min: 1,
+            onChanged: (next) => setState(() => stockDraft = next),
+          ),
+        ],
+      ),
+      const SizedBox(height: SocoTokens.space3),
+      MarketNotice(
+        icon: LucideIcons.info,
+        text: tr(context, 'market.paymentNotice'),
+      ),
+      const SizedBox(height: SocoTokens.space3),
+      FilledButton(
+        key: const ValueKey('sell-create-draft'),
+        onPressed: busy ? null : _createDraft,
+        child: Text(tr(context, 'market.createDraft')),
+      ),
+      if (myProducts.isEmpty) ...[
+        SovoSectionTitle(tr(context, 'market.myProducts')),
+        Text(
+          tr(context, 'market.noProducts'),
+          style: TextStyle(color: context.sovo.text2),
+        ),
+      ],
+    ],
+  );
+
+  Widget _fieldLabel(String key) => Text(
+    tr(context, key),
+    style: TextStyle(
+      fontWeight: FontWeight.w600,
+      fontSize: SocoTokens.label,
+      color: context.sovo.text,
+    ),
+  );
+
+  Widget _field(String key, Widget input) => Padding(
+    padding: const EdgeInsets.only(top: SocoTokens.space3),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [_fieldLabel(key), input],
+    ),
+  );
+
+  Widget _samplePhotos() {
+    final sovo = context.sovo;
+    return SizedBox(
+      height: 80,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          InkWell(
+            key: const ValueKey('sell-add-photo'),
+            onTap: () => _toastLocalized('ui.comingSoon'),
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            child: Container(
+              width: 80,
+              decoration: BoxDecoration(
+                color: sovo.surface,
+                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                border: Border.all(color: sovo.accent),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppIcon(LucideIcons.images, color: sovo.accent),
+                  Text(
+                    tr(context, 'market.media'),
+                    style: TextStyle(
+                      fontSize: SocoTokens.caption,
+                      color: sovo.accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          for (final i in [1, 2, 3])
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: SocoTokens.space2,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                child: Image.asset(
+                  'assets/market-$i.png',
+                  width: 80,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _myProduct(Json item) {
+    final draft = item['status'] == 'draft';
+    return Padding(
+      padding: const EdgeInsets.all(SocoTokens.space3),
+      child: Row(
+        children: [
+          Expanded(
+            child: _itemSummary(
+              item,
+              tr(
+                context,
+                'market.stockRemaining',
+              ).replaceFirst('{stock}', '${item['stock'] ?? 0}'),
+              marketPriceOf(item),
+            ),
+          ),
+          const SizedBox(width: SocoTokens.space2),
+          if (draft)
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () => _publishDraft((item['id'] as num).toInt()),
+              child: Text(tr(context, 'market.publish')),
+            )
+          else
+            Text(
+              tr(context, 'market.onSale'),
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF4ADE80)
+                    : const Color(0xFF15803D),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.sovo.bg,
+    child: Column(
+      children: [
+        _subNav(),
+        Expanded(
+          child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : _loadFailed
+              ? EmptyState(
+                  icon: LucideIcons.cloudOff,
+                  title: tr(context, 'market.catalogInterrupted'),
+                  description: tr(context, 'market.catalogUnavailable'),
+                  action: FilledButton(
+                    onPressed: _loadAll,
+                    child: Text(tr(context, 'market.retryCatalog')),
+                  ),
+                )
+              : switch (section) {
+                  MarketSection.products => _buildProductsView(),
+                  MarketSection.cart => _buildCartView(),
+                  MarketSection.orders => _buildOrdersView(),
+                  MarketSection.sell => _buildSellView(),
+                },
+        ),
+      ],
+    ),
+  );
 }
 
 class _QtyStepper extends StatelessWidget {
   const _QtyStepper({
     required this.value,
     required this.onChanged,
+    required this.min,
     this.busy = false,
-    this.min = 0,
   });
 
   final int value;
@@ -1836,1094 +1042,42 @@ class _QtyStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final sovo = context.sovo;
+    Widget button(IconData icon, String tooltip, VoidCallback? onTap) =>
+        IconButton(
+          tooltip: tr(context, tooltip),
+          onPressed: onTap,
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            foregroundColor: sovo.text,
+            fixedSize: const Size.square(SocoTokens.touch),
+          ),
+          icon: AppIcon(icon, size: 16),
+        );
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: socoSurfaceMuted,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: socoLine),
+        color: sovo.surface2,
+        borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Tooltip(
-            message: tr(context, 'market.decreaseQuantity'),
-            child: InkWell(
-              onTap: busy || value <= min ? null : () => onChanged(value - 1),
-              borderRadius: BorderRadius.circular(10),
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: AppIcon(LucideIcons.minus, size: 15),
-              ),
-            ),
+          button(
+            LucideIcons.minus,
+            'market.decreaseQuantity',
+            busy || value <= min ? null : () => onChanged(value - 1),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              '$value',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-            ),
-          ),
-          Tooltip(
-            message: tr(context, 'market.increaseQuantity'),
-            child: InkWell(
-              onTap: busy ? null : () => onChanged(value + 1),
-              borderRadius: BorderRadius.circular(10),
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: AppIcon(LucideIcons.plus, size: 15, color: socoBlue),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 10b Market — Chi tiết sản phẩm
-class MarketProductDetailScreen extends StatelessWidget {
-  const MarketProductDetailScreen({
-    super.key,
-    required this.api,
-    required this.product,
-    required this.allProducts,
-    required this.onAddToCart,
-    required this.onBuyNow,
-    required this.onChatSeller,
-  }) : readOnly = false;
-
-  const MarketProductDetailScreen.readOnly({
-    super.key,
-    required this.api,
-    required this.product,
-  }) : allProducts = const [],
-       onAddToCart = null,
-       onBuyNow = null,
-       onChatSeller = null,
-       readOnly = true;
-
-  final Api api;
-  final Json product;
-  final List<Json> allProducts;
-  final VoidCallback? onAddToCart;
-  final VoidCallback? onBuyNow;
-  final VoidCallback? onChatSeller;
-  final bool readOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
-    final surface = dark ? colors.surface : Colors.white;
-    final line = dark ? colors.outlineVariant : socoLine;
-    final ink = dark ? colors.onSurface : socoText;
-    final muted = dark ? colors.onSurfaceVariant : socoMuted;
-    final accent = dark ? colors.secondary : socoBlue;
-    final demo = api.isDemo;
-    final stock = product['stock'];
-    final sellerName = _marketSellerLabel(context, product);
-    final sellerUsername = product['sellerUsername']?.toString() ?? '';
-    final price = formatMarketPrice(
-      (product['priceAmount'] as num?)?.toInt() ?? 0,
-      product['priceUnit']?.toString() ?? 'VND',
-    );
-    final noPhoto = ColoredBox(
-      key: const ValueKey('market-detail-photo-placeholder'),
-      color: dark ? colors.surfaceContainer : socoSoftBlue,
-      child: Center(
-        child: Text(
-          tr(context, 'market.photoUnavailable'),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: muted),
-        ),
-      ),
-    );
-    // The demo hero already draws its share and heart decorations.
-    Widget circle(
-      IconData icon,
-      VoidCallback? onTap, {
-      String? tooltip,
-      bool visible = false,
-    }) => IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      style: IconButton.styleFrom(
-        backgroundColor: visible ? surface : Colors.transparent,
-      ),
-      icon: AppIcon(icon, size: 20, color: visible ? ink : Colors.transparent),
-    );
-    final stackActions =
-        _marketUsesNaturalCardHeight(context) &&
-        MediaQuery.sizeOf(context).width <= 480;
-    final (shopLabel, chatLabel, buyLabel) =
-        _marketDetailActions[UiTranslations.localeOf(context)] ??
-        _marketDetailActions['en']!;
-    Widget cartAction() => IconButton(
-      key: const ValueKey('detail-add-cart'),
-      tooltip: tr(context, 'market.addToCart'),
-      onPressed: onAddToCart,
-      icon: const AppIcon(LucideIcons.shoppingCart),
-    );
-    Widget chatAction() =>
-        OutlinedButton(onPressed: onChatSeller, child: Text(chatLabel));
-    Widget buyAction() =>
-        FilledButton(onPressed: onBuyNow, child: Text(buyLabel));
-    Widget sellerButton() => OutlinedButton(
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => MarketShopScreen(
-            api: api,
-            sellerName: sellerName,
-            sellerUsername: sellerUsername,
-            sellerId: (product['sellerId'] as num?)?.toInt() ?? 0,
-            products: allProducts
-                .where((p) => p['sellerId'] == product['sellerId'])
-                .toList(),
-            onChatSeller: onChatSeller,
-          ),
-        ),
-      ),
-      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-      child: Text(shopLabel, style: const TextStyle(fontSize: 12)),
-    );
-    return Scaffold(
-      key: const ValueKey('market-detail-canvas'),
-      backgroundColor: dark ? theme.scaffoldBackgroundColor : Colors.white,
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          SizedBox(
-            height: 300,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (demo)
-                  Image.asset(
-                    'assets/market-detail-hero.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => noPhoto,
-                  )
-                else
-                  noPhoto,
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Row(
-                        children: [
-                          circle(
-                            LucideIcons.arrowLeft,
-                            () => Navigator.of(context).maybePop(),
-                            tooltip: tr(context, 'ui.back'),
-                            visible: true,
-                          ),
-                          if (demo) ...[
-                            const Spacer(),
-                            circle(
-                              LucideIcons.share2,
-                              null,
-                              tooltip: tr(context, 'ui.share'),
-                            ),
-                            const SizedBox(width: 8),
-                            circle(
-                              LucideIcons.heart,
-                              null,
-                              tooltip: tr(context, 'ui.favorite'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        price,
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    if (demo)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: dark
-                              ? colors.surfaceContainer
-                              : const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          tr(context, 'market.condition'),
-                          style: TextStyle(
-                            color: dark
-                                ? colors.tertiary
-                                : const Color(0xFF16A34A),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  product['title']?.toString() ?? '',
-                  style: TextStyle(
-                    color: dark ? ink : socoNavy,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                SizedBox(height: 8),
-                if (demo)
-                  Text(
-                    tr(context, 'market.demoLocation'),
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                const SizedBox(height: 14),
-                Container(
-                  key: const ValueKey('market-detail-seller-surface'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: line),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          UserAvatar(
-                            name: sellerName,
-                            username: sellerUsername.isEmpty
-                                ? null
-                                : sellerUsername,
-                            size: 44,
-                            fetchProfileImage: !api.isDemo,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sellerName,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: ink,
-                                  ),
-                                ),
-                                if (demo) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '4,9 ★ (34 đánh giá) · 98% phản hồi',
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (!readOnly && !stackActions) sellerButton(),
-                        ],
-                      ),
-                      if (!readOnly && stackActions) ...[
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: sellerButton(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  product['description']?.toString().isNotEmpty == true
-                      ? product['description'].toString()
-                      : 'Sản phẩm được niêm yết trên Chợ Sovo.',
-                  style: TextStyle(color: muted, height: 1.45),
-                ),
-                if (stock is num) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    tr(
-                      context,
-                      'market.stockRemaining',
-                    ).replaceFirst('{stock}', '$stock'),
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                if (!readOnly) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: dark ? colors.surfaceContainer : socoSoftBlue,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      tr(context, 'market.autoTranslate'),
-                      style: TextStyle(color: accent, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: readOnly
-          ? null
-          : SafeArea(
-              child: Container(
-                key: const ValueKey('market-detail-actions-surface'),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                decoration: BoxDecoration(
-                  color: surface,
-                  border: Border(top: BorderSide(color: line)),
-                ),
-                child: stackActions
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              cartAction(),
-                              const SizedBox(width: 8),
-                              Expanded(child: chatAction()),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          buyAction(),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          cartAction(),
-                          const SizedBox(width: 8),
-                          chatAction(),
-                          const SizedBox(width: 8),
-                          Expanded(child: buyAction()),
-                        ],
-                      ),
-              ),
-            ),
-    );
-  }
-}
-
-/// 10c Market — Gian hàng người bán
-class MarketShopScreen extends StatelessWidget {
-  const MarketShopScreen({
-    super.key,
-    required this.api,
-    required this.sellerName,
-    this.sellerUsername = '',
-    this.sellerId = 0,
-    this.products = const [],
-    this.onChatSeller,
-  });
-
-  final Api api;
-  final String sellerName;
-  final String sellerUsername;
-  final int sellerId;
-  final List<Json> products;
-  final VoidCallback? onChatSeller;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
-    final surface = dark ? colors.surface : Colors.white;
-    final ink = dark ? colors.onSurface : socoText;
-    final muted = dark ? colors.onSurfaceVariant : socoMuted;
-    final line = dark ? colors.outlineVariant : socoLine;
-    final active = dark ? colors.primary : socoBlue;
-    final demo = api.isDemo;
-    Widget stat(String value, String label) => Expanded(
-      child: Column(
-        children: [
           Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: ink,
-            ),
+            '$value',
+            style: TextStyle(fontWeight: FontWeight.w700, color: sovo.text),
           ),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 11, color: muted)),
-        ],
-      ),
-    );
-    return Scaffold(
-      key: const ValueKey('market-shop-canvas'),
-      backgroundColor: context.sovo.bg,
-      appBar: SkyAppBar(
-        scene: SkyScene.feed,
-        title: tr(context, 'market.shop'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            key: const ValueKey('market-shop-seller-panel'),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: line),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    UserAvatar(
-                      name: sellerName,
-                      username: sellerUsername.isEmpty ? null : sellerUsername,
-                      size: 52,
-                      fetchProfileImage: !api.isDemo,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sellerName,
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          if (demo) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
-                              style: TextStyle(color: muted, fontSize: 11.5),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (demo) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      stat('${products.length}', 'Đang bán'),
-                      stat('42', 'Đã bán'),
-                      stat('98%', 'Phản hồi'),
-                    ],
-                  ),
-                ],
-                if (demo || onChatSeller != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: onChatSeller,
-                          child: Text(tr(context, 'market.messageOwner')),
-                        ),
-                      ),
-                      if (demo) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () =>
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(tr(context, 'ui.comingSoon')),
-                                  ),
-                                ),
-                            child: Text(tr(context, 'market.followShop')),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ],
-            ),
+          button(
+            LucideIcons.plus,
+            'market.increaseQuantity',
+            busy ? null : () => onChanged(value + 1),
           ),
-          const SizedBox(height: 14),
-          if (demo)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final (i, label) in [
-                    'Đang bán (${products.length})',
-                    'Đánh giá (26)',
-                    'Giới thiệu',
-                  ].indexed)
-                    Container(
-                      margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: i == 0 ? active : surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: i == 0 ? active : line),
-                      ),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: i == 0
-                              ? (dark ? colors.onPrimary : Colors.white)
-                              : muted,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            )
-          else
-            Semantics(
-              header: true,
-              child: Text(
-                tr(context, 'market.productsHeading'),
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          const SizedBox(height: 12),
-          if (products.isEmpty)
-            const EmptyState(
-              icon: LucideIcons.store,
-              title: 'Chưa có sản phẩm công khai',
-              description: 'Gian hàng này hiện chưa đăng bán mặt hàng nào.',
-            )
-          else
-            _MarketProductGrid(
-              count: products.length,
-              seller: true,
-              itemBuilder: (context, index) {
-                final p = products[index];
-                return _ProductCard(
-                  product: p,
-                  showSamplePhoto: api.isDemo,
-                  formattedPrice: formatMarketPrice(
-                    (p['priceAmount'] as num?)?.toInt() ?? 0,
-                    p['priceUnit']?.toString() ?? 'VND',
-                  ),
-                  onTap: () {},
-                  onQuickCart: () {},
-                );
-              },
-            ),
         ],
       ),
     );
   }
-}
-
-/// 10g Market — Theo dõi đơn hàng kiểu Shopee
-class MarketOrderTrackingScreen extends StatelessWidget {
-  const MarketOrderTrackingScreen({
-    super.key,
-    required this.order,
-    required this.onChatSeller,
-  });
-
-  final Json order;
-  final VoidCallback onChatSeller;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = order['status']?.toString() ?? '';
-    final activeStep = status == 'completed'
-        ? 3
-        : status == 'shipping'
-        ? 2
-        : 1;
-    final price = formatMarketPrice(
-      (order['amountTotal'] as num?)?.toInt() ?? 0,
-      order['priceUnit']?.toString() ?? 'VND',
-    );
-    const steps = ['Đã đặt', 'Chuẩn bị', 'Đang giao', 'Hoàn tất'];
-    const events = [
-      (
-        'Đang giao hàng đến địa chỉ của bạn',
-        '14:15 · Đường Lê Lợi, Q.1 — Shipper sẽ gọi trước khi đến',
-        true,
-      ),
-      (
-        'Đã rời kho trung chuyển Quận 3',
-        '13:05 · Bưu cục Sovo Express Q.3',
-        false,
-      ),
-      (
-        'Người bán đã giao cho đơn vị vận chuyển',
-        '10:40 · Shop đã đóng gói hoàn tất',
-        false,
-      ),
-      (
-        'Tạo đơn đặt giữ kiểm thử thành công',
-        '09:18 · Chưa thu tiền online (đơn kiểm thử)',
-        false,
-      ),
-    ];
-
-    return Scaffold(
-      backgroundColor: context.sovo.bg,
-      appBar: SkyAppBar(
-        scene: SkyScene.feed,
-        title: tr(context, 'market.trackOrder'),
-        subtitle: '#SC-${order['id']} · Sovo Express',
-      ),
-      body: ListView(
-        key: const ValueKey('order-tracking-body'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: socoGradient,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  activeStep == 3
-                      ? 'Đơn hàng đã giao thành công'
-                      : activeStep == 2
-                      ? 'Đơn hàng đang trên đường giao'
-                      : 'Đơn kiểm thử đang chờ xác nhận',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tr(context, 'market.eta'),
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    for (var i = 0; i < steps.length; i++) ...[
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: i == activeStep ? 26 : 22,
-                              height: i == activeStep ? 26 : 22,
-                              decoration: BoxDecoration(
-                                color: i == activeStep
-                                    ? socoTeal
-                                    : i < activeStep
-                                    ? Colors.white
-                                    : Colors.white24,
-                                shape: BoxShape.circle,
-                                border: i == activeStep
-                                    ? Border.all(color: Colors.white, width: 2)
-                                    : null,
-                              ),
-                              child: AppIcon(
-                                i < activeStep
-                                    ? LucideIcons.check
-                                    : i == 2
-                                    ? LucideIcons.truck
-                                    : LucideIcons.package,
-                                size: 13,
-                                color: i < activeStep ? socoBlue : Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              steps[i],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: i <= activeStep
-                                    ? Colors.white
-                                    : Colors.white60,
-                                fontSize: 10,
-                                fontWeight: i == activeStep
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (i < steps.length - 1)
-                        Expanded(
-                          flex: 2,
-                          child: Container(
-                            height: 2.5,
-                            margin: const EdgeInsets.only(bottom: 20),
-                            color: i < activeStep
-                                ? Colors.white
-                                : Colors.white30,
-                          ),
-                        ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: socoLine),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  height: 98,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF4FC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: socoLine),
-                  ),
-                  child: Stack(
-                    children: [
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 28),
-                          child: Divider(
-                            thickness: 4,
-                            color: Color(0x552563EB),
-                          ),
-                        ),
-                      ),
-                      const Positioned(
-                        left: 12,
-                        top: 10,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: socoNavy,
-                            borderRadius: BorderRadius.all(Radius.circular(12)),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              '● Cách bạn 1,2 km · ~8 phút',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 24,
-                        top: 37,
-                        child: _mapPin(
-                          LucideIcons.store,
-                          Colors.white,
-                          socoBlue,
-                        ),
-                      ),
-                      Positioned(
-                        left: 155,
-                        top: 34,
-                        child: _mapPin(
-                          LucideIcons.truck,
-                          socoTeal,
-                          Colors.white,
-                        ),
-                      ),
-                      Positioned(
-                        right: 24,
-                        top: 37,
-                        child: _mapPin(
-                          LucideIcons.mapPin,
-                          socoBlue,
-                          Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const UserAvatar(
-                      name: 'Nguyễn Văn Minh',
-                      size: 38,
-                      online: true,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr(context, 'market.shipperName'),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: socoText,
-                            ),
-                          ),
-                          Text(
-                            tr(context, 'market.shipperPlate'),
-                            style: TextStyle(color: socoMuted, fontSize: 11.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: tr(context, 'market.callShipper'),
-                      onPressed: () {},
-                      icon: const AppIcon(LucideIcons.phone, color: socoTeal),
-                    ),
-                    SizedBox(width: 6),
-                    IconButton(
-                      tooltip: tr(context, 'market.messageShipper'),
-                      onPressed: onChatSeller,
-                      icon: const AppIcon(LucideIcons.messageCircle),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: socoLine),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr(context, 'market.shippingJourney'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                          color: socoText,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'MVĐ: SCX99${order['id']}',
-                      style: const TextStyle(
-                        color: socoBlue,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < events.length; i++)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Column(
-                        children: [
-                          Container(
-                            width: events[i].$3 ? 12 : 9,
-                            height: events[i].$3 ? 12 : 9,
-                            decoration: BoxDecoration(
-                              color: events[i].$3
-                                  ? socoTeal
-                                  : const Color(0xFFCBD5E1),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          if (i < events.length - 1)
-                            Container(
-                              width: 2,
-                              height: 36,
-                              color: events[i].$3
-                                  ? const Color(0x5514B8A6)
-                                  : socoLine,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                events[i].$1,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12.5,
-                                  color: events[i].$3
-                                      ? const Color(0xFF0F766E)
-                                      : socoText,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                events[i].$2,
-                                style: const TextStyle(
-                                  color: socoMuted,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: socoLine),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        order['title']?.toString() ?? 'Đơn hàng Chợ Sovo',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: socoText,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'SL: ${order['quantity'] ?? 1} · Giá niêm yết (${order['priceUnit'] ?? 'VND'})',
-                        style: const TextStyle(color: socoMuted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  price,
-                  style: const TextStyle(
-                    color: socoBlue,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: socoLine)),
-          ),
-          child: Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: onChatSeller,
-                icon: const AppIcon(LucideIcons.messageCircle, size: 17),
-                label: Text(tr(context, 'market.messageShop')),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(tr(context, 'market.testOrderNoted')),
-                      ),
-                    );
-                    Navigator.of(context).pop();
-                  },
-                  icon: const AppIcon(LucideIcons.circleCheck, size: 18),
-                  label: Text(tr(context, 'market.received')),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _mapPin(IconData icon, Color bg, Color fg) => Container(
-    width: 28,
-    height: 28,
-    decoration: BoxDecoration(
-      color: bg,
-      shape: BoxShape.circle,
-      border: Border.all(color: Colors.white, width: 2),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x260F172A),
-          blurRadius: 8,
-          offset: Offset(0, 3),
-        ),
-      ],
-    ),
-    child: AppIcon(icon, size: 14, color: fg),
-  );
 }
