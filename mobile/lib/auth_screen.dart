@@ -8,7 +8,9 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'auth_copy.dart';
-import 'theme.dart' show socoBlue;
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
@@ -57,9 +59,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool localeTouched = false;
   static const inputHeight = 60.0;
   static const passwordToggleSize = 44.0;
-  static const blue = Color(0xff126df7);
-  static const muted = Color(0xff475569);
-  static const line = Color(0xffe2e8f0);
+  Color get blue => context.sovo.accent;
+  Color get muted => context.sovo.text2;
+  Color get line => context.sovo.line;
   String tr(String key) => authCopy[locale]![key]!;
 
   @override
@@ -309,13 +311,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Widget label(String value) => Text(
-    value.toUpperCase(),
-    style: const TextStyle(
-      color: muted,
-      fontSize: 11,
-      fontWeight: FontWeight.w700,
-      letterSpacing: .5,
-    ),
+    value,
+    style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
   );
 
   Widget field({
@@ -338,12 +335,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           builder: (context, child) => DecoratedBox(
             key: ValueKey(frameKey),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.sovo.surface,
               borderRadius: BorderRadius.circular(
                 height == inputHeight ? 18 : 16,
               ),
               border: Border.all(
-                color: focus.hasFocus ? const Color(0xff3b82f6) : line,
+                color: focus.hasFocus ? context.sovo.primary : line,
                 width: focus.hasFocus ? 1.5 : 1,
               ),
             ),
@@ -389,10 +386,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     focusedBorder: InputBorder.none,
     errorBorder: InputBorder.none,
     focusedErrorBorder: InputBorder.none,
-    hintStyle: const TextStyle(
+    hintStyle: TextStyle(
       fontSize: 16,
       fontWeight: FontWeight.w600,
-      color: Color(0xff94a3b8),
+      color: context.sovo.text3,
     ),
   );
 
@@ -410,11 +407,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         minimumSize: Size(0, switchMode ? 48 : 52),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        disabledForegroundColor: const Color(0xff1e293b),
-        disabledBackgroundColor: Colors.white,
-        foregroundColor: switchMode ? blue : const Color(0xff1e293b),
-        backgroundColor: switchMode ? const Color(0xffeff6ff) : Colors.white,
-        side: BorderSide(color: switchMode ? const Color(0xffbfdbfe) : line),
+        disabledForegroundColor: context.sovo.text,
+        disabledBackgroundColor: context.sovo.surface,
+        foregroundColor: switchMode ? blue : context.sovo.text,
+        backgroundColor: switchMode
+            ? context.sovo.primarySoft
+            : context.sovo.surface,
+        side: BorderSide(color: switchMode ? context.sovo.line : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
           fontFamily: 'Be Vietnam Pro',
@@ -424,7 +423,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   MediaQuery.sizeOf(context).width >= 768
               ? 13
               : 12,
-          fontWeight: switchMode ? FontWeight.w800 : FontWeight.w700,
+          fontWeight: switchMode ? FontWeight.w700 : FontWeight.w700,
         ),
       ),
       child: Row(
@@ -442,19 +441,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [blue, Color(0xff8b5cf6), Color(0xffef4dbb)],
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x40126df7),
-            offset: Offset(0, 8),
-            blurRadius: 20,
-            spreadRadius: -4,
-          ),
-        ],
+        color: context.sovo.primary,
       ),
       child: FilledButton(
         onPressed: action,
@@ -467,7 +454,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           foregroundColor: Colors.white,
           textStyle: const TextStyle(
             fontFamily: 'Be Vietnam Pro',
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             fontSize: 15,
           ),
         ),
@@ -479,8 +466,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget message(String text, {bool alert = false}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
-      color: alert ? const Color(0xfffef2f2) : const Color(0xfff1f5f9),
-      border: Border.all(color: alert ? const Color(0xfffee2e2) : line),
+      color: alert
+          ? Theme.of(context).colorScheme.errorContainer
+          : context.sovo.surface2,
+      border: Border.all(
+        color: alert ? Theme.of(context).colorScheme.errorContainer : line,
+      ),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Semantics(
@@ -488,7 +479,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       child: Text(
         text,
         style: TextStyle(
-          color: alert ? const Color(0xffbe123c) : muted,
+          color: alert ? Theme.of(context).colorScheme.onErrorContainer : muted,
           fontSize: 12,
           height: 1.45,
         ),
@@ -521,7 +512,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     VoidCallback onTap, {
     bool primary = false,
   }) => Material(
-    color: primary ? blue : Colors.white,
+    color: primary ? context.sovo.primary : context.sovo.surface,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       key: key,
@@ -531,7 +522,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: primary ? blue : line),
+          border: Border.all(color: primary ? context.sovo.primary : line),
         ),
         child: Row(
           children: [
@@ -539,12 +530,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: primary ? Colors.white : color.withValues(alpha: .12),
+                color: primary ? Colors.white : color,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: AppIcon(
                 icon,
-                color: primary ? const Color(0xffea4335) : color,
+                color: primary ? const Color(0xffea4335) : Colors.white,
               ),
             ),
             const SizedBox(width: 12),
@@ -556,15 +547,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     title,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: primary ? Colors.white : const Color(0xff0f172a),
+                      fontWeight: FontWeight.w700,
+                      color: primary ? Colors.white : context.sovo.text,
                     ),
                   ),
                   Text(
                     subtitle,
                     style: TextStyle(
                       fontSize: 12,
-                      color: primary ? const Color(0xffdbeafe) : muted,
+                      color: primary ? SkyColors.inkSoft : muted,
                     ),
                   ),
                 ],
@@ -586,10 +577,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     children: [
       Text(
         t2('Chào mừng đến Sovo', 'Welcome to Sovo'),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 24,
-          fontWeight: FontWeight.w800,
-          color: Color(0xff0f172a),
+          fontWeight: FontWeight.w700,
+          color: context.sovo.text,
         ),
       ),
       Text(
@@ -597,12 +588,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'Chọn cách đăng nhập nhanh nhất cho bạn.',
           'Pick the fastest way to sign in.',
         ),
-        style: const TextStyle(fontSize: 14, color: muted),
+        style: TextStyle(fontSize: 14, color: muted),
       ),
       const SizedBox(height: 4),
       _methodRow(
         const ValueKey('auth-method-gmail'),
-        Icons.mail_outline,
+        LucideIcons.mail,
         blue,
         t2('Tiếp tục với Gmail', 'Continue with Gmail'),
         t2('Dùng tài khoản Google của bạn', 'Use your Google account'),
@@ -654,14 +645,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: Text.rich(
             TextSpan(
               text: t2('Chưa có tài khoản? ', 'No account yet? '),
-              style: const TextStyle(color: muted, fontSize: 14),
+              style: TextStyle(color: muted, fontSize: 14),
               children: [
                 TextSpan(
                   text: t2('Tạo tài khoản', 'Create account'),
-                  style: const TextStyle(
-                    color: blue,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: TextStyle(color: blue, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -674,7 +662,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'By continuing you agree to the Terms and Privacy Policy.',
         ),
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 11, color: muted),
+        style: TextStyle(fontSize: 12, color: muted),
       ),
     ],
   );
@@ -698,10 +686,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       autofillHints: hints,
       textAlignVertical: TextAlignVertical.center,
       onChanged: (_) => setState(() {}),
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        color: Color(0xff0f172a),
+        color: context.sovo.text,
       ),
       decoration: decoration(hint),
     );
@@ -718,10 +706,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         children: [
           Text(
             t2('Tạo tài khoản mới', 'Create a new account'),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: Color(0xff0f172a),
+              fontWeight: FontWeight.w700,
+              color: context.sovo.text,
             ),
           ),
           field(
@@ -779,10 +767,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               onPressed: busy
                   ? null
                   : () => setState(() => showPassword = !showPassword),
-              icon: Icon(
-                showPassword
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+              icon: AppIcon(
+                showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
                 size: 21,
                 color: muted,
               ),
@@ -828,12 +814,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Row(
             spacing: 10,
             children: [
-              const Expanded(child: Divider(color: line)),
+              Expanded(child: Divider(color: line)),
               Text(
                 t2('hoặc đăng ký nhanh', 'or sign up quickly'),
-                style: const TextStyle(fontSize: 12, color: muted),
+                style: TextStyle(fontSize: 12, color: muted),
               ),
-              const Expanded(child: Divider(color: line)),
+              Expanded(child: Divider(color: line)),
             ],
           ),
           Tooltip(
@@ -841,7 +827,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             child: outline(
               t2('Tiếp tục với Gmail', 'Continue with Gmail'),
               null,
-              icon: const Icon(Icons.mail_outline, size: 18),
+              icon: const AppIcon(LucideIcons.mail, size: 18),
             ),
           ),
           Center(
@@ -857,13 +843,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: Text.rich(
                 TextSpan(
                   text: t2('Đã có tài khoản? ', 'Already have an account? '),
-                  style: const TextStyle(color: muted, fontSize: 14),
+                  style: TextStyle(color: muted, fontSize: 14),
                   children: [
                     TextSpan(
                       text: t2('Đăng nhập', 'Sign in'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: blue,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -909,15 +895,30 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   tr(registering ? 'createSocco' : 'welcome'),
                   style: const TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(
                   tr(registering ? 'connectEmail' : 'discoverCommunity'),
-                  style: const TextStyle(fontSize: 12, color: muted),
+                  style: TextStyle(fontSize: 12, color: muted),
                 ),
               ],
             ),
+          SovoSegmented<bool>(
+            items: {
+              true: tr('password'),
+              false: t2('Mã qua email', 'Email code'),
+            },
+            value: passwordLogin,
+            itemKey: (value) => ValueKey(
+              value == passwordLogin
+                  ? 'auth-current-method'
+                  : 'auth-toggle-method',
+            ),
+            onChanged: (value) {
+              if (!busy && value != passwordLogin) toggleMethod();
+            },
+          ),
           field(
             title: 'Email',
             focus: emailFocus,
@@ -928,10 +929,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               focusNode: emailFocus,
               textAlignVertical: TextAlignVertical.center,
               enabled: !busy,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: Color(0xff0f172a),
+                color: context.sovo.text,
               ),
               inputFormatters: [LengthLimitingTextInputFormatter(254)],
               keyboardType: TextInputType.emailAddress,
@@ -955,10 +956,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 focusNode: passwordFocus,
                 textAlignVertical: TextAlignVertical.center,
                 enabled: !busy,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xff0f172a),
+                  color: context.sovo.text,
                 ),
                 obscureText: !showPassword,
                 autofillHints: const [AutofillHints.password],
@@ -973,10 +974,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : () => setState(() => showPassword = !showPassword),
                 style: IconButton.styleFrom(
                   backgroundColor: showPassword
-                      ? const Color(0xffeff6ff)
-                      : const Color(0xfff8fafc),
+                      ? context.sovo.primarySoft
+                      : context.sovo.surface2,
                   foregroundColor: showPassword ? blue : muted,
-                  disabledForegroundColor: const Color(0xff94a3b8),
+                  disabledForegroundColor: context.sovo.text3,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1006,10 +1007,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             _save('auth.rememberedEmail', null);
                           }
                         },
-                  icon: Icon(
+                  icon: AppIcon(
                     rememberEmail
-                        ? Icons.check_box
-                        : Icons.check_box_outline_blank,
+                        ? LucideIcons.squareCheck
+                        : LucideIcons.square,
                     size: 18,
                   ),
                   label: Text(tr('rememberEmail')),
@@ -1027,8 +1028,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   onPressed: busy ? null : toggleMethod,
                   child: Text(
                     tr('forgotPassword'),
-                    style: const TextStyle(
-                      color: Color(0xff7c3aed),
+                    style: TextStyle(
+                      color: context.sovo.accent,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1058,32 +1059,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Row(
             spacing: 10,
             children: [
-              const Expanded(child: Divider(color: line)),
+              Expanded(child: Divider(color: line)),
               Text(
                 tr('or').toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 1,
                   color: muted,
                 ),
               ),
-              const Expanded(child: Divider(color: line)),
+              Expanded(child: Divider(color: line)),
             ],
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              if (!registering)
-                outline(
-                  tr(password ? 'otpLogin' : 'passwordLogin'),
-                  busy ? null : toggleMethod,
-                  key: const ValueKey('auth-toggle-method'),
-                  icon: password
-                      ? const AppIcon(LucideIcons.mail, size: 16)
-                      : null,
-                ),
               Tooltip(
                 message: tr('googleUnavailable'),
                 child: outline(
@@ -1125,12 +1117,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       children: [
         Text(
           tr('verifyEmail'),
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
         ),
-        Text(
-          '${tr('otpSent')} $maskedEmail',
-          style: const TextStyle(color: muted),
-        ),
+        Text('${tr('otpSent')} $maskedEmail', style: TextStyle(color: muted)),
         field(
           title: tr('codeLabel'),
           height: 58,
@@ -1152,7 +1141,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             style: const TextStyle(
               fontSize: 20,
               letterSpacing: 8,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
             ),
             decoration: decoration('000000'),
             onChanged: (_) => setState(() {}),
@@ -1163,7 +1152,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           secondsLeft > 0
               ? tr('otpTime').replaceAll('{time}', time)
               : tr('otpExpired'),
-          style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
+          style: TextStyle(color: muted, fontWeight: FontWeight.w600),
         ),
         if (error.isNotEmpty) message(error, alert: true),
         Wrap(
@@ -1195,7 +1184,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ? null
               : _verify,
           style: FilledButton.styleFrom(
-            backgroundColor: socoBlue,
+            backgroundColor: context.sovo.primary,
             foregroundColor: Colors.white,
             minimumSize: const Size(0, 48),
           ),
@@ -1204,7 +1193,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         Text(
           tr('otpSafety'),
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 11, color: muted),
+          style: TextStyle(fontSize: 12, color: muted),
         ),
       ],
     );
@@ -1251,8 +1240,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           children: [
             Text(
               tr('language'),
-              style: const TextStyle(
-                fontSize: 11,
+              style: TextStyle(
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: muted,
               ),
@@ -1263,7 +1252,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.sovo.surface,
                 border: Border.all(color: line),
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1273,7 +1262,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   isDense: true,
                   value: locale,
                   isExpanded: true,
-                  style: const TextStyle(
+                  dropdownColor: context.sovo.surface,
+                  style: TextStyle(
+                    fontFamily: 'Be Vietnam Pro',
                     color: muted,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1310,7 +1301,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         TextButton(
           onPressed: widget.onDemo,
-          child: Text(tr('demo'), style: const TextStyle(fontSize: 11)),
+          child: Text(tr('demo'), style: const TextStyle(fontSize: 12)),
         ),
       ],
     ),
@@ -1323,11 +1314,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final keyboard = media.viewInsets.bottom > 0;
     final open = expanded || keyboard;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: context.sovo.bg,
       body: LayoutBuilder(
         builder: (context, box) {
           final h = box.maxHeight;
-          final compactTop = media.padding.top + 76;
+          final compactTop = media.padding.top + 84;
           final restTop = (tablet ? 260.0 : h * .3)
               .clamp(compactTop + 96, h * .5)
               .toDouble();
@@ -1342,28 +1333,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: cardTop + 40,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(
-                        'assets/auth-hero.jpg',
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Color(0xFF1E1B4B)),
-                      ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0x330F172A), Color(0xCC0F172A)],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  height: cardTop + 12,
+                  child: const SkyBackdrop(scene: SkyScene.chat),
                 ),
                 Positioned(
                   top: media.padding.top + 14,
@@ -1380,7 +1351,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         'Sovo',
                         style: TextStyle(
                           fontSize: 26,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: -.5,
                           color: Colors.white,
                         ),
@@ -1392,7 +1363,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   left: 24,
                   right: 24,
                   top: media.padding.top + 76,
-                  bottom: h - cardTop + 24,
+                  bottom: h - cardTop + 44,
                   child: Opacity(
                     opacity:
                         ((cardTop - compactTop) /
@@ -1407,7 +1378,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         style: const TextStyle(
                           fontSize: 26,
                           height: 1.2,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: -.4,
                           color: Colors.white,
                         ),
@@ -1423,13 +1394,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: tablet ? 560 : 520),
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(28),
-                          ),
-                        ),
+                      child: Material(
+                        type: MaterialType.transparency,
                         child: NotificationListener<ScrollNotification>(
                           onNotification: _onCardScroll,
                           child: CustomScrollView(
