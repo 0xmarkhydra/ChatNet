@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/theme/soco_tokens.dart';
 import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
 import '../core/widgets/sky_app_bar.dart';
 import '../core/widgets/sky_scene.dart';
+import '../core/widgets/sovo_card.dart';
 import '../localization.dart';
 import '../media_viewer.dart';
 import '../theme.dart';
@@ -985,66 +987,147 @@ class ChatSheetChoice<T> {
   const ChatSheetChoice({
     required this.value,
     required this.label,
-    required this.leading,
+    this.leading,
   });
   final T value;
   final String label;
-  final Widget leading;
+  final Widget? leading;
 }
 
 /// Shared list layout for conversation actions with list-based choices.
+/// Without [confirmLabel] a tap picks the option at once. [onCreate] runs
+/// after the sheet closes through the [createLabel] button.
 Future<T?> showChatChoiceSheet<T>(
   BuildContext context, {
   required String title,
   required List<ChatSheetChoice<T>> options,
   T? selected,
-  bool compactOptions = false,
+  String? confirmLabel,
+  String? createLabel,
+  VoidCallback? onCreate,
 }) => showModalBottomSheet<T>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (sheetContext) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(sheetContext).height * .72,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ChatSheetHeader(
-          title: title,
-          onClose: () => Navigator.pop(sheetContext),
-        ),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: compactOptions
-                ? const EdgeInsets.fromLTRB(20, 0, 20, 12)
-                : const EdgeInsets.only(bottom: 12),
-            children: [
-              for (final option in options)
-                ListTile(
-                  minTileHeight: compactOptions ? 48 : null,
-                  visualDensity: compactOptions ? VisualDensity.standard : null,
-                  contentPadding: compactOptions
-                      ? const EdgeInsets.symmetric(horizontal: 10)
-                      : null,
-                  shape: compactOptions
-                      ? RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        )
-                      : null,
-                  leading: option.leading,
-                  title: Text(option.label),
-                  trailing: selected == option.value
-                      ? const Icon(Icons.check_rounded, color: socoBlue)
-                      : null,
-                  onTap: () => Navigator.pop(sheetContext, option.value),
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
+  builder: (_) => _ChatChoiceSheet<T>(
+    title: title,
+    options: options,
+    selected: selected,
+    confirmLabel: confirmLabel,
+    createLabel: createLabel,
+    onCreate: onCreate,
   ),
 );
+
+class _ChatChoiceSheet<T> extends StatefulWidget {
+  const _ChatChoiceSheet({
+    required this.title,
+    required this.options,
+    required this.selected,
+    required this.confirmLabel,
+    required this.createLabel,
+    required this.onCreate,
+  });
+
+  final String title;
+  final List<ChatSheetChoice<T>> options;
+  final T? selected;
+  final String? confirmLabel;
+  final String? createLabel;
+  final VoidCallback? onCreate;
+
+  @override
+  State<_ChatChoiceSheet<T>> createState() => _ChatChoiceSheetState<T>();
+}
+
+class _ChatChoiceSheetState<T> extends State<_ChatChoiceSheet<T>> {
+  late T? selected = widget.selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final confirm = widget.confirmLabel;
+    final create = widget.createLabel;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SocoTokens.space4,
+        0,
+        SocoTokens.space4,
+        SocoTokens.space6,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: SocoTokens.section,
+              fontWeight: FontWeight.w700,
+              color: context.sovo.text,
+            ),
+          ),
+          const SizedBox(height: SocoTokens.space3),
+          Flexible(
+            child: SingleChildScrollView(
+              child: SovoCard(
+                child: Column(
+                  children: [
+                    for (final option in widget.options)
+                      ListTile(
+                        minTileHeight: option.leading == null ? 48 : 56,
+                        leading: option.leading,
+                        title: Text(option.label),
+                        trailing: confirm == null
+                            ? const AppIcon(LucideIcons.chevronRight)
+                            : SovoCheckMark(selected: selected == option.value),
+                        onTap: () => confirm == null
+                            ? Navigator.pop(context, option.value)
+                            : setState(() => selected = option.value),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (confirm != null) ...[
+            const SizedBox(height: SocoTokens.space3),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('chat-choice-confirm'),
+                    onPressed: () => Navigator.pop(context, selected),
+                    child: Text(confirm),
+                  ),
+                ),
+                if (create != null) ...[
+                  const SizedBox(width: SocoTokens.space2),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('chat-choice-create'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.sovo.accent,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        widget.onCreate?.call();
+                      },
+                      icon: const AppIcon(
+                        LucideIcons.plus,
+                        size: SocoTokens.iconSm,
+                      ),
+                      label: Text(create),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
