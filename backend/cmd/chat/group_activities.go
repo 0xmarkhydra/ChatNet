@@ -93,8 +93,12 @@ func validGroupActivity(v *newGroupActivity, now func() time.Time) bool {
 	return true
 }
 
-// Lock membership for the whole write, so removing a member cannot race a creation/vote.
+// Lock the parent before membership, matching governance and pin writes.
 func groupActivityMemberTx(ctx context.Context, tx pgx.Tx, conversationID, userID int64) error {
+	var parent int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM conversations WHERE id=$1 AND type='group' FOR SHARE`, conversationID).Scan(&parent); err != nil {
+		return err
+	}
 	var role string
 	return tx.QueryRow(ctx, `SELECT cm.role FROM conversation_members cm
         JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
