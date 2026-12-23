@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -417,6 +418,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         side: BorderSide(color: switchMode ? const Color(0xffbfdbfe) : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
+          fontFamily: kSovoFontFamily,
           fontSize:
               switchMode ||
                   MediaQuery.sizeOf(context).width < 360 ||
@@ -464,7 +466,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           disabledForegroundColor: Colors.white,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: Colors.white,
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: kSovoFontFamily,
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
         ),
         child: Text(title),
       ),
@@ -1012,6 +1018,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     foregroundColor: muted,
                     padding: EdgeInsets.zero,
                     textStyle: const TextStyle(
+                      fontFamily: kSovoFontFamily,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),

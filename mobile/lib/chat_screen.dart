@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/theme/soco_tokens.dart';
@@ -6437,7 +6438,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             onPressed: _pinJumpLoading ? null : () => _jumpToMessage(message),
             style: TextButton.styleFrom(
               foregroundColor: context.sovo.text2,
-              textStyle: const TextStyle(fontSize: 12),
+              textStyle: const TextStyle(
+                fontFamily: kSovoFontFamily,
+                fontSize: 12,
+              ),
             ),
             icon: const AppIcon(LucideIcons.pin, size: 13),
             label: Text(label, textAlign: TextAlign.center),

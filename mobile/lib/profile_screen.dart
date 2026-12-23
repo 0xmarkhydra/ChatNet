@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
+import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
@@ -732,6 +734,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 : _settingsInk(context),
                             shape: const StadiumBorder(),
                             textStyle: const TextStyle(
+                              fontFamily: kSovoFontFamily,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -995,7 +998,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onViewFriend: _openVisitor,
                         ),
                       ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 88)),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: SocoNavClearance.of(context)),
+                      ),
                     ],
                   ),
                 ),
