@@ -1139,6 +1139,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
                 foregroundColor: socoMuted,
                 textStyle: const TextStyle(
+                  fontFamily: 'Be Vietnam Pro',
                   fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w400,
                 ),

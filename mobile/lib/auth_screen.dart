@@ -417,6 +417,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         side: BorderSide(color: switchMode ? const Color(0xffbfdbfe) : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
+          fontFamily: 'Be Vietnam Pro',
           fontSize:
               switchMode ||
                   MediaQuery.sizeOf(context).width < 360 ||
@@ -464,7 +465,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           disabledForegroundColor: Colors.white,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: Colors.white,
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: 'Be Vietnam Pro',
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
         ),
         child: Text(title),
       ),
@@ -1012,6 +1017,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     foregroundColor: muted,
                     padding: EdgeInsets.zero,
                     textStyle: const TextStyle(
+                      fontFamily: 'Be Vietnam Pro',
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),

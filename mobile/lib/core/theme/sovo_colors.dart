@@ -208,3 +208,27 @@ extension SovoThemeX on BuildContext {
   SovoColors get sovo =>
       Theme.of(this).extension<SovoColors>() ?? SovoColors.light;
 }
+
+/// Filter chips: white pill, filled with the primary colour when selected.
+ChipThemeData sovoChipTheme(SovoColors colors) {
+  T when<T>(Set<WidgetState> states, T selected, T normal) =>
+      states.contains(WidgetState.selected) ? selected : normal;
+  return ChipThemeData(
+    color: WidgetStateProperty.resolveWith(
+      (states) => when(states, colors.primary, colors.surface),
+    ),
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(color: when(states, colors.primary, colors.line)),
+    ),
+    shape: const StadiumBorder(),
+    showCheckmark: false,
+    labelStyle: TextStyle(
+      fontFamily: 'Be Vietnam Pro',
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: WidgetStateColor.resolveWith(
+        (states) => when(states, Colors.white, colors.text),
+      ),
+    ),
+  );
+}

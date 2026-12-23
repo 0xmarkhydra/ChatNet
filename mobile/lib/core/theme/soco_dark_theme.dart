@@ -68,6 +68,7 @@ ThemeData buildSocoDarkTheme({
       showDragHandle: true,
     ),
     dividerTheme: const DividerThemeData(color: SocoDarkColors.line),
+    chipTheme: sovoChipTheme(SovoColors.dark),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: SocoDarkColors.surfaceSoft,

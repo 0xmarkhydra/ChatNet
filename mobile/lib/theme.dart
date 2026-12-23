@@ -146,6 +146,7 @@ ThemeData buildSocoTheme({
       },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    chipTheme: sovoChipTheme(SovoColors.light),
     // The outline token is a hairline, too faint for the "off" switch.
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(

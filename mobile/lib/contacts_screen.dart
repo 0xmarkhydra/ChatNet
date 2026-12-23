@@ -2404,6 +2404,10 @@ ButtonStyle _contactActionStyle({bool secondary = false}) =>
       minimumSize: const Size(44, 44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+      textStyle: const TextStyle(
+        fontFamily: 'Be Vietnam Pro',
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     );

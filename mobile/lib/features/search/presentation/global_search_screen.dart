@@ -359,7 +359,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       backgroundColor: socoBlue,
       minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+      textStyle: const TextStyle(
+        fontFamily: 'Be Vietnam Pro',
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+      ),
     ),
     child: Text(text),
   );

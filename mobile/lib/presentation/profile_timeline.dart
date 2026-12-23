@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/theme/soco_tokens.dart';
 import '../core/widgets/app_icon.dart';
+import '../core/widgets/sovo_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../localization.dart';
@@ -136,8 +138,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         posts = append ? [...posts, ...fresh] : fresh;
         hasMore = result.length == pageSize && fresh.isNotEmpty;
       });
-    } catch (cause) {
-      if (current()) setState(() => error = 'Không tải được bài viết: $cause');
+    } catch (_) {
+      if (current()) {
+        setState(() => error = tr(context, 'profile.postsFailed'));
+      }
     } finally {
       if (current()) {
         setState(() {
@@ -157,58 +161,43 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       )
       .toList();
 
-  List<(int, Json)> get media => [
+  List<(Json, Json)> get media => [
     for (final post in visiblePosts)
       for (final item in objects(post['attachments']))
         if (item['kind'] == tab &&
             (item['url']?.toString().isNotEmpty ?? false))
-          ((post['id'] as num).toInt(), item),
+          (post, item),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      ('posts', _label(context, 'discover.posts', 'Bài viết')),
-      ('image', _label(context, 'common.photos', 'Ảnh')),
-      ('video', _label(context, 'common.ui.video', 'Video')),
-    ];
+    final sovo = context.sovo;
     return Container(
       key: const ValueKey('profile-timeline'),
-      color: Theme.of(context).brightness == Brightness.dark
-          ? Theme.of(context).scaffoldBackgroundColor
-          : Colors.white,
+      color: sovo.bg,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!widget.savedOnly && widget.selectedTab == null)
-            Row(
+            Wrap(
+              spacing: SocoTokens.space2,
               children: [
-                for (final item in items)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: TextButton(
-                      key: ValueKey('profile-tab-${item.$1}'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                        backgroundColor: tab == item.$1
-                            ? const Color(0xFFE2ECFF)
-                            : Colors.transparent,
-                        foregroundColor: tab == item.$1 ? socoBlue : socoNavy,
-                        shape: const StadiumBorder(),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      onPressed: () {
-                        if (_tab == item.$1) return;
-                        widget.onSearchScopeChanged?.call();
-                        setState(() => _tab = item.$1);
-                      },
-                      child: Text(item.$2),
-                    ),
+                for (final (id, label) in [
+                  ('posts', 'profile.posts'),
+                  ('image', 'profile.photos'),
+                  ('video', 'profile.videos'),
+                ])
+                  ChoiceChip(
+                    key: ValueKey('profile-tab-$id'),
+                    label: Text(tr(context, label)),
+                    selected: tab == id,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: (_) {
+                      if (_tab == id) return;
+                      widget.onSearchScopeChanged?.call();
+                      setState(() => _tab = id);
+                    },
                   ),
               ],
             ),
@@ -220,50 +209,32 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 widget.workplace,
                 widget.school,
               ].any((value) => value.trim().isNotEmpty)) ...[
-                Container(
+                SovoCard(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? const Color(0xFF121B30)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF23314E)
-                          : socoLine,
-                    ),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _label(
-                          context,
-                          'profile.personalInfo',
-                          'Chi tiết cá nhân',
-                        ),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                      _title(context, 'profile.personalInfo'),
                       const SizedBox(height: 6),
-                      for (final detail in [
-                        (Icons.location_on_outlined, widget.city),
-                        (Icons.work_outline, widget.workplace),
-                        (Icons.school_outlined, widget.school),
+                      for (final (icon, value) in [
+                        (LucideIcons.mapPin, widget.city),
+                        (LucideIcons.briefcase, widget.workplace),
+                        (LucideIcons.graduationCap, widget.school),
                       ])
-                        if (detail.$2.trim().isNotEmpty)
+                        if (value.trim().isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
                               children: [
-                                Icon(detail.$1, color: socoMuted, size: 18),
+                                AppIcon(icon, color: sovo.text2, size: 18),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    detail.$2,
-                                    style: const TextStyle(fontSize: 14),
+                                    value,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: sovo.text,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -277,32 +248,12 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
               if (widget.friends.isNotEmpty) ...[
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        tr(context, 'nav.contacts'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _title(context, 'nav.contacts')),
                     TextButton(
                       key: const ValueKey('profile-open-contacts'),
                       onPressed: widget.onOpenContacts,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: Text(
-                        _label(context, 'common.seeAll', 'Xem tất cả'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? const Color(0xFF7DD3FC)
-                              : socoBlue,
-                        ),
-                      ),
+                      style: TextButton.styleFrom(foregroundColor: sovo.accent),
+                      child: Text(tr(context, 'explore.viewAll')),
                     ),
                   ],
                 ),
@@ -327,13 +278,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                     padding: const EdgeInsets.all(2),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color:
-                                            Theme.of(context).brightness ==
-                                                Brightness.dark
-                                            ? const Color(0xFF2D3F63)
-                                            : socoLine,
-                                      ),
+                                      border: Border.all(color: sovo.line),
                                     ),
                                     child: UserAvatar(
                                       name:
@@ -357,9 +302,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                   maxLines: 1,
                                   textAlign: TextAlign.center,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
+                                  style: TextStyle(
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w600,
+                                    color: sovo.text,
                                   ),
                                 ),
                               ],
@@ -375,108 +321,80 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
               ],
               if (widget.highlights != null) widget.highlights!,
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF121B30)
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? const Color(0xFF23314E)
-                        : socoLine,
-                  ),
-                ),
-                child: Column(
+              SovoCard(
+                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        UserAvatar(
-                          name: widget.displayName,
-                          username: widget.username,
-                          size: 38,
-                          circular: true,
-                          fetchProfileImage: !widget.api.isDemo,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const ValueKey('profile-new-post'),
-                            onPressed: widget.onCreatePost,
-                            style: OutlinedButton.styleFrom(
-                              alignment: Alignment.centerLeft,
-                              backgroundColor:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? const Color(0xFF0B1224)
-                                  : Colors.transparent,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                              side: BorderSide(
-                                color:
-                                    Theme.of(context).brightness ==
-                                        Brightness.dark
-                                    ? const Color(0xFF23314E)
-                                    : Theme.of(
-                                        context,
-                                      ).colorScheme.outlineVariant,
-                              ),
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Text(tr(context, 'feed.threadPrompt')),
-                          ),
-                        ),
-                      ],
+                    UserAvatar(
+                      name: widget.displayName,
+                      username: widget.username,
+                      size: 36,
+                      circular: true,
+                      fetchProfileImage: !widget.api.isDemo,
                     ),
-                    const SizedBox(height: 4),
-                    OverflowBar(
-                      alignment: MainAxisAlignment.spaceEvenly,
-                      overflowAlignment: OverflowBarAlignment.center,
-                      overflowSpacing: 4,
-                      children: [
-                        TextButton.icon(
-                          onPressed: widget.onCreatePost,
-                          icon: const Icon(Icons.image_outlined, size: 18),
-                          label: Text(_label(context, 'common.photos', 'Ảnh')),
+                    Expanded(
+                      child: TextButton(
+                        key: const ValueKey('profile-new-post'),
+                        onPressed: widget.onCreatePost,
+                        style: TextButton.styleFrom(
+                          alignment: AlignmentDirectional.centerStart,
+                          minimumSize: const Size(0, SocoTokens.touch),
+                          foregroundColor: sovo.text2,
                         ),
-                        TextButton.icon(
-                          onPressed: widget.onCreateStory,
-                          icon: const Icon(Icons.add_circle_outline, size: 18),
-                          label: Text(tr(context, 'feed.createStory')),
-                        ),
-                      ],
+                        child: Text(tr(context, 'feed.threadPrompt')),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr(context, 'profile.photos'),
+                      onPressed: widget.onCreatePost,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: sovo.accent,
+                      ),
+                      icon: const AppIcon(LucideIcons.image),
+                    ),
+                    IconButton(
+                      tooltip: tr(context, 'feed.createStory'),
+                      onPressed: widget.onCreateStory,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: sovo.accent,
+                      ),
+                      icon: const AppIcon(LucideIcons.circlePlus),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
             ] else
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _label(context, 'profile.savedPosts', 'Bài viết đã lưu'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+              Padding(
+                padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+                child: Row(
+                  children: [
+                    AppIcon(
+                      LucideIcons.lock,
+                      size: SocoTokens.iconSm,
+                      color: sovo.text2,
+                    ),
+                    const SizedBox(width: SocoTokens.space2),
+                    Expanded(
+                      child: Text(
+                        tr(context, 'profile.savedPrivate'),
+                        style: TextStyle(
+                          fontSize: SocoTokens.label,
+                          color: sovo.text2,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             if (loading) const Center(child: CircularProgressIndicator()),
             if (error.isNotEmpty)
-              Text(error, style: const TextStyle(color: Colors.red)),
+              Text(error, style: TextStyle(color: sovo.text2)),
             if (!loading && visiblePosts.isEmpty && error.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 18),
-                child: Text(
-                  widget.savedOnly
-                      ? 'Chưa có bài viết đã lưu.'
-                      : 'Bạn chưa có bài viết nào.',
-                ),
+              _empty(
+                widget.savedOnly ? 'profile.savedEmpty' : 'profile.postsEmpty',
               ),
             for (final post in visiblePosts)
               if (widget.savedOnly && widget.onOpenPost != null)
@@ -486,10 +404,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   key: ValueKey('profile-post-${post['id']}'),
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 10),
-                  color: Theme.of(context).colorScheme.surface,
+                  color: sovo.surface,
                   shape: RoundedRectangleBorder(
-                    side: const BorderSide(color: socoLine),
-                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: sovo.line),
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -512,6 +430,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                     post['author']?.toString() ??
                                     widget.username,
                                 size: 38,
+                                circular: true,
                                 fetchProfileImage: !widget.api.isDemo,
                               ),
                               const SizedBox(width: 10),
@@ -523,24 +442,22 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                       post['authorDisplayName']?.toString() ??
                                           post['author']?.toString() ??
                                           widget.displayName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
+                                      style: TextStyle(
+                                        color: sovo.text,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     Text(
                                       displayDateTime(post['createdAt']),
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: socoMuted,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: sovo.text2,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(
-                                Icons.more_horiz_rounded,
-                                color: socoMuted,
-                              ),
+                              AppIcon(LucideIcons.ellipsis, color: sovo.text2),
                             ],
                           ),
                           if ((post['content']?.toString() ?? '')
@@ -562,33 +479,25 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                               ),
                             ),
                           const SizedBox(height: 12),
-                          const Divider(height: 1),
-                          const SizedBox(height: 8),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            spacing: SocoTokens.space5,
                             children: [
                               _metric(
-                                post['liked'] == true ||
-                                        (post['myReaction']
-                                                ?.toString()
-                                                .isNotEmpty ??
-                                            false)
-                                    ? Icons.favorite_rounded
-                                    : Icons.favorite_border_rounded,
+                                LucideIcons.heart,
                                 post['likes'],
-                                color: post['liked'] == true
-                                    ? Colors.red
-                                    : socoMuted,
+                                active:
+                                    post['liked'] == true ||
+                                    (post['myReaction']
+                                            ?.toString()
+                                            .isNotEmpty ??
+                                        false),
                               ),
                               _metric(
-                                Icons.mode_comment_outlined,
+                                LucideIcons.messageCircle,
                                 post['commentCount'] ??
                                     objects(post['comments']).length,
                               ),
-                              _metric(
-                                Icons.repeat_rounded,
-                                post['repostCount'],
-                              ),
+                              _metric(LucideIcons.repeat2, post['repostCount']),
                             ],
                           ),
                         ],
@@ -597,59 +506,132 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   ),
                 ),
           ] else if (tab == 'image' || tab == 'video') ...[
-            Text(
-              tab == 'image' ? 'Ảnh' : 'Video',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
             if (media.isEmpty)
-              const Text('Chưa có ảnh hoặc video trong các bài viết đã tải.')
+              _empty(
+                tab == 'image' ? 'profile.photosEmpty' : 'profile.videosEmpty',
+              )
             else
-              GridView.builder(
-                key: const ValueKey('profile-media-grid'),
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: media.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
-                ),
-                itemBuilder: (ctx, index) {
-                  final item = media[index];
-                  return InkWell(
-                    onTap: widget.onOpenPost == null
-                        ? null
-                        : () => widget.onOpenPost!(item.$1),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: item.$2['kind'] == 'image'
-                          ? FeedAttachmentImage(
-                              attachment: item.$2,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const Icon(Icons.broken_image_outlined),
-                            )
-                          : const ColoredBox(
-                              color: socoSoftBlue,
-                              child: Center(
-                                child: Icon(Icons.play_arrow_rounded),
-                              ),
-                            ),
-                    ),
-                  );
-                },
-              ),
+              ..._mediaByMonth(context),
           ],
           if ((tab == 'posts' || tab == 'image' || tab == 'video') && hasMore)
             TextButton(
               key: const ValueKey('profile-more-posts'),
               onPressed: loadingMore ? null : () => _load(append: true),
-              child: Text(loadingMore ? 'Đang tải...' : 'Tải thêm bài viết'),
+              child: Text(tr(context, 'profile.loadMorePosts')),
             ),
         ],
       ),
     );
+  }
+
+  Widget _title(BuildContext context, String key) => Text(
+    tr(context, key),
+    style: TextStyle(
+      fontSize: SocoTokens.subtitle,
+      fontWeight: FontWeight.w700,
+      color: context.sovo.text,
+    ),
+  );
+
+  Widget _empty(String key) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: SocoTokens.space5),
+    child: Text(
+      tr(context, key),
+      textAlign: TextAlign.center,
+      style: TextStyle(color: context.sovo.text2),
+    ),
+  );
+
+  Widget _image(Json item, {BoxFit fit = BoxFit.cover}) => FeedAttachmentImage(
+    attachment: item,
+    fit: fit,
+    errorBuilder: (context, _, _) => ColoredBox(
+      color: context.sovo.surface2,
+      child: Center(
+        child: AppIcon(LucideIcons.imageOff, color: context.sovo.text3),
+      ),
+    ),
+  );
+
+  Widget _videoTile() => ColoredBox(
+    color: context.sovo.surface2,
+    child: Center(
+      child: AppIcon(
+        LucideIcons.circlePlay,
+        size: 36,
+        color: context.sovo.accent,
+      ),
+    ),
+  );
+
+  /// Photos in a three-column grid per month; videos in two tall columns.
+  List<Widget> _mediaByMonth(BuildContext context) {
+    final photos = tab == 'image';
+    final groups = <String, List<(Json, Json)>>{};
+    for (final entry in media) {
+      final date = DateTime.tryParse(
+        entry.$1['createdAt']?.toString() ?? '',
+      )?.toLocal();
+      final month = !photos || date == null
+          ? ''
+          : MaterialLocalizations.of(context).formatMonthYear(date);
+      (groups[month] ??= []).add(entry);
+    }
+    return [
+      for (final (index, group) in groups.entries.indexed) ...[
+        if (group.key.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SocoTokens.space2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    group.key,
+                    style: TextStyle(
+                      fontSize: SocoTokens.subtitle,
+                      fontWeight: FontWeight.w700,
+                      color: context.sovo.text,
+                    ),
+                  ),
+                ),
+                Text(
+                  tr(
+                    context,
+                    'profile.photoCount',
+                  ).replaceAll('{count}', '${group.value.length}'),
+                  style: TextStyle(
+                    fontSize: SocoTokens.label,
+                    fontWeight: FontWeight.w600,
+                    color: context.sovo.accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        GridView.count(
+          key: index == 0 ? const ValueKey('profile-media-grid') : null,
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: SocoTokens.space4),
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: photos ? 3 : 2,
+          childAspectRatio: photos ? 1 : .8,
+          mainAxisSpacing: photos ? SocoTokens.space1 : SocoTokens.space2,
+          crossAxisSpacing: photos ? SocoTokens.space1 : SocoTokens.space2,
+          children: [
+            for (final (post, item) in group.value)
+              InkWell(
+                onTap: widget.onOpenPost == null
+                    ? null
+                    : () => widget.onOpenPost!((post['id'] as num).toInt()),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                  child: photos ? _image(item) : _videoTile(),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ];
   }
 
   Widget _savedPostRow(Json post, ValueChanged<int> onOpenPost) {
@@ -670,26 +652,19 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
           (item['url']?.toString().isNotEmpty ?? false),
       orElse: () => const <String, dynamic>{},
     );
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final sovo = context.sovo;
     final fallback = ColoredBox(
-      color: dark ? colors.surfaceContainer : socoSoftBlue,
-      child: Center(
-        child: AppIcon(
-          LucideIcons.bookmark,
-          color: dark ? colors.secondary : socoBlue,
-        ),
-      ),
+      color: sovo.primarySoft,
+      child: Center(child: AppIcon(LucideIcons.bookmark, color: sovo.accent)),
     );
 
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      color: dark ? colors.surface : Colors.white,
+      color: sovo.surface,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: dark ? colors.outlineVariant : socoLine),
-        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: sovo.line),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -720,24 +695,19 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      content.isEmpty
-                          ? _label(context, 'discover.posts', 'Bài viết')
-                          : content,
+                      content.isEmpty ? tr(context, 'profile.posts') : content,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: dark ? colors.onSurface : socoNavy,
+                        fontWeight: FontWeight.w600,
+                        color: sovo.text,
                       ),
                     ),
                     Text(
                       author,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: dark ? colors.onSurfaceVariant : socoMuted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: sovo.text2),
                     ),
                   ],
                 ),
@@ -749,45 +719,30 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     );
   }
 
-  String _label(BuildContext context, String key, String fallback) {
-    final value = tr(context, key);
-    return value == key ? fallback : value;
-  }
-
-  Widget _metric(IconData icon, Object? value, {Color color = socoMuted}) {
+  Widget _metric(IconData icon, Object? value, {bool active = false}) {
     final count = value is num ? value.toInt() : 0;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 22, color: color),
-        if (count > 0) ...[const SizedBox(width: 4), Text('$count')],
+        AppIcon(
+          icon,
+          size: SocoTokens.iconMd,
+          color: active ? context.sovo.like : context.sovo.text2,
+        ),
+        if (count > 0) ...[
+          const SizedBox(width: 4),
+          Text('$count', style: TextStyle(color: context.sovo.text2)),
+        ],
       ],
     );
   }
 
   Widget _postMedia(List<Json> items) {
     Widget image(Json item, BoxFit fit) => ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
       child: item['kind'] == 'image'
-          ? FeedAttachmentImage(
-              attachment: item,
-              fit: fit,
-              errorBuilder: (_, _, _) => const SizedBox(
-                height: 120,
-                child: Center(
-                  child: Icon(Icons.broken_image_outlined, color: socoMuted),
-                ),
-              ),
-            )
-          : const SizedBox(
-              height: 160,
-              child: ColoredBox(
-                color: socoSoftBlue,
-                child: Center(
-                  child: Icon(Icons.play_circle_outline_rounded, size: 40),
-                ),
-              ),
-            ),
+          ? _image(item, fit: fit)
+          : SizedBox(height: 160, child: _videoTile()),
     );
     if (items.length == 1) {
       return ConstrainedBox(

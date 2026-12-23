@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import 'travel_badge_models.dart';
+import 'widgets/badge_sky_hero.dart';
 
 /// Page 07b (BG-02, LAYERS-01): 5-layer animated/configurable travel badge view.
 class TravelBadgeLayeredView extends StatelessWidget {
@@ -97,7 +102,7 @@ class TravelBadgeLayeredView extends StatelessWidget {
   }
 }
 
-/// Page 07b (BG-02): Detail screen with 5-layer switches & XP meter.
+/// Page 07b (BG-02): Detail screen with 5-layer switches.
 class TravelBadgeDetailScreen extends StatefulWidget {
   const TravelBadgeDetailScreen({
     super.key,
@@ -120,264 +125,155 @@ class _TravelBadgeDetailScreenState extends State<TravelBadgeDetailScreen> {
     final meta = widget.meta;
     showDialog<void>(
       context: context,
-      barrierColor: const Color(0xCC080D1A),
-      builder: (dialogContext) => Dialog(
-        backgroundColor: const Color(0xFF121B30),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
-          side: BorderSide(color: meta.rarity.color),
-        ),
-        child: Padding(
-          key: const ValueKey('badge-unlock-modal'),
-          padding: const EdgeInsets.all(SocoTokens.space5),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TravelBadgeLayeredView(
-                meta: meta,
-                layers: const TravelBadgeLayers(),
-                earned: true,
-                size: 144,
-              ),
-              const SizedBox(height: SocoTokens.space3),
-              Text(
-                tr(dialogContext, 'travel.unlockModalTitle'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: SocoTokens.section,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+      useSafeArea: false,
+      builder: (dialogContext) => Dialog.fullscreen(
+        key: const ValueKey('badge-unlock-modal'),
+        backgroundColor: const Color(0xFF141A5C),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const SkyBackdrop(scene: SkyScene.explore, waveHeight: 0),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(SocoTokens.space4),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              TravelBadgeLayeredView(
+                                meta: meta,
+                                layers: const TravelBadgeLayers(),
+                                earned: true,
+                                size: 184,
+                              ),
+                              const SizedBox(height: SocoTokens.space5),
+                              Text(
+                                tr(dialogContext, 'travel.unlockModalTitle'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w700,
+                                  color: SkyColors.ink,
+                                ),
+                              ),
+                              const SizedBox(height: SocoTokens.space2),
+                              Text(
+                                _caption(dialogContext),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: SocoTokens.label,
+                                  color: SkyColors.inkSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(SocoTokens.touch),
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF1D4ED8),
+                      ),
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: Text(tr(dialogContext, 'common.close')),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Lv.${meta.rarity.level} · ${tr(dialogContext, meta.rarity.labelKey)}',
-                style: TextStyle(
-                  fontSize: SocoTokens.label,
-                  fontWeight: FontWeight.w700,
-                  color: meta.rarity.color,
-                ),
-              ),
-              const SizedBox(height: SocoTokens.space4),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(SocoTokens.touch),
-                ),
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(tr(dialogContext, 'common.close')),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
+  String _caption(BuildContext context) =>
+      'Lv.${widget.meta.rarity.level} · ${tr(context, widget.meta.rarity.labelKey)}';
+
+  void _setLayers(TravelBadgeLayers layers) => setState(() => _layers = layers);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final meta = widget.meta;
-    final xpCurrent = widget.earned
-        ? meta.xpTarget
-        : (meta.xpTarget * 0.4).round();
-    final progress = (xpCurrent / meta.xpTarget).clamp(0.0, 1.0);
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'travel.badgeDetails'),
+        bodyHeight: 236,
+        body: BadgeSkyHero(
+          art: TravelBadgeLayeredView(
+            meta: meta,
+            layers: _layers,
+            earned: widget.earned,
+            size: 144,
+          ),
+          title: tr(context, 'travel.${meta.id}'),
+          caption: _caption(context),
+        ),
+      ),
       body: SafeArea(
-        child: Column(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(SocoTokens.space4),
           children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space2,
+            SovoSectionTitle(tr(context, 'travel.layersTitle')),
+            SovoCard(
+              child: Column(
+                children: [
+                  for (final (id, value, change) in [
+                    (
+                      'backdrop',
+                      _layers.backdrop,
+                      (bool v) => _setLayers(_layers.copyWith(backdrop: v)),
+                    ),
+                    (
+                      'emblem',
+                      _layers.emblem,
+                      (bool v) => _setLayers(_layers.copyWith(emblem: v)),
+                    ),
+                    (
+                      'frame',
+                      _layers.frame,
+                      (bool v) => _setLayers(_layers.copyWith(frame: v)),
+                    ),
+                    (
+                      'aura',
+                      _layers.aura,
+                      (bool v) => _setLayers(_layers.copyWith(aura: v)),
+                    ),
+                    (
+                      'sparkles',
+                      _layers.sparkles,
+                      (bool v) => _setLayers(_layers.copyWith(sparkles: v)),
+                    ),
+                  ])
+                    SwitchListTile.adaptive(
+                      key: ValueKey('badge-layer-$id'),
+                      value: value,
+                      onChanged: change,
+                      title: Text(tr(context, 'travel.layer.$id')),
+                    ),
+                ],
               ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant),
+            ),
+            if (widget.earned) ...[
+              const SizedBox(height: SocoTokens.space4),
+              FilledButton.icon(
+                key: const ValueKey('badge-preview-unlock'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(SocoTokens.touch),
                 ),
+                onPressed: _showUnlockModal,
+                icon: const AppIcon(LucideIcons.sparkles, size: 18),
+                label: Text(tr(context, 'travel.previewUnlock')),
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(SocoTokens.touch),
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-                  ),
-                  const SizedBox(width: SocoTokens.space2),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'travel.badgeDetails'),
-                      style: TextStyle(
-                        fontSize: SocoTokens.subtitle,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(SocoTokens.space4),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(SocoTokens.space5),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
-                      border: Border.all(
-                        color: meta.rarity.color.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        TravelBadgeLayeredView(
-                          meta: meta,
-                          layers: _layers,
-                          earned: widget.earned,
-                          size: 148,
-                        ),
-                        const SizedBox(height: SocoTokens.space3),
-                        Text(
-                          tr(context, 'travel.${meta.id}'),
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: meta.rarity.color.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusFull,
-                            ),
-                          ),
-                          child: Text(
-                            'Lv.${meta.rarity.level} · ${tr(context, meta.rarity.labelKey)}',
-                            style: TextStyle(
-                              fontSize: SocoTokens.caption,
-                              fontWeight: FontWeight.w700,
-                              color: meta.rarity.color,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: SocoTokens.space4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  SocoTokens.radiusFull,
-                                ),
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  minHeight: 8,
-                                  color: meta.rarity.color,
-                                  backgroundColor: colors.outlineVariant,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '$xpCurrent/${meta.xpTarget} XP',
-                              style: TextStyle(
-                                fontSize: SocoTokens.caption,
-                                fontWeight: FontWeight.w700,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: SocoTokens.space4),
-                  Text(
-                    tr(context, 'travel.layersTitle'),
-                    style: TextStyle(
-                      fontSize: SocoTokens.caption,
-                      fontWeight: FontWeight.w700,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: SocoTokens.space2),
-                  Material(
-                    color: colors.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-                      side: BorderSide(color: colors.outlineVariant),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        SwitchListTile.adaptive(
-                          key: const ValueKey('badge-layer-backdrop'),
-                          value: _layers.backdrop,
-                          onChanged: (v) => setState(
-                            () => _layers = _layers.copyWith(backdrop: v),
-                          ),
-                          title: Text(tr(context, 'travel.layer.backdrop')),
-                        ),
-                        SwitchListTile.adaptive(
-                          key: const ValueKey('badge-layer-emblem'),
-                          value: _layers.emblem,
-                          onChanged: (v) => setState(
-                            () => _layers = _layers.copyWith(emblem: v),
-                          ),
-                          title: Text(tr(context, 'travel.layer.emblem')),
-                        ),
-                        SwitchListTile.adaptive(
-                          key: const ValueKey('badge-layer-frame'),
-                          value: _layers.frame,
-                          onChanged: (v) => setState(
-                            () => _layers = _layers.copyWith(frame: v),
-                          ),
-                          title: Text(tr(context, 'travel.layer.frame')),
-                        ),
-                        SwitchListTile.adaptive(
-                          key: const ValueKey('badge-layer-aura'),
-                          value: _layers.aura,
-                          onChanged: (v) => setState(
-                            () => _layers = _layers.copyWith(aura: v),
-                          ),
-                          title: Text(tr(context, 'travel.layer.aura')),
-                        ),
-                        SwitchListTile.adaptive(
-                          key: const ValueKey('badge-layer-sparkles'),
-                          value: _layers.sparkles,
-                          onChanged: (v) => setState(
-                            () => _layers = _layers.copyWith(sparkles: v),
-                          ),
-                          title: Text(tr(context, 'travel.layer.sparkles')),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.earned) ...[
-                    const SizedBox(height: SocoTokens.space4),
-                    FilledButton.icon(
-                      key: const ValueKey('badge-preview-unlock'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(SocoTokens.touch),
-                      ),
-                      onPressed: _showUnlockModal,
-                      icon: const AppIcon(LucideIcons.sparkles, size: 18),
-                      label: Text(tr(context, 'travel.previewUnlock')),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            ],
           ],
         ),
       ),

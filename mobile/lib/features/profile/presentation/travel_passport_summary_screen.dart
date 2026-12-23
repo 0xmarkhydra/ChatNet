@@ -7,6 +7,7 @@ import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../travel/presentation/travel_hub_screen.dart';
 import '../data/travel_passport_themes.dart';
@@ -61,199 +62,151 @@ class _TravelPassportSummaryScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    return Scaffold(
-      key: const ValueKey('travel-passport-summary'),
-      backgroundColor: context.sovo.bg,
-      appBar: SkyAppBar(
-        scene: SkyScene.feed,
-        title: tr(context, 'profile.travelPassport'),
-        actions: [
-          IconButton(
-            key: const ValueKey('passport-theme-open'),
-            tooltip: 'Theme thẻ Passport',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => showTravelPassportThemeSheet(context, widget.api),
-            icon: AppIcon(
-              LucideIcons.palette,
-              size: 18,
-              color: dark ? SocoDarkColors.accentText : colors.primary,
+  Widget build(BuildContext context) => FutureBuilder<_TravelCounts?>(
+    future: _summary,
+    builder: (context, snapshot) {
+      final ready = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data
+          : null;
+      // Short screens scroll the passport with the page.
+      final onScene = ready != null && MediaQuery.sizeOf(context).height >= 600;
+      return Scaffold(
+        key: const ValueKey('travel-passport-summary'),
+        backgroundColor: context.sovo.bg,
+        appBar: SkyAppBar(
+          scene: SkyScene.feed,
+          title: tr(context, 'profile.travelPassport'),
+          subtitle: tr(context, 'feed.postCompose.private'),
+          actions: [
+            IconButton(
+              key: const ValueKey('passport-theme-open'),
+              tooltip: tr(context, 'travel.passportTheme'),
+              onPressed: () =>
+                  showTravelPassportThemeSheet(context, widget.api),
+              icon: const AppIcon(LucideIcons.palette),
             ),
-          ),
-          if (MediaQuery.sizeOf(context).width >= 340 &&
-              MediaQuery.textScalerOf(context).scale(14) < 19)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? SocoDarkColors.surfaceSoft
-                        : colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
-                    border: Border.all(
-                      color: dark ? SocoDarkColors.line : colors.outlineVariant,
+          ],
+          bodyHeight: !onScene ? 0 : (ready.hasGeography ? 186 : 92),
+          body: onScene
+              ? SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: _passportBookletHero(context, ready),
+                )
+              : null,
+        ),
+        body: SafeArea(
+          top: false,
+          child: _body(context, snapshot, showHero: !onScene),
+        ),
+      );
+    },
+  );
+
+  Widget _body(
+    BuildContext context,
+    AsyncSnapshot<_TravelCounts?> snapshot, {
+    required bool showHero,
+  }) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final summary = snapshot.data;
+    if (summary == null) {
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr(context, 'travel.summaryUnavailable'),
+                      textAlign: TextAlign.center,
                     ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppIcon(
-                          LucideIcons.lock,
-                          size: 12,
-                          color: dark
-                              ? SocoDarkColors.accentText
-                              : colors.primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          tr(context, 'feed.postCompose.private'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: dark
-                                ? SocoDarkColors.accentText
-                                : colors.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Tooltip(
-                message: tr(context, 'feed.postCompose.private'),
-                child: AppIcon(
-                  LucideIcons.lock,
-                  size: 16,
-                  color: dark ? SocoDarkColors.accentText : colors.primary,
-                ),
-              ),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: FutureBuilder<_TravelCounts?>(
-          future: _summary,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final summary = snapshot.data;
-            if (summary == null) {
-              return LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              tr(context, 'travel.summaryUnavailable'),
-                              textAlign: TextAlign.center,
-                            ),
-                            if (snapshot.hasError) ...[
-                              const SizedBox(height: 12),
-                              OutlinedButton(
-                                onPressed: _retry,
-                                child: Text(tr(context, 'common.retry')),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-              children: [
-                _passportBookletHero(context, summary),
-                if (summary.earned != null) ...[
-                  const SizedBox(height: 14),
-                  _underlineTabs(context, summary.badges!),
-                ],
-                const SizedBox(height: 14),
-                if (_showBadges && summary.earned != null)
-                  TravelBadgeGallery(
-                    earned: summary.earned!,
-                    levels: summary.levels,
-                    preview:
-                        widget.api.isDemo &&
-                        widget.api.user['demoPassport'] != null,
-                  )
-                else ...[
-                  if (summary.partial)
-                    _statusBanner(
-                      context,
-                      LucideIcons.info,
-                      tr(context, 'travel.summaryPartial'),
-                    ),
-                  if (!summary.hasGeography)
-                    _statusBanner(
-                      context,
-                      LucideIcons.globe,
-                      tr(context, 'travel.geographyUnavailable'),
-                    ),
-                  if (summary.current case final trip?) ...[
-                    _currentTripCard(context, trip),
-                    const SizedBox(height: 12),
-                  ],
-                  if (summary.trips != null || summary.badges != null) ...[
-                    _statsCard(context, summary),
-                    const SizedBox(height: 12),
-                  ],
-                  if (summary.earned != null && summary.earned!.isNotEmpty) ...[
-                    _badgesPreviewCard(context, summary.earned!),
-                    const SizedBox(height: 12),
-                  ],
-                  _travelHubEntryCard(context, summary.current),
-                  const SizedBox(height: 14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppIcon(
-                        LucideIcons.shieldCheck,
-                        size: 16,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr(context, 'travel.readOnly'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
+                    if (snapshot.hasError) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: _retry,
+                        child: Text(tr(context, 'common.retry')),
                       ),
                     ],
-                  ),
-                ],
-              ],
-            );
-          },
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+      children: [
+        if (showHero) _passportBookletHero(context, summary),
+        if (summary.earned != null) ...[
+          if (showHero) const SizedBox(height: 14),
+          _tabs(context, summary.badges!),
+        ],
+        const SizedBox(height: 14),
+        if (_showBadges && summary.earned != null)
+          TravelBadgeGallery(
+            earned: summary.earned!,
+            levels: summary.levels,
+            preview:
+                widget.api.isDemo && widget.api.user['demoPassport'] != null,
+          )
+        else ...[
+          if (summary.partial)
+            _statusBanner(
+              context,
+              LucideIcons.info,
+              tr(context, 'travel.summaryPartial'),
+            ),
+          if (!summary.hasGeography)
+            _statusBanner(
+              context,
+              LucideIcons.globe,
+              tr(context, 'travel.geographyUnavailable'),
+            ),
+          if (summary.total case final total? when total > 0) ...[
+            _progressCard(context, summary.provinces!, total),
+            const SizedBox(height: 12),
+          ],
+          if (summary.current case final trip?) ...[
+            _currentTripCard(context, trip),
+            const SizedBox(height: 12),
+          ],
+          if (summary.trips != null || summary.badges != null) ...[
+            _statsCard(context, summary),
+            const SizedBox(height: 12),
+          ],
+          if (summary.earned != null && summary.earned!.isNotEmpty) ...[
+            _badgesPreviewCard(context, summary.earned!),
+            const SizedBox(height: 12),
+          ],
+          _travelHubEntryCard(context, summary.current),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppIcon(
+                LucideIcons.shieldCheck,
+                size: 16,
+                color: context.sovo.text2,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr(context, 'travel.readOnly'),
+                  style: TextStyle(fontSize: 12, color: context.sovo.text2),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -268,11 +221,6 @@ class _TravelPassportSummaryScreenState
         : (summary.total == null
               ? '${summary.provinces}'
               : '${summary.provinces} / ${summary.total}');
-    final progress =
-        summary.provinces != null && summary.total != null && summary.total! > 0
-        ? (summary.provinces! / summary.total!).clamp(0.0, 1.0)
-        : null;
-    final pct = progress == null ? null : '${(progress * 100).round()}%';
     return ValueListenableBuilder<String>(
       valueListenable: passportThemeNotifier,
       builder: (context, themeId, _) {
@@ -344,14 +292,14 @@ class _TravelPassportSummaryScreenState
                         Expanded(
                           child: Text(
                             asset == null
-                                ? 'SOVO DIGITAL PASSPORT'
+                                ? 'SOVO PASSPORT'
                                 : 'SOVO PASSPORT · ${theme.name.toUpperCase()}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: 0.7,
                             ),
                           ),
@@ -364,7 +312,7 @@ class _TravelPassportSummaryScreenState
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -379,8 +327,7 @@ class _TravelPassportSummaryScreenState
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (summary.hasGeography) ...[
@@ -388,7 +335,7 @@ class _TravelPassportSummaryScreenState
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final stack =
-                              constraints.maxWidth < 260 ||
+                              constraints.maxWidth < 220 ||
                               MediaQuery.textScalerOf(context).scale(14) >= 22;
                           final provinceTile = summary.provinces == null
                               ? null
@@ -398,8 +345,6 @@ class _TravelPassportSummaryScreenState
                                   ),
                                   label: tr(context, 'travel.provinces'),
                                   value: provincesText!,
-                                  trailing: pct,
-                                  progress: progress,
                                 );
                           final countryTile = summary.countries == null
                               ? null
@@ -448,8 +393,6 @@ class _TravelPassportSummaryScreenState
     required Key valueKey,
     required String label,
     required String value,
-    String? trailing,
-    double? progress,
   }) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
@@ -465,162 +408,110 @@ class _TravelPassportSummaryScreenState
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 4),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(
-              child: Text(
-                value,
-                key: valueKey,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 6),
-              Text(
-                trailing,
-                style: const TextStyle(
-                  color: Color(0xFF7DD3FC),
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (progress != null) ...[
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFF38BDF8),
-              ),
-            ),
+        Text(
+          value,
+          key: valueKey,
+          style: const TextStyle(
+            color: SkyColors.ink,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
           ),
-        ],
+        ),
       ],
     ),
   );
 
-  Widget _underlineTabs(BuildContext context, int badgeCount) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: dark ? SocoDarkColors.line : colors.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
+  Widget _progressCard(BuildContext context, int visited, int total) {
+    final left = total - visited;
+    return SovoCard(
+      padding: const EdgeInsets.all(SocoTokens.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final tab in [false, true])
-            Expanded(
-              child: InkWell(
-                key: ValueKey(tab ? 'passport-badges' : 'passport-overview'),
-                onTap: () => setState(() => _showBadges = tab),
-                child: Container(
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: _showBadges == tab ? accent : Colors.transparent,
-                        width: _showBadges == tab ? 2 : 0,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    tab
-                        ? '${tr(context, 'travel.badges')} ($badgeCount)'
-                        : tr(context, 'travel.overview'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: _showBadges == tab
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: _showBadges == tab
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
-                    ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(context, 'travel.provinceProgress')
+                      .replaceAll('{count}', '$visited')
+                      .replaceAll('{total}', '$total'),
+                  style: TextStyle(
+                    fontSize: SocoTokens.subtitle,
+                    fontWeight: FontWeight.w700,
+                    color: context.sovo.text,
                   ),
                 ),
               ),
+              Text(
+                '${(visited / total * 100).round()}%',
+                style: TextStyle(
+                  fontSize: SocoTokens.label,
+                  fontWeight: FontWeight.w700,
+                  color: context.sovo.accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SocoTokens.space2),
+          LinearProgressIndicator(
+            value: visited / total,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+            backgroundColor: context.sovo.primarySoft,
+            color: context.sovo.primary,
+          ),
+          const SizedBox(height: SocoTokens.space2),
+          Text(
+            left == 0
+                ? tr(context, 'travel.provinceDone')
+                : tr(
+                    context,
+                    'travel.provinceLeft',
+                  ).replaceAll('{count}', '$left'),
+            style: TextStyle(
+              fontSize: SocoTokens.label,
+              color: context.sovo.text2,
             ),
+          ),
         ],
       ),
     );
   }
 
+  Widget _tabs(BuildContext context, int badgeCount) => Wrap(
+    spacing: SocoTokens.space2,
+    children: [
+      for (final tab in [false, true])
+        ChoiceChip(
+          key: ValueKey(tab ? 'passport-badges' : 'passport-overview'),
+          label: Text(
+            tab
+                ? '${tr(context, 'travel.badges')} $badgeCount'
+                : tr(context, 'travel.overview'),
+          ),
+          selected: _showBadges == tab,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          onSelected: (_) => setState(() => _showBadges = tab),
+        ),
+    ],
+  );
+
   Widget _travelHubEntryCard(BuildContext context, Json? currentTrip) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
     final title = currentTrip?['title']?.toString().trim() ?? '';
     final destination = currentTrip?['destination']?.toString().trim() ?? '';
-    return Material(
-      color: dark ? SocoDarkColors.surface : colors.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
-      child: ListTile(
+    return SovoCard(
+      child: SovoRow(
         key: const ValueKey('passport-open-travel-hub'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: dark
-                ? SocoDarkColors.accentSoft
-                : colors.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Center(
-            child: AppIcon(LucideIcons.compass, size: 20, color: accent),
-          ),
-        ),
-        title: Text(
-          tr(context, 'travelHub.title'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: colors.onSurface,
-          ),
-        ),
-        subtitle: Text(
-          '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-        ),
-        trailing: AppIcon(
-          LucideIcons.chevronRight,
-          size: 18,
-          color: colors.onSurfaceVariant,
-        ),
+        icon: LucideIcons.compass,
+        color: SovoTileColors.violet,
+        title: tr(context, 'travelHub.title'),
+        subtitle:
+            '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => TravelHubScreen(
@@ -634,122 +525,56 @@ class _TravelPassportSummaryScreenState
     );
   }
 
-  Widget _statusBanner(BuildContext context, IconData icon, String message) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: dark ? SocoDarkColors.surfaceSoft : colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-        border: Border.all(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppIcon(icon, size: 16, color: colors.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _currentTripCard(BuildContext context, Json trip) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final title = trip['title']?.toString().trim() ?? '';
-    final destination = trip['destination']?.toString().trim() ?? '';
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dark ? SocoDarkColors.surface : colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: dark
-                  ? SocoDarkColors.accentSoft
-                  : colors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Center(
-              child: AppIcon(
-                LucideIcons.plane,
-                size: 20,
-                color: dark ? SocoDarkColors.accentText : colors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color:
-                        (dark ? SocoDarkColors.emeraldText : SocoTokens.emerald)
-                            .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+  Widget _statusBanner(BuildContext context, IconData icon, String message) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+        child: SovoCard(
+          padding: const EdgeInsets.all(SocoTokens.space4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppIcon(
+                    icon,
+                    size: SocoTokens.iconSm,
+                    color: context.sovo.text2,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
+                  const SizedBox(width: SocoTokens.space2),
+                  Expanded(
                     child: Text(
-                      tr(context, 'travel.current'),
+                      message,
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: dark
-                            ? SocoDarkColors.emeraldText
-                            : SocoTokens.emerald,
+                        fontSize: SocoTokens.label,
+                        color: context.sovo.text2,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  title.isNotEmpty ? title : destination,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
-                  ),
-                ),
-                if (title.isNotEmpty && destination.isNotEmpty)
-                  Text(
-                    destination,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+              const SizedBox(height: SocoTokens.space2),
+              FilledButton.tonal(
+                onPressed: _retry,
+                child: Text(tr(context, 'common.retry')),
+              ),
+            ],
           ),
-        ],
+        ),
+      );
+
+  Widget _currentTripCard(BuildContext context, Json trip) {
+    final title = trip['title']?.toString().trim() ?? '';
+    final destination = trip['destination']?.toString().trim() ?? '';
+    return SovoCard(
+      child: SovoRow(
+        icon: LucideIcons.plane,
+        color: SovoTileColors.teal,
+        title: title.isNotEmpty ? title : destination,
+        subtitle: [
+          tr(context, 'travel.current'),
+          if (title.isNotEmpty && destination.isNotEmpty) destination,
+        ].join(' · '),
       ),
     );
   }
@@ -757,7 +582,7 @@ class _TravelPassportSummaryScreenState
   Widget _statsCard(BuildContext context, _TravelCounts summary) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
-    final tileBg = dark ? SocoDarkColors.surfaceSoft : colors.surfaceContainer;
+    final tileBg = context.sovo.surface2;
     Widget statTile({
       required Key valueKey,
       required IconData icon,
@@ -786,8 +611,8 @@ class _TravelPassportSummaryScreenState
                   key: valueKey,
                   style: TextStyle(
                     fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
+                    fontWeight: FontWeight.w700,
+                    color: context.sovo.text,
                   ),
                 ),
               ),
@@ -798,7 +623,7 @@ class _TravelPassportSummaryScreenState
             label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+            style: TextStyle(fontSize: 12, color: context.sovo.text2),
           ),
         ],
       ),
@@ -819,15 +644,8 @@ class _TravelPassportSummaryScreenState
           value: '$count',
         ),
     ];
-    return Container(
+    return SovoCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dark ? SocoDarkColors.surface : colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final stack =
@@ -861,15 +679,8 @@ class _TravelPassportSummaryScreenState
     final colors = Theme.of(context).colorScheme;
     final accent = dark ? SocoDarkColors.accentText : colors.primary;
     final items = earned.take(4).toList();
-    return Container(
+    return SovoCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dark ? SocoDarkColors.surface : colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -879,9 +690,9 @@ class _TravelPassportSummaryScreenState
                 child: Text(
                   '${tr(context, 'travel.badges')} (${earned.length})',
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: context.sovo.text2,
                     letterSpacing: 0.4,
                   ),
                 ),
@@ -895,7 +706,7 @@ class _TravelPassportSummaryScreenState
                 ),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(0, SocoTokens.touch),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -956,9 +767,9 @@ class _TravelPassportSummaryScreenState
                             textAlign: TextAlign.center,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: colors.onSurface,
+                              color: context.sovo.text,
                             ),
                           ),
                         ],
@@ -1415,7 +1226,6 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                   color: Color(0x66FFFFFF),
                   fontSize: 9,
                   letterSpacing: 1.3,
-                  fontFamily: 'monospace',
                 ),
               ),
             ),

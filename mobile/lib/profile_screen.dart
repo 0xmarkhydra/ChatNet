@@ -729,6 +729,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 : _settingsInk(context),
                             shape: const StadiumBorder(),
                             textStyle: const TextStyle(
+                              fontFamily: 'Be Vietnam Pro',
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),

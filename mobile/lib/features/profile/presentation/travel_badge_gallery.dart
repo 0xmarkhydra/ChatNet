@@ -6,8 +6,11 @@ import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../models/travel_badge_level.dart';
 import 'travel_badge_art.dart';
+import 'widgets/badge_sky_hero.dart';
 import 'travel_badge_detail_screen.dart';
 import 'travel_badge_models.dart';
 
@@ -67,13 +70,13 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
   }
 
   Widget _guide(BuildContext context, TravelBadgeLevel badge) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final muted = context.sovo.text2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           tr(context, 'travel.badgeCondition'),
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
         Text(tr(context, 'travel.badgeRule_${badge.code}')),
@@ -111,7 +114,7 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                     ),
                     Text(
                       '$goal',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     Text(
                       tr(
@@ -119,7 +122,7 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                         'travel.badge${TravelBadgeLevel.names[index]}',
                       ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(fontSize: 12, color: muted),
                     ),
                   ],
                 ),
@@ -157,13 +160,18 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
           appBar: SkyAppBar(
             scene: SkyScene.explore,
             title: tr(context, 'travel.badgeDetails'),
+            bodyHeight: 236,
+            body: BadgeSkyHero(
+              art: _image(id, 144),
+              title: label,
+              caption: status,
+            ),
           ),
           body: SafeArea(
+            top: false,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _hero(id, detail: true),
-                const SizedBox(height: 16),
                 if (leveled != null) _guide(context, leveled),
                 if (earned)
                   Builder(
@@ -202,55 +210,41 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
     );
   }
 
-  Widget _hero(String id, {bool detail = false}) {
-    final copy = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: detail
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
+  Widget _hero(String id) => SovoCard(
+    padding: const EdgeInsets.all(SocoTokens.space4),
+    child: Row(
       children: [
-        Text(
-          _label(id),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
+        _image(id, 92),
+        const SizedBox(width: SocoTokens.space3),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _label(id),
+                style: TextStyle(
+                  color: context.sovo.text,
+                  fontSize: SocoTokens.section,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: SocoTokens.space1),
+              Text(
+                _state(id),
+                style: TextStyle(
+                  color: context.sovo.text2,
+                  fontSize: SocoTokens.label,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          _state(id),
-          style: const TextStyle(color: Colors.white, fontSize: 13),
-        ),
       ],
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF101429), Color(0xFF332075)],
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: detail
-            ? Column(
-                children: [_image(id, 140), const SizedBox(height: 12), copy],
-              )
-            : Row(
-                children: [
-                  _image(id, 92),
-                  const SizedBox(width: 14),
-                  Expanded(child: copy),
-                ],
-              ),
-      ),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final ids = widget.preview
         ? [
             'first_checkin',
@@ -292,7 +286,6 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                   child: ChoiceChip(
                     label: Text(_label(key)),
                     selected: _filter == key,
-                    showCheckmark: false,
                     onSelected: (_) => setState(() => _filter = key),
                   ),
                 ),
@@ -316,11 +309,13 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                   SizedBox(
                     width: (constraints.maxWidth - (columns - 1) * 8) / columns,
                     child: Material(
-                      color: scheme.surface,
+                      color: context.sovo.surface,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                         side: BorderSide(
-                          color: id == focus ? socoBlue : scheme.outlineVariant,
+                          color: id == focus
+                              ? context.sovo.primary
+                              : context.sovo.line,
                         ),
                       ),
                       child: InkWell(
@@ -343,15 +338,15 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               Text(
                                 _state(id),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  color: scheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  color: context.sovo.text2,
                                 ),
                               ),
                             ],

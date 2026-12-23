@@ -575,6 +575,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                 minimumSize: const Size(44, 44),
                 foregroundColor: socoBlue,
                 textStyle: const TextStyle(
+                  fontFamily: 'Be Vietnam Pro',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
