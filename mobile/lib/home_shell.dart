@@ -64,7 +64,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
   // The live interpreter modal is up; the shortcut steps aside meanwhile.
   bool _liveInterpretationOpen = false;
   final int _interpretationRequest = 0;
-  bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -799,14 +798,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 : null,
             interpretationRequest: _interpretationRequest,
             interpretationBottomInset: compact ? 86 : 0,
-            onCategoryChanged: (category) {
-              if (mounted) {
-                setState(
-                  () => _exploreInterpretationSelected =
-                      category == ExploreCategory.interpretation,
-                );
-              }
-            },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
@@ -883,6 +874,19 @@ class HomeShellState extends ConsumerState<HomeShell> {
             Expanded(child: _searchField()),
           ],
           const Spacer(),
+          if (!_floatingInterpretationTab)
+            _interpretationHeaderButton(
+              style: IconButton.styleFrom(
+                foregroundColor: socoBlue,
+                hoverColor: socoSoftBlue,
+                minimumSize: const Size.square(44),
+                maximumSize: const Size.square(44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
           ..._headerActions(),
         ],
       ),
@@ -1004,11 +1008,26 @@ class HomeShellState extends ConsumerState<HomeShell> {
     onPressed: _openMobileSearch,
   );
 
+  /// The floating interpreter button covers content, so it only floats over
+  /// the inbox and the feed, where conversations happen.
+  bool get _floatingInterpretationTab =>
+      tab == SocoTab.chat || tab == SocoTab.feed;
+
+  /// Header entry to the interpreter for pages without the floating button.
+  Widget _interpretationHeaderButton({ButtonStyle? style}) => IconButton(
+    key: const ValueKey('header-interpretation'),
+    tooltip: tr(context, 'calls.ambientTab'),
+    style: style,
+    onPressed: _openInterpretation,
+    icon: const AppIcon(LucideIcons.languages),
+  );
+
   List<Widget> _marketHeaderActions() => [
     MobileHeaderSearchButton(
       key: const ValueKey('market-header-search'),
       onPressed: _openMobileSearch,
     ),
+    _interpretationHeaderButton(style: MobilePageHeader.actionStyle(context)),
     IconButton(
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
@@ -1382,10 +1401,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         ),
                         if (!compact &&
                             !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            tab != SocoTab.travel &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
+                            _floatingInterpretationTab)
                           Positioned(
                             right: 16,
                             bottom: 88,
@@ -1401,15 +1417,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             ),
                           ),
                         // Draggable live-interpretation button on phones. It
-                        // settles on a side edge, slides away while the user
-                        // scrolls down to read, and stays off Profile and open
-                        // chats so it never covers a conversation.
+                        // settles on a side edge and slides away while the
+                        // user scrolls down to read. It floats only over the
+                        // inbox and the feed, never over an open conversation;
+                        // other pages reach the interpreter from their header.
                         if (compact &&
                             !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            !(tab == SocoTab.chat && conversationOpen) &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
+                            _floatingInterpretationTab &&
+                            !(tab == SocoTab.chat && conversationOpen))
                           Positioned.fill(
                             child: InterpretationShortcut(
                               topInset: headerHeight,
