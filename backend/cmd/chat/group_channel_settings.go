@@ -10,7 +10,6 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
-	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -151,20 +150,6 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid image request")
 		return
 	}
-	ref := ""
-	if body.Attachment != nil {
-		items, err := mediax.ValidateAttachments(r.Context(), s.storage, "profile", claims.UserID,
-			[]mediax.AttachmentInput{*body.Attachment}, 1)
-		if err != nil {
-			httpx.Error(w, 400, err.Error())
-			return
-		}
-		if len(items) != 1 || items[0].Kind != "image" {
-			httpx.Error(w, 400, "channel avatar must be an image")
-			return
-		}
-		ref = items[0].StorageRef
-	}
 	tx, err := s.db.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, 500, "cannot update channel image")
@@ -174,6 +159,11 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	role, settings, err = groupGovernanceTx(r.Context(), tx, groupID, claims.UserID, true)
 	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
+		return
+	}
+	ref, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Attachment, "channel avatar")
+	if err != nil {
+		profileImageError(w, err)
 		return
 	}
 	tag, err := tx.Exec(r.Context(), `UPDATE group_channels

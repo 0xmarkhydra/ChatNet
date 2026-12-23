@@ -971,16 +971,25 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	var body struct {
-		Name        string   `json:"name"`
-		Usernames   []string `json:"usernames"`
-		Description string   `json:"description"`
-		Topic       string   `json:"topic"`
-		Rules       string   `json:"rules"`
-		Visibility  string   `json:"visibility"`
+		Name        string                  `json:"name"`
+		Usernames   []string                `json:"usernames"`
+		Description string                  `json:"description"`
+		Topic       string                  `json:"topic"`
+		Rules       string                  `json:"rules"`
+		Visibility  string                  `json:"visibility"`
+		Avatar      *mediax.AttachmentInput `json:"avatar"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
+	}
+	committed := false
+	if body.Avatar != nil {
+		defer func() {
+			if !committed {
+				s.cleanupFailedGroupAvatar(claims.UserID, body.Avatar.StorageRef)
+			}
+		}()
 	}
 	name := strings.TrimSpace(body.Name)
 	if name == "" || len(name) > 120 {
@@ -1016,6 +1025,11 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
+	avatarRef, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Avatar, "group avatar")
+	if err != nil {
+		profileImageError(w, err)
+		return
+	}
 	// Direct group creation can include only the creator's accepted friends.
 	// Validate before creating the group, preventing partial membership writes.
 	for _, candidateID := range userIDs {
@@ -1036,9 +1050,9 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	var createdAt time.Time
 	if err := tx.QueryRow(r.Context(), `
-		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility)
-		VALUES('group',$1,$2,$3,$4,$5,$6) RETURNING id,created_at`,
-		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility).Scan(&id, &createdAt); err != nil {
+		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility,group_avatar_ref)
+		VALUES('group',$1,$2,$3,$4,$5,$6,$7) RETURNING id,created_at`,
+		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility, avatarRef).Scan(&id, &createdAt); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
 		return
 	}
@@ -1060,7 +1074,11 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	committed = true
 	c := conversation{ID: id, Type: "group", Name: name, MemberCount: len(userIDs), CreatedAt: createdAt}
+	if avatarRef != "" && s.storage.Configured() {
+		c.AvatarURL, _ = s.storage.SignedGetURL(avatarRef, time.Hour)
+	}
 	s.publishConversationEvent(r.Context(), userIDs, realtimeEvent{Type: "conversation.created", ConversationID: id, Conversation: &c})
 
 	recipients := make([]int64, 0, len(userIDs))

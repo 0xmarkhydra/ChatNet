@@ -214,39 +214,32 @@ func (s *server) updateProfileMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "cannot update profile image")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var storageRef any
 	if body.Attachment != nil {
-		items, err := mediax.ValidateAttachments(
-			r.Context(),
-			s.storage,
-			"profile",
-			claims.UserID,
-			[]mediax.AttachmentInput{*body.Attachment},
-			1,
-		)
+		ref, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Attachment, "profile media")
 		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, err.Error())
+			profileImageError(w, err)
 			return
 		}
-		if len(items) != 1 || items[0].Kind != "image" {
-			httpx.Error(w, http.StatusBadRequest, "profile media must be an image")
-			return
-		}
-		storageRef = items[0].StorageRef
+		storageRef = ref
 	}
-
-	var err error
 	switch kind {
 	case "avatar":
-		_, err = s.db.Exec(r.Context(), `
+		_, err = tx.Exec(r.Context(), `
 			UPDATE users SET avatar_ref=$1, profile_updated_at=NOW() WHERE id=$2
 		`, storageRef, claims.UserID)
 	case "cover":
-		_, err = s.db.Exec(r.Context(), `
+		_, err = tx.Exec(r.Context(), `
 			UPDATE users SET cover_ref=$1, profile_updated_at=NOW() WHERE id=$2
 		`, storageRef, claims.UserID)
 	}
-	if err != nil {
+	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot update profile image")
 		return
 	}
