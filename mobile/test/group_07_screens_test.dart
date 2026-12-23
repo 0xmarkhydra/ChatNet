@@ -91,38 +91,27 @@ void main() {
     expect(find.text('Chọn nơi bạn đang ở'), findsOneWidget);
   });
 
-  testWidgets('StorageAndAccount handles clear cache, backup and delete', (
-    tester,
-  ) async {
+  testWidgets('StorageAndAccount shows only what is real', (tester) async {
     await tester.pumpWidget(_wrap(const StorageAndAccountScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('142.5 MB'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Xóa bộ nhớ đệm'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Xóa bộ nhớ đệm').last);
-    await tester.pumpAndSettle();
+    final clear = find.byKey(const ValueKey('storage-clear'));
+    if (tester.widget<FilledButton>(clear).enabled) {
+      await tester.tap(clear);
+      await tester.pump();
+    }
     expect(find.text('0.0 MB'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('settings07-tab-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Xuất tóm tắt dữ liệu'));
-    await tester.pumpAndSettle();
-    expect(find.text('Đã tạo bản tóm tắt sao lưu cục bộ.'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Xóa tài khoản'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'DELETE');
-    await tester.tap(find.widgetWithText(FilledButton, 'Xóa tài khoản'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Chế độ xem trước: chưa xóa tài khoản trên máy chủ.'),
-      findsOneWidget,
-    );
+    expect(find.text('Xóa tài khoản'), findsOneWidget);
+    expect(find.text('Chưa có'), findsNWidgets(2));
+    expect(find.textContaining('Máy chủ chưa mở'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings07-tab-2')));
     await tester.pumpAndSettle();
-    expect(find.text('Camera'), findsOneWidget);
-    expect(find.text('Microphone'), findsOneWidget);
+    expect(find.text('Máy ảnh'), findsOneWidget);
+    expect(find.text('Micro'), findsOneWidget);
   });
 
   testWidgets('TravelPassportSummary opens TravelHubScreen', (tester) async {

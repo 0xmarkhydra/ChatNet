@@ -191,11 +191,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         expect(tester.takeException(), isNull);
         expect(api.revoked, ['device-other']);
-        final scrollable = find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        );
-        await tester.scrollUntilVisible(current, -140, scrollable: scrollable);
+        await tester.ensureVisible(current);
         await tester.pump();
         expect(other, findsNothing);
         expect(current, findsOneWidget);

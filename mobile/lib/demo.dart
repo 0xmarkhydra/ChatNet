@@ -293,7 +293,9 @@ class DemoApi extends Api {
     'searchableByEmail': false,
     'allowFriendRequests': true,
     'showOnlineStatus': true,
+    'whoCanMessage': 'friends',
   };
+  bool twoFactorEnabled = false;
   Json profile = {
     'username': 'minhanh',
     'displayName': 'Minh Anh',
@@ -615,6 +617,25 @@ class DemoApi extends Api {
       ];
     }
     if (path.startsWith('/api/auth/sessions/')) return <String, dynamic>{};
+    if (path == '/api/auth/password' && method == 'GET') {
+      return {'hasPassword': true, 'changedAt': '2026-10-02T08:00:00Z'};
+    }
+    if (path == '/api/auth/2fa/setup') {
+      return {
+        'secret': 'JBSWY3DPEHPK3PXP',
+        'otpauthUrl': 'otpauth://totp/Sovo:demo?secret=JBSWY3DPEHPK3PXP',
+      };
+    }
+    if (path.startsWith('/api/auth/2fa')) {
+      if (path.endsWith('/enable')) twoFactorEnabled = true;
+      if (path.endsWith('/disable')) twoFactorEnabled = false;
+      return {
+        'enabled': twoFactorEnabled,
+        'recoveryCodesRemaining': twoFactorEnabled ? 10 : 0,
+        if (path.endsWith('/enable') || path.endsWith('/recovery-codes'))
+          'recoveryCodes': [for (var i = 0; i < 10; i++) 'demo-code-$i'],
+      };
+    }
     if (path == '/api/conversation-categories' && method == 'GET') {
       return [
         {'id': 1, 'name': 'Công việc', 'color': 'indigo'},

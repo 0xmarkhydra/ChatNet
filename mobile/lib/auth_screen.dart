@@ -11,6 +11,8 @@ import 'auth_copy.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
+import 'features/settings/presentation/account_recovery_screens.dart';
+import 'localization.dart' show UiTranslations;
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
@@ -156,7 +158,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'password': passwordController.text,
         }),
       );
-      await widget.api.authenticate(result);
+      if (result['twoFactorRequired'] == true) {
+        if (!await _secondStep('${result['ticket']}')) return;
+      } else {
+        await widget.api.authenticate(result);
+      }
       unawaited(_save('auth.rememberedEmail', rememberEmail ? email : null));
       passwordController.clear();
       if (mounted) widget.onAuthenticated();
@@ -173,6 +179,41 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<T?> _open<T>(Widget page) => Navigator.of(context).push<T>(
+    MaterialPageRoute(
+      builder: (_) =>
+          UiTranslations(messages: const {}, locale: locale, child: page),
+    ),
+  );
+
+  Future<bool> _secondStep(String ticket) async =>
+      await _open<bool>(
+        TwoFactorSignInScreen(api: widget.api, ticket: ticket),
+      ) ==
+      true;
+
+  Future<void> _resetPassword() async {
+    final email = await _open<String>(
+      PasswordResetScreen(api: widget.api, email: emailController.text.trim()),
+    );
+    if (email == null || !mounted) return;
+    setState(() {
+      emailController.text = email;
+      passwordController.clear();
+      error = '';
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t2(
+            'Đã đặt mật khẩu mới. Hãy đăng nhập lại.',
+            'New password saved. Sign in again.',
+          ),
+        ),
+      ),
+    );
   }
 
   static final _usernamePattern = RegExp(
@@ -272,8 +313,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       error = '';
     });
     try {
-      await ref.read(emailAuthProvider.notifier).verify(code);
+      final ticket = await ref.read(emailAuthProvider.notifier).verify(code);
       if (!mounted) return;
+      if (ticket != null) {
+        // The emailed code is spent, so a cancelled second step starts over.
+        timer?.cancel();
+        otpController.clear();
+        ref.read(emailAuthProvider.notifier).reset();
+        setState(() => verificationToken = null);
+        if (!await _secondStep(ticket) || !mounted) return;
+        ref.invalidate(sessionSnapshotProvider);
+      }
       unawaited(
         _save(
           'auth.rememberedEmail',
@@ -1025,7 +1075,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: busy ? null : toggleMethod,
+                  key: const ValueKey('auth-forgot-password'),
+                  onPressed: busy ? null : _resetPassword,
                   child: Text(
                     tr('forgotPassword'),
                     style: TextStyle(
