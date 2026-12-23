@@ -24,7 +24,10 @@ void main() {
       'profile': 'profile-settings-open',
     };
     for (final entry in headerControls.entries) {
-      await tester.tap(find.byKey(ValueKey('nav-${entry.key}')).hitTestable());
+      final opener = entry.key == 'contacts'
+          ? 'header-contacts'
+          : 'nav-${entry.key}';
+      await tester.tap(find.byKey(ValueKey(opener)).hitTestable());
       await tester.pumpAndSettle();
 
       final header = find.byKey(const ValueKey('web-appbar'));

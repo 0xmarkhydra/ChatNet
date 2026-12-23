@@ -193,7 +193,7 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     final discovery = find.byKey(const ValueKey('contacts-tab-4'));
     await tester.ensureVisible(discovery);
@@ -248,7 +248,7 @@ void main() {
       final indicator = find.byKey(const ValueKey('nav-selection-indicator'));
       expect(indicator, findsOneWidget);
       expect(find.text('99+'), findsOneWidget);
-      expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+      expect(find.byKey(const ValueKey('nav-contacts')), findsNothing);
       final start = tester.getCenter(indicator).dx;
 
       await tester.tap(find.byKey(const ValueKey('nav-feed')));

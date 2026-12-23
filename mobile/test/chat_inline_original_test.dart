@@ -12,7 +12,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     final friend = find.byKey(const ValueKey('friend-row-2'));
     for (var step = 0; step < 12; step++) {

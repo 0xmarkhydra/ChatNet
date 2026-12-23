@@ -53,7 +53,7 @@ Future<void> _openHistory(
   api.stories.clear();
   await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
-  await tester.tap(_key('nav-contacts'));
+  await tester.tap(_key('header-contacts'));
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
   await tester.tap(

@@ -189,7 +189,7 @@ void main() {
       expect(api.readCount, reads);
       tester.view.physicalSize = const Size(1000, 844);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+      await tester.tap(find.byKey(const ValueKey('header-contacts')));
       await tester.pumpAndSettle();
       final hiddenHistory = api.historyCount;
       final message = api.message(
@@ -439,7 +439,7 @@ void main() {
       findsNothing,
     );
 
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('contacts'), skipOffstage: false),
@@ -860,7 +860,7 @@ void main() {
     tester,
   ) async {
     await openMobile(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     final add = find.byKey(const ValueKey('contacts-add-friend')).hitTestable();
     expect(add, findsOneWidget);
@@ -890,7 +890,7 @@ void main() {
     (tester) async {
       final api = DemoApi();
       await openMobile(tester, api);
-      await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+      await tester.tap(find.byKey(const ValueKey('header-contacts')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-2')));
       await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
@@ -1200,7 +1200,7 @@ void main() {
   testWidgets('contacts includes usable call history', (tester) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byWidgetPredicate(

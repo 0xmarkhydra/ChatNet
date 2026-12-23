@@ -216,7 +216,7 @@ void main() {
   testWidgets('Compact destinations reuse the inbox tab strip', (tester) async {
     await open(tester, DemoApi());
     for (final (nav, bar, tab) in [
-      ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
+      ('header-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
       ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
       ('nav-profile', 'profile-tabs', 'profile-tab-image'),
       ('nav-travel', 'journey-tabs', 'journey-tab-2'),
@@ -279,7 +279,7 @@ void main() {
         api.friends.add({...person, 'status': 'accepted'});
       }
       await open(tester, api);
-      await tap(tester, 'nav-contacts');
+      await tap(tester, 'header-contacts');
       await settleNav(tester);
       final seededFriend = key('friend-row-200');
       for (var step = 0; step < 12 && seededFriend.evaluate().isEmpty; step++) {
@@ -299,7 +299,7 @@ void main() {
       expect(invites.hitTestable(), findsOneWidget);
       expect(tester.getCenter(friends).dy, tester.getCenter(invites).dy);
       expect(key('mobile-header-slot'), findsNothing);
-      expect(key('nav-contacts').hitTestable(), findsOneWidget);
+      expect(key('nav-chat').hitTestable(), findsOneWidget);
       final scroller = find
           .descendant(of: scroll, matching: find.byType(Scrollable))
           .first;
@@ -314,7 +314,7 @@ void main() {
       expect(invites.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(friends).dy, lessThan(friendsRect.top));
       expect(tester.getTopLeft(invites).dy, tester.getTopLeft(friends).dy);
-      expect(key('nav-contacts').hitTestable(), findsNothing);
+      expect(key('nav-chat').hitTestable(), findsNothing);
 
       await tester.drag(scroll, const Offset(0, 90));
       await settleNav(tester);

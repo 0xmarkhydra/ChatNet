@@ -56,7 +56,8 @@ void main() {
       expect(key('feed-composer-open'), findsOneWidget);
       await search(tester, 'demo');
       expect(api.queries, contains('demo'));
-      await tap(tester, 'nav-contacts');
+      await tap(tester, 'nav-chat');
+      await tap(tester, 'header-contacts');
       // Let the demo directory finish each of its deferred reads.
       for (var step = 0; step < 12; step++) {
         if (key('friend-row-2').evaluate().isNotEmpty) break;
