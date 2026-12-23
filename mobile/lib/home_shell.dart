@@ -19,7 +19,7 @@ import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
-import 'presentation/soco_nav_clearance.dart';
+import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';

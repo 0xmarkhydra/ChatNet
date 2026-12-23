@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
-import 'package:soco/presentation/soco_nav_clearance.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
