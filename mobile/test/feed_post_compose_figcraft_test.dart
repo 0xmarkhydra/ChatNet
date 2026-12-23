@@ -47,10 +47,7 @@ void main() {
       final launcherSurface = tester.widget<Container>(
         find.byKey(const ValueKey('feed-composer-launcher-surface')),
       );
-      expect(
-        (launcherSurface.decoration! as BoxDecoration).color,
-        SocoDarkColors.surface,
-      );
+      expect(launcherSurface.color, SocoDarkColors.canvas);
       expect(
         tester
             .widget<ColoredBox>(

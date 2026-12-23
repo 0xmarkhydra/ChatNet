@@ -18,6 +18,7 @@ import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
+import 'features/profile/presentation/widgets/profile_sky_hero.dart';
 
 import 'package:mime/mime.dart';
 
@@ -690,7 +691,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     if (MediaQuery.sizeOf(context).width <= 760) {
       return Material(
-        color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+        color: _settingsUseOled(context) ? SocoDarkColors.canvas : socoCanvas,
         child: MobileSubtabBar(
           key: const ValueKey('profile-tabs'),
           labels: [for (final tab in tabs) tr(context, tab.$2)],
@@ -789,9 +790,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .toList();
     if (section == 'overview') {
       final dark = Theme.of(context).brightness == Brightness.dark;
-      final inline =
-          MediaQuery.sizeOf(context).width <= 760 &&
-          (coverUrl == null || coverUrl.isEmpty);
       final solidBar = dark ? SocoDarkColors.surface : Colors.white;
       final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
       final compact = MediaQuery.sizeOf(context).width <= 760;
@@ -800,24 +798,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         IconButton(
           tooltip: tr(context, 'profile.qr'),
           onPressed: _showQr,
-          icon: const AppIcon(Icons.qr_code_2_rounded),
+          icon: const AppIcon(LucideIcons.qrCode, size: 22),
         ),
         if (widget.onSearchRequested != null)
           IconButton(
             key: const ValueKey('header-search-open'),
             tooltip: tr(context, 'common.search'),
             onPressed: widget.onSearchRequested,
-            icon: const AppIcon(Icons.search_rounded),
+            icon: const AppIcon(LucideIcons.search, size: 22),
           ),
         IconButton(
           key: const ValueKey('profile-settings-open'),
           tooltip: tr(context, 'profile.settings'),
           onPressed: () => _changeSection('settings'),
-          icon: const AppIcon(LucideIcons.settings),
+          icon: const AppIcon(LucideIcons.settings, size: 22),
         ),
       ];
+      final note = username.isEmpty
+          ? null
+          : ProfileExtras(
+              key: ValueKey('profile-note-$username'),
+              api: widget.api,
+              username: username,
+              refreshRequest: widget.refreshRequest,
+              noteOnly: true,
+              onScene: compact,
+            );
+      final bio = profile?['bio']?.toString() ?? '';
+      final city = profile?['city']?.toString() ?? '';
+      final friendCount = profile?['friendCount'];
       return ColoredBox(
-        color: dark ? SocoDarkColors.canvas : Colors.white,
+        color: dark ? SocoDarkColors.canvas : socoCanvas,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
@@ -861,47 +872,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     onRefresh: _refreshOverview,
                     child: CustomScrollView(
                       key: const PageStorageKey('profile-overview-scroll'),
+                      // The scene continues behind the status bar.
+                      clipBehavior: compact ? Clip.none : Clip.hardEdge,
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
-                        SliverToBoxAdapter(
-                          child: ProfileMasthead(
-                            compactOwner:
-                                MediaQuery.sizeOf(context).width <= 760,
-                            displayName: displayName,
-                            username: username,
-                            fetchProfileImage: !widget.api.isDemo,
-                            coverUrl: coverUrl,
-                            avatarUrl: avatarUrl,
-                            noteBubble: username.isNotEmpty
-                                ? ProfileExtras(
-                                    key: ValueKey('profile-note-$username'),
-                                    api: widget.api,
-                                    username: username,
-                                    refreshRequest: widget.refreshRequest,
-                                    noteOnly: true,
-                                  )
-                                : null,
-                            bio: profile?['bio']?.toString() ?? '',
-                            city: profile?['city']?.toString() ?? '',
-                            friendCount:
-                                profile?['friendCount'] is num &&
-                                    (profile!['friendCount'] as num) > 0
-                                ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
-                                : null,
-                          ),
-                        ),
-                        if (inline && username.isNotEmpty)
+                        if (compact)
                           SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 6,
-                              ),
-                              child: TravelPassportCard(
-                                key: ValueKey(username),
-                                api: widget.api,
-                                onOpen: _openPassport,
-                              ),
+                            child: ProfileSkyHero(
+                              displayName: displayName,
+                              username: username,
+                              bio: bio,
+                              details: [
+                                if (friendCount is num && friendCount > 0)
+                                  "$friendCount ${tr(context, 'feed.postCompose.friends')}",
+                                if (city.isNotEmpty) city,
+                              ].join(' · '),
+                              coverUrl: coverUrl,
+                              avatarUrl: avatarUrl,
+                              fetchProfileImage: !widget.api.isDemo,
+                              note: note,
+                              onEdit: _openEditor,
+                              onCreateStory: _createStory,
+                              passport: username.isEmpty
+                                  ? const SizedBox.shrink()
+                                  : TravelPassportCard(
+                                      key: ValueKey(username),
+                                      api: widget.api,
+                                      homeCity: city,
+                                      showDetails: true,
+                                      onOpen: _openPassport,
+                                    ),
+                            ),
+                          )
+                        else
+                          SliverToBoxAdapter(
+                            child: ProfileMasthead(
+                              displayName: displayName,
+                              username: username,
+                              fetchProfileImage: !widget.api.isDemo,
+                              coverUrl: coverUrl,
+                              avatarUrl: avatarUrl,
+                              noteBubble: note,
+                              bio: bio,
+                              city: city,
+                              friendCount: friendCount is num && friendCount > 0
+                                  ? "$friendCount ${tr(context, 'nav.contacts')}"
+                                  : null,
                             ),
                           ),
                         SliverToBoxAdapter(
@@ -970,14 +986,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     duration: const Duration(milliseconds: 120),
                     height: barHeight,
                     color:
-                        inline ||
-                            _coverHeaderSolid ||
-                            widget.headerSearch != null
+                        !compact &&
+                            (_coverHeaderSolid || widget.headerSearch != null)
                         ? solidBar
                         : Colors.transparent,
                     child: compact
                         ? MobilePageHeader(
                             title: '@$username',
+                            transparent: !_coverHeaderSolid,
                             expandedSearch: widget.headerSearch,
                             actions: actions,
                           )

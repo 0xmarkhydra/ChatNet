@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Destinations rendered in HomeShell. Calls are a nested Contacts screen, not
 /// a bottom-navigation destination.
-enum SocoTab { chat, contacts, feed, market, profile, discover, travel }
+enum SocoTab { chat, contacts, feed, market, profile, discover }
 
 class MobileShellState {
   const MobileShellState({

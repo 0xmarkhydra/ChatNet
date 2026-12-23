@@ -70,13 +70,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final card = find.byKey(const ValueKey('profile-owner-identity-card'));
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.text('@${api.user['username']}'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('@${api.user['username']}'), findsOneWidget);
       expect(
         find.descendant(
           of: card,
@@ -89,16 +83,13 @@ void main() {
       final avatar = tester.getRect(
         find.byKey(const ValueKey('profile-avatar-wrap')),
       );
-      expect(cover.size, Size(width, 272));
-      expect(avatar.size, const Size(104, 104));
+      expect(cover.width, width);
+      expect(avatar.size, const Size(68, 68));
       expect(
         find.byKey(const ValueKey('profile-passport-open')),
         findsOneWidget,
       );
-      final edit = find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('profile-edit-open')),
-      );
+      final edit = find.byKey(const ValueKey('profile-edit-open'));
       await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
       await tester.pumpAndSettle();
       await tester.tap(edit.hitTestable());

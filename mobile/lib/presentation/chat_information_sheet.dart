@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
+import '../core/widgets/sky_app_bar.dart';
+import '../core/widgets/sky_scene.dart';
 import '../localization.dart';
 import '../media_viewer.dart';
 import '../theme.dart';
@@ -11,6 +14,8 @@ import 'conversation_avatar.dart';
 
 enum ChatInfoAction {
   viewProfile,
+  call,
+  video,
   search,
   translation,
   callHistory,
@@ -69,7 +74,6 @@ Future<ChatInfoAction?> showChatInformationSheet(
       final theme = Theme.of(sheetContext);
       final scheme = theme.colorScheme;
       final dark = theme.brightness == Brightness.dark;
-      final panelColor = dark ? scheme.surface : Colors.white;
       final group = conversation['type'] == 'group';
       final channel = group && channelId != 0;
       final name = channel
@@ -95,520 +99,614 @@ Future<ChatInfoAction?> showChatInformationSheet(
           : label('app.privateChat', 'Chat riêng');
       void choose(ChatInfoAction action) => Navigator.pop(sheetContext, action);
 
+      final sovo = sheetContext.sovo;
       Widget option(
         ChatInfoAction action,
         IconData icon,
         String text, {
         bool danger = false,
       }) {
-        final color = dark
-            ? (danger ? scheme.error : scheme.onSurface)
-            : (danger ? const Color(0xFFB54B5C) : const Color(0xFF344B6B));
-        return Material(
-          color: panelColor,
-          borderRadius: BorderRadius.circular(9),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(9),
-            onTap: () => choose(action),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.all(9),
-              child: Row(
-                children: [
-                  AppIcon(icon, size: 18, color: color),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      text,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: color,
-                      ),
+        final color = danger ? scheme.error : sovo.text;
+        return InkWell(
+          onTap: () => choose(action),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                AppIcon(icon, size: 20, color: danger ? color : sovo.text2),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: color,
                     ),
                   ),
-                  const SizedBox(width: 9),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: dark
-                        ? scheme.onSurfaceVariant
-                        : const Color(0xFFA8B3C6),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                AppIcon(LucideIcons.chevronRight, size: 18, color: sovo.text2),
+              ],
             ),
           ),
         );
       }
 
-      Widget section(String heading, List<Widget> rows) => Container(
-        padding: const EdgeInsets.all(7),
-        decoration: BoxDecoration(
-          color: dark ? scheme.surfaceContainerHigh : socoCanvas,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      Widget section(String heading, List<Widget> rows) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (heading.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(9, 5, 9, 6),
+              padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: Text(
                 heading,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: dark
-                      ? scheme.onSurfaceVariant
-                      : const Color(0xFF536B90),
+                  color: sovo.text,
                 ),
               ),
             ),
-            for (final row in rows) ...[row, const SizedBox(height: 3)],
-          ],
-        ),
+          Material(
+            color: sovo.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: sovo.line),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(children: rows),
+          ),
+        ],
       );
+
+      // Round glass shortcut on the scene.
+      Widget shortcut(ChatInfoAction action, IconData icon, String key) =>
+          Expanded(
+            child: InkWell(
+              key: ValueKey('chat-info-shortcut-${action.name}'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => choose(action),
+              child: Column(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: SkyColors.glass,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: SkyColors.glassLine),
+                    ),
+                    child: Center(
+                      child: AppIcon(icon, size: 20, color: SkyColors.ink),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr(sheetContext, key),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: SkyColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+      final muted =
+          (channel ? selectedChannel : conversation)?['muted'] == true;
 
       return Align(
         alignment: Alignment.centerRight,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 350),
+          constraints: BoxConstraints(
+            // Phones get the full page; wide screens keep the side panel.
+            maxWidth: MediaQuery.sizeOf(sheetContext).width <= 760
+                ? double.infinity
+                : 350,
+          ),
           child: SizedBox(
             width: double.infinity,
             height: double.infinity,
             child: Material(
               key: const ValueKey('chat-info-panel'),
-              color: panelColor,
+              color: sovo.bg,
               elevation: 12,
-              child: SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 20),
-                  children: [
-                    SizedBox(
-                      height: 36,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: TextStyle(
-                                color: dark
-                                    ? scheme.onSurface
-                                    : const Color(0xFF1A2D4B),
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('chat-info-close'),
-                            tooltip: barrierLabel,
-                            onPressed: () => Navigator.pop(sheetContext),
-                            style: IconButton.styleFrom(
-                              fixedSize: const Size.square(30),
-                              minimumSize: const Size.square(30),
-                              maximumSize: const Size.square(30),
-                              padding: EdgeInsets.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              visualDensity: VisualDensity.standard,
-                              backgroundColor: dark
-                                  ? scheme.surfaceContainerHigh
-                                  : const Color(0xFFF0F4FD),
-                              foregroundColor: dark
-                                  ? scheme.onSurface
-                                  : const Color(0xFF536B90),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                            ),
-                            icon: const Icon(Icons.close_rounded, size: 19),
-                          ),
-                        ],
+              child: ListView(
+                padding: EdgeInsets.only(
+                  bottom: 20 + MediaQuery.paddingOf(sheetContext).bottom,
+                ),
+                children: [
+                  Stack(
+                    children: [
+                      Positioned.fill(
+                        child: SkyBackdrop(
+                          scene: group ? SkyScene.explore : SkyScene.chat,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Column(
-                      children: [
-                        SizedBox.square(
-                          key: const ValueKey('chat-info-avatar'),
-                          dimension: 92,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: [
-                              if (channel)
-                                UserAvatar(
-                                  name: name,
-                                  imageUrl: selectedChannel?['avatarUrl']
-                                      ?.toString(),
-                                  size: 92,
-                                  group: true,
-                                  fetchProfileImage: false,
-                                )
-                              else
-                                ConversationAvatarView(
-                                  room: conversation,
-                                  showStoryRing: false,
-                                  size: 92,
-                                  fetchProfileImage: !isDemo,
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          4,
+                          MediaQuery.paddingOf(sheetContext).top + 8,
+                          4,
+                          52,
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                IconButton(
+                                  key: const ValueKey('chat-info-close'),
+                                  tooltip: barrierLabel,
+                                  style: skyBarButtonStyle,
+                                  onPressed: () => Navigator.pop(sheetContext),
+                                  icon: const AppIcon(LucideIcons.chevronLeft),
                                 ),
-                              if (group && canEditPhoto)
-                                Positioned(
-                                  right: -4,
-                                  bottom: -4,
-                                  child: Material(
-                                    color: dark
-                                        ? scheme.surfaceContainerHigh
-                                        : const Color(0xFFEBF2FF),
-                                    shape: CircleBorder(
-                                      side: BorderSide(
-                                        color: panelColor,
-                                        width: 2,
-                                      ),
-                                    ),
-                                    elevation: 2,
-                                    child: IconButton(
-                                      tooltip: channel
-                                          ? label(
-                                              'chat.changeChannelPhoto',
-                                              'Đổi ảnh kênh',
-                                            )
-                                          : label(
-                                              'chat.changeGroupPhoto',
-                                              'Đổi ảnh nhóm',
-                                            ),
-                                      onPressed: () =>
-                                          choose(ChatInfoAction.editPhoto),
-                                      icon: Icon(
-                                        Icons.camera_alt_outlined,
-                                        size: 17,
-                                        color: dark
-                                            ? scheme.secondary
-                                            : const Color(0xFF416FC8),
-                                      ),
-                                      constraints:
-                                          const BoxConstraints.tightFor(
-                                            width: 33,
-                                            height: 33,
-                                          ),
-                                      padding: EdgeInsets.zero,
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: SkyColors.ink,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            SizedBox.square(
+                              key: const ValueKey('chat-info-avatar'),
+                              dimension: 80,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.center,
+                                children: [
+                                  if (channel)
+                                    UserAvatar(
+                                      name: name,
+                                      imageUrl: selectedChannel?['avatarUrl']
+                                          ?.toString(),
+                                      size: 76,
+                                      circular: true,
+                                      group: true,
+                                      fetchProfileImage: false,
+                                    )
+                                  else
+                                    ConversationAvatarView(
+                                      room: conversation,
+                                      showStoryRing: false,
+                                      size: 76,
+                                      fetchProfileImage: !isDemo,
+                                    ),
+                                  if (group && canEditPhoto)
+                                    Positioned(
+                                      right: -12,
+                                      bottom: -12,
+                                      child: IconButton(
+                                        style: skyBarButtonStyle,
+                                        tooltip: channel
+                                            ? label(
+                                                'chat.changeChannelPhoto',
+                                                'Đổi ảnh kênh',
+                                              )
+                                            : label(
+                                                'chat.changeGroupPhoto',
+                                                'Đổi ảnh nhóm',
+                                              ),
+                                        onPressed: () =>
+                                            choose(ChatInfoAction.editPhoto),
+                                        // 28 px badge inside the 44 px touch target.
+                                        icon: const DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: SkyColors.ink,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: SizedBox.square(
+                                            dimension: 28,
+                                            child: Center(
+                                              child: AppIcon(
+                                                LucideIcons.camera,
+                                                size: 16,
+                                                color: Color(0xFF2563EB),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: SkyColors.ink,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              secondary,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: SkyColors.inkSoft,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 28,
+                              ),
+                              child: Row(
+                                children: [
+                                  shortcut(
+                                    ChatInfoAction.call,
+                                    LucideIcons.phone,
+                                    'chat.info.call',
+                                  ),
+                                  shortcut(
+                                    ChatInfoAction.video,
+                                    LucideIcons.video,
+                                    'chat.info.video',
+                                  ),
+                                  if (group && !channel)
+                                    shortcut(
+                                      ChatInfoAction.manageGroup,
+                                      LucideIcons.userPlus,
+                                      'chat.info.add',
+                                    )
+                                  else
+                                    shortcut(
+                                      ChatInfoAction.search,
+                                      LucideIcons.search,
+                                      'chat.info.search',
+                                    ),
+                                  shortcut(
+                                    channel
+                                        ? ChatInfoAction.channelNotifications
+                                        : ChatInfoAction.notifications,
+                                    muted
+                                        ? LucideIcons.bell
+                                        : LucideIcons.bellOff,
+                                    muted
+                                        ? 'chat.info.unmute'
+                                        : 'chat.info.mute',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        section(
+                          label('chat.chatSettings', 'Cài đặt trò chuyện'),
+                          [
+                            if (!group &&
+                                conversation['otherUsername']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true)
+                              option(
+                                ChatInfoAction.viewProfile,
+                                LucideIcons.user,
+                                'Xem trang cá nhân',
+                              ),
+                            option(
+                              ChatInfoAction.search,
+                              LucideIcons.search,
+                              'Tìm tin nhắn',
+                            ),
+                            option(
+                              ChatInfoAction.translation,
+                              LucideIcons.languages,
+                              label('chat.translationMenu', 'Dịch AI'),
+                            ),
+                            option(
+                              ChatInfoAction.callHistory,
+                              LucideIcons.phone,
+                              label('chat.callHistory', 'Lịch sử cuộc gọi'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _SharedMediaPreview(
+                          api: api,
+                          room: conversation,
+                          channelId: channelId,
+                          onOpen: () => choose(ChatInfoAction.shared),
+                        ),
+                        const SizedBox(height: 8),
+                        section('', [
+                          ListTile(
+                            key: const ValueKey('chat-info-details'),
+                            minTileHeight: 48,
+                            horizontalTitleGap: 12,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                            ),
+                            leading: AppIcon(
+                              LucideIcons.slidersHorizontal,
+                              size: 20,
+                              color: sovo.text2,
+                            ),
+                            title: Text(
+                              tr(context, 'chat.detailsTools'),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: sovo.text,
+                              ),
+                            ),
+                            trailing: AppIcon(
+                              LucideIcons.chevronRight,
+                              size: 18,
+                              color: sovo.text2,
+                            ),
+                            onTap: () => Navigator.of(sheetContext).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ConversationDetailsScreen(
+                                  conversation: conversation,
+                                  content: const [
+                                    DetailsEntry(
+                                      'Tin nhắn đã ghim',
+                                      '',
+                                      icon: LucideIcons.pin,
+                                    ),
+                                    DetailsEntry(
+                                      'Ảnh, Video, File & Link',
+                                      '',
+                                      icon: LucideIcons.images,
+                                    ),
+                                    DetailsEntry(
+                                      'Tin nhắn đang hẹn giờ',
+                                      '',
+                                      icon: LucideIcons.clock,
+                                    ),
+                                    DetailsEntry(
+                                      'Trả lời nhanh (/)',
+                                      '',
+                                      icon: LucideIcons.zap,
+                                    ),
+                                  ],
+                                  personal: const [
+                                    DetailsEntry(
+                                      'Hình nền cuộc trò chuyện',
+                                      'Mặc định',
+                                      icon: LucideIcons.palette,
+                                    ),
+                                    DetailsEntry(
+                                      'Tự động dịch',
+                                      'Anh → Việt',
+                                      icon: LucideIcons.languages,
+                                    ),
+                                    DetailsEntry(
+                                      'Mã hóa đầu cuối E2EE (MLS)',
+                                      'Pilot',
+                                      icon: LucideIcons.lock,
+                                    ),
+                                  ],
+                                  admin: group
+                                      ? const [
+                                          DetailsEntry(
+                                            'Chủ đề nhóm (Topics)',
+                                            '',
+                                            icon: LucideIcons.hash,
+                                          ),
+                                          DetailsEntry(
+                                            'Thành viên & Link mời',
+                                            '',
+                                            icon: LucideIcons.users,
+                                          ),
+                                        ]
+                                      : const [],
+                                ),
+                              ),
+                            ),
+                          ),
+                          option(
+                            ChatInfoAction.wallpaper,
+                            LucideIcons.palette,
+                            label(
+                              'chat.wallpaperTitle',
+                              'Đổi hình nền hội thoại',
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 8),
+                        if (!group)
+                          section(
+                            label(
+                              'chat.manageConversation',
+                              'Quản lý hội thoại',
+                            ),
+                            [
+                              if (conversation['otherUserId'] != null &&
+                                  conversation['blockedByMe'] != true &&
+                                  conversation['blockedByOther'] != true) ...[
+                                option(
+                                  ChatInfoAction.nickname,
+                                  LucideIcons.pencil,
+                                  label('chat.setNickname', 'Đặt tên gợi nhớ'),
+                                ),
+                                option(
+                                  ChatInfoAction.commonGroups,
+                                  LucideIcons.users,
+                                  label('chat.mutualGroups', 'Nhóm chung'),
+                                ),
+                              ],
+                              option(
+                                ChatInfoAction.notifications,
+                                conversation['muted'] == true
+                                    ? LucideIcons.bell
+                                    : LucideIcons.bellOff,
+                                conversation['muted'] == true
+                                    ? 'Bật thông báo hội thoại'
+                                    : 'Tắt thông báo hội thoại',
+                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: dark
-                                ? scheme.onSurface
-                                : const Color(0xFF243654),
+                        if (group && !channel) ...[
+                          section(
+                            label('chat.groupActivities', 'Hoạt động nhóm'),
+                            [
+                              option(
+                                ChatInfoAction.groupBoard,
+                                LucideIcons.clipboardList,
+                                label('chat.groupFeed', 'Bảng tin nhóm'),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          secondary,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
+                          const SizedBox(height: 8),
+                          section(label('chat.manageGroup', 'Quản lý nhóm'), [
+                            option(
+                              ChatInfoAction.manageGroup,
+                              LucideIcons.users,
+                              label(
+                                'chat.membersManagement',
+                                'Thành viên và quản lý nhóm',
+                              ),
+                            ),
+                            if (canCreateChannel)
+                              option(
+                                ChatInfoAction.createChannel,
+                                LucideIcons.plus,
+                                label('chat.createChannel', 'Tạo kênh'),
+                              ),
+                            option(
+                              ChatInfoAction.notifications,
+                              conversation['muted'] == true
+                                  ? LucideIcons.bell
+                                  : LucideIcons.bellOff,
+                              conversation['muted'] == true
+                                  ? label(
+                                      'chat.groupNoticeOn',
+                                      'Bật thông báo nhóm',
+                                    )
+                                  : label(
+                                      'chat.groupNoticeOff',
+                                      'Tắt thông báo nhóm',
+                                    ),
+                            ),
+                          ]),
+                        ],
+                        if (channel)
+                          section(
+                            label('common.ui.manageChannels', 'Quản lý kênh'),
+                            [
+                              option(
+                                ChatInfoAction.channelNotifications,
+                                selectedChannel?['muted'] == true
+                                    ? LucideIcons.bell
+                                    : LucideIcons.bellOff,
+                                selectedChannel?['muted'] == true
+                                    ? 'Bật thông báo kênh'
+                                    : 'Tắt thông báo kênh',
+                              ),
+                              if (canManageChannel) ...[
+                                option(
+                                  ChatInfoAction.renameChannel,
+                                  LucideIcons.pencil,
+                                  'Đổi tên kênh',
+                                ),
+                                option(
+                                  ChatInfoAction.editChannelTopic,
+                                  LucideIcons.text,
+                                  'Sửa chủ đề kênh',
+                                ),
+                                option(
+                                  ChatInfoAction.deleteChannel,
+                                  LucideIcons.trash2,
+                                  'Xóa kênh',
+                                  danger: true,
+                                ),
+                              ],
+                            ],
+                          ),
+                        if (!group) ...[
+                          const SizedBox(height: 8),
+                          section(
+                            label(
+                              'chat.privacyHistory',
+                              'Quyền riêng tư và lịch sử',
+                            ),
+                            [
+                              option(
+                                ChatInfoAction.clearHistory,
+                                LucideIcons.trash2,
+                                label(
+                                  'chat.clearHistory',
+                                  'Xóa lịch sử trò chuyện',
+                                ),
+                                danger: true,
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 16,
+                          ),
+                          decoration: BoxDecoration(
                             color: dark
-                                ? (conversation['online'] == true && !group
-                                      ? scheme.tertiary
-                                      : scheme.onSurfaceVariant)
-                                : const Color(0xFF36A47A),
+                                ? scheme.surfaceContainerHigh
+                                : const Color(0xFFEFF3FF),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.verified_user_outlined,
+                                size: 19,
+                                color: dark
+                                    ? scheme.secondary
+                                    : const Color(0xFF5576CF),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Nội dung được hiển thị theo quyền truy cập hội thoại của bạn.',
+                                  style: TextStyle(
+                                    color: dark
+                                        ? scheme.onSurfaceVariant
+                                        : const Color(0xFF607499),
+                                    fontSize: 11,
+                                    height: 1.6,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
-                      if (!group &&
-                          conversation['otherUsername']
-                                  ?.toString()
-                                  .isNotEmpty ==
-                              true)
-                        option(
-                          ChatInfoAction.viewProfile,
-                          LucideIcons.user,
-                          'Xem trang cá nhân',
-                        ),
-                      option(
-                        ChatInfoAction.search,
-                        LucideIcons.search,
-                        'Tìm tin nhắn',
-                      ),
-                      option(
-                        ChatInfoAction.translation,
-                        LucideIcons.languages,
-                        label('chat.translationMenu', 'Dịch AI'),
-                      ),
-                      option(
-                        ChatInfoAction.callHistory,
-                        LucideIcons.phone,
-                        label('chat.callHistory', 'Lịch sử cuộc gọi'),
-                      ),
-                    ]),
-                    const SizedBox(height: 12),
-                    _SharedMediaPreview(
-                      api: api,
-                      room: conversation,
-                      channelId: channelId,
-                      onOpen: () => choose(ChatInfoAction.shared),
-                    ),
-                    const SizedBox(height: 24),
-                    section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
-                      Material(
-                        color: panelColor,
-                        borderRadius: BorderRadius.circular(9),
-                        child: ListTile(
-                          key: const ValueKey('chat-info-details'),
-                          dense: true,
-                          leading: const AppIcon(
-                            LucideIcons.slidersHorizontal,
-                            size: 18,
-                          ),
-                          title: Text(tr(context, 'chat.detailsTools')),
-                          trailing: const AppIcon(LucideIcons.chevronRight),
-                          onTap: () => Navigator.of(sheetContext).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ConversationDetailsScreen(
-                                conversation: conversation,
-                                content: const [
-                                  DetailsEntry(
-                                    'Tin nhắn đã ghim',
-                                    '',
-                                    icon: LucideIcons.pin,
-                                  ),
-                                  DetailsEntry(
-                                    'Ảnh, Video, File & Link',
-                                    '',
-                                    icon: LucideIcons.images,
-                                  ),
-                                  DetailsEntry(
-                                    'Tin nhắn đang hẹn giờ',
-                                    '',
-                                    icon: LucideIcons.clock,
-                                  ),
-                                  DetailsEntry(
-                                    'Trả lời nhanh (/)',
-                                    '',
-                                    icon: LucideIcons.zap,
-                                  ),
-                                ],
-                                personal: const [
-                                  DetailsEntry(
-                                    'Hình nền cuộc trò chuyện',
-                                    'Mặc định',
-                                    icon: Icons.palette_outlined,
-                                  ),
-                                  DetailsEntry(
-                                    'Tự động dịch',
-                                    'Anh → Việt',
-                                    icon: LucideIcons.languages,
-                                  ),
-                                  DetailsEntry(
-                                    'Mã hóa đầu cuối E2EE (MLS)',
-                                    'Pilot',
-                                    icon: LucideIcons.lock,
-                                  ),
-                                ],
-                                admin: group
-                                    ? const [
-                                        DetailsEntry(
-                                          'Chủ đề nhóm (Topics)',
-                                          '',
-                                          icon: LucideIcons.hash,
-                                        ),
-                                        DetailsEntry(
-                                          'Thành viên & Link mời',
-                                          '',
-                                          icon: LucideIcons.users,
-                                        ),
-                                      ]
-                                    : const [],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      option(
-                        ChatInfoAction.wallpaper,
-                        LucideIcons.palette,
-                        label('chat.wallpaperTitle', 'Đổi hình nền hội thoại'),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    if (!group)
-                      section(
-                        label('chat.manageConversation', 'Quản lý hội thoại'),
-                        [
-                          if (conversation['otherUserId'] != null &&
-                              conversation['blockedByMe'] != true &&
-                              conversation['blockedByOther'] != true) ...[
-                            option(
-                              ChatInfoAction.nickname,
-                              Icons.edit_outlined,
-                              label('chat.setNickname', 'Đặt tên gợi nhớ'),
-                            ),
-                            option(
-                              ChatInfoAction.commonGroups,
-                              Icons.groups_outlined,
-                              label('chat.mutualGroups', 'Nhóm chung'),
-                            ),
-                          ],
-                          option(
-                            ChatInfoAction.notifications,
-                            conversation['muted'] == true
-                                ? Icons.notifications_active_outlined
-                                : Icons.notifications_off_outlined,
-                            conversation['muted'] == true
-                                ? 'Bật thông báo hội thoại'
-                                : 'Tắt thông báo hội thoại',
-                          ),
-                        ],
-                      ),
-                    if (group && !channel) ...[
-                      section(label('chat.groupActivities', 'Hoạt động nhóm'), [
-                        option(
-                          ChatInfoAction.groupBoard,
-                          Icons.assignment_outlined,
-                          label('chat.groupFeed', 'Bảng tin nhóm'),
-                        ),
-                      ]),
-                      const SizedBox(height: 8),
-                      section(label('chat.manageGroup', 'Quản lý nhóm'), [
-                        option(
-                          ChatInfoAction.manageGroup,
-                          Icons.groups_outlined,
-                          label(
-                            'chat.membersManagement',
-                            'Thành viên và quản lý nhóm',
-                          ),
-                        ),
-                        if (canCreateChannel)
-                          option(
-                            ChatInfoAction.createChannel,
-                            Icons.add_rounded,
-                            label('chat.createChannel', 'Tạo kênh'),
-                          ),
-                        option(
-                          ChatInfoAction.notifications,
-                          conversation['muted'] == true
-                              ? Icons.notifications_active_outlined
-                              : Icons.notifications_off_outlined,
-                          conversation['muted'] == true
-                              ? label(
-                                  'chat.groupNoticeOn',
-                                  'Bật thông báo nhóm',
-                                )
-                              : label(
-                                  'chat.groupNoticeOff',
-                                  'Tắt thông báo nhóm',
-                                ),
-                        ),
-                      ]),
-                    ],
-                    if (channel)
-                      section(
-                        label('common.ui.manageChannels', 'Quản lý kênh'),
-                        [
-                          option(
-                            ChatInfoAction.channelNotifications,
-                            selectedChannel?['muted'] == true
-                                ? Icons.notifications_active_outlined
-                                : Icons.notifications_off_outlined,
-                            selectedChannel?['muted'] == true
-                                ? 'Bật thông báo kênh'
-                                : 'Tắt thông báo kênh',
-                          ),
-                          if (canManageChannel) ...[
-                            option(
-                              ChatInfoAction.renameChannel,
-                              Icons.edit_outlined,
-                              'Đổi tên kênh',
-                            ),
-                            option(
-                              ChatInfoAction.editChannelTopic,
-                              Icons.subject_rounded,
-                              'Sửa chủ đề kênh',
-                            ),
-                            option(
-                              ChatInfoAction.deleteChannel,
-                              Icons.delete_outline_rounded,
-                              'Xóa kênh',
-                              danger: true,
-                            ),
-                          ],
-                        ],
-                      ),
-                    if (!group) ...[
-                      const SizedBox(height: 8),
-                      section(
-                        label(
-                          'chat.privacyHistory',
-                          'Quyền riêng tư và lịch sử',
-                        ),
-                        [
-                          option(
-                            ChatInfoAction.clearHistory,
-                            Icons.delete_outline_rounded,
-                            label(
-                              'chat.clearHistory',
-                              'Xóa lịch sử trò chuyện',
-                            ),
-                            danger: true,
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 16,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? scheme.surfaceContainerHigh
-                            : const Color(0xFFEFF3FF),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.verified_user_outlined,
-                            size: 19,
-                            color: dark
-                                ? scheme.secondary
-                                : const Color(0xFF5576CF),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Nội dung được hiển thị theo quyền truy cập hội thoại của bạn.',
-                              style: TextStyle(
-                                color: dark
-                                    ? scheme.onSurfaceVariant
-                                    : const Color(0xFF607499),
-                                fontSize: 11,
-                                height: 1.6,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

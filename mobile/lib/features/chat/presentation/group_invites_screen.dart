@@ -5,6 +5,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
@@ -177,85 +179,21 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     }
   }
 
-  Widget _header() {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final subtitle = widget.groupName?.trim() ?? '';
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(
-        horizontal: SocoTokens.space2,
-        vertical: SocoTokens.space1,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('group-invites-back'),
-            tooltip: t('common.back'),
-            onPressed: () => Navigator.of(context).maybePop(),
-            style: IconButton.styleFrom(
-              backgroundColor: dark
-                  ? colors.surfaceContainer
-                  : theme.scaffoldBackgroundColor,
-              foregroundColor: colors.onSurface,
-              minimumSize: const Size.square(SocoTokens.touch),
-              shape: const CircleBorder(),
-            ),
-            icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-          ),
-          const SizedBox(width: SocoTokens.space2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  t('group.invites.title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: SocoTokens.subtitle,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
-                  ),
-                ),
-                if (subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: SocoTokens.caption,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (!denied.contains(_Section.links))
-            IconButton(
-              key: const ValueKey('group-invite-header-create'),
-              tooltip: t('group.invites.create'),
-              onPressed: busy ? null : _create,
-              style: IconButton.styleFrom(
-                backgroundColor: dark
-                    ? colors.surfaceContainer
-                    : SocoTokens.accentSoft,
-                foregroundColor: dark ? colors.secondary : colors.primary,
-                minimumSize: const Size.square(SocoTokens.touch),
-                shape: const CircleBorder(),
-              ),
-              icon: const AppIcon(LucideIcons.plus, size: 18),
-            ),
-        ],
-      ),
-    );
-  }
+  PreferredSizeWidget _header() => SkyAppBar(
+    title: t('group.invites.title'),
+    subtitle: widget.groupName?.trim() ?? '',
+    scene: SkyScene.explore,
+    backKey: const ValueKey('group-invites-back'),
+    actions: [
+      if (!denied.contains(_Section.links))
+        IconButton(
+          key: const ValueKey('group-invite-header-create'),
+          tooltip: t('group.invites.create'),
+          onPressed: busy ? null : _create,
+          icon: const AppIcon(LucideIcons.plus),
+        ),
+    ],
+  );
 
   Widget _segmentedTabs() {
     final theme = Theme.of(context);
@@ -709,10 +647,11 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final now = DateTime.now();
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: _header(),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            _header(),
             Expanded(
               child: loading
                   ? const SocoInboxSkeletonList(count: 4)

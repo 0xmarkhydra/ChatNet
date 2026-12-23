@@ -245,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('friend-row-2'));
     expect(find.byKey(const ValueKey('contacts-search-open')), findsOneWidget);
-    expect(tester.getSize(row), const Size(355, 60));
+    expect(tester.getSize(row), const Size(358, 64));
     for (final action in ['chat', 'call']) {
       expect(
         tester.getSize(find.byKey(ValueKey('friend-$action-2'))),
@@ -267,14 +267,14 @@ void main() {
     expect(find.text('Thêm tin'), findsNothing);
     final row = find.byKey(const ValueKey('friend-row-2'));
     final add = find.byKey(const ValueKey('contacts-add-friend'));
-    expect(tester.getSize(tab).height, 30);
+    expect(tester.getSize(tab).height, 36);
     expect(
       tester
           .getSize(find.ancestor(of: tab, matching: find.byType(InkWell)).first)
           .height,
       44,
     );
-    expect(tester.getSize(row), const Size(355, 60));
+    expect(tester.getSize(row), const Size(358, 64));
     expect(tester.getSize(add), const Size.square(44));
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
@@ -526,7 +526,8 @@ void main() {
     await tester.tap(find.text('Lưu').last);
     await tester.pumpAndSettle();
     expect(api.contactMetadata[2]?['nickname'], 'Bạn Linh');
-    expect(find.text('Bạn Linh'), findsOneWidget);
+    // Once in the list and once on the flight path above it.
+    expect(find.text('Bạn Linh'), findsNWidgets(2));
 
     await tester.tap(find.byKey(const ValueKey('friend-row-2')));
     await tester.pumpAndSettle();

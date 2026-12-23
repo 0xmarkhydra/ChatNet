@@ -136,13 +136,6 @@ void main() {
     await openProfile(tester, DemoApi());
     final avatar = find.byKey(const ValueKey('profile-avatar-wrap'));
     expect(avatar, findsOneWidget);
-    expect(
-      find.descendant(
-        of: avatar,
-        matching: find.byKey(const ValueKey('profile-presence-dot')),
-      ),
-      findsOneWidget,
-    );
     final editAvatar = find.byKey(const ValueKey('profile-avatar-edit'));
     expect(editAvatar, findsNothing);
     await tester.tap(avatar, warnIfMissed: false);

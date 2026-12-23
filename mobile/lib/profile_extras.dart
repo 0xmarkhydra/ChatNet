@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/sky_scene.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -15,6 +17,7 @@ class ProfileExtras extends StatefulWidget {
     required this.refreshRequest,
     this.noteOnly = false,
     this.highlightsOnly = false,
+    this.onScene = false,
     this.onCreateStory,
   });
   final Api api;
@@ -22,6 +25,9 @@ class ProfileExtras extends StatefulWidget {
   final int refreshRequest;
   final bool noteOnly;
   final bool highlightsOnly;
+
+  /// Shows the note as a glass label on the profile scene.
+  final bool onScene;
   final VoidCallback? onCreateStory;
   @override
   State<ProfileExtras> createState() => _ProfileExtrasState();
@@ -250,6 +256,21 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     final text = noteError.isNotEmpty
         ? 'Tải lại ghi chú'
         : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...';
+    if (widget.onScene) {
+      return InkWell(
+        key: const ValueKey('profile-note'),
+        borderRadius: BorderRadius.circular(SocoTokens.touch / 2),
+        onTap: loading || noteBusy ? null : _editNote,
+        child: SizedBox(
+          height: SocoTokens.touch,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: GlassPill(text, icon: LucideIcons.messageCircle),
+          ),
+        ),
+      );
+    }
     final empty = note == null || noteError.isNotEmpty;
     Widget dot(double d) => Container(
       width: d,
@@ -307,7 +328,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
   Widget build(BuildContext context) {
     if (widget.noteOnly) {
       return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 210),
+        constraints: BoxConstraints(maxWidth: widget.onScene ? 320 : 210),
         child: _noteButton(),
       );
     }

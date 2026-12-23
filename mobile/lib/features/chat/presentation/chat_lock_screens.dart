@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../localization.dart';
 import '../../../presentation/conversation_avatar.dart';
 import '../data/chat_lock_store.dart';
@@ -23,6 +25,13 @@ class ChatLockPinScreen extends StatefulWidget {
   @override
   State<ChatLockPinScreen> createState() => _ChatLockPinScreenState();
 }
+
+/// Readable red on the night scene.
+const _pinError = Color(0xFFFF9DB0);
+
+/// Smaller keys keep the whole pad visible on short phones.
+double _keySize(BuildContext context) =>
+    MediaQuery.sizeOf(context).height < 700 ? 56 : 72;
 
 class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
   String _pin = '';
@@ -130,12 +139,10 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
   }
 
   Widget _keypadButton(String label, {VoidCallback? onTap, Widget? child}) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 72,
-      height: 60,
+    return SizedBox.square(
+      dimension: _keySize(context),
       child: Material(
-        color: colors.surface,
+        color: const Color(0x33FFFFFF),
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -146,10 +153,10 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
                 child ??
                 Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 22,
+                  style: const TextStyle(
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
-                    color: colors.onSurface,
+                    color: SkyColors.ink,
                   ),
                 ),
           ),
@@ -160,10 +167,6 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final accent = dark ? colors.secondary : colors.primary;
     final lockedSecs = widget.setupMode
         ? 0
         : widget.store.state.value.remainingLockSeconds();
@@ -176,204 +179,181 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
         : (_errorKey != null ? tr(context, _errorKey!) : null);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space4,
-                vertical: SocoTokens.space2,
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.close'),
-                    onPressed: () => Navigator.of(context).pop(false),
-                    style: IconButton.styleFrom(
-                      backgroundColor: colors.surface,
-                      foregroundColor: colors.onSurface,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.x, size: 18),
+      backgroundColor: const Color(0xFF0B1230),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const SkyBackdrop(scene: SkyScene.chat, waveHeight: 0),
+          const ColoredBox(color: Color(0x660B1230)),
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SocoTokens.space4,
+                    vertical: SocoTokens.space2,
                   ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SocoTokens.space3,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(
-                        SocoTokens.radiusFull,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: tr(context, 'common.close'),
+                        onPressed: () => Navigator.of(context).pop(false),
+                        style: skyBarButtonStyle,
+                        icon: const AppIcon(LucideIcons.x),
                       ),
-                      border: Border.all(color: colors.outlineVariant),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppIcon(
-                          LucideIcons.shieldCheck,
-                          size: 14,
-                          color: accent,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
+                      const Spacer(),
+                      Flexible(
+                        child: GlassPill(
                           tr(context, 'chatLock.localBadge'),
-                          style: TextStyle(
-                            fontSize: SocoTokens.caption,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurface,
+                          icon: LucideIcons.shieldCheck,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(SocoTokens.space4),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: const Color(0x33FFFFFF),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: errorText == null
+                                  ? SkyColors.glassLine
+                                  : _pinError,
+                            ),
+                          ),
+                          child: Center(
+                            child: AppIcon(
+                              tempLocked ? LucideIcons.timer : LucideIcons.lock,
+                              size: 28,
+                              color: SkyColors.ink,
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(SocoTokens.space4),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            accent.withValues(alpha: 0.18),
-                            accent.withValues(alpha: 0.08),
+                        const SizedBox(height: SocoTokens.space4),
+                        Text(
+                          tr(context, titleKey),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: SkyColors.ink,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: SocoTokens.space2),
+                        Text(
+                          tr(context, 'chatLock.subtitle'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: SocoTokens.label,
+                            color: SkyColors.inkSoft,
+                          ),
+                        ),
+                        const SizedBox(height: SocoTokens.space5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < ChatLockStore.pinLength; i++)
+                              Container(
+                                key: ValueKey('pin-dot-$i'),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: errorText != null
+                                      ? _pinError
+                                      : i < _pin.length
+                                      ? SkyColors.ink
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: errorText != null
+                                        ? _pinError
+                                        : SkyColors.ink,
+                                    width: 1.8,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Center(
-                        child: AppIcon(
-                          tempLocked
-                              ? LucideIcons.lockKeyhole
-                              : LucideIcons.lock,
-                          size: 32,
-                          color: tempLocked ? colors.error : accent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: SocoTokens.space4),
-                    Text(
-                      tr(context, titleKey),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: SocoTokens.space2),
-                    Text(
-                      tr(context, 'chatLock.subtitle'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: SocoTokens.label,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: SocoTokens.space5),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < ChatLockStore.pinLength; i++)
-                          Container(
-                            key: ValueKey('pin-dot-$i'),
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: i < _pin.length
-                                  ? (tempLocked ? colors.error : accent)
-                                  : Colors.transparent,
-                              border: Border.all(
-                                color: tempLocked
-                                    ? colors.error
-                                    : (i < _pin.length
-                                          ? accent
-                                          : colors.outline),
-                                width: 1.8,
+                        if (errorText != null) ...[
+                          const SizedBox(height: SocoTokens.space3),
+                          Text(
+                            errorText,
+                            key: const ValueKey('pin-error-text'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: SocoTokens.label,
+                              fontWeight: FontWeight.w600,
+                              color: _pinError,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: SocoTokens.space5),
+                        for (final row in const [
+                          ['1', '2', '3'],
+                          ['4', '5', '6'],
+                          ['7', '8', '9'],
+                        ]) ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              for (final d in row)
+                                _keypadButton(
+                                  d,
+                                  onTap: tempLocked ? null : () => _onDigit(d),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: SocoTokens.space3),
+                        ],
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            SizedBox.square(dimension: _keySize(context)),
+                            _keypadButton(
+                              '0',
+                              onTap: tempLocked ? null : () => _onDigit('0'),
+                            ),
+                            _keypadButton(
+                              'back',
+                              onTap: tempLocked ? null : _backspace,
+                              child: AppIcon(
+                                LucideIcons.delete,
+                                size: 22,
+                                color: SkyColors.ink,
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    if (errorText != null) ...[
-                      const SizedBox(height: SocoTokens.space3),
-                      Text(
-                        errorText,
-                        key: const ValueKey('pin-error-text'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: SocoTokens.label,
-                          fontWeight: FontWeight.w600,
-                          color: colors.error,
+                          ],
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: SocoTokens.space5),
-                    for (final row in const [
-                      ['1', '2', '3'],
-                      ['4', '5', '6'],
-                      ['7', '8', '9'],
-                    ]) ...[
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          for (final d in row)
-                            _keypadButton(
-                              d,
-                              onTap: tempLocked ? null : () => _onDigit(d),
+                        if (!widget.setupMode) ...[
+                          const SizedBox(height: SocoTokens.space4),
+                          TextButton(
+                            key: const ValueKey('pin-forgot-reset'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: SkyColors.ink,
+                              minimumSize: const Size(44, SocoTokens.touch),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: SocoTokens.space3),
-                    ],
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        const SizedBox(width: 72, height: 60),
-                        _keypadButton(
-                          '0',
-                          onTap: tempLocked ? null : () => _onDigit('0'),
-                        ),
-                        _keypadButton(
-                          'back',
-                          onTap: tempLocked ? null : _backspace,
-                          child: AppIcon(
-                            LucideIcons.delete,
-                            size: 22,
-                            color: colors.onSurface,
+                            onPressed: _confirmReset,
+                            child: Text(tr(context, 'chatLock.forgotPin')),
                           ),
-                        ),
+                        ],
                       ],
                     ),
-                    if (!widget.setupMode) ...[
-                      const SizedBox(height: SocoTokens.space4),
-                      TextButton(
-                        key: const ValueKey('pin-forgot-reset'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(44, SocoTokens.touch),
-                        ),
-                        onPressed: _confirmReset,
-                        child: Text(tr(context, 'chatLock.forgotPin')),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -398,70 +378,26 @@ class LockedChatsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: SkyAppBar(
+        title: tr(context, 'chatLock.vaultTitle'),
+        actions: [
+          IconButton(
+            key: const ValueKey('chat-lock-now'),
+            tooltip: tr(context, 'chatLock.lockNow'),
+            onPressed: () {
+              store.lockNow();
+              Navigator.of(context).maybePop();
+            },
+            icon: const AppIcon(LucideIcons.lock),
+          ),
+        ],
+      ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space2,
-                vertical: SocoTokens.space1,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant),
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : theme.scaffoldBackgroundColor,
-                      foregroundColor: colors.onSurface,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-                  ),
-                  const SizedBox(width: SocoTokens.space2),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'chatLock.vaultTitle'),
-                      style: TextStyle(
-                        fontSize: SocoTokens.subtitle,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('chat-lock-now'),
-                    tooltip: tr(context, 'chatLock.lockNow'),
-                    onPressed: () {
-                      store.lockNow();
-                      Navigator.of(context).maybePop();
-                    },
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : SocoTokens.accentSoft,
-                      foregroundColor: dark ? colors.secondary : colors.primary,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.lock, size: 18),
-                  ),
-                ],
-              ),
-            ),
             Expanded(
               child: ValueListenableBuilder<ChatLockState>(
                 valueListenable: store.state,

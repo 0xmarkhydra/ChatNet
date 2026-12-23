@@ -27,8 +27,8 @@ void main() {
     await tester.pumpAndSettle();
     final direct = find.byKey(const ValueKey('rail-room-2'));
     final group = find.byKey(const ValueKey('rail-room-1'));
-    expect(tester.getSize(direct).height, 66);
-    expect(tester.getSize(group).height, 73);
+    expect(tester.getSize(direct).height, 72);
+    expect(tester.getSize(group).height, 72);
     expect(
       tester.getSize(
         find.descendant(
@@ -36,7 +36,7 @@ void main() {
           matching: find.byType(ConversationAvatarView),
         ),
       ),
-      const Size.square(48),
+      const Size.square(52),
     );
     final badge = find.byKey(const ValueKey('rail-unread-2'));
     expect(
@@ -293,7 +293,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('rail-room-3')),
-            matching: find.byIcon(Icons.notifications_off_outlined),
+            matching: find.byIcon(LucideIcons.bellOff),
           ),
           findsOneWidget,
         );
