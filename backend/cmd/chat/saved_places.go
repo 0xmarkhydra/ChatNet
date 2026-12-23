@@ -48,7 +48,7 @@ func (s *server) listSavedPlaces(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.db.Query(r.Context(), `
 		SELECT id, place_key, name, category, address, note, lat, lng, created_at
-		FROM saved_places
+		FROM saved_custom_places
 		WHERE user_id=$1 AND ($2='' OR category=$2)
 		ORDER BY created_at DESC, id DESC
 		LIMIT 200
@@ -100,7 +100,7 @@ func (s *server) savePlace(w http.ResponseWriter, r *http.Request) {
 	}
 	var p savedPlace
 	err := s.db.QueryRow(r.Context(), `
-		INSERT INTO saved_places (user_id, place_key, name, category, address, note, lat, lng)
+		INSERT INTO saved_custom_places (user_id, place_key, name, category, address, note, lat, lng)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (user_id, place_key) DO UPDATE SET
 			name = EXCLUDED.name,
@@ -125,7 +125,7 @@ func (s *server) deleteSavedPlace(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := s.db.Exec(r.Context(), `DELETE FROM saved_places WHERE id=$1 AND user_id=$2`, id, claims.UserID)
+	res, err := s.db.Exec(r.Context(), `DELETE FROM saved_custom_places WHERE id=$1 AND user_id=$2`, id, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot delete saved place")
 		return
