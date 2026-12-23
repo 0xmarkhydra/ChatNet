@@ -34,7 +34,7 @@ void main() {
       expect(dock, findsOneWidget);
       expect(
         tester.getSize(find.byKey(const ValueKey('nav-capsule'))),
-        const Size(358, 64),
+        const Size(390, 88),
       );
       expect(find.byKey(const ValueKey('header-explore')), findsNothing);
       expect(

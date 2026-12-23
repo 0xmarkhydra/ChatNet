@@ -66,7 +66,6 @@ void main() {
         ('nav-contacts', 'contacts-search-open', null),
         ('nav-feed', 'feed-communities-toggle', 112.0),
         ('nav-profile', 'profile-settings-open', 60.0),
-        ('nav-travel', 'journey-header-card', 60.0),
         ('nav-discover', 'explore-compact-search', 112.0),
         ('explore-market', 'market-header-cart', 60.0),
       ]) {

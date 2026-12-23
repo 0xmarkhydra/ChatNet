@@ -308,9 +308,9 @@ void main() {
       });
     }
     await openMobile(tester, api);
-    final tab = find.byKey(const ValueKey('nav-chat'));
+    final nav = find.byKey(const ValueKey('bottom-navigation'));
     expect(
-      find.descendant(of: tab, matching: find.text('99+')),
+      find.descendant(of: nav, matching: find.text('99+')),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
