@@ -40,68 +40,56 @@ Widget _wrap(Widget child, {String locale = 'vi'}) => UiTranslations(
 );
 
 void main() {
-  testWidgets(
-    'TravelHub navigates to expenses, utilities and safety',
-    (tester) async {
-      final api = _StubTravelApi();
-      addTearDown(api.dispose);
-      await tester.pumpWidget(_wrap(TravelHubScreen(api: api)));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);
+  testWidgets('TravelHub navigates to expenses, utilities and safety', (
+    tester,
+  ) async {
+    final api = _StubTravelApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(_wrap(TravelHubScreen(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);
 
-      // Utilities currency converter
-      final utilRow = find.byKey(const ValueKey('travel-hub-utilities'));
-      await tester.scrollUntilVisible(
-        utilRow,
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.ensureVisible(utilRow);
-      await tester.pumpAndSettle();
-      await tester.tap(utilRow);
-      await tester.pumpAndSettle();
-      expect(find.byType(TravelExpensesScreen), findsOneWidget);
-      expect(find.text('JPY'), findsOneWidget);
-      expect(find.text('VND'), findsOneWidget);
-      await tester.tap(find.byTooltip('Quay lại'));
-      await tester.pumpAndSettle();
+    // Utilities currency converter
+    final utilRow = find.byKey(const ValueKey('travel-hub-utilities'));
+    await tester.scrollUntilVisible(
+      utilRow,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(utilRow);
+    await tester.pumpAndSettle();
+    await tester.tap(utilRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(TravelExpensesScreen), findsOneWidget);
+    expect(find.text('JPY'), findsOneWidget);
+    expect(find.text('VND'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
 
-      // Safety country switch + 409 conflict resolution
-      final safetyRow = find.byKey(const ValueKey('travel-hub-safety'));
-      await tester.scrollUntilVisible(
-        safetyRow,
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.ensureVisible(safetyRow);
-      await tester.pumpAndSettle();
-      await tester.tap(safetyRow);
-      await tester.pumpAndSettle();
-      expect(find.byType(TravelSafetyScreen), findsOneWidget);
-      await tester.tap(find.text('JP'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('VN').last);
-      await tester.pumpAndSettle();
-      expect(find.text('113'), findsOneWidget);
-      expect(find.text('115'), findsOneWidget);
-      final keepLocal = find.text('Giữ bản máy');
-      await tester.ensureVisible(keepLocal);
-      await tester.pumpAndSettle();
-      await tester.tap(keepLocal);
-      await tester.pumpAndSettle();
-      expect(find.text('Đã chọn giữ bản trên thiết bị.'), findsOneWidget);
-    },
-  );
+    // Safety opens without a trip
+    final safetyRow = find.byKey(const ValueKey('travel-hub-safety'));
+    await tester.scrollUntilVisible(
+      safetyRow,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(safetyRow);
+    await tester.pumpAndSettle();
+    await tester.tap(safetyRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(TravelSafetyScreen), findsOneWidget);
+    expect(find.text('Chọn nơi bạn đang ở'), findsOneWidget);
+  });
 
   testWidgets('StorageAndAccount handles clear cache, backup and delete', (
     tester,
@@ -144,15 +132,15 @@ void main() {
     await tester.pumpAndSettle();
     final hubRow = find.byKey(const ValueKey('passport-open-travel-hub'));
     await tester.scrollUntilVisible(
-        hubRow,
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      hubRow,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(hubRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);
@@ -174,10 +162,10 @@ void main() {
       'travelHub.addStop',
       'travelHub.addJournal',
       'travelHub.addExpense',
-      'travelHub.youGetBack',
-      'travelHub.youOwe',
-      'travelHub.keptLocal',
-      'travelHub.keptServer',
+      'money.youReceive',
+      'money.youSend',
+      'safety.start',
+      'tripDocs.add',
       'settings07.storage',
       'settings07.backup',
       'settings07.permissions',

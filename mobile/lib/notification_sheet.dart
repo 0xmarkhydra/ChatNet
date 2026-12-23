@@ -1,10 +1,13 @@
 import 'package:soco/core/widgets/app_icon.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
+import 'features/travel/travel.dart';
 import 'localization.dart';
 import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
@@ -153,8 +156,23 @@ class _NotificationSheetState extends State<_NotificationSheet> {
       final id = (item.data['id'] as num).toInt();
       final postId = (item.data['postId'] as num).toInt();
       final conversationId = (item.data['conversationId'] as num?)?.toInt();
+      final alertId = (item.data['safetyAlertId'] as num?)?.toInt() ?? 0;
       setState(() => busyMentionId = id);
       try {
+        if (alertId > 0) {
+          if (!item.serverRead) {
+            unawaited(
+              widget.store.manageNotification(id, 'read').catchError((_) {}),
+            );
+          }
+          await showSafetyAlert(
+            context,
+            widget.api,
+            alertId: alertId,
+            name: item.title,
+          );
+          return;
+        }
         final room = conversationId == null
             ? null
             : await widget.store.conversationForNotification(conversationId);
