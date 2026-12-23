@@ -131,26 +131,34 @@ func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int
 	if !c.Configured() || len(users) == 0 {
 		return nil
 	}
-	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,`+preferenceColumns+`
+	var conversationID int64
+	if category == DirectMessages || category == GroupMessages {
+		conversationID, _ = n.Data["conversationId"].(int64)
+	}
+	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,cm.locked_at IS NOT NULL,`+preferenceColumns+`
  FROM push_subscriptions ps LEFT JOIN notification_preferences np ON np.user_id=ps.user_id
- WHERE ps.user_id=ANY($1::bigint[])`, users)
+ LEFT JOIN conversation_members cm ON cm.user_id=ps.user_id AND cm.conversation_id=$2
+ WHERE ps.user_id=ANY($1::bigint[])`, users, conversationID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	var preview, hidden []string
+	var preview, hidden, locked []string
 	now := time.Now()
 	for rows.Next() {
 		var id string
 		var p Preferences
-		args := append([]any{&id}, p.columns()...)
+		var conversationLocked bool
+		args := append([]any{&id, &conversationLocked}, p.columns()...)
 		if err := rows.Scan(args...); err != nil {
 			return err
 		}
 		if !p.allows(category, now) {
 			continue
 		}
-		if p.ShowPreview {
+		if conversationLocked {
+			locked = append(locked, id)
+		} else if p.ShowPreview {
 			preview = append(preview, id)
 		} else {
 			hidden = append(hidden, id)
@@ -160,5 +168,7 @@ func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int
 		return err
 	}
 	rows.Close()
-	return errors.Join(c.SendToSubscriptions(ctx, preview, n), c.SendToSubscriptions(ctx, hidden, privateNotification(n)))
+	return errors.Join(c.SendToSubscriptions(ctx, preview, n),
+		c.SendToSubscriptions(ctx, hidden, privateNotification(n)),
+		c.SendToSubscriptions(ctx, locked, Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới"}))
 }

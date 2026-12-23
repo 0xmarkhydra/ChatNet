@@ -1,6 +1,17 @@
 package main
 
 import (
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"context"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -55,4 +66,125 @@ func TestValidChatLockPIN(t *testing.T) {
 			t.Errorf("expected %q to be invalid", pin)
 		}
 	}
+}
+
+func TestChatLockAttemptIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("requires isolated PostgreSQL and Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHAT_LOCK_PEPPER", "fixture-chatlock-only")
+	s := &server{db: db, redis: rdb, jwtSecret: "fixture-test"}
+	mux := http.NewServeMux()
+	mux.Handle("PUT /api/chat-lock/pin", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.setChatLockPIN)))
+	mux.Handle("DELETE /api/chat-lock/pin", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.deleteChatLockPIN)))
+	mux.Handle("POST /api/chat-lock/unlock", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.unlockChatLock)))
+	newUser := func() (int64, string) {
+		t.Helper()
+		name := fmt.Sprintf("pin_fixture_%d", time.Now().UnixNano())
+		hash, err := bcrypt.GenerateFromPassword([]byte("synthetic-pass"), bcrypt.MinCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id int64
+		if err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,$3,$2) RETURNING id`, name+"@example.invalid", name, string(hash)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+		token, err := authx.Sign(s.jwtSecret, id, name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id, token
+	}
+	pinPath, unlockPath := "/api/chat-lock/pin", "/api/chat-lock/unlock"
+	call := func(token, method, path, body string) int {
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	expect := func(token, method, path, body string, want int) {
+		t.Helper()
+		if got := call(token, method, path, body); got != want {
+			t.Fatalf("%s %s status %d want %d", method, path, got, want)
+		}
+	}
+	checkCounter := func(id int64, want int, locked bool) {
+		t.Helper()
+		var count int
+		var isLocked bool
+		if err := db.QueryRow(ctx, "SELECT failed_attempts,locked_until IS NOT NULL FROM user_chat_locks WHERE user_id=$1", id).Scan(&count, &isLocked); err != nil || count != want || isLocked != locked {
+			t.Fatalf("counter=%d locked=%v err=%v", count, isLocked, err)
+		}
+	}
+	id, token := newUser()
+	expect(token, "PUT", pinPath, `{"pin":"123456","password":"synthetic-pass"}`, 200)
+	for i := 0; i < 5; i++ {
+		want := 403
+		if i == 4 {
+			want = 429
+		}
+		expect(token, "PUT", pinPath, `{"pin":"234567","currentPin":"999999"}`, want)
+	}
+	checkCounter(id, 5, true)
+	expect(token, "POST", unlockPath, `{"pin":"123456"}`, 429)
+	expect(token, "PUT", pinPath, `{"pin":"234567","password":"synthetic-pass"}`, 200)
+	expect(token, "POST", unlockPath, `{"pin":"234567"}`, 200)
+	checkCounter(id, 0, false)
+	start := make(chan struct{})
+	result := make(chan int, 20)
+	for i := 0; i < 20; i++ {
+		go func(i int) {
+			<-start
+			if i%2 == 0 {
+				result <- call(token, "POST", unlockPath, `{"pin":"999999"}`)
+			} else {
+				result <- call(token, "PUT", pinPath, `{"pin":"345678","currentPin":"999999"}`)
+			}
+		}(i)
+	}
+	close(start)
+	forbidden, limited := 0, 0
+	for range 20 {
+		switch status := <-result; status {
+		case 403:
+			forbidden++
+		case 429:
+			limited++
+		default:
+			t.Fatalf("concurrent status %d", status)
+		}
+	}
+	if forbidden != 4 || limited != 16 {
+		t.Fatalf("forbidden=%d limited=%d", forbidden, limited)
+	}
+	checkCounter(id, 5, true)
+	// Account password limiter is shared across setup/recovery and deletion.
+	_, other := newUser()
+	for i := 0; i < 5; i++ {
+		if i%2 == 0 {
+			expect(other, "PUT", pinPath, `{"pin":"123456","password":"wrong"}`, 403)
+		} else {
+			expect(other, "DELETE", pinPath, `{"password":"wrong"}`, 403)
+		}
+	}
+	expect(other, "PUT", pinPath, `{"pin":"123456","password":"synthetic-pass"}`, 429)
+	expect(other, "DELETE", pinPath, `{"password":"synthetic-pass"}`, 429)
 }
