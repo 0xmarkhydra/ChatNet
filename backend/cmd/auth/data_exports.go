@@ -203,7 +203,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM active_chat_messages WHERE user_id=$1 AND deleted_at IS NULL`},
 	{"posts", `SELECT id,content,visibility,created_at,updated_at,background,publish_location FROM posts WHERE user_id=$1 AND repost_of IS NULL`},
 	{"trips", `SELECT id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion,created_at,updated_at FROM travel_trips WHERE user_id=$1`},
-	{"trip_stages", `SELECT trip_id,id,day,note,place_id,version FROM travel_trip_stages WHERE user_id=$1`},
+	{"trip_stages", `SELECT trip_id,id,day,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN note ELSE '' END AS note,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN place_id END AS place_id,version,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN name END AS name,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN starts_at END AS starts_at,done FROM travel_trip_stages WHERE user_id=$1 AND deleted_at IS NULL`},
 	{"travel_journal", `SELECT id,day,note,shared,created_at,updated_at FROM travel_journal_notes WHERE user_id=$1`},
 	{"travel_collections", `SELECT id,title,shared FROM travel_collections WHERE user_id=$1`},
 	{"travel_wishes", `SELECT code FROM travel_wishes WHERE user_id=$1`},
@@ -212,6 +212,22 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"my_expense_shares", `SELECT trip_id,expense_id,amount_minor,parts FROM travel_expense_shares WHERE participant_id=$1`},
 	{"orders", `SELECT id,CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS role,amount_total,price_unit,status,created_at FROM market_orders WHERE buyer_id=$1 OR seller_id=$1`},
 	{"order_items", `SELECT i.order_id,i.product_id,i.title,i.unit_price,i.quantity FROM market_order_items i JOIN market_orders o ON o.id=i.order_id WHERE o.buyer_id=$1 OR o.seller_id=$1`},
+	{"comments", `SELECT id,post_id,parent_id,content,created_at,updated_at FROM comments WHERE user_id=$1`},
+	{"stories", `SELECT id,kind,text_content,text_background,created_at,expires_at,highlight_title FROM stories WHERE user_id=$1`},
+	{"trip_packing", `SELECT trip_id,id,name,packed,position,updated_at FROM travel_packing_items WHERE user_id=$1`},
+	{"trip_documents", `SELECT trip_id,id,kind,name,event_at,shared,file_name,content_type,size_bytes,updated_at FROM travel_documents WHERE creator_id=$1`},
+	{"trusted_contacts", `SELECT contact_id,status,requested_safety,requested_location,receive_safety,receive_location,created_at,accepted_at FROM trusted_contacts WHERE owner_id=$1`},
+	{"saved_places", `SELECT place_id,created_at FROM saved_places WHERE user_id=$1`},
+	{"saved_custom_places", `SELECT id,place_key,name,category,address,note,lat,lng,created_at FROM saved_custom_places WHERE user_id=$1`},
+	{"market_products", `SELECT id,title,description,price_amount,price_unit,stock,status,category,item_condition,city,district,created_at,updated_at,moderation_removed_at FROM market_products WHERE seller_id=$1`},
+	{"market_reviews", `SELECT r.order_id,r.rating,r.comment,r.created_at,r.updated_at FROM market_order_reviews r JOIN market_orders o ON o.id=r.order_id WHERE o.buyer_id=$1`},
+	{"place_reviews", `SELECT id,place_id,rating,comment,original_language,created_at,updated_at,removed_at FROM place_reviews WHERE user_id=$1`},
+	{"events", `SELECT id,title,description,location,city,starts_at,ends_at,status,cancelled_at,conversation_id,created_at FROM social_events WHERE creator_id=$1`},
+	{"event_rsvps", `SELECT event_id,status,updated_at FROM social_event_rsvps WHERE user_id=$1`},
+	{"follows", `SELECT CASE WHEN follower_id=$1 THEN followed_id ELSE follower_id END AS account_id,CASE WHEN follower_id=$1 THEN 'following' ELSE 'follower' END AS direction,created_at FROM user_follows WHERE follower_id=$1 OR followed_id=$1`},
+	{"translation_history", `SELECT id,source_text,target_language,translated_text,favorite,created_at FROM translation_history WHERE user_id=$1 AND (favorite OR created_at>NOW()-INTERVAL '90 days')`},
+	{"translation_history_settings", `SELECT enabled FROM translation_history_settings WHERE user_id=$1`},
+	{"security_history", `SELECT kind,browser,device_type,network_hint,new_device,attempts,created_at FROM account_security_events WHERE user_id=$1 AND created_at>NOW()-INTERVAL '90 days'`},
 }
 
 // Media references are discovered only through records authored by the account.
@@ -225,6 +241,8 @@ const exportMediaQuery = `SELECT DISTINCT ON (ref,scope) ref,scope,name FROM (
  UNION ALL SELECT storage_ref,'story',original_name FROM stories WHERE user_id=$1 AND expires_at>NOW()
  UNION ALL SELECT media->>'storageRef','feed',COALESCE(media->>'name','memory') FROM travel_memories WHERE user_id=$1
  UNION ALL SELECT p->>'storageRef','feed',COALESCE(p->>'name','trip photo') FROM travel_trip_stages t CROSS JOIN LATERAL jsonb_array_elements(t.photos) p WHERE t.user_id=$1
+ UNION ALL SELECT storage_ref,'travel-document',file_name FROM travel_documents WHERE creator_id=$1
+ UNION ALL SELECT item->>'storageRef','feed',COALESCE(item->>'name','product image') FROM market_products p CROSS JOIN LATERAL jsonb_array_elements(p.images) item WHERE p.seller_id=$1
  ) x WHERE ref IS NOT NULL AND ref<>'' ORDER BY ref,scope,name`
 
 type exportChunkWriter struct {
