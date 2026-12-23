@@ -227,7 +227,8 @@ class _Tip extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(SocoTokens.space3),
     decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      // Tint from the text colour so the box shows on light and dark surfaces.
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .06),
       borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
     ),
     child: Text.rich(
