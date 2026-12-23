@@ -77,6 +77,40 @@ export function newFindings(file, before, after) {
   return added;
 }
 
+// Findings that leave one changed file and appear in another in the same diff
+// were moved, not added (for example when a large screen is split into part
+// files). Each removed finding offsets one added finding with the same rule
+// and text anywhere in the change. Structure findings are never offset.
+export function newFindingsForChange(changes) {
+  // Whitespace is ignored so that re-formatting moved code still matches.
+  const key = ({rule, detail}) => rule + '\0' + detail.replace(/\s+/g, '');
+  const pool = new Map();
+  const perFile = changes.map(({file, before, after}) => {
+    if (after !== null) {
+      const now = new Map();
+      for (const item of findings(file, after)) now.set(key(item), (now.get(key(item)) ?? 0) + 1);
+      for (const item of findings(file, before ?? '')) {
+        const k = key(item);
+        if (now.get(k)) now.set(k, now.get(k) - 1);
+        else pool.set(k, (pool.get(k) ?? 0) + 1);
+      }
+    } else {
+      for (const item of findings(file, before ?? '')) pool.set(key(item), (pool.get(key(item)) ?? 0) + 1);
+    }
+    return {file, added: newFindings(file, before, after)};
+  });
+  return perFile.map(({file, added}) => ({
+    file,
+    added: added.filter(item => {
+      if (item.rule === 'new-file-structure') return true;
+      const count = pool.get(key(item)) ?? 0;
+      if (!count) return true;
+      pool.set(key(item), count - 1);
+      return false;
+    }),
+  }));
+}
+
 function run() {
   const git = (...args) => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
   process.chdir(git('rev-parse', '--show-toplevel').trim());
@@ -86,11 +120,16 @@ function run() {
     ...git('ls-files', '--others', '--exclude-standard', '-z', '--', 'mobile/lib').split('\0'),
   ].filter(file => file.endsWith('.dart')));
   let count = 0;
-  for (const file of changed) {
-    if (!existsSync(file)) continue;
+  const changes = [...changed].map(file => {
     const tracked = git('ls-tree', '-r', '--name-only', base, '--', file).trim();
-    const before = tracked ? git('show', base + ':' + file) : null;
-    for (const item of newFindings(file, before, readFileSync(file, 'utf8'))) {
+    return {
+      file,
+      before: tracked ? git('show', base + ':' + file) : null,
+      after: existsSync(file) ? readFileSync(file, 'utf8') : null,
+    };
+  });
+  for (const {file, added} of newFindingsForChange(changes)) {
+    for (const item of added) {
       console.error(file + ':' + item.line + ' [' + item.rule + '] ' + item.detail);
       count++;
     }
