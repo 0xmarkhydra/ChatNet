@@ -5,14 +5,16 @@ import (
 	"strconv"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 )
 
 type reactionUser struct {
-	UserID      int64  `json:"userId"`
-	Username    string `json:"username"`
-	DisplayName string `json:"displayName"`
-	Emoji       string `json:"emoji"`
+	UserID             int64  `json:"userId"`
+	Username           string `json:"username"`
+	DisplayName        string `json:"displayName"`
+	Emoji              string `json:"emoji"`
+	MutualFriendsCount *int64 `json:"mutualFriendsCount,omitempty"`
 }
 
 func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +77,19 @@ func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot read reaction users")
 		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.UserID)
+	}
+	counts, e := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if e != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].UserID]
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }
@@ -151,6 +166,19 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 	if !visible {
 		httpx.Error(w, http.StatusNotFound, "comment not found")
 		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.UserID)
+	}
+	counts, e := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if e != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].UserID]
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }

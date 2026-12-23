@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -300,9 +301,10 @@ func (s *server) getUserProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	var result struct {
 		profileState
-		ID                  int64 `json:"id"`
-		FriendCount         int64 `json:"friendCount"`
-		AllowFriendRequests bool  `json:"allowFriendRequests"`
+		ID                  int64  `json:"id"`
+		FriendCount         int64  `json:"friendCount"`
+		MutualFriendsCount  *int64 `json:"mutualFriendsCount,omitempty"`
+		AllowFriendRequests bool   `json:"allowFriendRequests"`
 	}
 	err = s.db.QueryRow(r.Context(), `
  SELECT u.id,u.username,u.display_name,COALESCE(u.bio,''),COALESCE(u.city,''),
@@ -321,6 +323,14 @@ func (s *server) getUserProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.Error(w, 404, "profile not found")
 		return
+	}
+	if result.ID != claims.UserID {
+		counts, e := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, []int64{result.ID})
+		if e != nil {
+			httpx.Error(w, 503, "cannot load mutual friends")
+			return
+		}
+		result.MutualFriendsCount = counts[result.ID]
 	}
 	result.followProfileStats, err = s.followStats(r.Context(), result.ID, claims.UserID)
 	if err != nil {

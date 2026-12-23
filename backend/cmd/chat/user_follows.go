@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"github.com/jackc/pgx/v5"
 )
@@ -111,10 +112,11 @@ func (s *server) followStats(ctx context.Context, target, viewer int64) (followP
 }
 
 type followUser struct {
-	ID          int64  `json:"id"`
-	Username    string `json:"username"`
-	DisplayName string `json:"displayName"`
-	AvatarSet   bool   `json:"avatarSet"`
+	ID                 int64  `json:"id"`
+	Username           string `json:"username"`
+	DisplayName        string `json:"displayName"`
+	AvatarSet          bool   `json:"avatarSet"`
+	MutualFriendsCount *int64 `json:"mutualFriendsCount,omitempty"`
 }
 
 func (s *server) listUserFollows(w http.ResponseWriter, r *http.Request, followers bool) {
@@ -184,5 +186,18 @@ func (s *server) listUserFollows(w http.ResponseWriter, r *http.Request, followe
 		next = items[limit-1].ID
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.ID)
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].ID]
+	}
 	httpx.JSON(w, 200, map[string]any{"items": items, "nextCursor": next})
 }

@@ -523,6 +523,25 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 			"reason":       reason,
 		})
 	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item["id"].(int64))
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for _, item := range items {
+		if n := counts[item["id"].(int64)]; n != nil {
+			item["mutualFriendsCount"] = *n
+		}
+	}
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -580,6 +599,25 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 				"id": id, "username": username, "displayName": displayName,
 				"online": showOnline && s.redis.Exists(r.Context(), presenceKey(id)).Val() > 0,
 			})
+		}
+	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item["id"].(int64))
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for _, item := range items {
+		if n := counts[item["id"].(int64)]; n != nil {
+			item["mutualFriendsCount"] = *n
 		}
 	}
 	httpx.JSON(w, http.StatusOK, items)
