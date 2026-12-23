@@ -337,6 +337,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 		travelWriteError(w, err)
 		return
 	}
+	changedDays := map[string]bool{}
 	if deleting {
 		if !exists {
 			if b.Version > 0 {
@@ -356,6 +357,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 		}
 		_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET deleted_at=NOW(),version=version+1,updated_by=$4,updated_at=NOW(),note='',place_id=NULL,post_id=NULL,photos='[]'::jsonb,starts_at=NULL,name=NULL,done=FALSE
 WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, c.UserID)
+		changedDays[prior.stage.Day] = true
 		if err != nil {
 			travelWriteError(w, err)
 			return
@@ -401,6 +403,10 @@ AND ($1::bigint IS NULL OR EXISTS(SELECT 1 FROM posts p WHERE p.id=$1 AND `+feed
 			return
 		}
 		if shared {
+			if prior.stage.Day != b.Day || prior.stage.Note != b.Note || !reflect.DeepEqual(prior.stage.PlaceID, b.PlaceID) || !reflect.DeepEqual(prior.stage.StartsAt, b.StartsAt) || !reflect.DeepEqual(prior.stage.Name, b.Name) || !reflect.DeepEqual(prior.stage.Done, b.Done) {
+				changedDays[prior.stage.Day] = true
+				changedDays[b.Day] = true
+			}
 			_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET day=$4::date,note=$5,place_id=$6,version=version+1,updated_by=$7,updated_at=NOW(),starts_at=$8::text::time,name=$9,done=$10
 WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, b.Note, b.PlaceID, c.UserID, b.StartsAt, b.Name, b.Done)
 		} else {
@@ -427,12 +433,18 @@ WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, 
 			if b.Position != nil {
 				position = *b.Position
 			}
-			if exists && b.Version == 0 {
-				var oldPosition int
-				if prior.stage.Position != nil {
-					oldPosition = *prior.stage.Position
+			var oldPosition int
+			if exists && prior.stage.Position != nil {
+				oldPosition = *prior.stage.Position
+			}
+			same := exists && prior.stage.Day == b.Day && prior.stage.Note == b.Note && reflect.DeepEqual(prior.stage.PlaceID, b.PlaceID) && reflect.DeepEqual(prior.rawPostID, b.PostID) && reflect.DeepEqual(prior.stage.Photos, photos) && position == oldPosition && reflect.DeepEqual(prior.stage.StartsAt, b.StartsAt) && reflect.DeepEqual(prior.stage.Name, b.Name) && reflect.DeepEqual(prior.stage.Done, b.Done)
+			if !same {
+				changedDays[b.Day] = true
+				if exists {
+					changedDays[prior.stage.Day] = true
 				}
-				same := prior.stage.Day == b.Day && prior.stage.Note == b.Note && reflect.DeepEqual(prior.stage.PlaceID, b.PlaceID) && reflect.DeepEqual(prior.rawPostID, b.PostID) && reflect.DeepEqual(prior.stage.Photos, photos) && position == oldPosition && reflect.DeepEqual(prior.stage.StartsAt, b.StartsAt) && reflect.DeepEqual(prior.stage.Name, b.Name) && reflect.DeepEqual(prior.stage.Done, b.Done)
+			}
+			if exists && b.Version == 0 {
 				if !same {
 					s.stageConflict(w, &prior)
 					return
@@ -451,11 +463,21 @@ VALUES($1,$2::uuid,$3::uuid,$4::date,$5,$6,$7,$8::jsonb,$9,$10,NOW(),$11::text::
 			return
 		}
 	}
+	var noticeIDs []int64
+	for day := range changedDays {
+		ids, e := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, day)
+		if e != nil {
+			travelWriteError(w, e)
+			return
+		}
+		noticeIDs = append(noticeIDs, ids...)
+	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
 		return
 	}
 	s.publishTravelStageUpdate(r.Context(), owner, trip)
+	s.publishTravelNotices(r.Context(), noticeIDs)
 	w.WriteHeader(204)
 }
 
@@ -519,6 +541,7 @@ func (s *server) reorderTravelStages(w http.ResponseWriter, r *http.Request) {
 		travelWriteError(w, err)
 		return
 	}
+	changedDays := map[string]bool{}
 	for _, v := range body.Items {
 		cur, e := readStageRecord(ctx, tx, owner, c.UserID, trip, v.ID, true)
 		if errors.Is(e, pgx.ErrNoRows) {
@@ -536,15 +559,26 @@ func (s *server) reorderTravelStages(w http.ResponseWriter, r *http.Request) {
 		if cur.stage.Position != nil && *cur.stage.Position == v.Position {
 			continue
 		}
+		changedDays[cur.stage.Day] = true
 		if _, e = tx.Exec(ctx, `UPDATE travel_trip_stages SET position=$4,version=version+1,updated_by=$5,updated_at=NOW() WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, v.ID, v.Position, c.UserID); e != nil {
 			travelWriteError(w, e)
 			return
 		}
+	}
+	var noticeIDs []int64
+	for day := range changedDays {
+		ids, e := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, day)
+		if e != nil {
+			travelWriteError(w, e)
+			return
+		}
+		noticeIDs = append(noticeIDs, ids...)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
 		return
 	}
 	s.publishTravelStageUpdate(r.Context(), owner, trip)
+	s.publishTravelNotices(r.Context(), noticeIDs)
 	w.WriteHeader(204)
 }

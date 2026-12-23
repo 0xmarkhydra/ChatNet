@@ -495,10 +495,10 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  "Bạn vừa được thêm vào một nhóm chat mới.",
-		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", id),
-		Data:  map[string]any{"type": "conversation.created", "conversationId": id},
+		Title:      "ChatNet",
+		MessageKey: "conversation.created",
+		URL:        fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", id),
+		Data:       map[string]any{"type": "conversation.created", "conversationId": id},
 	})
 
 	httpx.JSON(w, http.StatusCreated, c)

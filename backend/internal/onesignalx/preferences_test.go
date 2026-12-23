@@ -17,7 +17,7 @@ import (
 
 func TestNotificationPreferencesCategoryAndQuietHours(t *testing.T) {
 	now := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC) // 23:00 in Ho Chi Minh City
-	categories := []Category{DirectMessages, GroupMessages, Calls, FriendRequests, PostActivity}
+	categories := []Category{DirectMessages, GroupMessages, Calls, FriendRequests, PostActivity, TravelActivity, OrderActivity}
 	p := DefaultPreferences()
 	if !p.Valid() {
 		t.Fatal("invalid defaults")
@@ -29,7 +29,7 @@ func TestNotificationPreferencesCategoryAndQuietHours(t *testing.T) {
 	}
 	for i, c := range categories {
 		p = DefaultPreferences()
-		flag := []*bool{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity}[i]
+		flag := []*bool{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.TravelActivity, &p.OrderActivity}[i]
 		*flag = false
 		for _, other := range categories {
 			if p.allows(other, now) != (c != other) {
@@ -133,11 +133,11 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 	}
 	p := DefaultPreferences()
 	p.ShowPreview = false
-	if err = SavePreferences(ctx, db, users[2], p); err != nil {
+	if _, err = SavePreferences(ctx, db, users[2], p, &p.TravelActivity, &p.OrderActivity); err != nil {
 		t.Fatal(err)
 	}
 	p.GroupMessages = false
-	if err = SavePreferences(ctx, db, users[3], p); err != nil {
+	if _, err = SavePreferences(ctx, db, users[3], p, &p.TravelActivity, &p.OrderActivity); err != nil {
 		t.Fatal(err)
 	}
 	type payload struct {
@@ -170,7 +170,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 		}
 		for _, i := range []int{0, 2} {
 			v, ok := got[subscriptions[i]]
-			if !ok || v.Headings["en"] != "ChatNet" || v.Contents["en"] != "Bạn có tin nhắn mới" || v.URL != "" || len(v.Data) != 0 {
+			if !ok || v.Headings["en"] != "ChatNet" || v.Contents["en"] != "You have a new message." || v.URL != "" || len(v.Data) != 0 {
 				t.Fatalf("locked push leaked or missing, actor=%d", i)
 			}
 		}
@@ -178,5 +178,58 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 		if !ok || v.Headings["en"] != n.Title || v.Contents["en"] != n.Body || v.URL != n.URL {
 			t.Fatal("open chat preview changed")
 		}
+	}
+	// Travel notifications reuse the same account preferences, including quiet
+	// hours and preview redaction, against real subscription rows and fake transport.
+	for i, uid := range users {
+		p := DefaultPreferences()
+		switch i {
+		case 0:
+			p.TravelActivity = false
+		case 2:
+			p.ShowPreview = false
+		case 3:
+			now := time.Now().UTC()
+			p.QuietHours = QuietHours{true, now.Add(-time.Hour).Format("15:04"), now.Add(time.Hour).Format("15:04"), "UTC"}
+		}
+		if _, err = SavePreferences(ctx, db, uid, p, &p.TravelActivity, &p.OrderActivity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clear(got)
+	tn := Notification{Title: "Travel fixture", Body: "Private editor and day", Data: map[string]any{"type": "travel_stage_changed", "tripId": "private-trip", "stageDay": "2026-12-24"}}
+	if err = c.SendForUsers(ctx, db, users[:], TravelActivity, tn); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("travel push recipients=%d", len(got))
+	}
+	if v, ok := got[subscriptions[1]]; !ok || v.Contents["en"] != tn.Body {
+		t.Fatal("travel preview missing")
+	}
+	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == tn.Body || len(v.Data) != 1 || v.Data["type"] != "travel_stage_changed" {
+		t.Fatal("hidden travel preview leaked", v)
+	}
+	p, err = LoadPreferences(ctx, db, users[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.OrderActivity = false
+	if _, err = SavePreferences(ctx, db, users[0], p, nil, &p.OrderActivity); err != nil {
+		t.Fatal(err)
+	}
+	clear(got)
+	on := Notification{Title: "Synthetic private product", Body: "Synthetic product price 150", Data: map[string]any{"type": "order_status", "orderId": int64(42), "productName": "Synthetic product", "price": 150}}
+	if err = c.SendForUsers(ctx, db, users[:], OrderActivity, on); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("order push recipients=%d", len(got))
+	}
+	if v, ok := got[subscriptions[1]]; !ok || v.Contents["en"] != on.Body {
+		t.Fatal("order preview missing")
+	}
+	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == on.Body || v.Headings["en"] != "ChatNet" || len(v.Data) != 2 || v.Data["type"] != "order_status" || v.Data["orderId"] != float64(42) {
+		t.Fatal("hidden order preview leaked", v)
 	}
 }

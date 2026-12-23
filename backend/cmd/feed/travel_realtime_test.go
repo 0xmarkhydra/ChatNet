@@ -57,22 +57,27 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 		}
 	}
 	events := sub.Channel()
-	expect := func(scope string, actors ...int) {
+	expectEvents := func(scope string, actors, noticeActors []int) {
 		t.Helper()
-		wanted := map[string]bool{}
+		type expected struct{ channel, payload string }
+		wanted := map[expected]bool{}
 		for _, i := range actors {
-			wanted[authx.UserChannel(ids[i])] = true
+			wanted[expected{authx.UserChannel(ids[i]), fmt.Sprintf(`{"type":"travel.updated","conversationId":0,"travelScope":%q}`, scope)}] = true
+		}
+		for _, i := range noticeActors {
+			wanted[expected{authx.UserChannel(ids[i]), `{"type":"feed.notification.updated","conversationId":0}`}] = true
 		}
 		for len(wanted) > 0 {
 			select {
 			case msg := <-events:
-				if msg == nil || !wanted[msg.Channel] {
-					t.Fatalf("unexpected recipient: %v", msg)
+				if msg == nil {
+					t.Fatal("missing event")
 				}
-				if msg.Payload != fmt.Sprintf(`{"type":"travel.updated","conversationId":0,"travelScope":%q}`, scope) {
-					t.Fatalf("unexpected payload: %s", msg.Payload)
+				key := expected{msg.Channel, msg.Payload}
+				if !wanted[key] {
+					t.Fatalf("unexpected recipient or payload: %v", msg)
 				}
-				delete(wanted, msg.Channel)
+				delete(wanted, key)
 			case <-time.After(2 * time.Second):
 				t.Fatalf("missing recipients for %s: %v", scope, wanted)
 			}
@@ -83,6 +88,7 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 		case <-time.After(80 * time.Millisecond):
 		}
 	}
+	expect := func(scope string, actors ...int) { t.Helper(); expectEvents(scope, actors, nil) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/posts", s.create)
 	mux.HandleFunc("POST /api/feed/travel/me/memories", s.saveTravelMemories)
@@ -152,13 +158,13 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 	expect(travelScopeTrips, 0)
 	member := trip + "/members/" + names[1]
 	request(0, "PUT", member, "{}", 204)
-	expect(travelScopeResources, 0, 1)
+	expectEvents(travelScopeResources, []int{0, 1}, []int{1})
 	stage := trip + "/stages/" + uuid.NewString()
 	stageBody := `{"day":"2026-12-15","note":"Day one"}`
 	request(0, "PUT", stage, stageBody, 204)
 	expect(travelScopeResources, 0)
 	request(1, "PUT", base+"/invitations/"+names[0]+"/"+tripID, "{}", 204)
-	expect(travelScopeResources, 0, 1)
+	expectEvents(travelScopeResources, []int{0, 1}, []int{0})
 	request(0, "PUT", stage, stageBody, 204)
 	expect(travelScopeResources, 0, 1)
 	request(0, "DELETE", member, "", 204)
@@ -167,11 +173,11 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 	expect(travelScopeResources, 0)
 	// Existing and pending members must refresh on trip edits and deletion.
 	request(0, "PUT", member, "{}", 204)
-	expect(travelScopeResources, 0, 1)
+	expectEvents(travelScopeResources, []int{0, 1}, []int{1})
 	request(1, "PUT", base+"/invitations/"+names[0]+"/"+tripID, "{}", 204)
-	expect(travelScopeResources, 0, 1)
+	expectEvents(travelScopeResources, []int{0, 1}, []int{0})
 	request(0, "PUT", trip+"/members/"+names[2], "{}", 204)
-	expect(travelScopeResources, 0, 2)
+	expectEvents(travelScopeResources, []int{0, 2}, []int{2})
 	request(0, "PUT", trip, `{"title":"Updated trip","destination":"Hanoi","startDate":"2026-12-15","endDate":"2026-12-17","shared":true}`, 200)
 	expect(travelScopeTrips, 0, 1, 2)
 	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2]); err != nil {

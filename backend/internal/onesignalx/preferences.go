@@ -21,12 +21,14 @@ type Preferences struct {
 	Calls          bool       `json:"calls"`
 	FriendRequests bool       `json:"friendRequests"`
 	PostActivity   bool       `json:"postActivity"`
+	TravelActivity bool       `json:"travelActivity"`
+	OrderActivity  bool       `json:"orderActivity"`
 	ShowPreview    bool       `json:"showPreview"`
 	QuietHours     QuietHours `json:"quietHours"`
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{true, true, true, true, true, true, QuietHours{false, "22:00", "07:00", "Asia/Ho_Chi_Minh"}}
+	return Preferences{DirectMessages: true, GroupMessages: true, Calls: true, FriendRequests: true, PostActivity: true, TravelActivity: true, OrderActivity: true, ShowPreview: true, QuietHours: QuietHours{false, "22:00", "07:00", "Asia/Ho_Chi_Minh"}}
 }
 
 func (q QuietHours) location() (*time.Location, error) {
@@ -51,6 +53,8 @@ const (
 	Calls          Category = "calls"
 	FriendRequests Category = "friendRequests"
 	PostActivity   Category = "postActivity"
+	TravelActivity Category = "travelActivity"
+	OrderActivity  Category = "orderActivity"
 )
 
 func (p Preferences) allows(c Category, now time.Time) bool {
@@ -66,6 +70,10 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 		enabled = p.FriendRequests
 	case PostActivity:
 		enabled = p.PostActivity
+	case TravelActivity:
+		enabled = p.TravelActivity
+	case OrderActivity:
+		enabled = p.OrderActivity
 	default:
 		return false
 	}
@@ -88,11 +96,11 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 }
 
 const preferenceColumns = `COALESCE(np.direct_messages,TRUE),COALESCE(np.group_messages,TRUE),COALESCE(np.calls,TRUE),
- COALESCE(np.friend_requests,TRUE),COALESCE(np.post_activity,TRUE),COALESCE(np.show_preview,TRUE),
+ COALESCE(np.friend_requests,TRUE),COALESCE(np.post_activity,TRUE),COALESCE(np.travel_activity,TRUE),COALESCE(np.order_activity,TRUE),COALESCE(np.show_preview,TRUE),
  COALESCE(np.quiet_enabled,FALSE),COALESCE(np.quiet_start,'22:00'),COALESCE(np.quiet_end,'07:00'),COALESCE(np.time_zone,'Asia/Ho_Chi_Minh')`
 
 func (p *Preferences) columns() []any {
-	return []any{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.ShowPreview,
+	return []any{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.TravelActivity, &p.OrderActivity, &p.ShowPreview,
 		&p.QuietHours.Enabled, &p.QuietHours.Start, &p.QuietHours.End, &p.QuietHours.TimeZone}
 }
 
@@ -101,28 +109,31 @@ func LoadPreferences(ctx context.Context, db *pgxpool.Pool, userID int64) (Prefe
 	err := db.QueryRow(ctx, `SELECT `+preferenceColumns+` FROM users u LEFT JOIN notification_preferences np ON np.user_id=u.id WHERE u.id=$1`, userID).Scan(p.columns()...)
 	return p, err
 }
-func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Preferences) error {
+func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Preferences, travelActivity, orderActivity *bool) (Preferences, error) {
 	if !p.Valid() {
-		return errors.New("invalid quiet hours")
+		return p, errors.New("invalid quiet hours")
 	}
-	_, err := db.Exec(ctx, `INSERT INTO notification_preferences(user_id,direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	// Omitted new category preserves the existing choice atomically for old clients.
+	err := db.QueryRow(ctx, `INSERT INTO notification_preferences(user_id,direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone,travel_activity,order_activity)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::boolean,TRUE),COALESCE($13::boolean,TRUE))
  ON CONFLICT(user_id) DO UPDATE SET direct_messages=EXCLUDED.direct_messages,group_messages=EXCLUDED.group_messages,calls=EXCLUDED.calls,
  friend_requests=EXCLUDED.friend_requests,post_activity=EXCLUDED.post_activity,show_preview=EXCLUDED.show_preview,
- quiet_enabled=EXCLUDED.quiet_enabled,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,time_zone=EXCLUDED.time_zone`,
-		userID, p.DirectMessages, p.GroupMessages, p.Calls, p.FriendRequests, p.PostActivity, p.ShowPreview, p.QuietHours.Enabled, p.QuietHours.Start, p.QuietHours.End, p.QuietHours.TimeZone)
-	return err
+ quiet_enabled=EXCLUDED.quiet_enabled,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,time_zone=EXCLUDED.time_zone,
+ travel_activity=COALESCE($12::boolean,notification_preferences.travel_activity),order_activity=COALESCE($13::boolean,notification_preferences.order_activity)
+ RETURNING travel_activity,order_activity`,
+		userID, p.DirectMessages, p.GroupMessages, p.Calls, p.FriendRequests, p.PostActivity, p.ShowPreview, p.QuietHours.Enabled, p.QuietHours.Start, p.QuietHours.End, p.QuietHours.TimeZone, travelActivity, orderActivity).Scan(&p.TravelActivity, &p.OrderActivity)
+	return p, err
 }
 
 func privateNotification(n Notification) Notification {
 	// Keep only existing routing metadata, not sender/group names or text.
 	data := map[string]any{}
-	for _, key := range []string{"type", "conversationId", "messageId", "callId", "mediaType", "userId", "activityId", "postId"} {
+	for _, key := range []string{"type", "conversationId", "messageId", "callId", "mediaType", "userId", "activityId", "postId", "orderId"} {
 		if value, ok := n.Data[key]; ok {
 			data[key] = value
 		}
 	}
-	return Notification{Title: "ChatNet", Body: "Bạn có thông báo mới.", URL: n.URL, Data: data, Silent: n.Silent}
+	return LocalizeNotification(Notification{Title: "ChatNet", MessageKey: "notification.generic", URL: n.URL, Data: data, Silent: n.Silent}, "en")
 }
 
 // SendForUsers applies account-level preferences at delivery time, after the caller's
@@ -135,40 +146,59 @@ func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int
 	if category == DirectMessages || category == GroupMessages {
 		conversationID, _ = n.Data["conversationId"].(int64)
 	}
-	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,cm.locked_at IS NOT NULL,`+preferenceColumns+`
+	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,cm.locked_at IS NOT NULL,COALESCE(up.app_locale,'auto'),`+preferenceColumns+`
  FROM push_subscriptions ps LEFT JOIN notification_preferences np ON np.user_id=ps.user_id
+ LEFT JOIN user_preferences up ON up.user_id=ps.user_id
  LEFT JOIN conversation_members cm ON cm.user_id=ps.user_id AND cm.conversation_id=$2
  WHERE ps.user_id=ANY($1::bigint[])`, users, conversationID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	var preview, hidden, locked []string
+	type recipientGroup struct {
+		locale  string
+		privacy int
+	}
+	groups := map[recipientGroup][]string{}
 	now := time.Now()
 	for rows.Next() {
-		var id string
+		var id, locale string
 		var p Preferences
 		var conversationLocked bool
-		args := append([]any{&id, &conversationLocked}, p.columns()...)
+		args := append([]any{&id, &conversationLocked, &locale}, p.columns()...)
 		if err := rows.Scan(args...); err != nil {
 			return err
 		}
 		if !p.allows(category, now) {
 			continue
 		}
+		key := recipientGroup{locale: normalizePushLocale(locale)}
 		if conversationLocked {
-			locked = append(locked, id)
-		} else if p.ShowPreview {
-			preview = append(preview, id)
-		} else {
-			hidden = append(hidden, id)
+			key.privacy = 2
+		} else if !p.ShowPreview {
+			key.privacy = 1
 		}
+		groups[key] = append(groups[key], id)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	rows.Close()
-	return errors.Join(c.SendToSubscriptions(ctx, preview, n),
-		c.SendToSubscriptions(ctx, hidden, privateNotification(n)),
-		c.SendToSubscriptions(ctx, locked, Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới", Silent: n.Silent}))
+	var errs []error
+	for _, locale := range pushLocales {
+		for privacy := 0; privacy < 3; privacy++ {
+			ids := groups[recipientGroup{locale, privacy}]
+			if len(ids) == 0 {
+				continue
+			}
+			notice := n
+			if privacy == 1 {
+				notice = privateNotification(n)
+			} else if privacy == 2 {
+				notice = Notification{Title: "ChatNet", MessageKey: "notification.locked", Silent: n.Silent}
+			}
+			errs = append(errs, c.SendToSubscriptions(ctx, ids, LocalizeNotification(notice, locale)))
+		}
+	}
+	return errors.Join(errs...)
 }

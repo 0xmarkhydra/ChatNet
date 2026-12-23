@@ -158,9 +158,9 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  map[string]string{"audio": "Bạn có cuộc gọi thoại đến.", "video": "Bạn có cuộc gọi video đến."}[body.MediaType],
-		URL:   fmt.Sprintf("%s/?conversation=%d&call=%s", s.webURL, body.ConversationID, url.QueryEscape(call.ID)),
+		Title:      "ChatNet",
+		MessageKey: "call." + body.MediaType,
+		URL:        fmt.Sprintf("%s/?conversation=%d&call=%s", s.webURL, body.ConversationID, url.QueryEscape(call.ID)),
 		Data: map[string]any{
 			"type": "call.created", "callId": call.ID, "conversationId": body.ConversationID, "mediaType": body.MediaType,
 		},

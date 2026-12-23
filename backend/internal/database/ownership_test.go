@@ -32,6 +32,7 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"user_preferences internal/onesignalx r":     "push notifications use each recipient's app language",
 	"auth_sessions chat r":                       "live and trusted locations stop when the sharing session ends",
 	"conversations auth r":                       "draft account deletion (not mounted) checks groups the user still owns",
 	"feed_reports chat r":                        "orphan avatar cleanup keeps files still held as report evidence",

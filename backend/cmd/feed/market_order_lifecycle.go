@@ -250,10 +250,29 @@ func (s *server) marketOrderStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "order unavailable")
 		return
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role,tracking_code) VALUES($1,$2,$3,$4)", id, in.Status, role, o.TrackingCode); e != nil || tx.Commit(ctx) != nil {
+	if _, e = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role,tracking_code) VALUES($1,$2,$3,$4)", id, in.Status, role, o.TrackingCode); e != nil {
 		httpx.Error(w, 503, "order unavailable")
 		return
 	}
+	notice, e := insertMarketOrderNotice(ctx, tx, id, "buyer", role, in.Status)
+	if e != nil {
+		httpx.Error(w, 503, "order unavailable")
+		return
+	}
+	notices := []int64{notice}
+	if in.Status == marketOrderCancelled && role == "buyer" {
+		notice, e = insertMarketOrderNotice(ctx, tx, id, "seller", role, in.Status)
+		if e != nil {
+			httpx.Error(w, 503, "order unavailable")
+			return
+		}
+		notices = append(notices, notice)
+	}
+	if e = tx.Commit(ctx); e != nil {
+		httpx.Error(w, 503, "order unavailable")
+		return
+	}
+	s.publishMarketOrderNotices(ctx, notices)
 	o.Status = in.Status
 	httpx.JSON(w, 200, o)
 }

@@ -130,7 +130,7 @@ func (s *server) changePostReaction(w http.ResponseWriter, r *http.Request, emoj
 		return
 	}
 	if notify {
-		s.pushPostActivity(id, "Có người đã bày tỏ cảm xúc về bài viết của bạn.", "post.reaction", []int64{ownerID})
+		s.pushPostActivity(id, "post.reaction", []int64{ownerID})
 	} else if delta == -1 && ownerID != claims.UserID {
 		s.publishFeedNotificationUpdate(r.Context(), []int64{ownerID})
 	}

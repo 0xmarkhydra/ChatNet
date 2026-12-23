@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,7 +20,7 @@ import (
 const maxMarketImages = 10
 const marketNotBlockedSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$2))`
-const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,p.status,
+const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END,
  p.category,p.item_condition,p.city,p.district,p.images,p.created_at::text,u.username,u.display_name,COALESCE(u.avatar_ref,'')<>''
 `
 const marketProductSelect = `SELECT ` + marketProductColumns + ` FROM market_products p JOIN users u ON u.id=p.seller_id`
@@ -179,16 +180,70 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 		httpx.Error(w, 400, "invalid pagination")
 		return
 	}
-	category := strings.TrimSpace(r.URL.Query().Get("category"))
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if category != "" && !validMarketCategory(category) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) {
+	params := r.URL.Query()
+	category := strings.TrimSpace(params.Get("category"))
+	q := strings.TrimSpace(params.Get("q"))
+	city, district := strings.TrimSpace(params.Get("city")), strings.TrimSpace(params.Get("district"))
+	condition := strings.TrimSpace(params.Get("condition"))
+	if category != "" && !validMarketCategory(category) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) ||
+		!validMarketArea(city) || !validMarketArea(district) || condition != "" && !validMarketCondition(condition) {
 		httpx.Error(w, 400, "invalid product filters")
 		return
 	}
-	rows, e := s.db.Query(r.Context(), marketProductSelect+` WHERE p.id<$1 AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published'))
- AND `+marketNotBlockedSQL+` AND ($5='' OR p.category=$5)
- AND ($6='' OR strpos(`+searchx.FoldSQL("concat_ws(' ',p.title,p.description,p.city,p.district)")+`,`+searchx.FoldSQL("$6")+`)>0)
- ORDER BY p.id DESC LIMIT $4`, before, marketUser(r), mine, limit, category, q)
+	var prices [3]*int64
+	for i, key := range []string{"minPrice", "maxPrice", "beforePrice"} {
+		if params.Has(key) {
+			v, err := strconv.ParseInt(params.Get(key), 10, 64)
+			if err != nil || v < 0 || (key == "beforePrice" && v == 0) {
+				httpx.Error(w, 400, "invalid price filter or cursor")
+				return
+			}
+			prices[i] = &v
+		}
+	}
+	minPrice, maxPrice, beforePrice := prices[0], prices[1], prices[2]
+	if minPrice != nil && maxPrice != nil && *minPrice > *maxPrice {
+		httpx.Error(w, 400, "invalid price range")
+		return
+	}
+	sortMode := params.Get("sort")
+	order, cursor := "p.id DESC", "p.id<$1"
+	args := []any{before, marketUser(r), mine, limit + 1, category, q, city, district, condition, minPrice, maxPrice}
+	switch sortMode {
+	case "", "latest":
+		if beforePrice != nil {
+			httpx.Error(w, 400, "price cursor requires price sorting")
+			return
+		}
+	case "price_asc", "price_desc":
+		if params.Has("before") != (beforePrice != nil) {
+			httpx.Error(w, 400, "price cursor requires before and beforePrice")
+			return
+		}
+		if sortMode == "price_asc" {
+			order = "p.price_amount ASC,p.id DESC"
+			cursor = "($12::bigint IS NULL OR p.price_amount>$12 OR (p.price_amount=$12 AND p.id<$1))"
+		} else {
+			order = "p.price_amount DESC,p.id DESC"
+			cursor = "($12::bigint IS NULL OR p.price_amount<$12 OR (p.price_amount=$12 AND p.id<$1))"
+		}
+		args = append(args, beforePrice)
+	default:
+		httpx.Error(w, 400, "invalid product sort")
+		return
+	}
+	// Only fixed SQL clauses selected above are interpolated. Filter values
+	// are bound; area names follow the existing accent-insensitive search.
+	query := marketProductSelect + ` WHERE ` + cursor + ` AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published' AND p.moderation_removed_at IS NULL))
+ AND ` + marketNotBlockedSQL + ` AND ($5='' OR p.category=$5)
+ AND ($6='' OR strpos(` + searchx.FoldSQL("concat_ws(' ',p.title,p.description,p.city,p.district)") + `,` + searchx.FoldSQL("$6") + `)>0)
+ AND ($7='' OR ` + searchx.FoldSQL("p.city") + `=` + searchx.FoldSQL("$7") + `)
+ AND ($8='' OR ` + searchx.FoldSQL("p.district") + `=` + searchx.FoldSQL("$8") + `)
+ AND ($9='' OR p.item_condition=$9)
+ AND ($10::bigint IS NULL OR p.price_amount >= $10)
+ AND ($11::bigint IS NULL OR p.price_amount <= $11)
+ ORDER BY ` + order + ` LIMIT $4`
+	rows, e := s.db.Query(r.Context(), query, args...)
 	if e != nil {
 		httpx.Error(w, 503, "unable to load products")
 		return
@@ -208,7 +263,25 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 		httpx.Error(w, 503, "unable to load products")
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"products": items})
+	response := map[string]any{"products": items}
+	var nextBefore, nextBeforePrice *int64
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		nextBefore = &last.ID
+		if sortMode == "price_asc" || sortMode == "price_desc" {
+			nextBeforePrice = &last.PriceAmount
+		}
+	}
+	response["products"] = items
+	// Preserve the legacy response shape for clients using only original filters.
+	if params.Has("sort") || params.Has("city") || params.Has("district") || params.Has("condition") || minPrice != nil || maxPrice != nil {
+		response["nextBefore"] = nextBefore
+		if sortMode == "price_asc" || sortMode == "price_desc" {
+			response["nextBeforePrice"] = nextBeforePrice
+		}
+	}
+	httpx.JSON(w, 200, response)
 }
 func (s *server) marketProductDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -217,7 +290,7 @@ func (s *server) marketProductDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid id")
 		return
 	}
-	p, e := scanMarketProduct(s.db.QueryRow(r.Context(), marketProductSelect+" WHERE p.id=$1 AND (p.seller_id=$2 OR p.status='published') AND "+marketNotBlockedSQL, id, marketUser(r)))
+	p, e := scanMarketProduct(s.db.QueryRow(r.Context(), marketProductSelect+" WHERE p.id=$1 AND (p.seller_id=$2 OR (p.status='published' AND p.moderation_removed_at IS NULL)) AND "+marketNotBlockedSQL, id, marketUser(r)))
 	if errors.Is(e, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "product not found")
 		return
@@ -283,7 +356,7 @@ func (s *server) marketEditProduct(w http.ResponseWriter, r *http.Request) {
 	tag, e := s.db.Exec(r.Context(), `UPDATE market_products SET title=COALESCE($3,title),description=COALESCE($4,description),
  price_amount=COALESCE($5,price_amount),price_unit=COALESCE($6,price_unit),stock=COALESCE($7,stock),
  category=COALESCE($8,category),item_condition=COALESCE($9,item_condition),city=COALESCE($10,city),district=COALESCE($11,district),
- images=COALESCE($12::jsonb,images),updated_at=NOW() WHERE id=$1 AND seller_id=$2`,
+ images=COALESCE($12::jsonb,images),updated_at=NOW() WHERE id=$1 AND seller_id=$2 AND moderation_removed_at IS NULL`,
 		id, marketUser(r), b.Title, b.Description, b.PriceAmount, b.PriceUnit, b.Stock, b.Category, b.Condition, b.City, b.District, images)
 	if e != nil {
 		httpx.Error(w, 503, "unable to update product")
@@ -303,7 +376,7 @@ func (s *server) marketUnpublish(w http.ResponseWriter, r *http.Request) {
 	}
 	var changed int64
 	e := s.db.QueryRow(r.Context(), `UPDATE market_products SET status='archived',updated_at=NOW()
- WHERE id=$1 AND seller_id=$2 AND status IN ('published','archived') RETURNING id`, id, marketUser(r)).Scan(&changed)
+ WHERE id=$1 AND seller_id=$2 AND moderation_removed_at IS NULL AND status IN ('published','archived') RETURNING id`, id, marketUser(r)).Scan(&changed)
 	if errors.Is(e, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "product not found")
 		return

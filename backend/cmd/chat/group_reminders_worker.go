@@ -189,7 +189,7 @@ func (s *server) processGroupReminder(ctx context.Context) (bool, error) {
 	candidates := s.groupPushRecipients(ctx, room, 0, creator, visible, "")
 	s.publishConversationEvent(ctx, candidates, realtimeEvent{Type: "feed.notification.updated"})
 	if s.push != nil {
-		s.sendPushAsync(candidates, onesignalx.Notification{Title: "ChatNet", Body: "Đến giờ nhắc hẹn trong nhóm.", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", room), Data: map[string]any{"type": "group.activity", "conversationId": room, "activityId": activity, "reminder": true}})
+		s.sendPushAsync(candidates, onesignalx.Notification{Title: "ChatNet", MessageKey: "group.reminder", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", room), Data: map[string]any{"type": "group.activity", "conversationId": room, "activityId": activity, "reminder": true}})
 	}
 	return true, nil
 }

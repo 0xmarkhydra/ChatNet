@@ -44,7 +44,7 @@ func (s *server) marketStorefront(w http.ResponseWriter, r *http.Request) {
 		ReviewCount   int64    `json:"reviewCount"`
 	}
 	e := s.db.QueryRow(r.Context(), `SELECT u.id,u.username,u.display_name,u.market_introduction,
- (SELECT count(*) FROM market_products p WHERE p.seller_id=u.id AND p.status='published'),
+ (SELECT count(*) FROM market_products p WHERE p.seller_id=u.id AND p.status='published' AND p.moderation_removed_at IS NULL),
  (SELECT COALESCE(sum(i.quantity),0) FROM market_orders o JOIN market_order_items i ON i.order_id=o.id WHERE o.seller_id=u.id AND o.status='received'),
  (SELECT avg(v.rating)::double precision FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id WHERE o.seller_id=u.id AND o.status='received' AND `+marketReviewerAccess+`),
  (SELECT count(*) FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id WHERE o.seller_id=u.id AND o.status='received' AND `+marketReviewerAccess+`)
@@ -148,7 +148,7 @@ func (s *server) marketStorePage(w http.ResponseWriter, r *http.Request, reviews
 		httpx.JSON(w, 200, map[string]any{"reviews": items, "nextBefore": next})
 		return
 	}
-	rows, e := tx.Query(ctx, marketProductSelect+` WHERE p.seller_id=$1 AND p.status='published' AND `+marketNotBlockedSQL+` AND p.id<$3 ORDER BY p.id DESC LIMIT $4`, seller, viewer, before, limit+1)
+	rows, e := tx.Query(ctx, marketProductSelect+` WHERE p.seller_id=$1 AND p.status='published' AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` AND p.id<$3 ORDER BY p.id DESC LIMIT $4`, seller, viewer, before, limit+1)
 	if e != nil {
 		marketStoreError(w, e)
 		return
@@ -288,7 +288,7 @@ func (s *server) marketReorder(w http.ResponseWriter, r *http.Request) {
 		marketStoreError(w, e)
 		return
 	}
-	rows, e := tx.Query(ctx, `SELECT i.product_id,i.title,i.quantity,p.stock,p.status FROM market_order_items i JOIN market_products p ON p.id=i.product_id AND p.seller_id=$2
+	rows, e := tx.Query(ctx, `SELECT i.product_id,i.title,i.quantity,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END FROM market_order_items i JOIN market_products p ON p.id=i.product_id AND p.seller_id=$2
  WHERE i.order_id=$1 ORDER BY p.id FOR UPDATE OF p`, id, seller)
 	if e != nil {
 		marketStoreError(w, e)

@@ -535,5 +535,5 @@ func (s *server) notifyGroupActivity(ctx context.Context, recipients []int64, co
 	if rows.Err() != nil {
 		return
 	}
-	s.sendPushAsync(ids, onesignalx.Notification{Title: "ChatNet", Body: "Bạn có hoạt động mới trong nhóm.", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", conversationID), Data: map[string]any{"type": "group.activity", "conversationId": conversationID, "activityId": activityID}})
+	s.sendPushAsync(ids, onesignalx.Notification{Title: "ChatNet", MessageKey: "group.activity", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", conversationID), Data: map[string]any{"type": "group.activity", "conversationId": conversationID, "activityId": activityID}})
 }

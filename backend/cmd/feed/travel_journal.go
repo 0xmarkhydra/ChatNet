@@ -492,12 +492,22 @@ func (s *server) travelMemberWrite(w http.ResponseWriter, r *http.Request) {
 		travelWriteError(w, err)
 		return
 	}
+	var noticeIDs []int64
+	if tag.RowsAffected() > 0 {
+		notice, err := insertTravelMemberNotice(ctx, tx, c.UserID, id, member, c.UserID, "travel_invite")
+		if err != nil {
+			travelWriteError(w, err)
+			return
+		}
+		noticeIDs = append(noticeIDs, notice)
+	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
 		return
 	}
 	if tag.RowsAffected() > 0 {
 		s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, member)
+		s.publishTravelNotices(r.Context(), noticeIDs)
 	}
 	w.WriteHeader(204)
 }
@@ -547,22 +557,64 @@ func (s *server) travelInvitationWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.ToLower(r.PathValue("username"))
-	stmt := `UPDATE travel_trip_members m SET accepted=true FROM users u WHERE m.user_id=u.id AND u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 AND ` + travelNotBlocked
-	if r.Method == "DELETE" {
-		stmt = `DELETE FROM travel_trip_members m USING users u WHERE m.user_id=u.id AND u.username=$1 AND m.member_id=$2 AND m.trip_id=$3`
-	}
 	var owner int64
-	err := s.db.QueryRow(r.Context(), stmt+" RETURNING m.user_id", name, c.UserID, id).Scan(&owner)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if r.Method == "DELETE" {
+		err := s.db.QueryRow(r.Context(), `DELETE FROM travel_trip_members m USING users u WHERE m.user_id=u.id AND u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 RETURNING m.user_id`, name, c.UserID, id).Scan(&owner)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			travelWriteError(w, err)
+			return
+		}
+		if err == nil {
+			s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, owner)
+		}
+		w.WriteHeader(204)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
 		travelWriteError(w, err)
 		return
 	}
-	if errors.Is(err, pgx.ErrNoRows) && r.Method != "DELETE" {
+	defer tx.Rollback(ctx)
+	// Lock trip before the membership row, matching invitation creation and deletion.
+	err = tx.QueryRow(ctx, `SELECT t.user_id FROM travel_trips t JOIN users u ON u.id=t.user_id WHERE u.username=$1 AND t.id=$3::uuid AND `+travelNotBlocked+" FOR SHARE OF t", name, c.UserID, id).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "invitation unavailable")
 		return
 	}
-	if err == nil {
-		s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, owner)
+	if err != nil {
+		travelWriteError(w, err)
+		return
 	}
+	err = tx.QueryRow(ctx, `UPDATE travel_trip_members m SET accepted=true FROM users u WHERE m.user_id=u.id AND u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 AND NOT m.accepted AND `+travelNotBlocked+" RETURNING m.user_id", name, c.UserID, id).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A retry of a successful accept remains successful without another notice.
+		err = tx.QueryRow(ctx, `SELECT m.user_id FROM travel_trip_members m JOIN users u ON u.id=m.user_id WHERE u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 AND m.accepted AND `+travelNotBlocked, name, c.UserID, id).Scan(&owner)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 404, "invitation unavailable")
+			return
+		}
+		if err != nil {
+			travelWriteError(w, err)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
+	if err != nil {
+		travelWriteError(w, err)
+		return
+	}
+	notice, err := insertTravelMemberNotice(ctx, tx, owner, id, owner, c.UserID, "travel_accepted")
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		travelWriteError(w, err)
+		return
+	}
+	s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, owner)
+	s.publishTravelNotices(r.Context(), []int64{notice})
 	w.WriteHeader(204)
 }

@@ -347,9 +347,13 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)
-	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community" && b.TargetType != "place_review") ||
+	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community" && b.TargetType != "place_review" && b.TargetType != "product") ||
 		utf8.RuneCountInString(b.Reason) < 5 || utf8.RuneCountInString(b.Reason) > 500 {
 		httpx.Error(w, 400, "invalid report")
+		return
+	}
+	if b.TargetType == "product" {
+		s.reportMarketProduct(w, r, c.UserID, b.TargetID, b.Reason)
 		return
 	}
 	if b.TargetType == "community" {

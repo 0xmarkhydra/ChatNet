@@ -414,16 +414,21 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, claims.UserID, recipients, body.Text)
-	notificationBody := "Bạn có một tin nhắn mới."
+	messageKey := "message"
 	if m.ExpiresAt == nil && body.Text == "" && len(attachments) > 0 {
-		notificationBody = "Bạn nhận được " + mediax.PreviewLabel(attachments[0].Kind) + "."
+		switch attachments[0].Kind {
+		case "image", "video", "audio":
+			messageKey = "message." + attachments[0].Kind
+		default:
+			messageKey = "message.file"
+		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title:  "ChatNet",
-		Body:   notificationBody,
-		Silent: m.Silent,
-		URL:    fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
-		Data:   map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
+		Title:      "ChatNet",
+		MessageKey: messageKey,
+		Silent:     m.Silent,
+		URL:        fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
+		Data:       map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
 	})
 
 	httpx.JSON(w, http.StatusCreated, m)

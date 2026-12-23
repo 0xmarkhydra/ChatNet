@@ -246,11 +246,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for recipient, kind := range pending {
-		body := "Có người vừa bình luận bài viết của bạn."
-		if kind == "reply" {
-			body = "Có người vừa trả lời bình luận của bạn."
-		}
-		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
+		s.pushPostActivity(postID, "post."+kind, []int64{recipient})
 	}
 
 	var p post

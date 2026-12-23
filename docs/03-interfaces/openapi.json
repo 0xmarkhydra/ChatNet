@@ -19403,6 +19403,14 @@
                         "end",
                         "timeZone"
                       ]
+                    },
+                    "travelActivity": {
+                      "type": "boolean",
+                      "description": "Travel push notifications enabled"
+                    },
+                    "orderActivity": {
+                      "type": "boolean",
+                      "description": "Order push notifications enabled"
                     }
                   },
                   "required": [
@@ -19412,7 +19420,9 @@
                     "friendRequests",
                     "postActivity",
                     "showPreview",
-                    "quietHours"
+                    "quietHours",
+                    "travelActivity",
+                    "orderActivity"
                   ]
                 }
               }
@@ -19436,7 +19446,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Replace all notification preferences.",
+        "summary": "Replace notification preferences; optional travelActivity and orderActivity preserve current values when omitted.",
         "security": [
           {
             "bearerAuth": []
@@ -19490,6 +19500,14 @@
                         "end",
                         "timeZone"
                       ]
+                    },
+                    "travelActivity": {
+                      "type": "boolean",
+                      "description": "Travel push notifications enabled"
+                    },
+                    "orderActivity": {
+                      "type": "boolean",
+                      "description": "Order push notifications enabled"
                     }
                   },
                   "required": [
@@ -19499,7 +19517,9 @@
                     "friendRequests",
                     "postActivity",
                     "showPreview",
-                    "quietHours"
+                    "quietHours",
+                    "travelActivity",
+                    "orderActivity"
                   ]
                 }
               }
@@ -19567,6 +19587,14 @@
                       "end",
                       "timeZone"
                     ]
+                  },
+                  "travelActivity": {
+                    "type": "boolean",
+                    "description": "Optional; omission preserves current value (true for new preferences)."
+                  },
+                  "orderActivity": {
+                    "type": "boolean",
+                    "description": "Optional; omission preserves current value (true for new preferences)."
                   }
                 },
                 "required": [

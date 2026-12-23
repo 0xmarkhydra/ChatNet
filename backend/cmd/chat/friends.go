@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -174,10 +173,10 @@ func (s *server) sendFriendRequest(w http.ResponseWriter, r *http.Request) {
 	if created {
 		s.publishConversationEvent(r.Context(), []int64{claims.UserID, otherID}, realtimeEvent{Type: "friend.updated"})
 		s.sendPushAsync([]int64{otherID}, onesignalx.Notification{
-			Title: "ChatNet",
-			Body:  fmt.Sprintf("@%s đã gửi lời mời kết bạn.", claims.Username),
-			URL:   "https://chat.codelocal.cloud/?tab=contacts",
-			Data:  map[string]any{"type": "friend.request", "userId": claims.UserID},
+			Title:      "ChatNet",
+			MessageKey: "friend.request", Args: []string{claims.Username},
+			URL:  "https://chat.codelocal.cloud/?tab=contacts",
+			Data: map[string]any{"type": "friend.request", "userId": claims.UserID},
 		})
 	}
 	httpx.JSON(w, http.StatusOK, item)
@@ -206,10 +205,10 @@ func (s *server) acceptFriendRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.publishConversationEvent(r.Context(), []int64{claims.UserID, otherID}, realtimeEvent{Type: "friend.updated"})
 	s.sendPushAsync([]int64{otherID}, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  fmt.Sprintf("@%s đã chấp nhận lời mời kết bạn.", claims.Username),
-		URL:   "https://chat.codelocal.cloud/?tab=contacts",
-		Data:  map[string]any{"type": "friend.accepted", "userId": claims.UserID},
+		Title:      "ChatNet",
+		MessageKey: "friend.accepted", Args: []string{claims.Username},
+		URL:  "https://chat.codelocal.cloud/?tab=contacts",
+		Data: map[string]any{"type": "friend.accepted", "userId": claims.UserID},
 	})
 	httpx.JSON(w, http.StatusOK, item)
 }

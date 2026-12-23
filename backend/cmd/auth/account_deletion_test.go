@@ -99,6 +99,8 @@ var accountDeletionFKInventory = map[string]string{
 	"travel_import_receipts.user_id":         "c",
 	"travel_journal_notes.user_id":           "c",
 	"travel_memories.user_id":                "c",
+	"travel_notifications.user_id":           "c",
+	"travel_notifications.actor_id":          "c",
 	"travel_passport_settings.user_id":       "c",
 	"travel_trip_members.member_id":          "c",
 	"travel_trips.user_id":                   "c",
@@ -117,6 +119,10 @@ var accountDeletionFKInventory = map[string]string{
 	"user_reports.reported_id":               "c",
 	"user_reports.reporter_id":               "c",
 	"user_two_factor.user_id":                "c",
+
+	"market_product_reports.reporter_id":        "c",
+	"market_product_reports.reported_seller_id": "n",
+	"market_product_reports.reviewed_by":        "n",
 }
 
 func TestAccountDeletionDraftIntegration(t *testing.T) {

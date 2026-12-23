@@ -99,12 +99,17 @@ func (s *server) testPushNotification(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  "🔔 Thông báo ChatNet đang hoạt động.",
-		URL:   "https://chat.codelocal.cloud/",
-		Data:  map[string]any{"type": "push.test"},
-	}); err != nil {
+	locale, err := onesignalx.LoadPushLocale(ctx, s.db, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load push language")
+		return
+	}
+	if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.LocalizeNotification(onesignalx.Notification{
+		Title:      "ChatNet",
+		MessageKey: "push.test",
+		URL:        "https://chat.codelocal.cloud/",
+		Data:       map[string]any{"type": "push.test"},
+	}, locale)); err != nil {
 		log.Printf("onesignal test notification failed user=%d: %v", claims.UserID, err)
 		httpx.Error(w, http.StatusBadGateway, "cannot send test notification")
 		return
