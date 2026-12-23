@@ -203,15 +203,19 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusConflict, "call invitation was declined")
 		return
 	}
-	// Clear any consent from a previous connection before marking this join active.
-	if err := s.revokeCallTranslationConsent(r.Context(), call.ID, claims.UserID); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "call consent unavailable")
-		return
+	// Only admitted participants can change their previous translation consent.
+	revokeConsent := func(ctx context.Context) error {
+		if err := s.revokeCallTranslationConsent(ctx, call.ID, claims.UserID); err != nil {
+			return errCallConsentUnavailable
+		}
+		return nil
 	}
-
-	switch err := s.callLifecycle().join(r.Context(), call.ID, claims.UserID); {
+	switch err := s.callLifecycle().join(r.Context(), call.ID, claims.UserID, revokeConsent); {
 	case errors.Is(err, errJoinNotAllowed), errors.Is(err, errJoinBlockedConflict):
 		httpx.Error(w, http.StatusForbidden, err.Error())
+		return
+	case errors.Is(err, errCallFull):
+		httpx.Error(w, http.StatusConflict, err.Error())
 		return
 	case err != nil:
 		httpx.Error(w, http.StatusServiceUnavailable, err.Error())
@@ -243,37 +247,6 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *server) declineCall(w http.ResponseWriter, r *http.Request) {
-	claims, _ := authx.ClaimsFromContext(r.Context())
-	call, member, err := s.authorizedCall(r.Context(), strings.TrimSpace(r.PathValue("id")), claims.UserID)
-	if err != nil {
-		httpx.Error(w, http.StatusForbidden, "not allowed to access this call")
-		return
-	}
-	if call.Status != "ringing" && call.Status != "active" {
-		httpx.JSON(w, http.StatusOK, call)
-		return
-	}
-	if member.ConversationType == "direct" || claims.UserID == call.CreatedBy {
-		if err := s.callLifecycle().decline(r.Context(), call.ID, claims.UserID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		if err := s.finishCall(r.Context(), &call, "cancelled"); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot cancel call")
-			return
-		}
-		s.afterCallFinished(call)
-	} else {
-		if err := s.markParticipantLeftAndQueue(r.Context(), call, claims.UserID, true); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		s.publishCallEvent(r.Context(), s.callUserIDs(r.Context(), call.ID), "call.updated", call)
-	}
-	httpx.JSON(w, http.StatusOK, call)
-}
-
 func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	call, member, err := s.authorizedCall(r.Context(), strings.TrimSpace(r.PathValue("id")), claims.UserID)
@@ -290,7 +263,7 @@ func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot leave call")
 			return
 		}
-		s.afterCallFinished(call)
+		s.afterCallFinished(r.Context(), call)
 		httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -326,7 +299,7 @@ func (s *server) endCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot end call")
 		return
 	}
-	s.afterCallFinished(call)
+	s.afterCallFinished(r.Context(), call)
 	httpx.JSON(w, http.StatusOK, call)
 }
 
@@ -340,7 +313,7 @@ func (s *server) finishCall(ctx context.Context, call *callSession, status strin
 	return nil
 }
 
-func (s *server) afterCallFinished(call callSession) {
-	users := s.callUserIDs(context.Background(), call.ID)
-	s.publishCallEvent(context.Background(), users, "call.ended", call)
+func (s *server) afterCallFinished(ctx context.Context, call callSession) {
+	users := s.callUserIDs(ctx, call.ID)
+	s.publishCallEvent(ctx, users, "call.ended", call)
 }

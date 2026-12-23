@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -573,10 +574,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
 
   String get hint => switch (tab) {
     SocoTab.chat => '',
-    SocoTab.contacts => 'Tên, @username hoặc email',
-    SocoTab.feed => 'Tìm tác giả hoặc nội dung bài viết',
-    SocoTab.market => 'Tìm sản phẩm',
-    SocoTab.discover => 'Tìm địa điểm quanh đây',
+    SocoTab.contacts => tr(context, 'ui.nameUsernameOrEmail'),
+    SocoTab.feed => tr(context, 'ui.searchAuthorsOrPosts'),
+    SocoTab.market => tr(context, 'ui.searchProducts'),
+    SocoTab.discover => tr(context, 'ui.searchNearbyPlaces'),
     SocoTab.profile => '',
   };
 
@@ -858,7 +859,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
           const SizedBox(width: 10),
           const GradientText(
             'Sovo',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
           ),
           if (hint.isNotEmpty) ...[
             const SizedBox(width: 26),
@@ -985,7 +986,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
         tooltip: tr(context, 'chat.menu'),
-        title: 'Tùy chọn hội thoại',
+        title: tr(context, 'chat.options.title'),
         onSelected: (action) {
           switch (action) {
             case 'create':
@@ -1007,27 +1008,27 @@ class HomeShellState extends ConsumerState<HomeShell> {
           }
         },
         items: [
-          const MobileHeaderMenuItem(
+          MobileHeaderMenuItem(
             'create',
-            'Tạo mới',
+            tr(context, 'folderMove.create'),
             LucideIcons.messageSquarePlus,
             key: ValueKey('quick-create'),
           ),
-          const MobileHeaderMenuItem(
+          MobileHeaderMenuItem(
             'folder-create',
-            'Tạo thư mục',
-            Icons.create_new_folder_outlined,
+            tr(context, 'ui.createFolder'),
+            LucideIcons.folderPlus,
           ),
-          const MobileHeaderMenuItem(
+          MobileHeaderMenuItem(
             'folders',
-            'Quản lý thư mục',
-            Icons.folder_outlined,
+            tr(context, 'ui.manageFolders'),
+            LucideIcons.folder,
           ),
           if (onRestorePicker != null)
-            const MobileHeaderMenuItem(
+            MobileHeaderMenuItem(
               'restore-picker',
-              'Thu gọn cột avatar',
-              Icons.swap_horiz_rounded,
+              tr(context, 'ui.collapseTheAvatarColumn'),
+              LucideIcons.arrowLeftRight,
             ),
         ],
         child: Container(
@@ -1149,11 +1150,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
       return [
         IconButton(
           key: const ValueKey('feed-communities-toggle'),
-          tooltip: 'Cộng đồng',
+          tooltip: tr(context, 'explore.communities'),
           style: style,
           onPressed: _toggleCommunities,
-          icon: Icon(
-            feedCommunitiesOpen ? Icons.groups_rounded : Icons.groups_outlined,
+          icon: AppIcon(
+            feedCommunitiesOpen ? LucideIcons.users : LucideIcons.users,
             size: 21,
           ),
         ),
@@ -1178,7 +1179,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     if (tab == SocoTab.contacts) {
       return [
         IconButton(
-          tooltip: 'Thêm bạn',
+          tooltip: tr(context, 'contacts.addFriend'),
           style: style,
           onPressed: _openInvitations,
           icon: const SocoIcon(SocoIconType.plus, size: 21),
@@ -1191,7 +1192,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       return [
         IconButton(
           key: const ValueKey('profile-create-post'),
-          tooltip: 'Đăng bài',
+          tooltip: tr(context, 'ui.newPost'),
           style: style,
           onPressed: () {
             ref.read(mobileShellProvider.notifier).select(SocoTab.feed);
@@ -1201,7 +1202,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
               createPostRequest++;
             });
           },
-          icon: const Icon(Icons.edit_outlined, size: 20),
+          icon: const AppIcon(LucideIcons.pencil, size: 20),
         ),
         bell,
         Padding(
@@ -1225,14 +1226,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
     }
     return [
       IconButton(
-        tooltip: 'Quét QR',
+        tooltip: tr(context, 'ui.scanQr'),
         style: style,
         onPressed: () => _showQr(initialScan: true),
         icon: const SocoIcon(SocoIconType.qr, size: 21),
       ),
       IconButton(
         key: const ValueKey('quick-create'),
-        tooltip: 'Tạo mới',
+        tooltip: tr(context, 'folderMove.create'),
         style: style,
         onPressed: _createChat,
         icon: const SocoIcon(SocoIconType.plus, size: 21),
@@ -1261,18 +1262,18 @@ class HomeShellState extends ConsumerState<HomeShell> {
                   onPressed: () {
                     searchController.clear();
                   },
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const AppIcon(LucideIcons.x, size: 18),
                 ),
           contentPadding: EdgeInsets.zero,
           filled: true,
-          fillColor: const Color(0xFFF4F6FC),
+          fillColor: context.sovo.surface2,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(compact ? 22 : 16),
-            borderSide: const BorderSide(color: Color(0xFFE7ECF7)),
+            borderSide: BorderSide(color: context.sovo.line),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(compact ? 22 : 16),
-            borderSide: const BorderSide(color: Color(0xFFE7ECF7)),
+            borderSide: BorderSide(color: context.sovo.line),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_motion_preference.dart';
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 
@@ -252,14 +253,16 @@ class MultiSelectActionBar extends StatelessWidget {
     required this.onCancel,
     required this.onCopy,
     required this.onForward,
-    required this.onDelete,
+    required this.onRecall,
   });
 
   final int count;
   final VoidCallback onCancel;
   final VoidCallback? onCopy;
   final VoidCallback? onForward;
-  final VoidCallback? onDelete;
+
+  /// Null when the selection has messages from other people.
+  final VoidCallback? onRecall;
 
   @override
   Widget build(BuildContext context) {
@@ -301,31 +304,40 @@ class MultiSelectActionBar extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: tr(context, 'chat.multiCopy'),
-                onPressed: count == 0 ? null : onCopy,
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(SocoTokens.touch),
+              for (final (key, icon, action) in [
+                ('chat.multiForward', LucideIcons.forward, onForward),
+                ('chat.multiCopy', LucideIcons.copy, onCopy),
+                ('chat.actions.recall', LucideIcons.undo2, onRecall),
+              ])
+                Tooltip(
+                  message: tr(context, key),
+                  child: TextButton(
+                    onPressed: count == 0 ? null : action,
+                    style: TextButton.styleFrom(
+                      foregroundColor: action == onRecall
+                          ? colors.error
+                          : context.sovo.accent,
+                      minimumSize: const Size(60, SocoTokens.touch),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 6,
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'Be Vietnam Pro',
+                        fontSize: SocoTokens.caption,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(icon, size: SocoTokens.iconMd),
+                        const SizedBox(height: 2),
+                        Text(tr(context, key)),
+                      ],
+                    ),
+                  ),
                 ),
-                icon: const AppIcon(LucideIcons.copy, size: 18),
-              ),
-              IconButton(
-                tooltip: tr(context, 'chat.multiForward'),
-                onPressed: count == 0 ? null : onForward,
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(SocoTokens.touch),
-                ),
-                icon: const AppIcon(LucideIcons.forward, size: 18),
-              ),
-              IconButton(
-                tooltip: tr(context, 'chat.multiDelete'),
-                onPressed: count == 0 ? null : onDelete,
-                style: IconButton.styleFrom(
-                  foregroundColor: colors.error,
-                  minimumSize: const Size.square(SocoTokens.touch),
-                ),
-                icon: const AppIcon(LucideIcons.trash2, size: 18),
-              ),
             ],
           ),
         ),

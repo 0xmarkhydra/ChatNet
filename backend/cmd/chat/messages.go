@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,6 +15,9 @@ import (
 )
 
 type message struct {
+	Kind                 string              `json:"kind,omitempty"`
+	SavedKind            string              `json:"savedKind,omitempty"`
+	SavedSourceID        *int64              `json:"savedSourceId,omitempty"`
 	ID                   int64               `json:"id"`
 	ClientID             string              `json:"clientId,omitempty"`
 	ConversationID       int64               `json:"conversationId"`
@@ -23,6 +27,8 @@ type message struct {
 	SenderDisplayName    string              `json:"senderDisplayName,omitempty"`
 	Text                 string              `json:"text"`
 	Forwarded            bool                `json:"forwarded,omitempty"`
+	Silent               bool                `json:"silent,omitempty"`
+	ExpiresAt            *time.Time          `json:"expiresAt,omitempty"`
 	ReplyToStoryID       *int64              `json:"replyToStoryId,omitempty"`
 	ReplyToMessageID     *int64              `json:"replyToMessageId,omitempty"`
 	ReplyToSender        string              `json:"replyToSender,omitempty"`
@@ -86,7 +92,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		channelID = value
 	}
-	if channelID > 0 && !s.groupChannelExists(r.Context(), conversationID, channelID) {
+	if channelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -165,26 +171,33 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		tzOffset = value
 	}
 	from, to := searchDateBounds(fromDate, toDate, tzOffset)
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && !validSavedKind(kind) {
+		httpx.Error(w, 400, "invalid saved kind")
+		return
+	}
 
 	rows, err := s.db.Query(r.Context(), `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
+		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,
-               (SELECT COALESCE(MIN(um.id),0) FROM messages um
+		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+ CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN m.saved_source_id END,
+               (SELECT COALESCE(MIN(um.id),0) FROM active_chat_messages um
                 JOIN conversations uc ON uc.id=um.conversation_id
                 JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
-                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10
+                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND chat_channel_visible(um.conversation_id,um.channel_id,$5)
                   AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
                     CASE WHEN uc.type='group' THEN COALESCE((
                       SELECT gcr.last_read_message_id FROM group_channel_reads gcr
@@ -193,17 +206,19 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
                   AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$5 AND b.blocked_id=um.user_id) OR
                     (b.blocked_id=$5 AND b.blocker_id=um.user_id)))
-		FROM messages m
+		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
+		JOIN conversations sc ON sc.id=m.conversation_id
 		JOIN conversation_members viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$5
-		LEFT JOIN messages rm ON rm.id=m.reply_to_message_id AND rm.id>viewer.cleared_through_message_id
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$5) AND rm.id>viewer.cleared_through_message_id
 		  AND (EXISTS(SELECT 1 FROM conversations rc WHERE rc.id=m.conversation_id AND rc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$5 AND b.blocker_id=rm.user_id)))
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND chat_channel_visible(m.conversation_id,m.channel_id,$5) AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+ AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
@@ -211,7 +226,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		  AND ($7::text='' OR lower(u.username)=lower($7))
 		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
 		  AND ($9::timestamptz IS NULL OR m.created_at < $9)
-		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after)
+		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after, kind)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load messages")
 		return
@@ -224,8 +239,8 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(
 			&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 			&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
-			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.FirstUnreadMessageID,
+			&m.Forwarded, &m.Silent, &m.ExpiresAt, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
+			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID, &m.FirstUnreadMessageID,
 		) == nil {
 			if m.Deleted {
 				m.Text = ""
@@ -245,7 +260,14 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message reactions")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, items)
+	// Messages that expired while the page loaded are left out.
+	visible := items[:0]
+	for _, m := range items {
+		if m.ExpiresAt == nil || time.Now().Before(*m.ExpiresAt) {
+			visible = append(visible, m)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, visible)
 }
 
 func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (message, error) {
@@ -253,28 +275,31 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
+		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$2 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       m.created_at
-		FROM messages m
+		       m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+ CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN m.saved_source_id END
+		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
-		LEFT JOIN messages rm ON rm.id=m.reply_to_message_id AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		JOIN conversations sc ON sc.id=m.conversation_id
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$2 AND b.blocker_id=rm.user_id))
 		LEFT JOIN users ru ON ru.id=rm.user_id
-		WHERE m.id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt,
+		&m.Forwarded, &m.Silent, &m.ExpiresAt, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID,
 	)
 	if err != nil {
 		return message{}, err
@@ -288,6 +313,9 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	}
 	if err := s.attachMessageReactions(ctx, viewerID, items); err != nil {
 		return message{}, err
+	}
+	if m.ExpiresAt != nil && !time.Now().Before(*m.ExpiresAt) {
+		return message{}, pgx.ErrNoRows
 	}
 	return items[0], nil
 }
@@ -306,8 +334,8 @@ func (s *server) attachMessageMedia(ctx context.Context, items []message, viewer
 
 	rows, err := s.db.Query(ctx, `
 		SELECT id,message_id,storage_ref,original_name,content_type,size_bytes,kind
-		FROM message_attachments
-		WHERE message_id = ANY($1::bigint[])
+		FROM message_attachments ma
+		WHERE message_id = ANY($1::bigint[]) AND EXISTS(SELECT 1 FROM active_chat_messages m WHERE m.id=ma.message_id)
 		ORDER BY message_id,position,id`, ids)
 	if err != nil {
 		return err

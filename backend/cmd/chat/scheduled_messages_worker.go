@@ -62,9 +62,10 @@ func (s *server) notifyScheduledMessage(ctx context.Context, messageID, senderID
 	}
 	recipients = s.groupPushRecipients(ctx, m.ConversationID, m.ChannelID, senderID, recipients, m.Text)
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  "Bạn có một tin nhắn mới.",
-		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", m.ConversationID, m.ID),
-		Data:  map[string]any{"type": "message", "conversationId": m.ConversationID, "messageId": m.ID},
+		Title:  "ChatNet",
+		Silent: m.Silent,
+		Body:   "Bạn có một tin nhắn mới.",
+		URL:    fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", m.ConversationID, m.ID),
+		Data:   map[string]any{"type": "message", "conversationId": m.ConversationID, "messageId": m.ID},
 	})
 }

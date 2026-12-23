@@ -783,22 +783,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                             : tr(context, key),
                       ),
                       selected: filter == value,
-                      showCheckmark: false,
-                      shape: const StadiumBorder(),
-                      side: BorderSide(
-                        color: filter == value
-                            ? context.sovo.primary
-                            : context.sovo.line,
-                      ),
-                      selectedColor: context.sovo.primary,
-                      backgroundColor: context.sovo.surface,
-                      labelStyle: TextStyle(
-                        fontSize: SocoTokens.label,
-                        fontWeight: FontWeight.w600,
-                        color: filter == value
-                            ? Colors.white
-                            : context.sovo.text,
-                      ),
                       onSelected: (_) {
                         if (filter == value) return;
                         widget.onSearchScopeChanged?.call();

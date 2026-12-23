@@ -90,7 +90,7 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
               tr(context, 'story.create.preview'),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 4),
@@ -211,7 +211,7 @@ class _ContactCardPickerState extends State<_ContactCardPicker> {
                 tr(context, 'chat.contactCardSend'),
                 style: TextStyle(
                   fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),

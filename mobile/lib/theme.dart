@@ -58,6 +58,7 @@ ThemeData buildSocoTheme({
       tertiary: socoOrange,
       surface: Colors.white,
       outline: socoLine,
+      outlineVariant: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
     fontFamily: kSovoFontFamily,
@@ -66,13 +67,13 @@ ThemeData buildSocoTheme({
         color: socoNavy,
         fontSize: 30,
         height: 1.15,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       headlineSmall: TextStyle(
         color: socoNavy,
         fontSize: 22,
         height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       titleLarge: TextStyle(
         color: socoNavy,
@@ -127,7 +128,7 @@ ThemeData buildSocoTheme({
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: accent.primary,
-        backgroundColor: accent.softLight,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size.square(44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
@@ -145,6 +146,7 @@ ThemeData buildSocoTheme({
       },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    chipTheme: sovoChipTheme(SovoColors.light),
     // The outline token is a hairline, too faint for the "off" switch.
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(

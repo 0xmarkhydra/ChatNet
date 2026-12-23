@@ -133,7 +133,7 @@ void main() {
                     onCancel: () {},
                     onCopy: () => copied = true,
                     onForward: () {},
-                    onDelete: () {},
+                    onRecall: () {},
                   ),
                   Builder(
                     builder: (context) => TextButton(

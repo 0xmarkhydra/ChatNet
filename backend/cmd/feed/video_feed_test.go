@@ -1,0 +1,193 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+func TestVideoFeedIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, e := pgxpool.New(ctx, dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	if e = database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if e = rdb.Ping(ctx).Err(); e != nil {
+		t.Fatal(e)
+	}
+	const secret = "video-feed-fixture"
+	var ids [4]int64
+	var names [4]string
+	marker := fmt.Sprintf("vf%d", time.Now().UnixNano())
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for i := range ids {
+		names[i] = fmt.Sprintf("%s_%d", marker, i)
+		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); e != nil {
+			t.Fatal(e)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+	}
+	for _, i := range []int{1, 3} {
+		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", ids[0], ids[i])
+	}
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[3], ids[0])
+	topic := "video travel fixture"
+	postID := func(actor int, visibility string, topiced bool, kinds ...string) int64 {
+		t.Helper()
+		var id int64
+		topics := []string{}
+		if topiced {
+			topics = []string{topic}
+		}
+		if e := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility,topic_keys,topic_names) VALUES($1,$2,$3,$4,$4) RETURNING id", ids[actor], marker, visibility, topics).Scan(&id); e != nil {
+			t.Fatal(e)
+		}
+		for i, k := range kinds {
+			typ := "image/png"
+			if k == "video" {
+				typ = "video/mp4"
+			}
+			exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind,position) VALUES($1,$2,$3,$4,12345,$5,$6)", id, fmt.Sprintf("fixture-%d-%d", id, i), "fixture."+k, typ, k, i)
+		}
+		return id
+	}
+	image := postID(0, "private", false, "image")
+	friend := postID(1, "friends", false, "image", "video")
+	publicFriend := postID(1, "public", true, "video")
+	hidden := postID(2, "friends", false, "video")
+	stranger := postID(2, "public", true, "video")
+	blocked := postID(3, "public", true, "video")
+	var repost int64
+	if e = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility,repost_kind,repost_of) VALUES($1,$2,'public','quick',$3) RETURNING id", ids[0], marker, publicFriend).Scan(&repost); e != nil {
+		t.Fatal(e)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM posts WHERE id=$1", repost)
+	token, e := authx.Sign(secret, ids[0], names[0], names[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := &server{db: db, redis: rdb}
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/posts", authx.Middleware(secret, http.HandlerFunc(s.list)))
+	req := func(path string, status int) []post {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s got%d want%d %s", path, w.Code, status, w.Body.String())
+		}
+		if status != 200 {
+			return nil
+		}
+		var p []post
+		if json.Unmarshal(w.Body.Bytes(), &p) != nil {
+			t.Fatal(w.Body.String())
+		}
+		return p
+	}
+	base := "/api/posts?q=" + url.QueryEscape(marker)
+	req(base+"&media=image", 400)
+	req(base+"&media=", 400)
+	all := req(base+"&media=video", 200)
+	want := map[int64]bool{friend: true, publicFriend: true, stranger: true, repost: true}
+	if len(all) != len(want) {
+		t.Fatalf("video results %+v want %v (hidden %d blocked %d image %d)", all, want, hidden, blocked, image)
+	}
+	for _, p := range all {
+		if !want[p.ID] {
+			t.Fatal("unexpected", p.ID)
+		}
+		if p.ID == friend && (len(p.Attachments) != 2 || p.Attachments[1].Kind != "video" || p.Attachments[1].SizeBytes != 12345) {
+			t.Fatal("multi attachment", p)
+		}
+	}
+	if len(req(base, 200)) != len(want)+1 {
+		t.Fatal("old list must still include image")
+	}
+	following := req(base+"&media=video&scope=following", 200)
+	if len(following) != 3 {
+		t.Fatal("following", following)
+	}
+	for _, p := range following {
+		if p.ID == stranger {
+			t.Fatal("unrelated in following")
+		}
+	}
+	byTopic := req(base+"&media=video&scope=following&topic="+url.QueryEscape(topic), 200)
+	if len(byTopic) != 1 || byTopic[0].ID != publicFriend {
+		t.Fatal("following topic", byTopic)
+	}
+	seen := map[int64]bool{}
+	before := int64(0)
+	for i := 0; i < 4; i++ {
+		path := base + "&media=video&limit=2"
+		if before > 0 {
+			path += fmt.Sprintf("&before=%d", before)
+		}
+		page := req(path, 200)
+		if len(page) == 0 {
+			break
+		}
+		for _, p := range page {
+			if seen[p.ID] || !want[p.ID] {
+				t.Fatal("page duplicated/unexpected", p.ID)
+			}
+			seen[p.ID] = true
+		}
+		before = page[len(page)-1].ID
+	}
+	if len(seen) != len(want) {
+		t.Fatal("missing videos across pages", seen)
+	}
+	// EXPLAIN the production SQL with a nontrivial disposable data set.
+	exec(`INSERT INTO posts(user_id,content,visibility,topic_keys,topic_names)
+ SELECT $1,'plan fixture','public',ARRAY[$2::text],ARRAY[$2::text] FROM generate_series(1,3000)`, ids[1], topic)
+	exec(`INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind)
+ SELECT id,'fixture-plan-'||id,'fixture.mp4','video/mp4',12345,'video' FROM posts WHERE user_id=$1 AND content='plan fixture' AND id%10=0`, ids[1])
+	exec("ANALYZE posts")
+	exec("ANALYZE post_attachments")
+	rows, e := db.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+feedListSQL, 0, ids[0], 30, "following", "", "", int64(0), topic, false, time.Now(), 0, false, false, int64(0), "video")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var line string
+		if e = rows.Scan(&line); e != nil {
+			t.Fatal(e)
+		}
+		t.Log("VIDEO_PLAN " + line)
+	}
+	if e = rows.Err(); e != nil {
+		t.Fatal(e)
+	}
+}

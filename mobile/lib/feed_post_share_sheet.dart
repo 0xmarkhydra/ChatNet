@@ -9,6 +9,8 @@ import 'feed_post_links.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sovo_card.dart';
 
 /// Native counterpart to the PWA share/repost dialog. Only server-confirmed
 /// writes update the feed; failed writes preserve the quote draft.
@@ -150,15 +152,15 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
       if (!mounted) return;
       _notice(
         kind == 'undo'
-            ? 'Đã bỏ đăng lại.'
+            ? tr(context, 'feedx.repostRemoved')
             : kind == 'quote'
-            ? 'Đã đăng bài trích dẫn.'
-            : 'Đã đăng lại bài viết.',
+            ? tr(context, 'feedx.quotePosted')
+            : tr(context, 'feedx.repostedNow'),
       );
       Navigator.of(context).pop();
     } catch (cause) {
       if (mounted) {
-        setState(() => error = 'Không thể cập nhật đăng lại: $cause');
+        setState(() => error = tr(context, 'feedx.repostFailed'));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -168,7 +170,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   Future<void> _copyLink() async {
     await Clipboard.setData(ClipboardData(text: link.toString()));
     if (!mounted) return;
-    _notice('Đã sao chép liên kết bài viết.');
+    _notice(tr(context, 'feedx.linkCopied'));
     Navigator.of(context).pop();
   }
 
@@ -184,7 +186,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         ),
       );
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không thể mở chia sẻ: $cause');
+      if (mounted) setState(() => error = tr(context, 'feedx.shareFailed'));
     }
   }
 
@@ -204,7 +206,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         view = 'chat';
       });
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không tải được hội thoại: $cause');
+      if (mounted) setState(() => error = tr(context, 'feedx.chatsFailed'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -224,10 +226,10 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
             if (room['type'] == 'group') 'channelId': 0,
           });
       if (!mounted) return;
-      _notice('Đã gửi liên kết bài viết vào hội thoại.');
+      _notice(tr(context, 'feedx.linkSent'));
       Navigator.of(context).pop();
     } catch (cause) {
-      if (mounted) setState(() => error = 'Chưa gửi được liên kết: $cause');
+      if (mounted) setState(() => error = tr(context, 'feedx.linkSendFailed'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -260,29 +262,29 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               children: [
                 if (view != 'options')
                   IconButton(
-                    tooltip: 'Quay lại',
+                    tooltip: tr(context, 'common.back'),
                     onPressed: busy
                         ? null
                         : () => setState(() => view = 'options'),
-                    icon: const Icon(Icons.arrow_back_rounded),
+                    icon: const AppIcon(LucideIcons.arrowLeft),
                   ),
                 Expanded(
                   child: Text(
                     switch (view) {
-                      'quote' => 'Đăng lại kèm lời',
-                      'chat' => 'Gửi qua chat',
+                      'quote' => tr(context, 'feedx.quoteTitle'),
+                      'chat' => tr(context, 'feedx.sendInChat'),
                       _ => tr(context, 'feed.shareSheet.title'),
                     },
                     style: const TextStyle(
                       fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Đóng',
+                  tooltip: tr(context, 'common.close'),
                   onPressed: busy ? null : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const AppIcon(LucideIcons.x),
                 ),
               ],
             ),
@@ -297,7 +299,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                   _actionRow(
                     key: 'feed-repost-quick',
                     icon: LucideIcons.repeat2,
-                    tint: const Color(0xFFEEF4FF),
+                    tint: SovoTileColors.teal,
                     title: tr(
                       context,
                       myRepostId == null
@@ -310,7 +312,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                   _actionRow(
                     key: 'feed-repost-quote',
                     icon: LucideIcons.quote,
-                    tint: const Color(0xFFF4F3FF),
+                    tint: SovoTileColors.violet,
                     title: tr(context, 'feed.shareSheet.quote'),
                     subtitle: tr(context, 'feed.shareSheet.quoteHint'),
                     onTap: () => setState(() => view = 'quote'),
@@ -329,15 +331,15 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                 onChanged: (_) => setState(() {}),
                 maxLines: 4,
                 minLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Ý kiến của bạn',
-                  hintText: 'Viết vài lời trước khi đăng lại...',
+                decoration: InputDecoration(
+                  labelText: tr(context, 'feedx.quoteLabel'),
+                  hintText: tr(context, 'feedx.quoteHint'),
                 ),
               ),
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  '$count / 5.000 ký tự',
+                  tr(context, 'feedx.charCount').replaceFirst('{n}', '$count'),
                   style: TextStyle(color: count > 5000 ? Colors.red : null),
                 ),
               ),
@@ -347,16 +349,16 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                 onPressed: busy || count == 0 || count > 5000
                     ? null
                     : () => _repost('quote'),
-                child: const Text('Đăng bài trích dẫn'),
+                child: Text(tr(context, 'feedx.quoteSend')),
               ),
             ] else ...[
               TextField(
                 key: const ValueKey('feed-share-chat-search'),
                 controller: searchController,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'Tìm hội thoại hoặc nhóm',
-                  prefixIcon: Icon(Icons.search_rounded),
+                decoration: InputDecoration(
+                  hintText: tr(context, 'feedx.findChatHint'),
+                  prefixIcon: AppIcon(LucideIcons.search),
                 ),
               ),
               ConstrainedBox(
@@ -365,19 +367,22 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                   shrinkWrap: true,
                   children: [
                     if (filtered.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.all(16),
-                        child: Text('Không có hội thoại phù hợp.'),
+                        child: Text(tr(context, 'feedx.noChat')),
                       ),
                     for (final room in filtered)
                       ListTile(
                         key: ValueKey('feed-share-chat-${room['id']}'),
-                        leading: Icon(
+                        leading: AppIcon(
                           room['type'] == 'group'
-                              ? Icons.groups_rounded
-                              : Icons.person_rounded,
+                              ? LucideIcons.users
+                              : LucideIcons.user,
                         ),
-                        title: Text(room['name']?.toString() ?? 'Hội thoại'),
+                        title: Text(
+                          room['name']?.toString() ??
+                              tr(context, 'calls.ambientConversation'),
+                        ),
                         onTap: busy ? null : () => _sendChat(room),
                       ),
                   ],
@@ -394,7 +399,10 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
             if (error.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: Text(error, style: const TextStyle(color: Colors.red)),
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
           ],
         ),
@@ -410,10 +418,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     child: Column(children: children),
   );
 
-  Color _surface(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? Theme.of(context).colorScheme.surfaceContainer
-      : const Color(0xFFF7FAFD);
+  Color _surface(BuildContext context) => context.sovo.bg;
 
   Widget _actionRow({
     required String key,
@@ -423,7 +428,6 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       key: ValueKey(key),
       onTap: busy ? null : onTap,
@@ -434,17 +438,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: dark
-                      ? Theme.of(context).colorScheme.surfaceContainerHigh
-                      : tint,
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
-                ),
-                child: AppIcon(icon, size: 16, color: socoBlue),
-              ),
+              SovoIconTile(icon, color: tint),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
@@ -453,14 +447,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                     Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
                       subtitle,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: SocoTokens.caption,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -492,54 +486,56 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           for (final emoji in reactionEmojis)
-            Semantics(
-              button: true,
-              selected: mine == emoji,
-              label: '${tr(context, 'feed.like')} $emoji',
-              child: InkResponse(
-                key: ValueKey('feed-share-react-$emoji'),
-                onTap: busy ? null : () => _react(emoji),
-                radius: 26,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 46,
-                    minHeight: 56,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: mine == emoji
-                              ? const Color(0xFFFFF1F4)
-                              : Colors.transparent,
-                        ),
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 20),
-                        ),
-                      ),
-                      if (_reactionCount(emoji) > 0)
-                        Text(
-                          '${_reactionCount(emoji)}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: mine == emoji
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: mine == emoji,
+                label: '${tr(context, 'feed.like')} $emoji',
+                child: InkResponse(
+                  key: ValueKey('feed-share-react-$emoji'),
+                  onTap: busy ? null : () => _react(emoji),
+                  radius: 26,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 46,
+                      minHeight: 56,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             color: mine == emoji
-                                ? SocoTokens.reactionLike
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                ? context.sovo.primarySoft
+                                : context.sovo.surface,
+                          ),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 20),
                           ),
                         ),
-                    ],
+                        if (_reactionCount(emoji) > 0)
+                          Text(
+                            '${_reactionCount(emoji)}',
+                            style: TextStyle(
+                              fontSize: SocoTokens.caption,
+                              fontWeight: mine == emoji
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: mine == emoji
+                                  ? SocoTokens.reactionLike
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -564,23 +560,26 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               child: Text(
                 tr(context, 'feed.shareSheet.chatTitle'),
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            TextButton(
-              key: const ValueKey('feed-share-to-chat'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                foregroundColor: socoBlue,
-                textStyle: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
+            Flexible(
+              child: TextButton(
+                key: const ValueKey('feed-share-to-chat'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  foregroundColor: context.sovo.accent,
+                  textStyle: const TextStyle(
+                    fontFamily: 'Be Vietnam Pro',
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                onPressed: busy ? null : _openChatPicker,
+                child: Text(tr(context, 'feed.shareSheet.findChat')),
               ),
-              onPressed: busy ? null : _openChatPicker,
-              child: Text(tr(context, 'feed.shareSheet.findChat')),
             ),
           ],
         ),
@@ -596,14 +595,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                   avatar: Container(
                     width: 44,
                     height: 44,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEEF4FF),
+                    decoration: BoxDecoration(
+                      color: context.sovo.primarySoft,
                       shape: BoxShape.circle,
                     ),
-                    child: const AppIcon(
+                    child: AppIcon(
                       LucideIcons.send,
                       size: 16,
-                      color: socoBlue,
+                      color: context.sovo.accent,
                     ),
                   ),
                   onTap: _openChatPicker,
@@ -653,7 +652,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 10.5),
+              style: const TextStyle(fontSize: SocoTokens.caption),
             ),
           ],
         ),
@@ -693,7 +692,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                         maxLines: 2,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: SocoTokens.caption,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

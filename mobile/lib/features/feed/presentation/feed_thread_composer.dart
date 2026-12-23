@@ -7,6 +7,10 @@ import '../../../localization.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
 import 'widgets/feed_thread_parts.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 
 /// TH-05: writes a self-thread. The first box becomes an ordinary post and
 /// each further box is added to it with `POST /api/posts/{id}/thread-parts`.
@@ -120,11 +124,8 @@ class _FeedThreadComposerState extends State<FeedThreadComposer> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final muted = dark ? theme.colorScheme.onSurfaceVariant : socoMuted;
-    final line = dark
-        ? theme.colorScheme.outlineVariant
-        : const Color(0xFFD4DCEB);
+    final muted = context.sovo.text2;
+    final line = context.sovo.line;
     final user = widget.api.user;
     final name =
         user['displayName']?.toString() ?? user['username']?.toString() ?? '';
@@ -132,16 +133,13 @@ class _FeedThreadComposerState extends State<FeedThreadComposer> {
     final locked = _posting || _root != null;
     return Scaffold(
       key: const ValueKey('feed-thread-composer'),
-      appBar: AppBar(
-        leadingWidth: 72,
-        leading: TextButton(
-          key: const ValueKey('feed-thread-cancel'),
-          style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-          onPressed: _posting ? null : () => Navigator.of(context).maybePop(),
-          child: Text(tr(context, 'feed.thread.cancel')),
-        ),
-        centerTitle: true,
-        title: Text(tr(context, 'feed.thread.title')),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        title: tr(context, 'feed.thread.title'),
+        subtitle: '${_controllers.length} / ${FeedThreadComposer.maxParts}',
+        scene: SkyScene.feed,
+        backKey: const ValueKey('feed-thread-cancel'),
+        onBack: _posting ? () {} : null,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -203,6 +201,9 @@ class _FeedThreadComposerState extends State<FeedThreadComposer> {
                                 IconButton(
                                   key: ValueKey('feed-thread-remove-$i'),
                                   tooltip: tr(context, 'feed.thread.remove'),
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                  ),
                                   onPressed: locked
                                       ? null
                                       : () => _removePart(i),
@@ -294,15 +295,15 @@ class _FeedThreadComposerState extends State<FeedThreadComposer> {
             ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: SovoBottomBar(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   tr(context, 'feed.thread.replyPolicy'),
-                  style: TextStyle(fontSize: 12.5, color: muted),
+                  style: TextStyle(fontSize: 13, color: muted),
                 ),
               ),
               const SizedBox(width: SocoTokens.space2),

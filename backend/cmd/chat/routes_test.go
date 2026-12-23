@@ -3,6 +3,10 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -130,5 +134,41 @@ func TestRoutesRequireSession(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s without a session = %d, want 401", route.method, route.path, rec.Code)
 		}
+	}
+}
+
+// The service panics at startup when two patterns overlap, and tests that build
+// their own small mux cannot see that. Register every pattern on one mux.
+func TestChatRoutesDoNotConflict(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)"`)
+	mux := http.NewServeMux()
+	count := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range route.FindAllSubmatch(source, -1) {
+			pattern := string(match[1])
+			count++
+			func() {
+				defer func() {
+					if problem := recover(); problem != nil {
+						t.Errorf("%s: %v", file, problem)
+					}
+				}()
+				mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
+			}()
+		}
+	}
+	if count == 0 {
+		t.Fatal("no routes found")
 	}
 }

@@ -34,12 +34,15 @@ void main() {
     final card = find.byKey(const ValueKey('explore-community-card-8101'));
     final decoration =
         tester.widget<Container>(card).decoration! as BoxDecoration;
-    expect(decoration.color, SocoDarkColors.surfaceSoft);
-    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
-    expect(
+    // Even before the photo loads, the title stays readable on the card.
+    expect(decoration.image, isNotNull);
+    final title = tester.widget<Text>(
       find.descendant(of: card, matching: find.text('Design Studio')),
-      findsOneWidget,
     );
+    final contrast =
+        (title.style!.color!.computeLuminance() + .05) /
+        (decoration.color!.computeLuminance() + .05);
+    expect(contrast, greaterThanOrEqualTo(4.5));
     expect(
       find.descendant(
         of: card,

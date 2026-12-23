@@ -144,6 +144,9 @@ const (
 	OwnCredential
 	// Open routes are intentionally public (health checks, public assets).
 	Open
+	// Unmounted routes are drafted in source but deliberately not registered
+	// yet. They must answer 404, so mounting one forces a contract update.
+	Unmounted
 )
 
 // Exception documents one route that is not a plain session route.
@@ -187,6 +190,10 @@ func Check(t testing.TB, h http.Handler, routes []Route, exceptions map[string]E
 		case exc.Access == OwnCredential:
 			if code := serve(h, r, ""); code < 300 && code != 0 {
 				t.Errorf("%s without its credential = %d, want a rejection (%s)", r, code, exc.Reason)
+			}
+		case exc.Access == Unmounted:
+			if code := serve(h, r, ""); code != http.StatusNotFound {
+				t.Errorf("%s = %d, want 404 while it is not mounted (%s)", r, code, exc.Reason)
 			}
 		}
 	}

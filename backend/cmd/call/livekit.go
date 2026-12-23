@@ -35,7 +35,8 @@ func (s *server) liveKitJoinToken(roomName, identity string) (string, error) {
 	canPublish, canSubscribe, canPublishData := true, true, true
 	grant := &auth.VideoGrant{RoomJoin: true, Room: roomName, CanPublish: &canPublish, CanSubscribe: &canSubscribe, CanPublishData: &canPublishData}
 	return auth.NewAccessToken(s.liveKitAPIKey, s.liveKitAPISecret).
-		SetVideoGrant(grant).SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
+		SetVideoGrant(grant).SetRoomConfig(&lk.RoomConfiguration{Name: roomName, MaxParticipants: maxCallParticipants}).
+		SetIdentity(identity).SetValidFor(liveKitTokenTTL).ToJWT()
 }
 
 func (s *server) liveKitParticipantRemovalToken(roomName string) (string, error) {

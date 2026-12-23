@@ -46,7 +46,9 @@ void main() {
       final selected = tester.widget<ChoiceChip>(chips.at(1));
       expect(selected.selected, isTrue);
       expect(
-        selected.selectedColor,
+        Theme.of(
+          tester.element(chips.at(1)),
+        ).chipTheme.color!.resolve({WidgetState.selected}),
         tester.element(find.byType(CallHistoryScreen)).sovo.primary,
       );
       expect(tester.takeException(), isNull);

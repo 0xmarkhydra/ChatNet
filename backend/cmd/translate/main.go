@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -25,11 +26,17 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 
@@ -70,13 +77,14 @@ func main() {
 
 	port := config.Env("PORT", "8084")
 	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.ai.provider, s.ai.model, s.ai.apiStyle)
-	log.Fatal(http.ListenAndServe(":"+port, s.routes()))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runHistoryCleanup)
 }
 
 // routes maps every endpoint. /health/provider makes a real provider call and
 // is not exposed by the gateway; keep it internal.
 func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		status := "ok"
 		if !s.ai.info().configured {
@@ -93,6 +101,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /health/provider", s.providerHealth)
 	mux.Handle("POST /api/translate", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translate)))
 	mux.Handle("POST /api/i18n/bundle", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translateUIBundle)))
+	s.mountTranslationHistory(mux)
 	return mux
 }
 
@@ -102,8 +111,12 @@ const translationRetryAfter = "60"
 
 func translationErrorStatus(err error) int {
 	switch err {
-	case errMessageNotFound:
+	case errMessageNotFound, errMessageExpired, errAutomaticMessageNotFound:
 		return http.StatusNotFound
+	case errAutomaticTranslationOff:
+		return http.StatusConflict
+	case errMessageVisibility:
+		return http.StatusServiceUnavailable
 	case errTranslationNotConfigured, errTranslationQuotaDown:
 		return http.StatusServiceUnavailable
 	case errTranslationProvider:
@@ -115,6 +128,11 @@ func translationErrorStatus(err error) int {
 }
 
 func writeTranslationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errHistoryConflict) || errors.Is(err, errHistoryUnavailable) {
+		// Same wording as the history routes for the same failures.
+		historyError(w, err)
+		return
+	}
 	status := translationErrorStatus(err)
 	if status == http.StatusTooManyRequests {
 		w.Header().Set("Retry-After", translationRetryAfter)
@@ -169,6 +187,10 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
+	}
+	if body.HistoryID != "" {
+		// Manually entered text saved to history is private to its author.
+		w.Header().Set("Cache-Control", "no-store")
 	}
 	result, err := s.translation().translate(r.Context(), claims.UserID, body)
 	if err != nil {

@@ -1,4 +1,5 @@
 import 'core/utils/post_extras.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -267,8 +268,8 @@ class PublicPostLocationLink extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Icon(
-              Icons.location_on_outlined,
+            child: AppIcon(
+              LucideIcons.mapPin,
               size: 14,
               color: Colors.grey.shade600,
             ),

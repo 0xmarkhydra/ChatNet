@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -43,24 +44,30 @@ type user struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	trustedProxies, err := parseTrustedProxies(config.Env("AUTH_TRUSTED_PROXY_CIDRS", ""))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -80,15 +87,15 @@ func main() {
 	}
 	jwtRotation, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf)
 	if err != nil {
-		log.Fatalf("jwt rotation: %v", err)
+		return fmt.Errorf("jwt rotation: %w", err)
 	}
 	if s.otpRotation, err = otpPepperRotation(config.Env, jwtRotation); err != nil {
-		log.Fatalf("otp pepper rotation: %v", err)
+		return fmt.Errorf("otp pepper rotation: %w", err)
 	}
 
 	port := config.Env("PORT", "8081")
 	log.Printf("auth service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, s.routes()))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()})
 }
 
 // routes maps every public auth endpoint; session-protected ones validate the
@@ -98,6 +105,7 @@ func (s *server) routes() *http.ServeMux {
 	session := func(h http.HandlerFunc) http.Handler {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
 	}
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /api/auth/register/start", s.registerStart)
 	mux.HandleFunc("POST /api/auth/register/verify", s.registerVerify)
@@ -106,6 +114,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/auth/email/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/email/resend", s.registerResend)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	s.registerQRLogin(mux)
 	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
 	mux.Handle("GET /api/auth/2fa", session(s.twoFactorStatus))
 	mux.HandleFunc("GET /api/auth/username-available", s.usernameAvailable)

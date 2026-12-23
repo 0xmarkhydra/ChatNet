@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/api.dart';
 import 'package:flutter/material.dart';
@@ -646,7 +647,7 @@ void main() {
     expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
     expect(find.text('Mở danh bạ'), findsOneWidget);
     await tester.tap(
-      find.descendant(of: header, matching: find.byIcon(Icons.close_rounded)),
+      find.descendant(of: header, matching: find.byIcon(LucideIcons.x)),
     );
     await tester.pumpAndSettle();
     expect(

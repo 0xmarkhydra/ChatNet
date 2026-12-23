@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -16,12 +17,18 @@ type feedEngagementStore struct {
 func (s *server) engagement() feedEngagementStore { return feedEngagementStore{db: s.db} }
 
 // toggleSave removes the save if there is one, otherwise adds it.
+var errSavedLock = errors.New("cannot lock saved collections")
+
 func (f feedEngagementStore) toggleSave(ctx context.Context, postID, userID int64) error {
 	tx, err := f.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// Collections lock first so saving never races a collection change.
+	if err = lockSavedCollections(ctx, tx, userID); err != nil {
+		return errSavedLock
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM saved_posts WHERE post_id=$1 AND user_id=$2`, postID, userID)
 	if err != nil {
 		return err
@@ -40,7 +47,7 @@ func (f feedEngagementStore) setCommentLike(ctx context.Context, postID, comment
 	err := f.db.QueryRow(ctx, `
 		WITH visible_comment AS MATERIALIZED (
 			SELECT c.id FROM comments c JOIN posts p ON p.id=c.post_id
-			WHERE p.id=$1 AND c.id=$3 AND `+feedAccessSQL+`
+			WHERE p.id=$1 AND c.id=$3 AND c.moderation_removed_at IS NULL AND `+feedAccessSQL+`
 			AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 				(b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		), added AS (
@@ -60,7 +67,7 @@ func (f feedEngagementStore) setCommentLike(ctx context.Context, postID, comment
 // editComment keeps a comment non-empty unless it still has attachments.
 func (f feedEngagementStore) editComment(ctx context.Context, postID, commentID, userID int64, content string) (bool, error) {
 	tag, err := f.db.Exec(ctx, `UPDATE comments c SET content=$1,updated_at=NOW()
- WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2
+ WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2 AND c.moderation_removed_at IS NULL
  AND ($1 <> '' OR jsonb_array_length(c.attachments) > 0)
  AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, content, userID, postID, commentID)
@@ -79,23 +86,26 @@ func (f feedEngagementStore) deleteComment(ctx context.Context, postID, commentI
 func (f feedEngagementStore) canReport(ctx context.Context, targetType string, targetID, userID int64) (bool, error) {
 	var query string
 	switch targetType {
-	case "community":
-		query = `SELECT EXISTS(SELECT 1 FROM conversations g
-			WHERE g.id=$1 AND g.type='group' AND (
-				EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=g.id AND m.user_id=$2)
-				OR (g.group_visibility='public' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-					(b.blocker_id=$2 AND b.blocked_id=g.created_by) OR (b.blocked_id=$2 AND b.blocker_id=g.created_by)))
-			))`
 	case "comment":
-		query = `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND ` + feedAccessSQL + ` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`
+		query = `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND c.moderation_removed_at IS NULL AND ` + feedAccessSQL + ` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`
 	case "story":
-		query = `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND expires_at>NOW() AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=st.user_id) OR (b.blocked_id=$2 AND b.blocker_id=st.user_id)))`
+		query = `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND moderation_removed_at IS NULL AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`
+	case "place_review":
+		query = "SELECT EXISTS(SELECT 1 FROM place_reviews v WHERE v.id=$1 AND " + placeReviewAccessSQL + ")"
 	default:
 		return false, nil
 	}
 	var allowed bool
 	err := f.db.QueryRow(ctx, query, targetID, userID).Scan(&allowed)
 	return allowed, err
+}
+
+// reportGroup files a group report through the shared chat moderation flow.
+// It answers created, duplicate, limited or a not-found result.
+func (f feedEngagementStore) reportGroup(ctx context.Context, userID, groupID int64, reason string) (string, error) {
+	var result string
+	err := f.db.QueryRow(ctx, "SELECT report_chat_group($1,$2,$3,'')", userID, groupID, reason).Scan(&result)
+	return result, err
 }
 
 // saveReport keeps one report per reporter and target; reporting again

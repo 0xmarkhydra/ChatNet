@@ -154,10 +154,21 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final date = DateTime.tryParse(story['createdAt']?.toString() ?? '');
     if (date == null) return '';
     final elapsed = DateTime.now().difference(date);
-    if (elapsed.inMinutes < 1) return 'Vừa xong';
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút';
-    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ';
-    return '${elapsed.inDays} ngày';
+    if (elapsed.inMinutes < 1) return tr(context, 'contacts.justNow');
+    if (elapsed.inHours < 1)
+      return tr(
+        context,
+        'feedx.minutesShort',
+      ).replaceFirst('{n}', '${elapsed.inMinutes}');
+    if (elapsed.inDays < 1)
+      return tr(
+        context,
+        'feedx.hoursShort',
+      ).replaceFirst('{n}', '${elapsed.inHours}');
+    return tr(
+      context,
+      'feedx.daysShort',
+    ).replaceFirst('{n}', '${elapsed.inDays}');
   }
 
   @override
@@ -687,7 +698,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     try {
       await work();
     } catch (_) {
-      if (mounted) setState(() => error = 'Không thể thực hiện. Hãy thử lại.');
+      if (mounted) setState(() => error = tr(context, 'storyx.failed'));
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -729,7 +740,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         setState(() {
           emoji = previous;
           floatingReaction = null;
-          error = 'Không thể gửi cảm xúc. Hãy thử lại.';
+          error = tr(context, 'storyx.reactionFailed');
         });
       }
     } finally {
@@ -752,7 +763,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final storyId = id;
     final author = story['author'];
     if (author is! String || author.trim().isEmpty) {
-      setState(() => error = 'Không xác định được người nhận.');
+      setState(() => error = tr(context, 'storyx.noRecipient'));
       return;
     }
     final createdAt = story['createdAt'];
@@ -847,7 +858,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final url = media['url']?.toString() ?? '';
     final content = text.isNotEmpty ? text : url;
     if (content.isEmpty) {
-      throw const ApiError('Không có nội dung Story để chia sẻ.');
+      throw ApiError(tr(context, 'storyx.nothingToShare'));
     }
     final box = context.findRenderObject() as RenderBox?;
     final origin = box == null || !box.hasSize
@@ -859,7 +870,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       );
     } on UnsupportedError {
       await Clipboard.setData(ClipboardData(text: content));
-      if (mounted) setState(() => error = 'Đã sao chép nội dung Story.');
+      if (mounted) setState(() => error = tr(context, 'storyx.copied'));
     }
   });
 
@@ -874,7 +885,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       'targetId': id,
       'reason': reason,
     });
-    if (mounted) setState(() => error = 'Đã gửi báo cáo Story.');
+    if (mounted) setState(() => error = tr(context, 'storyx.reported'));
   });
 
   void _showViews() => _act(() async {
@@ -894,7 +905,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     await widget.api.request('PUT', '/api/stories/$id/highlight', {
       'title': title,
     });
-    if (mounted) setState(() => error = 'Đã thêm vào Tin nổi bật.');
+    if (mounted) setState(() => error = tr(context, 'storyx.highlighted'));
   });
 
   @override
@@ -922,9 +933,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     if (isVideo) {
       final v = video;
       if (failed) {
-        return const Center(
+        return Center(
           child: Text(
-            'Không thể phát video.',
+            tr(context, 'storyx.videoFailed'),
             style: TextStyle(color: Colors.white),
           ),
         );
@@ -971,8 +982,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 ),
                 TextButton(
                   onPressed: () => _move(1),
-                  child: const Text(
-                    'Bỏ qua',
+                  child: Text(
+                    tr(context, 'feed.interestSkip'),
                     style: TextStyle(color: Colors.white),
                   ),
                 ),
@@ -1005,7 +1016,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         style: const TextStyle(
           color: Colors.white,
           fontSize: 26,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
     ),
@@ -1122,7 +1133,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           ),
           IconButton(
             key: const ValueKey('story-pause'),
-            tooltip: paused ? 'Tiếp tục' : 'Tạm dừng',
+            tooltip: paused
+                ? tr(context, 'storyx.resume')
+                : tr(context, 'media.pause'),
             color: Colors.white,
             style: IconButton.styleFrom(backgroundColor: Colors.transparent),
             onPressed: () {
@@ -1134,7 +1147,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (hasAudio)
             IconButton(
               key: const ValueKey('story-toggle-sound'),
-              tooltip: muted ? 'Bật âm thanh' : 'Tắt âm thanh',
+              tooltip: muted
+                  ? tr(context, 'media.unmute')
+                  : tr(context, 'media.mute'),
               color: Colors.white,
               style: IconButton.styleFrom(backgroundColor: Colors.transparent),
               onPressed: mediaReady && !changingVolume ? _toggleVolume : null,
@@ -1167,31 +1182,34 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
               }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'share', child: Text('Chia sẻ Story')),
+              PopupMenuItem(
+                value: 'share',
+                child: Text(tr(context, 'storyx.share')),
+              ),
               if (!widget.highlightMode && own) ...[
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'views',
-                  child: Text('Người đã xem'),
+                  child: Text(tr(context, 'storyx.viewers')),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'highlight',
-                  child: Text('Thêm vào Tin nổi bật'),
+                  child: Text(tr(context, 'storyx.highlight')),
                 ),
                 if (!widget.referenceMode)
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'delete',
-                    child: Text('Xóa story'),
+                    child: Text(tr(context, 'storyx.delete')),
                   ),
               ] else if (!widget.highlightMode)
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'report',
-                  child: Text('Báo cáo Story'),
+                  child: Text(tr(context, 'storyx.report')),
                 ),
             ],
           ),
           IconButton(
             key: const ValueKey('feed-story-viewer-close'),
-            tooltip: 'Đóng',
+            tooltip: tr(context, 'common.close'),
             color: Colors.white,
             style: IconButton.styleFrom(backgroundColor: Colors.transparent),
             onPressed: _close,
@@ -1429,8 +1447,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           child: TextButton.icon(
             onPressed: busy ? null : _showViews,
             icon: const AppIcon(LucideIcons.eye, color: Colors.white),
-            label: const Text(
-              'Người đã xem',
+            label: Text(
+              tr(context, 'storyx.viewers'),
               style: TextStyle(color: Colors.white),
             ),
           ),
@@ -1489,7 +1507,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                         fontSize: SocoTokens.body,
                       ),
                       decoration: InputDecoration(
-                        hintText: 'Gửi tin nhắn...',
+                        hintText: tr(context, 'storyx.replyHint'),
                         hintStyle: const TextStyle(color: Colors.white70),
                         isDense: true,
                         filled: false,
@@ -1507,7 +1525,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                   ),
                   IconButton(
                     key: const ValueKey('story-reply-send'),
-                    tooltip: 'Gửi',
+                    tooltip: tr(context, 'storyx.send'),
                     color: Colors.white,
                     style: IconButton.styleFrom(
                       padding: EdgeInsets.zero,
@@ -1911,16 +1929,16 @@ class _HighlightTitleState extends State<_HighlightTitle> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Thêm vào Tin nổi bật'),
+    title: Text(tr(context, 'storyx.highlight')),
     content: TextField(
       controller: controller,
       maxLength: 80,
-      decoration: const InputDecoration(hintText: 'Tiêu đề'),
+      decoration: InputDecoration(hintText: tr(context, 'profile.travelTitle')),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
+        child: Text(tr(context, 'common.cancel')),
       ),
       FilledButton(
         onPressed: () {
@@ -1928,7 +1946,7 @@ class _HighlightTitleState extends State<_HighlightTitle> {
             Navigator.pop(context, controller.text.trim());
           }
         },
-        child: const Text('Lưu'),
+        child: Text(tr(context, 'places.save')),
       ),
     ],
   );
@@ -1979,7 +1997,7 @@ class _StoryViewsState extends State<_StoryViews> {
         next = cursor == next ? null : cursor;
       });
     } catch (_) {
-      if (mounted) setState(() => error = 'Không thể tải lượt xem.');
+      if (mounted) setState(() => error = tr(context, 'storyx.viewersFailed'));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -1993,7 +2011,7 @@ class _StoryViewsState extends State<_StoryViews> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            '$total người đã xem',
+            tr(context, 'storyx.viewerCount').replaceFirst('{n}', '$total'),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           for (final viewer in viewers)
@@ -2009,12 +2027,12 @@ class _StoryViewsState extends State<_StoryViews> {
           if (error.isNotEmpty)
             TextButton(
               onPressed: () => _load(append: viewers.isNotEmpty),
-              child: Text('$error Thử lại'),
+              child: Text('$error ${tr(context, 'ui.retry')}'),
             ),
           if (next != null && !loading && error.isEmpty)
             TextButton(
               onPressed: () => _load(append: true),
-              child: const Text('Tải thêm'),
+              child: Text(tr(context, 'feed.communityLoadMore')),
             ),
         ],
       ),
@@ -2041,27 +2059,25 @@ class _StoryReportDialogState extends State<_StoryReportDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Báo cáo Story'),
+    title: Text(tr(context, 'storyx.report')),
     content: TextField(
       controller: controller,
       minLines: 3,
       maxLines: 5,
       maxLength: 500,
       onChanged: (_) => setState(() {}),
-      decoration: const InputDecoration(
-        hintText: 'Lý do báo cáo (5–500 ký tự)',
-      ),
+      decoration: InputDecoration(hintText: tr(context, 'storyx.reasonHint')),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
+        child: Text(tr(context, 'common.cancel')),
       ),
       FilledButton(
         onPressed: valid
             ? () => Navigator.pop(context, controller.text.trim())
             : null,
-        child: const Text('Gửi báo cáo'),
+        child: Text(tr(context, 'friend.reportSend')),
       ),
     ],
   );

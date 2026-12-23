@@ -18,6 +18,8 @@ import (
 )
 
 type post struct {
+	Archived            bool                `json:"archived"`
+	CommentsEnabled     bool                `json:"commentsEnabled"`
 	viewerFriend        bool                // Internal recent friend/own repost ranking signal; never exposed in JSON.
 	Place               *placeLabel         `json:"place,omitempty"`
 	RecommendationOrder int64               `json:"recommendationOrder,omitempty"`
@@ -53,6 +55,74 @@ type post struct {
 	ThreadParts         []threadPart        `json:"threadParts,omitempty"`
 }
 
+// feedListSQL pages the feed. $13 collapses quick reposts on home timelines,
+// $14 limits saved posts to one collection and $15 keeps only video posts.
+var feedListSQL = `
+		WITH eligible AS (
+		  SELECT p.id, p.created_at, CASE WHEN $13::boolean AND p.repost_kind='quick' THEN p.repost_of ELSE p.id END AS content_id,
+		    social.connected, activity.priority_author, feed_rank.priority
+		  FROM posts p JOIN users u ON u.id=p.user_id
+		  CROSS JOIN LATERAL (SELECT p.user_id=$2 OR EXISTS (
+		    SELECT 1 FROM friend_connections f WHERE f.status='accepted'
+		    AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2)
+		  ) AS connected) social
+		  CROSS JOIN LATERAL (SELECT social.connected AND (p.user_id<>$2 OR p.repost_kind IS NOT NULL) AS priority_author) activity
+		  CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND activity.priority_author
+		    AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
+		    THEN 1 ELSE 0 END AS priority) feed_rank
+		  WHERE ((p.archived_at IS NULL AND $4<>'archived') OR (p.archived_at IS NOT NULL AND $4='archived' AND p.user_id=$2))
+		    AND ((NOT $9::boolean AND ($13::boolean OR $1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
+		    OR ($9::boolean AND p.created_at <= $10::timestamptz))
+		    AND (NOT $13::boolean OR p.repost_kind IS DISTINCT FROM 'quick' OR social.connected) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND ` + feedAccessSQL + `
+		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4 IN ('mine','archived') AND p.user_id=$2)
+		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
+		         AND ($14::bigint=0 OR EXISTS(SELECT 1 FROM saved_collection_items i WHERE i.collection_id=$14 AND i.user_id=$2 AND i.post_id=p.id)))
+		       OR ($4='following' AND (social.connected OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
+		          SELECT 1 FROM user_follows f WHERE f.follower_id=$2 AND f.followed_id=p.user_id
+		       )) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
+		          SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
+		          WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow'
+		       )))))
+		  AND (p.user_id=$2 OR $4 NOT IN ('all','following') OR $5<>'' OR $6<>'' OR $7::bigint<>0 OR $8<>'' OR NOT EXISTS (
+		      SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
+		      WHERE (pt.post_id=p.id OR ($13::boolean AND pt.post_id=p.repost_of)) AND tp.user_id=$2 AND tp.preference='mute'
+		  ))
+		  AND ($6='' OR ` + searchx.FoldSQL("p.content") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
+		       OR ` + searchx.FoldSQL("u.username") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
+		       OR ` + searchx.FoldSQL("u.display_name") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%')
+		  AND ($15::text='' OR EXISTS(SELECT 1 FROM post_attachments video
+		       WHERE video.post_id=COALESCE(p.repost_of,p.id) AND video.kind='video'))
+		), winners AS (
+		  SELECT DISTINCT ON (content_id) id, connected, priority_author, priority
+		  FROM eligible ORDER BY content_id, priority DESC, created_at DESC, id DESC
+		), page AS (
+		  SELECT * FROM winners
+		  WHERE $1::bigint=0 OR $12::boolean OR (priority,id)<($11::int,$1::bigint)
+		  ORDER BY priority DESC, CASE WHEN $12::boolean THEN id END ASC, id DESC LIMIT $3
+		)
+		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
+		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,p.archived_at IS NOT NULL,` + postPlaceSQL + `,
+            CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
+              CASE WHEN EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key WHERE pt.post_id IN (p.id,p.repost_of) AND tp.user_id=$2 AND tp.preference='follow') THEN 30 ELSE 0 END
+              + CASE WHEN EXISTS (
+                  SELECT 1 FROM post_topics candidate JOIN post_topics prior ON prior.topic_key=candidate.topic_key
+                  JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
+                  JOIN posts history ON history.id=sp.post_id
+                  WHERE candidate.post_id IN (p.id,p.repost_of) AND prior.post_id<>candidate.post_id AND history.visibility='public'
+                  AND history.archived_at IS NULL AND history.moderation_removed_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                   WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
+                ) THEN 6 ELSE 0 END
+              + LEAST(20,GREATEST(0,COALESCE(source.likes_count,p.likes_count))*2)
+              + GREATEST(0,15-LEAST(15,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-p.created_at))/86400)::int)))
+              + CASE WHEN page.connected THEN 15 ELSE 0 END
+              + CASE WHEN COALESCE(source.visibility,p.visibility)='public' AND p.community_id IS NULL AND source.community_id IS NULL AND cardinality(COALESCE(source.topic_keys,p.topic_keys))>0 AND COALESCE(source.likes_count,p.likes_count)<3 THEN 10 ELSE 0 END
+            )::int ELSE NULL END,
+            ($4='all' AND $13::boolean AND page.priority_author), page.priority
+		FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
+		LEFT JOIN posts source ON source.id=p.repost_of AND p.repost_kind='quick'
+		ORDER BY page.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC`
+
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// Backwards-compatible default; clients using load-more request bounded pages.
@@ -79,12 +149,35 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	// Treat LIKE metacharacters as literal input, not as user-supplied wildcards.
 	query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
 	scope := r.URL.Query().Get("scope")
-	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" {
+	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" && scope != "archived" {
 		httpx.Error(w, http.StatusBadRequest, "invalid scope")
 		return
 	}
 	if scope == "" {
 		scope = "all"
+	}
+	var collectionID int64
+	if raw := r.URL.Query().Get("collection"); raw != "" {
+		var err error
+		collectionID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || collectionID < 1 || scope != "saved" {
+			httpx.Error(w, 400, "invalid collection")
+			return
+		}
+		var owned bool
+		if err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM saved_collections WHERE id=$1 AND user_id=$2)", collectionID, claims.UserID).Scan(&owned); err != nil {
+			httpx.Error(w, 503, "cannot load collection")
+			return
+		}
+		if !owned {
+			httpx.Error(w, 404, "collection not found")
+			return
+		}
+	}
+	media := r.URL.Query().Get("media")
+	if r.URL.Query().Has("media") && media != "video" {
+		httpx.Error(w, 400, "invalid media filter")
+		return
 	}
 	rawTopic := r.URL.Query().Get("topic")
 	topicKey := normalizeTopic(rawTopic)
@@ -138,65 +231,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	// Only home timelines collapse quick reposts; searches, profiles, saved and
 	// explicit topic/community lists keep their individual post identities.
 	timeline := (scope == "all" || scope == "following") && author == "" && query == "" && communityID == 0 && topicKey == ""
-	rows, err := s.db.Query(r.Context(), `
-		WITH eligible AS (
-		  SELECT p.id, p.created_at, CASE WHEN $13::boolean AND p.repost_kind='quick' THEN p.repost_of ELSE p.id END AS content_id,
-		    social.connected, activity.priority_author, feed_rank.priority
-		  FROM posts p JOIN users u ON u.id=p.user_id
-		  CROSS JOIN LATERAL (SELECT p.user_id=$2 OR EXISTS (
-		    SELECT 1 FROM friend_connections f WHERE f.status='accepted'
-		    AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2)
-		  ) AS connected) social
-		  CROSS JOIN LATERAL (SELECT social.connected AND (p.user_id<>$2 OR p.repost_kind IS NOT NULL) AS priority_author) activity
-		  CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND activity.priority_author
-		    AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
-		    THEN 1 ELSE 0 END AS priority) feed_rank
-		  WHERE ((NOT $9::boolean AND ($13::boolean OR $1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
-		    OR ($9::boolean AND p.created_at <= $10::timestamptz))
-		    AND (NOT $13::boolean OR p.repost_kind IS DISTINCT FROM 'quick' OR social.connected) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
-		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
-		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
-		       OR ($4='following' AND (social.connected OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
-		          SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
-		          WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow'
-		       )))))
-		  AND (p.user_id=$2 OR $4 NOT IN ('all','following') OR $5<>'' OR $6<>'' OR $7::bigint<>0 OR $8<>'' OR NOT EXISTS (
-		      SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
-		      WHERE (pt.post_id=p.id OR ($13::boolean AND pt.post_id=p.repost_of)) AND tp.user_id=$2 AND tp.preference='mute'
-		  ))
-		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
-		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
-		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		), winners AS (
-		  SELECT DISTINCT ON (content_id) id, connected, priority_author, priority
-		  FROM eligible ORDER BY content_id, priority DESC, created_at DESC, id DESC
-		), page AS (
-		  SELECT * FROM winners
-		  WHERE $1::bigint=0 OR $12::boolean OR (priority,id)<($11::int,$1::bigint)
-		  ORDER BY priority DESC, CASE WHEN $12::boolean THEN id END ASC, id DESC LIMIT $3
-		)
-		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
-		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,`+postPlaceSQL+`,
-            CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
-              CASE WHEN EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key WHERE pt.post_id IN (p.id,p.repost_of) AND tp.user_id=$2 AND tp.preference='follow') THEN 30 ELSE 0 END
-              + CASE WHEN EXISTS (
-                  SELECT 1 FROM post_topics candidate JOIN post_topics prior ON prior.topic_key=candidate.topic_key
-                  JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
-                  JOIN posts history ON history.id=sp.post_id
-                  WHERE candidate.post_id IN (p.id,p.repost_of) AND prior.post_id<>candidate.post_id AND history.visibility='public'
-                  AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
-                   WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
-                ) THEN 6 ELSE 0 END
-              + LEAST(20,GREATEST(0,COALESCE(source.likes_count,p.likes_count))*2)
-              + GREATEST(0,15-LEAST(15,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-p.created_at))/86400)::int)))
-              + CASE WHEN page.connected THEN 15 ELSE 0 END
-              + CASE WHEN COALESCE(source.visibility,p.visibility)='public' AND p.community_id IS NULL AND source.community_id IS NULL AND cardinality(COALESCE(source.topic_keys,p.topic_keys))>0 AND COALESCE(source.likes_count,p.likes_count)<3 THEN 10 ELSE 0 END
-            )::int ELSE NULL END,
-            ($4='all' AND $13::boolean AND page.priority_author), page.priority
-		FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
-		LEFT JOIN posts source ON source.id=p.repost_of AND p.repost_kind='quick'
-		ORDER BY page.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline)
+	rows, err := s.db.Query(r.Context(), feedListSQL, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline, collectionID, media)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -213,7 +248,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		var p post
 		var originalID int64
 		var priority int
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.Archived, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}

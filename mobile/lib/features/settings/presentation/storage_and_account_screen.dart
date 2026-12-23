@@ -11,6 +11,9 @@ import '../../../localization.dart';
 
 /// ST-03 Storage, Data & Battery Saver, ST-04 Backup & Account deletion,
 /// and AU-03 Contextual OS Permissions.
+/// Typed as is to confirm; it is not translated.
+const _deleteWord = 'DELETE';
+
 class StorageAndAccountScreen extends StatefulWidget {
   const StorageAndAccountScreen({super.key, this.initialSection = 0});
 
@@ -331,7 +334,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         const SizedBox(height: SocoTokens.space2),
         TextField(
           controller: _ctrl,
-          decoration: const InputDecoration(hintText: 'DELETE'),
+          decoration: const InputDecoration(hintText: _deleteWord),
         ),
       ],
     ),
@@ -341,8 +344,10 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         child: Text(tr(context, 'common.cancel')),
       ),
       FilledButton(
-        onPressed: () =>
-            Navigator.pop(context, _ctrl.text.trim().toUpperCase() == 'DELETE'),
+        onPressed: () => Navigator.pop(
+          context,
+          _ctrl.text.trim().toUpperCase() == _deleteWord,
+        ),
         child: Text(tr(context, 'settings07.deleteAccount')),
       ),
     ],

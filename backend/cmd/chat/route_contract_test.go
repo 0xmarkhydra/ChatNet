@@ -11,6 +11,7 @@ import (
 // below with the credential it checks instead.
 var routeExceptions = map[string]routecontract.Exception{
 	"GET /health":                      {Access: routecontract.Open, Reason: "load balancer health check"},
+	"GET /ready":                       {Access: routecontract.Open, Reason: "readiness probe"},
 	"GET /api/media/chat/{id}":         {Access: routecontract.OwnCredential, Reason: "signed, expiring media ticket"},
 	"GET /api/users/{username}/avatar": {Access: routecontract.Open, Reason: "public profile image used in img tags"},
 	"GET /api/users/{username}/cover":  {Access: routecontract.Open, Reason: "public profile image used in img tags"},

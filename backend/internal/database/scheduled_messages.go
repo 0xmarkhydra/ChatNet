@@ -24,5 +24,12 @@ func MigrateScheduledMessages(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, scheduledMessagesSQL); err != nil {
 		return fmt.Errorf("apply scheduled messages migration: %w", err)
 	}
+	// The shared migration may run before the chat-only queue exists.
+	if _, err := tx.Exec(ctx, silentMessagesSQL); err != nil {
+		return fmt.Errorf("apply silent scheduled messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
+		return fmt.Errorf("apply expiring scheduled messages migration: %w", err)
+	}
 	return tx.Commit(ctx)
 }

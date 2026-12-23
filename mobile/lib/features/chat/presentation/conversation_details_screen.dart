@@ -52,7 +52,7 @@ class ConversationDetailsScreen extends StatelessWidget {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final canvas = dark ? theme.scaffoldBackgroundColor : socoCanvas;
-    final name = '${conversation['name'] ?? 'Hội thoại'}';
+    final name = '${conversation['name'] ?? tr(context, 'ui.chat')}';
     final group = conversation['type'] == 'group';
     return Scaffold(
       key: const ValueKey('conversation-details-screen'),
@@ -77,13 +77,16 @@ class ConversationDetailsScreen extends StatelessWidget {
           Center(
             child: Text(
               name,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),
           if (group)
             Center(
               child: Text(
-                '${conversation['memberCount'] ?? 0} thành viên',
+                tr(
+                  context,
+                  'feedx.members',
+                ).replaceFirst('{n}', '${conversation['memberCount'] ?? 0}'),
                 style: TextStyle(
                   color: dark ? scheme.onSurfaceVariant : socoMuted,
                 ),
@@ -92,21 +95,36 @@ class ConversationDetailsScreen extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              _action(context, LucideIcons.search, 'Tìm tin', onSearch),
+              _action(
+                context,
+                LucideIcons.search,
+                tr(context, 'chat.info.search'),
+                onSearch,
+              ),
               _action(
                 context,
                 muted ? LucideIcons.bellOff : LucideIcons.bell,
-                'Tắt báo',
+                tr(context, 'chat.info.mute'),
                 onMute,
               ),
-              _action(context, LucideIcons.folder, 'Thư mục', onFolder),
+              _action(
+                context,
+                LucideIcons.folder,
+                tr(context, 'ui.folder'),
+                onFolder,
+              ),
             ],
           ),
           if (content.isNotEmpty)
-            _group(context, 'Nội dung & tiện ích', content),
+            _group(context, tr(context, 'ui.contentAndTools'), content),
           if (personal.isNotEmpty)
-            _group(context, 'Cá nhân hóa & bảo mật', personal),
-          if (admin.isNotEmpty) _group(context, 'Quản trị nhóm', admin),
+            _group(
+              context,
+              tr(context, 'ui.personalizationAndSecurity'),
+              personal,
+            ),
+          if (admin.isNotEmpty)
+            _group(context, tr(context, 'ui.groupAdmin'), admin),
         ],
       ),
     );
@@ -152,8 +170,8 @@ class ConversationDetailsScreen extends StatelessWidget {
           child: Text(
             title.toUpperCase(),
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
               color: secondary,
               letterSpacing: .4,
             ),
@@ -182,7 +200,7 @@ class ConversationDetailsScreen extends StatelessWidget {
                   title: Text(
                     rows[i].title,
                     style: const TextStyle(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       fontSize: 14,
                     ),
                   ),

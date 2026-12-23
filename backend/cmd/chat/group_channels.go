@@ -3,7 +3,6 @@ package main
 import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
-	"context"
 	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
@@ -25,26 +24,20 @@ type groupChannel struct {
 	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
 	AvatarURL           string     `json:"avatarUrl,omitempty"`
 	Muted               bool       `json:"muted"`
+	Private             bool       `json:"private"`
+	OwnerAlwaysVisible  bool       `json:"ownerAlwaysVisible"`
 }
 type channelFields struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Private     *bool   `json:"private,omitempty"`
+	MemberIDs   []int64 `json:"memberIds,omitempty"`
+	NotifyGroup *bool   `json:"notifyGroup,omitempty"`
 }
 
 func validChannel(v channelFields) bool {
 	return len(strings.TrimSpace(v.Name)) > 0 && len([]rune(v.Name)) <= 80 && len([]rune(v.Description)) <= 500
 }
-func (s *server) groupChannelExists(ctx context.Context, groupID, channelID int64) bool {
-	if channelID == 0 {
-		return true
-	}
-	var exists bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM group_channels WHERE conversation_id=$1 AND id=$2 AND deleted_at IS NULL)`, groupID, channelID).Scan(&exists)
-	return err == nil && exists
-}
-
-// listGroupChannels returns real per-channel unread counts and latest-message previews
-// for the authenticated member. Read cursors are isolated by channel_id, including 0.
 func (s *server) listGroupChannels(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -59,14 +52,14 @@ func (s *server) listGroupChannels(w http.ResponseWriter, r *http.Request) {
 WITH rooms AS (
   SELECT 0::BIGINT id, $1::BIGINT conversation_id,
     'Thảo luận chung'::TEXT name, 'Kênh mặc định của nhóm'::TEXT description,
-    COALESCE(c.group_avatar_ref,'')::TEXT avatar_ref FROM conversations c WHERE c.id=$1
-  UNION ALL SELECT gc.id,gc.conversation_id,gc.name::TEXT,gc.description::TEXT,gc.avatar_ref::TEXT
-    FROM group_channels gc WHERE gc.conversation_id=$1 AND gc.deleted_at IS NULL
+    COALESCE(c.group_avatar_ref,'')::TEXT avatar_ref,FALSE AS private FROM conversations c WHERE c.id=$1
+  UNION ALL SELECT gc.id,gc.conversation_id,gc.name::TEXT,gc.description::TEXT,gc.avatar_ref::TEXT,gc.private
+    FROM group_channels gc WHERE gc.conversation_id=$1 AND chat_channel_visible($1,gc.id,$2)
 )
-SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_ref,
+SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_ref,rooms.private,
   COALESCE((SELECT n.muted FROM group_channel_notification_preferences n
     WHERE n.conversation_id=$1 AND n.user_id=$2 AND n.channel_id=rooms.id),FALSE),
-  (SELECT COUNT(*) FROM messages m
+  (SELECT COUNT(*) FROM active_chat_messages m
     WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
       AND m.user_id<>$2
       AND m.id > GREATEST(COALESCE((
@@ -87,7 +80,7 @@ FROM rooms
 JOIN conversation_members cm ON cm.conversation_id=$1 AND cm.user_id=$2
 LEFT JOIN LATERAL (
   SELECT m.id,m.text,m.created_at,m.user_id
-  FROM messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
+  FROM active_chat_messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
     AND m.id>cm.cleared_through_message_id
     AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
       (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
@@ -106,13 +99,18 @@ ORDER BY rooms.id LIMIT 31
 	for rows.Next() {
 		var item groupChannel
 		var avatarRef string
-		if err := rows.Scan(&item.ID, &item.ConversationID, &item.Name, &item.Description, &avatarRef, &item.Muted,
+		if err := rows.Scan(&item.ID, &item.ConversationID, &item.Name, &item.Description, &avatarRef, &item.Private, &item.Muted,
 			&item.UnreadCount, &item.LastMessage, &item.LastMessageAt, &item.LastMessageSender, &item.LastMessageSenderID); err != nil {
 			httpx.Error(w, 500, "cannot load channels")
 			return
 		}
+		item.OwnerAlwaysVisible = item.Private
 		if avatarRef != "" && s.storage != nil && s.storage.Configured() {
-			item.AvatarURL, _ = s.storage.SignedGetURL(avatarRef, time.Hour)
+			if item.Private {
+				item.AvatarURL = s.channelAvatarTicket(item.ID, claims.UserID)
+			} else {
+				item.AvatarURL, _ = s.storage.SignedGetURL(avatarRef, time.Hour)
+			}
 		}
 		list = append(list, item)
 	}
@@ -143,7 +141,7 @@ func (s *server) markGroupChannelRead(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
-	if !s.groupChannelExists(r.Context(), id, body.ChannelID) {
+	if !s.groupChannelVisible(r.Context(), id, body.ChannelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -152,18 +150,22 @@ func (s *server) markGroupChannelRead(w http.ResponseWriter, r *http.Request) {
 INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id)
 SELECT cm.conversation_id,cm.user_id,$3,
   GREATEST(cm.cleared_through_message_id,COALESCE((
-    SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=$1
+    SELECT MAX(m.id) FROM active_chat_messages m WHERE m.conversation_id=$1
       AND COALESCE(m.channel_id,0)=$3
       AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
         (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
         (b.blocked_id=$2 AND b.blocker_id=m.user_id))
   ),0))
-FROM conversation_members cm WHERE cm.conversation_id=$1 AND cm.user_id=$2
+FROM conversation_members cm WHERE cm.conversation_id=$1 AND cm.user_id=$2 AND chat_channel_visible($1,$3,$2)
 ON CONFLICT(conversation_id,user_id,channel_id)
 DO UPDATE SET last_read_message_id=GREATEST(group_channel_reads.last_read_message_id,
   EXCLUDED.last_read_message_id),updated_at=NOW()
 RETURNING last_read_message_id
 `, id, claims.UserID, body.ChannelID).Scan(&lastRead)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot update channel read state")
 		return
@@ -188,7 +190,7 @@ func (s *server) createGroupChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body channelFields
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&body) != nil || !validChannel(body) {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil || !validChannel(body) {
 		httpx.Error(w, 400, "invalid channel fields")
 		return
 	}
@@ -217,10 +219,15 @@ func (s *server) createGroupChannel(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "maximum 30 channels")
 		return
 	}
+	private := body.Private != nil && *body.Private
+	if len(body.MemberIDs) > 500 || (!private && len(body.MemberIDs) > 0) {
+		httpx.Error(w, 400, "invalid channel members")
+		return
+	}
 	var c groupChannel
-	err = tx.QueryRow(r.Context(), `INSERT INTO group_channels(conversation_id,name,description,created_by)
-  VALUES($1,$2,$3,$4) RETURNING id,conversation_id,name,description`,
-		id, strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), claims.UserID).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description)
+	err = tx.QueryRow(r.Context(), `INSERT INTO group_channels(conversation_id,name,description,created_by,private)
+  VALUES($1,$2,$3,$4,$5) RETURNING id,conversation_id,name,description,private`,
+		id, strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), claims.UserID, private).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description, &c.Private)
 	if channelConflict(err) {
 		httpx.Error(w, 409, "channel name already exists")
 		return
@@ -229,11 +236,37 @@ func (s *server) createGroupChannel(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot create channel")
 		return
 	}
+	if private {
+		seen := map[int64]bool{}
+		for _, uid := range append(body.MemberIDs, claims.UserID) {
+			if uid <= 0 {
+				httpx.Error(w, 400, "invalid channel member")
+				return
+			}
+			if seen[uid] {
+				continue
+			}
+			seen[uid] = true
+			tag, e := tx.Exec(r.Context(), `INSERT INTO group_channel_members(channel_id,conversation_id,user_id)
+ SELECT $1,$2,cm.user_id FROM conversation_members cm WHERE cm.conversation_id=$2 AND cm.user_id=$3`, c.ID, id, uid)
+			if e != nil {
+				httpx.Error(w, 503, "channel unavailable")
+				return
+			}
+			if tag.RowsAffected() != 1 {
+				httpx.Error(w, 404, "group member not found")
+				return
+			}
+		}
+	}
+	c.OwnerAlwaysVisible = c.Private
 	if writeGroupAudit(r.Context(), tx, id, claims.UserID, "channel.created", nil, map[string]any{"channelId": c.ID}) != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 500, "cannot create channel")
 		return
 	}
-	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), id), realtimeEvent{Type: "conversation.updated", ConversationID: id})
+	if body.NotifyGroup == nil || *body.NotifyGroup {
+		s.publishConversationEvent(r.Context(), s.channelRecipients(r.Context(), id, c.ID, s.memberIDs(r.Context(), id)), realtimeEvent{Type: "conversation.updated", ConversationID: id})
+	}
 	httpx.JSON(w, 201, c)
 }
 func (s *server) updateGroupChannel(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +286,7 @@ func (s *server) mutateGroupChannel(w http.ResponseWriter, r *http.Request, remo
 		return
 	}
 	var body channelFields
-	if !remove && (json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&body) != nil || !validChannel(body)) {
+	if !remove && (json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil || !validChannel(body)) {
 		httpx.Error(w, 400, "invalid channel fields")
 		return
 	}
@@ -264,20 +297,29 @@ func (s *server) mutateGroupChannel(w http.ResponseWriter, r *http.Request, remo
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !canEditCommunityProfile(role, cfg) {
+	if err != nil || !channelVisible(r.Context(), tx, id, channelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
+	if !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
+	if !remove && (body.Private != nil || len(body.MemberIDs) > 0) {
+		httpx.Error(w, 400, "channel visibility cannot be changed")
+		return
+	}
+	recipients := s.channelRecipients(r.Context(), id, channelID, s.memberIDs(r.Context(), id))
 	var c groupChannel
 	if remove {
 		// Preserve messages/media for audit and referential integrity; hide this channel from members.
 		err = tx.QueryRow(r.Context(), `UPDATE group_channels SET deleted_at=NOW()
    WHERE conversation_id=$1 AND id=$2 AND deleted_at IS NULL
-   RETURNING id,conversation_id,name,description`, id, channelID).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description)
+   RETURNING id,conversation_id,name,description,private`, id, channelID).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description, &c.Private)
 	} else {
 		err = tx.QueryRow(r.Context(), `UPDATE group_channels SET name=$1,description=$2
-   WHERE conversation_id=$3 AND id=$4 AND deleted_at IS NULL RETURNING id,conversation_id,name,description`,
-			strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), id, channelID).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description)
+   WHERE conversation_id=$3 AND id=$4 AND deleted_at IS NULL RETURNING id,conversation_id,name,description,private`,
+			strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), id, channelID).Scan(&c.ID, &c.ConversationID, &c.Name, &c.Description, &c.Private)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "channel not found")
@@ -299,6 +341,7 @@ func (s *server) mutateGroupChannel(w http.ResponseWriter, r *http.Request, remo
 		httpx.Error(w, 500, "cannot modify channel")
 		return
 	}
-	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), id), realtimeEvent{Type: "conversation.updated", ConversationID: id})
+	c.OwnerAlwaysVisible = c.Private
+	s.publishConversationEvent(r.Context(), recipients, realtimeEvent{Type: "conversation.updated", ConversationID: id})
 	httpx.JSON(w, 200, c)
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"chatnet/internal/onesignalx"
 	"github.com/jackc/pgx/v5"
@@ -16,16 +17,17 @@ import (
 )
 
 type friendConnection struct {
-	ID             int64     `json:"id"`
-	Username       string    `json:"username"`
-	DisplayName    string    `json:"displayName"`
-	Online         bool      `json:"online"`
-	OfflineSince   int64     `json:"offlineSince,omitempty"`
-	Status         string    `json:"status"`
-	Direction      string    `json:"direction,omitempty"`
-	BlockedByMe    bool      `json:"blockedByMe,omitempty"`
-	BlockedByOther bool      `json:"blockedByOther,omitempty"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	ID                 int64     `json:"id"`
+	Username           string    `json:"username"`
+	DisplayName        string    `json:"displayName"`
+	Online             bool      `json:"online"`
+	OfflineSince       int64     `json:"offlineSince,omitempty"`
+	Status             string    `json:"status"`
+	Direction          string    `json:"direction,omitempty"`
+	BlockedByMe        bool      `json:"blockedByMe,omitempty"`
+	BlockedByOther     bool      `json:"blockedByOther,omitempty"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+	MutualFriendsCount *int64    `json:"mutualFriendsCount,omitempty"`
 }
 
 func orderedUserPair(a, b int64) (int64, int64) {
@@ -120,6 +122,18 @@ func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, row
 		items = append(items, item)
 	}
 	s.fillListedFriendPresence(r.Context(), items, eligible)
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.ID)
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, userID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].ID]
+	}
 	httpx.JSON(w, http.StatusOK, items)
 }
 

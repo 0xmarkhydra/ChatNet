@@ -11,6 +11,7 @@ import (
 // below with the credential it checks instead.
 var routeExceptions = map[string]routecontract.Exception{
 	"GET /health":                            {Access: routecontract.Open, Reason: "load balancer health check"},
+	"GET /ready":                             {Access: routecontract.Open, Reason: "readiness probe"},
 	"GET /api/calls/{id}/translation-stream": {Access: routecontract.OwnCredential, Reason: "WebSocket ticket handshake"},
 	"GET /api/calls/interpretation/stream":   {Access: routecontract.OwnCredential, Reason: "WebSocket ticket handshake"},
 }

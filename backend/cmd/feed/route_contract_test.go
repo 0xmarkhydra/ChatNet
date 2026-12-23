@@ -10,7 +10,9 @@ import (
 // missing, malformed, forged, expired or revoked session unless it is listed
 // below with the credential it checks instead.
 var routeExceptions = map[string]routecontract.Exception{
-	"GET /health": {Access: routecontract.Open, Reason: "load balancer health check"},
+	"GET /health":                 {Access: routecontract.Open, Reason: "load balancer health check"},
+	"GET /api/stories/{id}/media": {Access: routecontract.OwnCredential, Reason: "signed media URL"},
+	"GET /ready":                  {Access: routecontract.Open, Reason: "readiness probe"},
 }
 
 const contractSecret = "route-contract-secret"

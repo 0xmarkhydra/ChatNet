@@ -24,11 +24,15 @@ type fakeTranslationMessages struct {
 	save func(context.Context, int64, string, string) error
 }
 
-func (f fakeTranslationMessages) memberMessage(ctx context.Context, messageID, userID int64, target string) (string, string, error) {
-	return f.read(ctx, messageID, userID, target)
+func (f fakeTranslationMessages) memberMessage(ctx context.Context, messageID, userID int64, target string) (memberMessage, error) {
+	text, stored, err := f.read(ctx, messageID, userID, target)
+	return memberMessage{text: text, stored: stored}, err
 }
-func (f fakeTranslationMessages) saveMessageTranslation(ctx context.Context, messageID int64, target, translated string) error {
+func (f fakeTranslationMessages) saveMessageTranslation(ctx context.Context, messageID int64, target, translated string, _ int64) error {
 	return f.save(ctx, messageID, target, translated)
+}
+func (f fakeTranslationMessages) automaticTarget(context.Context, int64, int64) (bool, string, error) {
+	return false, "", errors.New("automatic translation is not used by these cases")
 }
 
 type fakeTranslationCache struct {

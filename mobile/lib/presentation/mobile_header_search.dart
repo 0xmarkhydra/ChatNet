@@ -42,7 +42,7 @@ class MobileSearchAction extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     icon: back
-        ? const Icon(Icons.arrow_back_rounded, size: 22)
+        ? const AppIcon(LucideIcons.arrowLeft, size: 22)
         : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
   );
 }
@@ -142,8 +142,8 @@ class MobileHeaderSearchField extends StatelessWidget {
                     ),
                     icon: useScheme
                         ? AppIcon(LucideIcons.x, size: 18, color: iconColor)
-                        : const Icon(
-                            Icons.close_rounded,
+                        : const AppIcon(
+                            LucideIcons.x,
                             size: 18,
                             color: Color(0xFF7991B5),
                           ),

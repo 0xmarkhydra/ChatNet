@@ -107,7 +107,7 @@ class PinnedMessagesSheet extends StatelessWidget {
                                         context,
                                       ).formatShortDate(date),
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         color: colors.onSurfaceVariant,
                                       ),
                                     ),

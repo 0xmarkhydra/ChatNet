@@ -104,6 +104,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sổ tay'), findsNothing);
     final life = find.widgetWithText(ChoiceChip, 'Đời sống');
+    // The category row scrolls sideways on narrow screens.
+    await tester.ensureVisible(life);
+    await tester.pumpAndSettle();
     expect(life.hitTestable(), findsOneWidget);
     await tester.tap(life);
     await tester.pumpAndSettle();

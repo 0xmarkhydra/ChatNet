@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
@@ -39,8 +40,8 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var conversationID int64
 	if err := tx.QueryRow(r.Context(), `
-		SELECT conversation_id FROM messages
-		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
+		SELECT conversation_id FROM active_chat_messages
+		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2)
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return
@@ -72,7 +73,7 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if err := tx.QueryRow(r.Context(), `
 		UPDATE messages m
 		SET text=$1,edited_at=NOW()
-		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL
+		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$3) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$3
@@ -109,23 +110,44 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		httpx.Error(w, 503, "cannot recall message")
+		return
+	}
+	defer tx.Rollback(ctx)
 	var conversationID int64
-	if err := s.db.QueryRow(r.Context(), `
+	var expiresAt *time.Time
+	if err := tx.QueryRow(ctx, `
 		UPDATE messages m
 		SET text='',deleted_at=NOW(),edited_at=NULL
-		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL
+		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			FOR SHARE
 		  )
-		RETURNING m.conversation_id`, messageID, claims.UserID).Scan(&conversationID); err != nil {
+		RETURNING m.conversation_id,m.expires_at`, messageID, claims.UserID).Scan(&conversationID, &expiresAt); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be recalled")
 		return
 	}
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_pins WHERE message_id=$1`, messageID)
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_attachments WHERE message_id=$1`, messageID)
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM message_translations WHERE message_id=$1`, messageID)
+	if expiresAt != nil {
+		if err = enqueueExpiredMedia(ctx, tx, messageID, claims.UserID); err != nil {
+			httpx.Error(w, 503, "cannot queue expired media")
+			return
+		}
+	}
+	for _, q := range []string{"DELETE FROM message_pins WHERE message_id=$1", "DELETE FROM message_attachments WHERE message_id=$1", "DELETE FROM message_translations WHERE message_id=$1"} {
+		if _, err = tx.Exec(ctx, q, messageID); err != nil {
+			httpx.Error(w, 503, "cannot recall message")
+			return
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "cannot recall message")
+		return
+	}
 
 	m, err := s.loadMessage(r.Context(), messageID, claims.UserID)
 	if err != nil {
@@ -136,7 +158,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		Type: "message.updated", ConversationID: conversationID, Message: &m,
 	})
 	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{
-		Type: "pins.updated", ConversationID: conversationID,
+		Type: "pins.updated", ConversationID: conversationID, MessageID: messageID,
 	})
 	httpx.JSON(w, http.StatusOK, m)
 }
@@ -162,7 +184,7 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var conversationID int64
 	if err := s.db.QueryRow(r.Context(), `
-		SELECT m.conversation_id FROM messages m WHERE m.id=$1 AND m.deleted_at IS NULL
+		SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
 		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		    (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
@@ -188,8 +210,8 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var lockedID int64
 	if err := tx.QueryRow(r.Context(), `
-		SELECT id FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE
-	`, messageID).Scan(&lockedID); err != nil {
+		SELECT id FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2) FOR UPDATE
+	`, messageID, claims.UserID).Scan(&lockedID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found")
 		return
 	}

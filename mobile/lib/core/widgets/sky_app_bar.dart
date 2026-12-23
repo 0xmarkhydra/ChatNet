@@ -13,6 +13,7 @@ class SkyBar extends StatelessWidget {
     required this.child,
     this.scene = SkyScene.chat,
     this.barHeight = height,
+    this.image,
   });
 
   static const height = 60.0;
@@ -21,6 +22,7 @@ class SkyBar extends StatelessWidget {
   final Widget child;
   final SkyScene scene;
   final double barHeight;
+  final Widget? image;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -30,7 +32,7 @@ class SkyBar extends StatelessWidget {
         top: -skyTopInset(context),
         child: ClipPath(
           clipper: const SkyWaveClipper(wave),
-          child: SkyBackdrop(scene: scene, waveHeight: 0),
+          child: SkyBackdrop(scene: scene, image: image, waveHeight: 0),
         ),
       ),
       Padding(
@@ -73,9 +75,11 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.scene = SkyScene.chat,
     this.backKey,
+    this.backTooltip,
     this.onBack,
     this.body,
     this.bodyHeight = 0,
+    this.image,
   });
 
   final String title;
@@ -83,11 +87,15 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> actions;
   final SkyScene scene;
   final Key? backKey;
+  final String? backTooltip;
   final VoidCallback? onBack;
 
   /// Headline on the scene, below the title row.
   final Widget? body;
   final double bodyHeight;
+
+  /// Replaces the scene photo, for example with a cover.
+  final Widget? image;
 
   @override
   Size get preferredSize =>
@@ -98,6 +106,7 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
     bottom: false,
     child: SkyBar(
       scene: scene,
+      image: image,
       barHeight: SkyBar.height + bodyHeight,
       child: Column(
         children: [
@@ -122,7 +131,7 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
       children: [
         IconButton(
           key: backKey,
-          tooltip: tr(context, 'common.back'),
+          tooltip: backTooltip ?? tr(context, 'common.back'),
           onPressed: onBack ?? () => Navigator.of(context).maybePop(),
           icon: const AppIcon(LucideIcons.chevronLeft),
         ),

@@ -29,18 +29,18 @@ type story struct {
 const storyTextLimit = 200
 
 func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// ponytail: rows expire eagerly on reads; add object-store lifecycle cleanup when orphan cleanup ships.
-	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL`)
+	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL AND moderation_removed_at IS NULL`)
 	rows, err := s.db.Query(r.Context(), `
 		SELECT s.id,u.username,u.display_name,COALESCE(s.storage_ref,''),COALESCE(s.original_name,''),
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE s.expires_at > NOW()
+		WHERE s.expires_at > NOW() AND s.moderation_removed_at IS NULL
 		  AND ($2 OR s.kind <> 'text')
-		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		    (b.blocker_id=$1 AND b.blocked_id=s.user_id) OR (b.blocked_id=$1 AND b.blocker_id=s.user_id))
+		  AND story_viewer_allowed(s.user_id,$1)
 		ORDER BY (s.user_id=$1) DESC,s.created_at DESC
 		LIMIT 100`, claims.UserID, r.URL.Query().Get("includeText") == "true")
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)
@@ -239,6 +239,7 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
+	s.signStoryMedia(item.Attachment, item.ID, claims.UserID)
 	httpx.JSON(w, http.StatusCreated, item)
 }
 

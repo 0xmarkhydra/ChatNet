@@ -86,13 +86,23 @@ func messageRequestFingerprintForwarded(conversationID int64, text string, reply
 	return hex.EncodeToString(digest[:])
 }
 
+// Preserve existing fingerprints for old clients and bind silent to retries.
+func withSilentFingerprint(base string, silent bool) string {
+	if !silent {
+		return base
+	}
+	digest := sha256.Sum256([]byte("silent:" + base))
+	return hex.EncodeToString(digest[:])
+}
+
 // replyExistingMessage returns true once it wrote a response for an existing client ID.
-func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64) bool {
+func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64, silent bool, expiresInSeconds int, forwardSourceID *int64) bool {
 	var messageID int64
 	var fingerprint *string
+	var expired bool
 	err := s.db.QueryRow(r.Context(), `
-		SELECT id,request_fingerprint FROM messages WHERE user_id=$1 AND client_id=$2
-	`, senderID, clientID).Scan(&messageID, &fingerprint)
+		SELECT id,request_fingerprint,COALESCE(expires_at<=statement_timestamp(),FALSE) FROM messages WHERE user_id=$1 AND client_id=$2
+	`, senderID, clientID).Scan(&messageID, &fingerprint, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false
 	}
@@ -100,17 +110,25 @@ func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, se
 		httpx.Error(w, http.StatusInternalServerError, "cannot look up message retry")
 		return true
 	}
+	if expired {
+		httpx.Error(w, 410, "message expired")
+		return true
+	}
 	m, err := s.loadMessage(r.Context(), messageID, senderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "message not found")
+		return true
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message retry")
 		return true
 	}
 	if fingerprint != nil {
-		if *fingerprint != messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID) {
+		if *fingerprint != withForwardSourceFingerprint(withExpiryFingerprint(withSilentFingerprint(messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID), silent), expiresInSeconds), forwardSourceID) {
 			httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 			return true
 		}
-	} else if storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
+	} else if forwardSourceID != nil || expiresInSeconds != 0 || m.Silent != silent || storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
 		// Compatibility for rows created before the additive fingerprint migration.
 		httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 		return true
@@ -136,20 +154,36 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Text             string                   `json:"text"`
-		ClientID         string                   `json:"clientId"`
-		ReplyToStoryID   *int64                   `json:"replyToStoryId"`
-		ReplyToMessageID *int64                   `json:"replyToMessageId"`
-		Forwarded        bool                     `json:"forwarded"`
-		ChannelID        int64                    `json:"channelId"`
-		Attachments      []mediax.AttachmentInput `json:"attachments"`
+		Text                   string                   `json:"text"`
+		ClientID               string                   `json:"clientId"`
+		ReplyToStoryID         *int64                   `json:"replyToStoryId"`
+		ReplyToMessageID       *int64                   `json:"replyToMessageId"`
+		Forwarded              bool                     `json:"forwarded"`
+		ForwardSourceMessageID *int64                   `json:"forwardSourceMessageId"`
+		Silent                 bool                     `json:"silent"`
+		ExpiresInSeconds       int                      `json:"expiresInSeconds"`
+		ChannelID              int64                    `json:"channelId"`
+		Attachments            []mediax.AttachmentInput `json:"attachments"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	if (body.Forwarded && (body.ForwardSourceMessageID == nil || *body.ForwardSourceMessageID <= 0)) || (!body.Forwarded && body.ForwardSourceMessageID != nil) {
+		httpx.Error(w, 400, "forwardSourceMessageId required only for forwarded messages")
+		return
+	}
+	if !validMessageExpiry(body.ExpiresInSeconds) || (body.Forwarded && body.ExpiresInSeconds != 0) {
+		httpx.Error(w, 400, "invalid message expiry")
+		return
+	}
+	if body.ExpiresInSeconds != 0 && !s.messageExpiryEnabled {
+		httpx.Error(w, 503, "message expiry not available")
+		return
+	}
 	body.Text = strings.TrimSpace(body.Text)
-	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelExists(r.Context(), conversationID, body.ChannelID)) {
+	requestedText := body.Text
+	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, body.ChannelID, claims.UserID)) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -165,30 +199,27 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid story reply")
 		return
 	}
-	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
+	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds, body.ForwardSourceMessageID) {
 		return
 	}
 
-	attachments, err := mediax.ValidateAttachments(
-		r.Context(),
-		s.storage,
-		"chat",
-		claims.UserID,
-		body.Attachments,
-		mediax.MaxChatAttachments,
-	)
-	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if body.Text == "" && len(attachments) == 0 {
-		httpx.Error(w, http.StatusBadRequest, "message text or attachment is required")
-		return
+	var attachments []mediax.Attachment
+	var err error
+	if !body.Forwarded {
+		attachments, err = mediax.ValidateAttachments(r.Context(), s.storage, "chat", claims.UserID, body.Attachments, mediax.MaxChatAttachments)
+		if err != nil {
+			httpx.Error(w, 400, err.Error())
+			return
+		}
+		if body.Text == "" && len(attachments) == 0 {
+			httpx.Error(w, 400, "message text or attachment is required")
+			return
+		}
 	}
 	if body.ReplyToMessageID != nil {
 		var replyConversationID int64
 		if err := s.db.QueryRow(r.Context(), `
-			SELECT m.conversation_id FROM messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+			SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 			  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 		`, *body.ReplyToMessageID, claims.UserID, body.ChannelID).Scan(&replyConversationID); err != nil || replyConversationID != conversationID {
 			httpx.Error(w, http.StatusBadRequest, "invalid reply message")
@@ -221,6 +252,10 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.ChannelID > 0 && !channelVisible(r.Context(), tx, conversationID, body.ChannelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
@@ -231,6 +266,54 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	canMessage, err := directMessageAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	if !canMessage {
+		httpx.Error(w, 403, "direct contact unavailable")
+		return
+	}
+	if body.Forwarded {
+		body.Text, attachments, err = s.loadForwardSource(r.Context(), tx, *body.ForwardSourceMessageID, claims.UserID, s.isChatLockUnlocked(r.Context(), claims), body.ChannelID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 404, "forward source unavailable")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, 503, "cannot verify forward source")
+			return
+		}
+		if requestedText != "" && requestedText != strings.TrimSpace(body.Text) {
+			httpx.Error(w, 409, "forward source changed")
+			return
+		}
+		if len(body.Attachments) > 0 {
+			if len(body.Attachments) != len(attachments) {
+				httpx.Error(w, 409, "forward attachments changed")
+				return
+			}
+			for i, a := range body.Attachments {
+				if strings.TrimSpace(a.StorageRef) != attachments[i].StorageRef {
+					httpx.Error(w, 409, "forward attachments changed")
+					return
+				}
+			}
+		}
+		if body.Text == "" && len(attachments) == 0 {
+			httpx.Error(w, 404, "forward source unavailable")
+			return
+		}
+	}
+	if err = checkExpiryMedia(r.Context(), tx, attachments); err != nil {
+		if errors.Is(err, errExpiredMedia) {
+			httpx.Error(w, 409, "expired attachment cannot be reused")
+		} else {
+			httpx.Error(w, 503, "cannot verify attachment")
+		}
+		return
+	}
 	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
 		return
 	}
@@ -244,12 +327,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		Sender:           claims.Username,
 		ReplyToMessageID: body.ReplyToMessageID,
 		Forwarded:        body.Forwarded,
+		Silent:           body.Silent,
 		Attachments:      attachments,
 		Reactions:        []messageReaction{},
 	}
 	fingerprint := ""
 	if body.ClientID != "" {
-		fingerprint = messageRequestFingerprintStory(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID)
+		fingerprint = withForwardSourceFingerprint(withExpiryFingerprint(withSilentFingerprint(messageRequestFingerprintStory(conversationID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID), body.Silent), body.ExpiresInSeconds), body.ForwardSourceMessageID)
 	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&m.Sender, &m.SenderDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message sender")
@@ -257,15 +341,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id)
-		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9)
+		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id,silent,expires_at)
+		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9,$10,CASE WHEN $11::int=0 THEN NULL ELSE NOW()+$11::int*INTERVAL '1 second' END)
 		ON CONFLICT (user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING
-		RETURNING id,text,created_at`,
-		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID,
-	).Scan(&m.ID, &m.Text, &m.CreatedAt)
+		RETURNING id,text,created_at,expires_at`,
+		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds,
+	).Scan(&m.ID, &m.Text, &m.CreatedAt, &m.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(r.Context())
-		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
+		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, requestedText, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID, body.Silent, body.ExpiresInSeconds, body.ForwardSourceMessageID) {
 			httpx.Error(w, http.StatusConflict, "message retry could not be resolved")
 		}
 		return
@@ -307,13 +391,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	if m.ReplyToMessageID != nil {
 		_ = s.db.QueryRow(r.Context(), `
 			SELECT u.username,u.display_name, CASE WHEN rm.deleted_at IS NULL THEN rm.text ELSE '' END
-			FROM messages rm
+			FROM active_chat_messages rm
 			JOIN users u ON u.id=rm.user_id
 			WHERE rm.id=$1
 		`, *m.ReplyToMessageID).Scan(&m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText)
 	}
 
-	memberIDs := s.memberIDs(r.Context(), conversationID)
+	memberIDs := s.channelRecipients(r.Context(), conversationID, body.ChannelID, s.memberIDs(r.Context(), conversationID))
 	visibleIDs, visibilityErr := s.visibleRecipients(r.Context(), claims.UserID, memberIDs)
 	if visibilityErr != nil {
 		log.Printf("cannot filter message recipients: %v", visibilityErr)
@@ -331,14 +415,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, claims.UserID, recipients, body.Text)
 	notificationBody := "Bạn có một tin nhắn mới."
-	if body.Text == "" && len(attachments) > 0 {
+	if m.ExpiresAt == nil && body.Text == "" && len(attachments) > 0 {
 		notificationBody = "Bạn nhận được " + mediax.PreviewLabel(attachments[0].Kind) + "."
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  notificationBody,
-		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
-		Data:  map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
+		Title:  "ChatNet",
+		Body:   notificationBody,
+		Silent: m.Silent,
+		URL:    fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
+		Data:   map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
 	})
 
 	httpx.JSON(w, http.StatusCreated, m)

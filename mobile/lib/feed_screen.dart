@@ -17,7 +17,6 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_detail.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/events_screen.dart';
@@ -40,6 +39,9 @@ import 'feed_visitor_profile.dart';
 import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({
@@ -471,11 +473,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               b['name']?.toString() ?? '',
             ),
           );
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = dark ? SocoDarkColors.surface : Colors.white;
-    final borderColor = dark ? SocoDarkColors.line : socoLine;
-    final ink = dark ? SocoDarkColors.ink : socoNavy;
-    final muted = dark ? SocoDarkColors.muted : socoMuted;
+    final cardColor = context.sovo.surface;
+    final borderColor = context.sovo.line;
+    final ink = context.sovo.text;
+    final muted = context.sovo.text2;
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
@@ -491,28 +492,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             children: [
               IconButton(
                 key: const ValueKey('feed-communities-back'),
-                tooltip: 'Quay lại bảng tin',
-                icon: Icon(Icons.arrow_back_rounded, color: ink),
+                tooltip: tr(context, 'feedx.backToFeed'),
+                icon: AppIcon(LucideIcons.arrowLeft, color: ink),
                 onPressed: _openCommunities,
               ),
               Expanded(
                 child: Text(
-                  'Cộng đồng',
+                  tr(context, 'feed.communities'),
                   style: TextStyle(
                     color: ink,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: 18,
                   ),
                 ),
               ),
               Text(
-                '${visible.length} cộng đồng',
+                tr(
+                  context,
+                  'feedx.communityCount',
+                ).replaceFirst('{n}', '${visible.length}'),
                 style: TextStyle(color: muted),
               ),
             ],
           ),
           Text(
-            'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
+            tr(context, 'feedx.communityPick'),
             style: TextStyle(fontSize: 13, color: muted),
           ),
           const SizedBox(height: 10),
@@ -522,7 +526,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 communityError,
-                style: const TextStyle(color: Colors.red),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
           if (!loadingCommunities && communityError.isEmpty && visible.isEmpty)
@@ -530,8 +534,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               padding: const EdgeInsets.all(14),
               child: Text(
                 query.isEmpty
-                    ? 'Bạn chưa tham gia cộng đồng nào.'
-                    : 'Không tìm thấy cộng đồng phù hợp.',
+                    ? tr(context, 'feedx.communityNone')
+                    : tr(context, 'feedx.communityNoMatch'),
                 style: TextStyle(color: muted),
               ),
             ),
@@ -541,7 +545,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: ListTile(
                 key: ValueKey('feed-community-${room['id']}'),
                 leading: UserAvatar(
-                  name: room['name']?.toString() ?? 'Cộng đồng',
+                  name:
+                      room['name']?.toString() ??
+                      tr(context, 'feed.communities'),
                   group: true,
                   size: 43,
                   imageUrl: room['avatarUrl']?.toString(),
@@ -557,14 +563,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${room['memberCount'] ?? 0} thành viên'
-                      '${((room['unreadCount'] as num?)?.toInt() ?? 0) > 0 ? ' · ${room['unreadCount']} tin chưa đọc' : ''}',
+                      [
+                        tr(
+                          context,
+                          'feedx.members',
+                        ).replaceFirst('{n}', '${room['memberCount'] ?? 0}'),
+                        if (((room['unreadCount'] as num?)?.toInt() ?? 0) > 0)
+                          tr(
+                            context,
+                            'feedx.unread',
+                          ).replaceFirst('{n}', '${room['unreadCount']}'),
+                      ].join(' · '),
                       style: TextStyle(color: muted),
                     ),
                     Text(
                       room['lastMessage']?.toString().isNotEmpty == true
                           ? room['lastMessage'].toString()
-                          : 'Xem cuộc trò chuyện và các kênh của nhóm',
+                          : tr(context, 'feedx.communityPreview'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: muted),
@@ -572,8 +587,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ],
                 ),
                 trailing: IconButton(
-                  tooltip: 'Trò chuyện',
-                  icon: Icon(Icons.chat_bubble_outline, color: muted),
+                  tooltip: tr(context, 'feedx.chat'),
+                  icon: AppIcon(LucideIcons.messageCircle, color: muted),
                   onPressed: () => widget.onOpenConversation?.call(room),
                 ),
                 onTap: () => _openCommunityFeed(room),
@@ -585,12 +600,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               onPressed: loadingCommunities
                   ? null
                   : () => _loadCommunities(append: true),
-              child: const Text('Tải thêm cộng đồng'),
+              child: Text(tr(context, 'feedx.moreCommunities')),
             ),
           if (communityError.isNotEmpty)
             TextButton(
               onPressed: loadingCommunities ? null : () => _loadCommunities(),
-              child: const Text('Thử lại'),
+              child: Text(tr(context, 'ui.retry')),
             ),
         ],
       ),
@@ -669,9 +684,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       });
     } catch (_) {
       if (mounted && revision == _searchRevision) {
-        setState(
-          () => _searchError = 'Không thể tìm kiếm bài viết. Hãy thử lại.',
-        );
+        setState(() => _searchError = tr(context, 'feedx.searchFailed'));
       }
     } finally {
       if (mounted && revision == _searchRevision) {
@@ -849,7 +862,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       return false;
     }
     if (content.runes.length > 5000) {
-      _show('Nội dung bài viết vượt quá 5.000 ký tự.');
+      _show(tr(context, 'feedx.tooLong'));
       return false;
     }
     final topics = postTopic == null ? null : List<String>.of(postTopic!);
@@ -859,7 +872,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             topics.any(
               (name) => name.trim().isEmpty || name.runes.length > 80,
             ))) {
-      _show('Vui lòng chọn ít nhất một chủ đề hợp lệ.');
+      _show(tr(context, 'feedx.topicNeeded'));
       return false;
     }
     final visibility = topics == null ? postVisibility : 'public';
@@ -921,7 +934,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       }
       return true;
     } catch (error) {
-      _show('Không đăng được Story: $error');
+      _show(tr(context, 'feedx.storyFailed'));
       return false;
     }
   }
@@ -940,7 +953,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       }
       return true;
     } catch (error) {
-      _show('Không đăng được Story dạng văn bản: $error');
+      _show(tr(context, 'feedx.storyFailed'));
       return false;
     }
   }
@@ -1001,7 +1014,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
-        throw const ApiError('Không cập nhật được cảm xúc.');
+        throw ApiError(tr(context, 'feedx.reactionFailed'));
       }
       apply(postReactionFields(updated));
     } catch (error) {
@@ -1074,7 +1087,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       final post = object(await widget.api.request('GET', '/api/posts/$id'));
       if (mounted) await _openPostDetail(post);
     } catch (error) {
-      _show('Bài viết gốc không còn khả dụng: $error');
+      _show(tr(context, 'feedx.originalGone'));
     }
   }
 
@@ -1082,6 +1095,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (!mounted) return;
     final profileName = await showDialog<String>(
       context: context,
+      useSafeArea: false,
       barrierDismissible: true,
       builder: (_) => FeedPostDetail(
         key: ValueKey('post-detail-${post['id']}'),
@@ -1238,16 +1252,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Xóa story?'),
-            content: const Text('Story sẽ bị xóa ngay khỏi bảng tin.'),
+            title: Text(tr(context, 'feedx.storyDelete')),
+            content: Text(tr(context, 'feedx.storyDeleteBody')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Hủy'),
+                child: Text(tr(context, 'common.cancel')),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Xóa'),
+                child: Text(tr(context, 'ui.delete')),
               ),
             ],
           ),
@@ -1274,7 +1288,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       await _reportFeedTarget(
         targetType: 'comment',
         targetId: commentId,
-        title: 'Báo cáo bình luận',
+        title: tr(context, 'feed.reportComment'),
       );
       return null;
     }
@@ -1283,18 +1297,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
-              title: const Text('Xóa bình luận?'),
-              content: const Text(
-                'Các phản hồi bên dưới bình luận cũng sẽ bị xóa.',
-              ),
+              title: Text(tr(context, 'feedx.commentDelete')),
+              content: Text(tr(context, 'feedx.commentDeleteBody')),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Hủy'),
+                  child: Text(tr(context, 'common.cancel')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Xóa'),
+                  child: Text(tr(context, 'ui.delete')),
                 ),
               ],
             ),
@@ -1320,22 +1332,24 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       final content = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Chỉnh sửa bình luận'),
+          title: Text(tr(context, 'feedx.commentEdit')),
           content: TextField(
             controller: editor,
             minLines: 2,
             maxLines: 5,
             maxLength: 1000,
-            decoration: const InputDecoration(hintText: 'Nội dung bình luận'),
+            decoration: InputDecoration(
+              hintText: tr(context, 'feedx.commentHint'),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
+              child: Text(tr(context, 'common.cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, editor.text.trim()),
-              child: const Text('Lưu'),
+              child: Text(tr(context, 'places.save')),
             ),
           ],
         ),
@@ -1361,17 +1375,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Future<void> _showPostOptions(Json post) async {
     final mine = post['author'] == widget.api.user['username'];
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final colors = theme.colorScheme;
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: dark ? colors.surface : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+      backgroundColor: context.sovo.surface,
       builder: (sheetContext) {
         Widget option(
           String key,
@@ -1379,9 +1389,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           String label, {
           bool danger = false,
         }) {
-          final ink = danger
-              ? (dark ? colors.error : const Color(0xFFD23D55))
-              : (dark ? colors.onSurface : socoNavy);
+          final ink = danger ? colors.error : (context.sovo.text);
           return ListTile(
             leading: AppIcon(icon, size: 22, color: ink),
             title: Text(
@@ -1414,35 +1422,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   tr(sheetContext, 'feed.postOptions'),
                   style: TextStyle(
                     fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: dark ? colors.onSurface : socoNavy,
+                    fontWeight: FontWeight.w700,
+                    color: context.sovo.text,
                   ),
                 ),
               ),
               option(
                 'save',
-                Icons.bookmark_border_rounded,
-                post['saved'] == true ? 'Bỏ lưu bài viết' : 'Lưu bài viết',
+                LucideIcons.bookmark,
+                post['saved'] == true
+                    ? tr(context, 'feedx.unsave')
+                    : tr(context, 'feed.savePost'),
               ),
-              option('share', Icons.ios_share_rounded, 'Chia sẻ bài viết'),
-              option('copy', Icons.link_rounded, 'Sao chép liên kết'),
+              option('share', LucideIcons.share2, tr(context, 'feedx.share')),
+              option('copy', LucideIcons.link, tr(context, 'feedx.copyLink')),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 18, vertical: 7),
                 child: Divider(height: 1),
               ),
               if (mine) ...[
                 if (post['repostKind'] != 'quick')
-                  option('edit', Icons.edit_outlined, 'Chỉnh sửa bài viết'),
+                  option('edit', LucideIcons.pencil, tr(context, 'feedx.edit')),
                 option(
                   'delete',
-                  Icons.delete_outline_rounded,
+                  LucideIcons.trash2,
                   post['repostKind'] == 'quick'
-                      ? 'Bỏ đăng lại'
-                      : 'Xóa bài viết',
+                      ? tr(context, 'feed.shareSheet.undoRepost')
+                      : tr(context, 'feedx.delete'),
                   danger: true,
                 ),
               ] else
-                option('report', Icons.flag_outlined, 'Báo cáo bài viết'),
+                option('report', LucideIcons.flag, tr(context, 'feedx.report')),
             ],
           ),
         );
@@ -1468,7 +1478,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           );
         } catch (err) {
-          _show('Không thể chia sẻ bài viết: $err');
+          _show(tr(context, 'feedx.shareFailed'));
         }
         return;
       case 'copy':
@@ -1477,7 +1487,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           username: post['author']?.toString(),
         ).toString();
         await Clipboard.setData(ClipboardData(text: link));
-        _show('Đã sao chép liên kết bài viết.');
+        _show(tr(context, 'feedx.linkCopied'));
         return;
       case 'save':
         try {
@@ -1485,7 +1495,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             await widget.api.request('POST', '/api/posts/$id/save'),
           );
           _applyUpdatedPost(updated);
-          _show(updated['saved'] == true ? 'Đã lưu bài viết.' : 'Đã bỏ lưu.');
+          _show(
+            updated['saved'] == true
+                ? tr(context, 'feedx.saved')
+                : tr(context, 'feedx.unsaved'),
+          );
         } catch (err) {
           _show(err.toString());
         }
@@ -1497,23 +1511,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               builder: (ctx) => AlertDialog(
                 title: Text(
                   post['repostKind'] == 'quick'
-                      ? 'Bỏ đăng lại bài viết?'
-                      : 'Xóa bài viết?',
+                      ? tr(context, 'feedx.undoRepostAsk')
+                      : tr(context, 'feedx.deleteAsk'),
                 ),
                 content: Text(
                   post['repostKind'] == 'quick'
-                      ? 'Bài viết gốc sẽ không bị xóa.'
-                      : 'Bài viết cùng các bình luận sẽ bị xóa.',
+                      ? tr(context, 'feedx.undoRepostBody')
+                      : tr(context, 'feedx.deleteBody'),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Hủy'),
+                    child: Text(tr(context, 'common.cancel')),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, true),
                     child: Text(
-                      post['repostKind'] == 'quick' ? 'Bỏ đăng lại' : 'Xóa',
+                      post['repostKind'] == 'quick'
+                          ? tr(context, 'feed.shareSheet.undoRepost')
+                          : tr(context, 'ui.delete'),
                     ),
                   ),
                 ],
@@ -1532,8 +1548,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           }
           _show(
             post['repostKind'] == 'quick'
-                ? 'Đã bỏ đăng lại.'
-                : 'Đã xóa bài viết.',
+                ? tr(context, 'feedx.repostRemoved')
+                : tr(context, 'feedx.deleted'),
           );
           if (post['repostKind'] == 'quick') await _load();
         } catch (err) {
@@ -1544,7 +1560,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         await _reportFeedTarget(
           targetType: 'post',
           targetId: id,
-          title: 'Báo cáo bài viết',
+          title: tr(context, 'feedx.report'),
         );
         return;
       case 'edit':
@@ -1575,7 +1591,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Chỉnh sửa bài viết',
+                      tr(context, 'feedx.edit'),
                       style: Theme.of(ctx).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
@@ -1585,26 +1601,32 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       maxLines: 5,
                       minLines: 2,
                       maxLength: 5000,
-                      decoration: const InputDecoration(
-                        labelText: 'Nội dung bài viết',
+                      decoration: InputDecoration(
+                        labelText: tr(context, 'feedx.editField'),
                       ),
                     ),
                     const SizedBox(height: 10),
                     DropdownButton<String>(
                       value: visibility,
                       isExpanded: true,
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: 'public',
-                          child: Text('🌐 Công khai'),
+                          child: Text(
+                            '🌐 ${tr(ctx, 'feed.postCompose.public')}',
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'friends',
-                          child: Text('👥 Bạn bè'),
+                          child: Text(
+                            '👥 ${tr(ctx, 'feed.postCompose.friends')}',
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'private',
-                          child: Text('🔒 Chỉ mình tôi'),
+                          child: Text(
+                            '🔒 ${tr(ctx, 'feed.postCompose.private')}',
+                          ),
                         ),
                       ],
                       onChanged: busy
@@ -1630,7 +1652,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           'night',
                         ])
                           ChoiceChip(
-                            label: Text(item.isEmpty ? 'Không nền' : item),
+                            label: Text(
+                              tr(ctx, switch (item) {
+                                'violet' => 'feedx.bgViolet',
+                                'blue' => 'feedx.bgBlue',
+                                'sunset' => 'feedx.bgSunset',
+                                'mint' => 'feedx.bgMint',
+                                'night' => 'feedx.bgNight',
+                                _ => 'feedx.bgNone',
+                              }),
+                            ),
                             selected: background == item,
                             onSelected: busy
                                 ? null
@@ -1651,10 +1682,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   setSheetState(() => editCheckIn = result);
                                 }
                               },
-                        icon: const Icon(Icons.location_on_outlined),
+                        icon: const AppIcon(LucideIcons.mapPin),
                         label: Text(
                           editCheckIn.isEmpty
-                              ? 'Chọn vị trí trên bản đồ'
+                              ? tr(context, 'feedx.pickOnMap')
                               : checkInDisplayName(editCheckIn),
                         ),
                       ),
@@ -1710,7 +1741,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 );
                                 _applyUpdatedPost(updated);
                                 if (ctx.mounted) Navigator.pop(ctx);
-                                _show('Đã cập nhật bài viết.');
+                                _show(tr(context, 'feedx.updated'));
                               } on PublicPostLocationPermissionDenied {
                                 if (ctx.mounted) {
                                   setSheetState(() {
@@ -1725,7 +1756,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 }
                               }
                             },
-                      child: Text(busy ? 'Đang lưu...' : 'Lưu thay đổi'),
+                      child: Text(
+                        busy
+                            ? tr(context, 'common.saving')
+                            : tr(context, 'common.save'),
+                      ),
                     ),
                   ],
                 ),
@@ -1756,15 +1791,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         builder: (ctx) => SimpleDialog(
           title: Text(title),
           children: [
-            for (final reason in [
-              'Nội dung spam',
-              'Quấy rối hoặc xúc phạm',
-              'Lừa đảo hoặc giả mạo',
-              'Nội dung không phù hợp',
+            // The reason is stored for moderators; only its label is translated.
+            for (final (reason, label) in [
+              ('Nội dung spam', 'feedx.reasonSpam'),
+              ('Quấy rối hoặc xúc phạm', 'feedx.reasonAbuse'),
+              ('Lừa đảo hoặc giả mạo', 'feedx.reasonFraud'),
+              ('Nội dung không phù hợp', 'feedx.reasonOther'),
             ])
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(ctx, reason),
-                child: Text(reason),
+                child: Text(tr(ctx, label)),
               ),
           ],
         ),
@@ -1814,13 +1850,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               height: MediaQuery.sizeOf(ctx).height * .58,
               child: Column(
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(14),
                     child: Text(
-                      'Gắn thẻ bạn bè',
+                      tr(context, 'feedx.tagFriends'),
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -1866,21 +1902,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ),
       );
     } catch (error) {
-      _show('Không tải được danh sách bạn bè: $error');
+      _show(tr(context, 'feedx.friendsFailed'));
     }
   }
 
   Future<void> _chooseFeeling(StateSetter refreshSheet) async {
+    // The web client reads this exact Vietnamese line from the post content.
     const feelings = [
-      ('😊', 'vui vẻ'),
-      ('🥰', 'hạnh phúc'),
-      ('🤩', 'hào hứng'),
-      ('😌', 'bình yên'),
-      ('🙏', 'biết ơn'),
-      ('😍', 'yêu đời'),
-      ('😔', 'buồn'),
-      ('😟', 'lo lắng'),
-      ('😴', 'mệt mỏi'),
+      ('😊', 'vui vẻ', 'feedx.feel.happy'),
+      ('🥰', 'hạnh phúc', 'feedx.feel.blessed'),
+      ('🤩', 'hào hứng', 'feedx.feel.excited'),
+      ('😌', 'bình yên', 'feedx.feel.calm'),
+      ('🙏', 'biết ơn', 'feedx.feel.grateful'),
+      ('😍', 'yêu đời', 'feedx.feel.loving'),
+      ('😔', 'buồn', 'feedx.feel.sad'),
+      ('😟', 'lo lắng', 'feedx.feel.worried'),
+      ('😴', 'mệt mỏi', 'feedx.feel.tired'),
     ];
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -1891,13 +1928,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             for (final item in feelings)
               ListTile(
                 leading: Text(item.$1, style: const TextStyle(fontSize: 24)),
-                title: Text(item.$2),
+                title: Text(tr(ctx, item.$3)),
                 onTap: () =>
                     Navigator.pop(ctx, '${item.$1} Đang cảm thấy ${item.$2}'),
               ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, ''),
-              child: const Text('Bỏ cảm xúc'),
+              child: Text(tr(context, 'feedx.feelClear')),
             ),
           ],
         ),
@@ -1931,27 +1968,29 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               onChanged: (value) => locationName = value,
               autofocus: true,
               maxLength: 120,
-              decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
+              decoration: InputDecoration(
+                hintText: tr(context, 'feedx.placeHint'),
+              ),
             ),
             Text(
               (postTopic != null || postVisibility == 'public')
-                  ? 'Bài công khai luôn có vị trí GPS. Địa điểm nhập thêm là check-in tùy chọn.'
-                  : 'Không bắt buộc. Chỉ người có quyền xem bài viết mới thấy vị trí này.',
+                  ? tr(context, 'feedx.placePublic')
+                  : tr(context, 'feedx.placePrivate'),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
+            child: Text(tr(context, 'common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, ''),
-            child: const Text('Xóa'),
+            child: Text(tr(context, 'ui.delete')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, locationName.trim()),
-            child: const Text('Lưu'),
+            child: Text(tr(context, 'places.save')),
           ),
         ],
       ),
@@ -2169,7 +2208,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             );
@@ -2178,26 +2217,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               canPop: enabled,
               child: Scaffold(
                 key: const ValueKey('feed-compose-canvas'),
-                backgroundColor: dark
-                    ? theme.scaffoldBackgroundColor
-                    : socoCanvas,
-                appBar: AppBar(
-                  automaticallyImplyLeading: false,
-                  centerTitle: false,
-                  actions: [advanceButton(), const SizedBox(width: 12)],
-                  leading: IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: enabled
-                        ? () => Navigator.pop(sheetContext)
-                        : null,
-                    icon: const AppIcon(LucideIcons.x, size: 24),
-                  ),
-                  title: const Text(
-                    'Bài viết mới',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-                  ),
+                backgroundColor: context.sovo.bg,
+                appBar: SkyAppBar(
+                  title: tr(context, 'feedx.newPost'),
+                  scene: SkyScene.feed,
+                  onBack: enabled ? () => Navigator.pop(sheetContext) : null,
+                  actions: [
+                    IconButton(
+                      tooltip: tr(context, 'common.close'),
+                      onPressed: enabled
+                          ? () => Navigator.pop(sheetContext)
+                          : null,
+                      icon: const AppIcon(LucideIcons.x),
+                    ),
+                  ],
                 ),
                 body: SafeArea(
                   top: false,
@@ -2306,7 +2339,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: colors.surfaceContainerHighest,
+                                        color: context.sovo.primarySoft,
                                         borderRadius: BorderRadius.circular(
                                           SocoTokens.radiusFull,
                                         ),
@@ -2384,7 +2417,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                             const SizedBox(width: 4),
                                             Flexible(
                                               child: Text(
-                                                'Vị trí của bạn sẽ được chia sẻ',
+                                                tr(
+                                                  context,
+                                                  'feedx.locationShared',
+                                                ),
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color:
@@ -2418,30 +2454,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           children: [
                             option(
                               LucideIcons.userRoundPlus,
-                              'Gắn thẻ',
+                              tr(context, 'feedx.tag'),
                               () => _chooseTags(refreshSheet),
                               active: taggedUsernames.isNotEmpty,
                             ),
                             option(
                               LucideIcons.mapPin,
-                              'Vị trí',
+                              tr(context, 'feedx.place'),
                               () => _chooseCheckIn(refreshSheet),
                               active: checkInLocation.isNotEmpty,
                             ),
                             option(
                               LucideIcons.smile,
-                              'Cảm xúc',
+                              tr(context, 'feedx.feeling'),
                               () => _chooseFeeling(refreshSheet),
                               active: feelingLine.isNotEmpty,
                             ),
-                            option(LucideIcons.palette, 'Nền chữ', () {
-                              setState(
-                                () => postBackground = postBackground.isEmpty
-                                    ? 'violet'
-                                    : '',
-                              );
-                              refreshSheet(() {});
-                            }, active: postBackground.isNotEmpty),
+                            option(
+                              LucideIcons.palette,
+                              tr(context, 'feedx.textBackground'),
+                              () {
+                                setState(
+                                  () => postBackground = postBackground.isEmpty
+                                      ? 'violet'
+                                      : '',
+                                );
+                                refreshSheet(() {});
+                              },
+                              active: postBackground.isNotEmpty,
+                            ),
                           ],
                         ),
                       ),
@@ -2471,8 +2512,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     ),
                                   ),
                                 ),
-                              const Text(
-                                'Nơi đăng bài',
+                              Text(
+                                tr(context, 'feedx.destination'),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -2482,7 +2523,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 spacing: 8,
                                 children: [
                                   ChoiceChip(
-                                    label: const Text('Trang cá nhân'),
+                                    label: Text(tr(context, 'feedx.profile')),
                                     selected: postTopic == null,
                                     onSelected: enabled
                                         ? (_) {
@@ -2492,7 +2533,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         : null,
                                   ),
                                   ChoiceChip(
-                                    label: const Text('Chủ đề'),
+                                    label: Text(
+                                      tr(context, 'feed.topicDestination'),
+                                    ),
                                     selected: postTopic != null,
                                     onSelected: enabled
                                         ? (_) {
@@ -2532,7 +2575,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   color: colors.onSurface,
                                 ),
                                 decoration: InputDecoration(
-                                  hintText: 'Bạn đang nghĩ gì?',
+                                  hintText: tr(context, 'feedx.prompt'),
                                   filled: true,
                                   fillColor: colors.surface,
                                   contentPadding: const EdgeInsets.all(14),
@@ -2600,7 +2643,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 ),
                               if (taggedUsernames.isNotEmpty)
                                 Text(
-                                  'Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
+                                  tr(context, 'feedx.with').replaceFirst(
+                                    '{names}',
+                                    taggedUsernames
+                                        .map((name) => '@$name')
+                                        .join(', '),
+                                  ),
                                   style: TextStyle(
                                     color: colors.onSurfaceVariant,
                                   ),
@@ -2628,7 +2676,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           child: Row(
                             children: [
                               IconButton(
-                                tooltip: 'Ảnh / video',
+                                tooltip: tr(
+                                  context,
+                                  'story.create.mediaChoice',
+                                ),
                                 onPressed: enabled ? pickMedia : null,
                                 icon: const AppIcon(
                                   LucideIcons.images,
@@ -2642,6 +2693,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     strokeWidth: 2,
                                   ),
                                 ),
+                              const Spacer(),
+                              advanceButton(),
                             ],
                           ),
                         ),
@@ -2661,7 +2714,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final enabled = !posting && !uploading;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return Container(
       key: const ValueKey('feed-composer-launcher-surface'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -2695,7 +2747,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: dark ? colors.onSurfaceVariant : socoMuted,
+                      color: context.sovo.text2,
                       fontSize: SocoTokens.body,
                     ),
                   ),
@@ -2727,7 +2779,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             icon: AppIcon(
               LucideIcons.listPlus,
               size: SocoTokens.iconSm,
-              color: dark ? colors.onSurfaceVariant : socoMuted,
+              color: context.sovo.text2,
             ),
           ),
           const SizedBox(width: 4),
@@ -2785,12 +2837,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error.isNotEmpty && posts.isEmpty) {
       return EmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được bảng tin',
+        icon: LucideIcons.cloudOff,
+        title: tr(context, 'feedx.loadFailed'),
         description: error,
         action: FilledButton(
           onPressed: _retryLoad,
-          child: const Text('Thử lại'),
+          child: Text(tr(context, 'ui.retry')),
         ),
       );
     }
@@ -2833,15 +2885,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ListTile(
                             leading: IconButton(
                               tooltip: tr(context, 'common.back'),
-                              icon: const Icon(Icons.arrow_back),
+                              icon: const AppIcon(LucideIcons.arrowLeft),
                               onPressed: _closeCommunityFeed,
                             ),
                             title: Text(
                               activeCommunity?['name']?.toString() ?? '',
                             ),
                             trailing: IconButton(
-                              tooltip: 'Trò chuyện',
-                              icon: const Icon(Icons.chat_bubble_outline),
+                              tooltip: tr(context, 'feedx.chat'),
+                              icon: const AppIcon(LucideIcons.messageCircle),
                               onPressed: () => widget.onOpenConversation?.call(
                                 activeCommunity!,
                               ),
@@ -2863,9 +2915,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           if (!communityPostsBusy &&
                               !communityPostsFailed &&
                               communityPosts.isEmpty)
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.all(16),
-                              child: Text('Chưa có bài viết trong cộng đồng.'),
+                              child: Text(tr(context, 'feed.communityEmpty')),
                             ),
                         ],
                       ),
@@ -2887,7 +2939,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 activeCommunity!,
                                 append: true,
                               ),
-                        child: const Text('Tải thêm'),
+                        child: Text(tr(context, 'feed.communityLoadMore')),
                       ),
                     ),
                 ],
@@ -2912,7 +2964,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           TextButton(
                             onPressed: () =>
                                 setState(() => showingSaved = false),
-                            child: const Text('Quay lại Bảng tin'),
+                            child: Text(tr(context, 'feedx.backToFeed')),
                           ),
                       ],
                     ),
@@ -2932,11 +2984,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (visible.isEmpty)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: EmptyState(
-                      icon: Icons.dynamic_feed_outlined,
-                      title: 'Chưa có bài viết',
-                      description: 'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
+                      icon: LucideIcons.newspaper,
+                      title: tr(context, 'feed.empty'),
+                      description: tr(context, 'feed.emptyHint'),
                     ),
                   )
                 else
@@ -2966,8 +3018,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               : _loadMore,
                           child: Text(
                             loadingMore || _searching
-                                ? 'Đang tải...'
-                                : 'Tải thêm bài viết',
+                                ? tr(context, 'common.loading')
+                                : tr(context, 'nearPosts.more'),
                           ),
                         ),
                       ),
@@ -2990,9 +3042,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Widget _post(Json post) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final muted = dark ? colors.onSurfaceVariant : socoMuted;
+    final muted = context.sovo.text2;
     final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
@@ -3021,9 +3071,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
-        border: Border(
-          bottom: BorderSide(color: dark ? colors.outlineVariant : socoLine),
-        ),
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -3044,7 +3092,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                'Cộng đồng · ${post['communityName']}',
+                '${tr(context, 'feed.communities')} · ${post['communityName']}',
                 style: TextStyle(
                   fontSize: 12,
                   color: muted,
@@ -3064,7 +3112,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'Đã đăng lại',
+                    tr(context, 'feed.reposted'),
                     style: TextStyle(
                       fontSize: SocoTokens.caption,
                       color: muted,
@@ -3235,13 +3283,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         key: ValueKey("feed-original-surface-${post['id']}"),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          border: Border.all(
-                            color: dark ? colors.outlineVariant : socoLine,
-                          ),
+                          border: Border.all(color: context.sovo.line),
                           borderRadius: BorderRadius.circular(13),
-                          color: dark
-                              ? colors.surfaceContainer
-                              : const Color(0xFFF8FAFE),
+                          color: context.sovo.surface2,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3254,7 +3298,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   ? original['authorDisplayName'].toString()
                                   : original['author']?.toString() ?? '',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 5),
@@ -3457,10 +3501,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final date = DateTime.tryParse(value?.toString() ?? '');
     if (date == null) return '';
     final elapsed = DateTime.now().difference(date);
-    if (elapsed.inMinutes < 1) return 'Vừa xong';
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút trước';
-    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
-    if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
+    if (elapsed.inMinutes < 1) return tr(context, 'contacts.justNow');
+    if (elapsed.inHours < 1)
+      return tr(
+        context,
+        'contacts.minutesAgo',
+      ).replaceFirst('{n}', '${elapsed.inMinutes}');
+    if (elapsed.inDays < 1)
+      return tr(
+        context,
+        'feedx.hoursAgo',
+      ).replaceFirst('{n}', '${elapsed.inHours}');
+    if (elapsed.inDays < 7)
+      return tr(
+        context,
+        'feedx.daysAgo',
+      ).replaceFirst('{n}', '${elapsed.inDays}');
     return displayDateTime(value);
   }
 }

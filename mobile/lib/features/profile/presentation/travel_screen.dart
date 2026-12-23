@@ -18,6 +18,7 @@ import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
+part 'travel_trip_access.dart';
 part 'travel_trip_editor.dart';
 part 'travel_trip_views.dart';
 
@@ -341,6 +342,8 @@ class _TravelListState extends State<_TravelList> {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
+            // The stage editor draws its own handle.
+            showDragHandle: false,
             clipBehavior: Clip.antiAlias,
             backgroundColor: context.sovo.surface,
             shape: const RoundedRectangleBorder(
@@ -523,7 +526,7 @@ class _TravelListState extends State<_TravelList> {
                   : kind == 'recaps'
                   ? _recap
                   : () => _edit(),
-              icon: const Icon(Icons.add),
+              icon: const AppIcon(LucideIcons.plus),
               label: Text(
                 tr(
                   context,
@@ -621,7 +624,7 @@ class _TravelListState extends State<_TravelList> {
                                       height: 80,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) =>
-                                          const Icon(Icons.broken_image),
+                                          const AppIcon(LucideIcons.imageOff),
                                     ),
                               ],
                             ),
@@ -1133,7 +1136,7 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const AppIcon(LucideIcons.x),
                   onPressed: busy
                       ? null
                       : () => change(

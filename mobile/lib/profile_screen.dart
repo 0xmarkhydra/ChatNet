@@ -185,6 +185,9 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   final displayNameController = TextEditingController();
   final usernameController = TextEditingController();
   final bioController = TextEditingController();
@@ -274,7 +277,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         privacyLoading = false;
-        privacyError = 'Không thể tải cài đặt riêng tư: $error';
+        privacyError = '${_t('ui.couldNotLoadThePrivacySettings')}: $error';
       });
     }
   }
@@ -291,7 +294,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.invalidate(privacyProvider);
       setState(() => privacy = updated);
     } catch (error) {
-      _show('Không lưu được quyền riêng tư: $error');
+      _show('${_t('ui.couldNotSaveThePrivacySettings')}: $error');
     } finally {
       if (mounted) setState(() => privacyBusy = false);
     }
@@ -384,12 +387,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Thay đổi chưa lưu'),
-          content: const Text('Hủy thay đổi và quay lại?'),
+          title: Text(_t('ui.unsavedChanges')),
+          content: Text(_t('ui.discardChangesAndGoBack')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Tiếp tục chỉnh sửa'),
+              child: Text(_t('storyx.keepEditing')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -420,15 +423,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final username = usernameController.text.trim().toLowerCase();
     final displayName = displayNameController.text.trim();
     if (displayName.isEmpty) {
-      _show('Vui lòng nhập tên hiển thị.');
+      _show(_t('ui.pleaseEnterADisplayName'));
       return;
     }
     if (!RegExp(
       r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$',
     ).hasMatch(username)) {
-      _show(
-        'Username cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.',
-      );
+      _show(_t('ui.theUsernameNeeds332Letters'));
       return;
     }
     setState(() => saving = true);
@@ -452,7 +453,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           section = editorReturn;
         });
         _notifyFullscreen();
-        _show('Đã cập nhật hồ sơ.');
+        _show(_t('ui.profileUpdated'));
       }
     } catch (value) {
       _show(value.toString());
@@ -585,15 +586,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Bỏ chặn người dùng này?'),
+        title: Text(_t('ui.unblockThisUser')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Bỏ chặn'),
+            child: Text(_t('friend.unblock')),
           ),
         ],
       ),
@@ -754,12 +755,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error.isNotEmpty && profile == null) {
       return EmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được hồ sơ',
+        icon: LucideIcons.cloudOff,
+        title: _t('ui.couldNotLoadTheProfile'),
         description: error,
         action: FilledButton(
           onPressed: _retryLoad,
-          child: const Text('Thử lại'),
+          child: Text(_t('ui.retry')),
         ),
       );
     }
@@ -1190,7 +1191,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               label: Text(
                                 tr(context, 'profile.logout'),
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
@@ -1798,7 +1799,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 17,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: _settingsInk(context),
                             ),
                           ),
@@ -1897,7 +1898,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               helperText: helper,
               helperStyle: TextStyle(
                 color: _settingsMuted(context),
-                fontSize: 11,
+                fontSize: 12,
               ),
             ),
           ),
@@ -1924,7 +1925,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: TextStyle(
               color: _settingsInk(context),
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 12),

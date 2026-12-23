@@ -459,7 +459,7 @@ class UserAvatar extends StatelessWidget {
                                     ? const Color(0xFF7650DC)
                                     : const Color(0xFF3556E8),
                                 fontSize: size * .32,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           )
@@ -484,7 +484,7 @@ class UserAvatar extends StatelessWidget {
                                     style: TextStyle(
                                       color: socoBlue,
                                       fontSize: size * .32,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
@@ -494,7 +494,7 @@ class UserAvatar extends StatelessWidget {
                               style: TextStyle(
                                 color: socoBlue,
                                 fontSize: size * .32,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -588,8 +588,8 @@ class SectionHeading extends StatelessWidget {
                   eyebrow,
                   style: const TextStyle(
                     color: socoBlue,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),

@@ -19,7 +19,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
-    final open = find.text('Tìm tin nhắn');
+    final open = find.text('Search messages');
     await tester.ensureVisible(open);
     await tester.tap(open);
     await tester.pump(const Duration(milliseconds: 350));

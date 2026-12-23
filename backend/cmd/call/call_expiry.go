@@ -72,6 +72,6 @@ func (s *server) expireRingingCalls(ctx context.Context) {
 		return
 	}
 	for _, call := range calls {
-		s.afterCallFinished(call)
+		s.afterCallFinished(ctx, call)
 	}
 }

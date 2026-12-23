@@ -26,6 +26,9 @@ const (
 	liveKitTokenTTL = 5 * time.Minute
 	cryptoRelayTTL  = 2 * time.Hour
 	ringTimeout     = 75 * time.Second
+	// Cap simultaneous media participants to bound fan-out and E2EE key distribution.
+	// Larger groups can still invite all eligible members; the first 32 may join.
+	maxCallParticipants = 32
 )
 
 type server struct {
@@ -36,6 +39,7 @@ type server struct {
 	liveKitAPIKey    string
 	liveKitAPISecret string
 	webURL           string
+	chatURL          string
 	push             *onesignalx.Client
 	limiter          ratelimit.Limiter
 	// revocations is nil in production; revocationStore() then uses db.
@@ -43,19 +47,25 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -67,15 +77,13 @@ func main() {
 		liveKitAPIKey:    strings.TrimSpace(config.Env("LIVEKIT_API_KEY", "")),
 		liveKitAPISecret: strings.TrimSpace(config.Env("LIVEKIT_API_SECRET", "")),
 		webURL:           strings.TrimRight(config.Env("CHATNET_WEB_URL", "https://chat.codelocal.cloud"), "/"),
+		chatURL:          strings.TrimSpace(config.Env("CHAT_URL", "http://127.0.0.1:8082")),
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
-		log.Fatalf("jwt rotation: %v", err)
+		return fmt.Errorf("jwt rotation: %w", err)
 	}
 	s.limiter.Redis = rdb
-	go s.reapExpiredCalls(ctx)
-	go s.processCallRevocations(ctx)
-	go diagnoseGeminiLiveOnBoot()
 
 	port := config.Env("PORT", "8085")
 	httpServer := &http.Server{
@@ -87,7 +95,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 	log.Printf("call service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
+	return httpx.RunServer(httpServer, s.reapExpiredCalls, s.runCallbackReminders, s.processCallRevocations, diagnoseGeminiLiveOnBoot)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
@@ -97,6 +105,7 @@ func (s *server) routes() *http.ServeMux {
 	session := func(h http.HandlerFunc) http.Handler {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
 	}
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
 	mux.Handle("POST /api/calls", session(s.createCall))
 	mux.Handle("GET /api/calls/current", session(s.currentCalls))
@@ -104,7 +113,10 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/calls/{id}", session(s.getCall))
 	mux.Handle("GET /api/calls/{id}/participants", session(s.listParticipants))
 	mux.Handle("POST /api/calls/{id}/join", session(s.joinCall))
+	mux.Handle("POST /api/calls/{id}/invite", session(s.inviteCall))
 	mux.Handle("GET /api/calls/translation/languages", session(s.callTranslationLanguages))
+	mux.Handle("GET /api/calls/translation/settings", session(s.getCallTranslationSettings))
+	mux.Handle("PUT /api/calls/translation/settings", session(s.putCallTranslationSettings))
 	mux.Handle("GET /api/calls/{id}/translation-consent", session(s.getCallTranslationConsent))
 	mux.Handle("POST /api/calls/{id}/translation-consent", session(s.setCallTranslationConsent))
 	mux.Handle("POST /api/calls/{id}/translation-session", session(s.createCallTranslationSession))
@@ -112,6 +124,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/calls/interpretation/session", session(s.createInterpretationSession))
 	mux.HandleFunc("GET /api/calls/interpretation/stream", s.streamInterpretation)
 	mux.Handle("POST /api/calls/{id}/decline", session(s.declineCall))
+	mux.Handle("PUT /api/calls/{id}/reminder", session(s.putCallbackReminder))
+	mux.Handle("DELETE /api/calls/{id}/reminder", session(s.deleteCallbackReminder))
 	mux.Handle("POST /api/calls/{id}/leave", session(s.leaveCall))
 	mux.Handle("POST /api/calls/{id}/end", session(s.endCall))
 	mux.Handle("POST /api/calls/{id}/e2ee/public-key", session(s.putPublicKey))

@@ -30,7 +30,7 @@ func (s *server) attachRepost(ctx context.Context, item *post, sourceID, viewer 
 		err := s.db.QueryRow(ctx, `
  SELECT p.id,u.username,u.display_name,p.content
  FROM posts p JOIN users u ON u.id=p.user_id
- WHERE p.id=$1 AND p.repost_of IS NULL AND p.visibility<>'private' AND `+directPostAccessSQL, sourceID, viewer).
+ WHERE p.id=$1 AND p.repost_of IS NULL AND p.archived_at IS NULL AND p.visibility<>'private' AND `+directPostAccessSQL, sourceID, viewer).
 			Scan(&source.ID, &source.Author, &source.AuthorDisplayName, &source.Content)
 		if err != nil {
 			return err
@@ -78,7 +78,7 @@ func (s *server) createRepost(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var sourceAuthor int64
 	err = tx.QueryRow(ctx, `SELECT p.user_id FROM posts p
- WHERE p.id=$1 AND p.repost_of IS NULL AND p.visibility<>'private' AND `+directPostAccessSQL+` FOR SHARE OF p`, sourceID, claims.UserID).Scan(&sourceAuthor)
+ WHERE p.id=$1 AND p.repost_of IS NULL AND p.archived_at IS NULL AND p.visibility<>'private' AND `+directPostAccessSQL+` FOR SHARE OF p`, sourceID, claims.UserID).Scan(&sourceAuthor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "post not found")
 		return

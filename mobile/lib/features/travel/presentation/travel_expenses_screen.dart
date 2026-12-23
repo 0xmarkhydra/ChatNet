@@ -184,7 +184,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                 _formatVnd(totalVnd),
                 style: TextStyle(
                   fontSize: SocoTokens.display,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -263,7 +263,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
               Text(
                 tr(context, 'travelHub.converter'),
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -321,7 +321,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                 '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${converted.toStringAsFixed(2)} $_toCurrency'}',
                 style: TextStyle(
                   fontSize: SocoTokens.page,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
@@ -337,7 +337,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
               Text(
                 tr(context, 'travelHub.worldClock'),
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -364,7 +364,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                         clock(city.$3),
                         style: TextStyle(
                           fontSize: SocoTokens.subtitle,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: accent,
                         ),
                       ),

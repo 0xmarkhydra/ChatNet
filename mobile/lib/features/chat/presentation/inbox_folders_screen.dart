@@ -123,7 +123,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                           key: ValueKey('folder-${f['id']}'),
                           title: Text(
                             '${f['name']}',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           trailing: Padding(
                             padding: const EdgeInsets.only(right: 28),

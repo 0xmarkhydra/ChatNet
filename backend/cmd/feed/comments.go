@@ -37,7 +37,7 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
 		       (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id)
 		FROM comments c JOIN users u ON u.id=c.user_id
-		WHERE c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE c.post_id=$1 AND c.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		ORDER BY c.id ASC`, postID, viewerID)
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		if replay {
 			// A deleted comment cannot be recreated with the same receipt.
 			var existing int64
-			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", createdID, postID).Scan(&existing)
+			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2 AND moderation_removed_at IS NULL", createdID, postID).Scan(&existing)
 			if errors.Is(err, pgx.ErrNoRows) {
 				httpx.Error(w, http.StatusGone, "original comment was deleted")
 				return
@@ -163,7 +163,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var existing int64
-		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2 AND moderation_removed_at IS NULL", existingCommentID, postID).Scan(&existing)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, http.StatusGone, "original comment was deleted")
 			return
@@ -178,6 +178,20 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
 		return
 	}
+	var commentsEnabled bool
+	err = tx.QueryRow(r.Context(), `SELECT p.comments_enabled FROM posts p WHERE p.id=$1 AND p.archived_at IS NULL AND `+feedAccessSQL+` AND p.repost_kind IS DISTINCT FROM 'quick' FOR UPDATE OF p`, postID, claims.UserID).Scan(&commentsEnabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot check comment setting")
+		return
+	}
+	if !commentsEnabled {
+		httpx.Error(w, 403, "comments disabled")
+		return
+	}
 	var commentID int64
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
@@ -186,7 +200,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		WHERE p.id=$1 AND `+feedAccessSQL+`
 		  AND p.repost_kind IS DISTINCT FROM 'quick'
 		  AND ($4::bigint IS NULL OR EXISTS (
-		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
+		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id AND c.moderation_removed_at IS NULL
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
 		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
@@ -242,7 +256,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	var p post
 	err = s.db.QueryRow(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at
-		FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1`, postID,
+		FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1 AND p.moderation_removed_at IS NULL`, postID,
 	).Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusNotFound, "post not found")

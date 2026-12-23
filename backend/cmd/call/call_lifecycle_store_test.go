@@ -59,7 +59,7 @@ func TestCallLifecycleStoreIntegration(t *testing.T) {
 		t.Fatalf("second active call: %v", err)
 	}
 
-	if err := store.join(ctx, call.ID, ids[1]); err != nil {
+	if err := store.join(ctx, call.ID, ids[1], nil); err != nil {
 		t.Fatalf("join: %v", err)
 	}
 	store.markActive(ctx, call.ID)
@@ -68,13 +68,13 @@ func TestCallLifecycleStoreIntegration(t *testing.T) {
 	if _, err := db.Exec(ctx, `INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)`, ids[2], ids[1]); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.join(ctx, call.ID, ids[2]); !errors.Is(err, errJoinBlockedConflict) {
+	if err := store.join(ctx, call.ID, ids[2], nil); !errors.Is(err, errJoinBlockedConflict) {
 		t.Fatalf("blocked join: %v", err)
 	}
 	if err := store.decline(ctx, call.ID, ids[2]); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.join(ctx, call.ID, ids[2]); !errors.Is(err, errJoinBlockedConflict) && !errors.Is(err, errJoinFailed) {
+	if err := store.join(ctx, call.ID, ids[2], nil); !errors.Is(err, errJoinBlockedConflict) && !errors.Is(err, errJoinFailed) {
 		t.Fatalf("declined participant joined: %v", err)
 	}
 
@@ -92,7 +92,7 @@ func TestCallLifecycleStoreIntegration(t *testing.T) {
 	if status != "ended" || open != 0 || queued != 1 {
 		t.Fatalf("after finish status=%s open=%d queued=%d", status, open, queued)
 	}
-	if err := store.join(ctx, call.ID, ids[1]); !errors.Is(err, errJoinNotAllowed) {
+	if err := store.join(ctx, call.ID, ids[1], nil); !errors.Is(err, errJoinNotAllowed) {
 		t.Fatalf("join after finish: %v", err)
 	}
 }

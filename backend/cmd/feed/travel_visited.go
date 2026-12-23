@@ -21,7 +21,7 @@ const visitedSource = `WITH entries AS (
    CASE WHEN l.id IS NOT NULL THEN 'place:'||l.id
    ELSE 'custom:'||lower(normalize(regexp_replace(btrim(substr(btrim(split_part(p.content,chr(10),1)),3)), '[[:space:]]+', ' ', 'g'))) END AS destination
  FROM posts p LEFT JOIN places l ON l.id=p.place_id
- WHERE p.user_id=$1 AND p.community_id IS NULL AND p.repost_of IS NULL
+ WHERE p.user_id=$1 AND p.moderation_removed_at IS NULL AND p.community_id IS NULL AND p.repost_of IS NULL
  AND (l.id IS NOT NULL OR (` + travelMemorySQL + `))
 ) `
 

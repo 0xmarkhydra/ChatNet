@@ -7,28 +7,33 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"time"
 )
 
 type Client struct {
-	appID  string
-	apiKey string
-	http   *http.Client
+	appID                string
+	apiKey               string
+	http                 *http.Client
+	silentAndroidChannel string
 }
 
 type Notification struct {
-	Title string
-	Body  string
-	URL   string
-	Data  map[string]any
+	Title  string
+	Body   string
+	URL    string
+	Data   map[string]any
+	Silent bool
 }
 
 func New(appID, apiKey string) *Client {
 	return &Client{
-		appID:  strings.TrimSpace(appID),
-		apiKey: strings.TrimSpace(apiKey),
-		http:   &http.Client{Timeout: 12 * time.Second},
+		appID:                strings.TrimSpace(appID),
+		apiKey:               strings.TrimSpace(apiKey),
+		http:                 &http.Client{Timeout: 12 * time.Second},
+		silentAndroidChannel: strings.TrimSpace(os.Getenv("ONESIGNAL_SILENT_ANDROID_CHANNEL_ID")),
 	}
 }
 
@@ -42,6 +47,8 @@ func (c *Client) AppID() string {
 	}
 	return c.appID
 }
+
+var silentChannelPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []string, n Notification) error {
 	if !c.Configured() || len(subscriptionIDs) == 0 {
@@ -71,6 +78,21 @@ func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []stri
 		"include_subscription_ids": ids,
 		"headings":                 map[string]string{"en": strings.TrimSpace(n.Title)},
 		"contents":                 map[string]string{"en": strings.TrimSpace(n.Body)},
+	}
+	if n.Silent {
+		// Android 8+ requires a verified quiet category. Never fall back to the normal, potentially noisy channel.
+		if !silentChannelPattern.MatchString(c.silentAndroidChannel) {
+			return fmt.Errorf("silent push channel is not configured")
+		}
+		payload["ios_sound"] = "nil"
+		payload["android_sound"] = "nil"
+		payload["android_channel_id"] = c.silentAndroidChannel
+		payload["is_ios"] = true
+		payload["is_android"] = true
+		payload["is_huawei"] = false
+		payload["is_any_web"] = false
+		payload["is_adm"] = false
+		payload["is_wp_wns"] = false
 	}
 	if strings.TrimSpace(n.URL) != "" {
 		payload["url"] = n.URL

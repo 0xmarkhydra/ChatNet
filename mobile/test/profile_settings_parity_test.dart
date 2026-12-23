@@ -82,6 +82,7 @@ void main() {
     api.stories.add(story);
     await openProfile(tester, api);
     expect(key('profile-highlight-501'), findsOneWidget);
+    await tapVisible(tester, key('profile-highlights-manage'));
     await tapVisible(tester, key('profile-highlight-remove-501'));
     await tester.tap(find.widgetWithText(FilledButton, 'Gỡ'));
     await tester.pumpAndSettle();

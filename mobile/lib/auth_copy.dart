@@ -364,6 +364,7 @@ const authCopy = {
 /// zh/ja/ko copy for the sign-in method and sign-up screens, keyed by the
 /// English string passed to `_AuthScreenState.t2`.
 const authMethodCopy = <String, Map<String, String>>{
+  'Email code': {'zh': '邮箱验证码', 'ja': 'メールのコード', 'ko': '이메일 코드'},
   'Enter your name, a username (3-32 chars a-z, 0-9, . _ -), a valid email and a password of 8+ characters.':
       {
         'zh': '请填写姓名、用户名（3-32 个字符，a-z、0-9、. _ -）、有效邮箱和至少 8 位密码。',

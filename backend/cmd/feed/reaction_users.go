@@ -5,14 +5,16 @@ import (
 	"strconv"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 )
 
 type reactionUser struct {
-	UserID      int64  `json:"userId"`
-	Username    string `json:"username"`
-	DisplayName string `json:"displayName"`
-	Emoji       string `json:"emoji"`
+	UserID             int64  `json:"userId"`
+	Username           string `json:"username"`
+	DisplayName        string `json:"displayName"`
+	Emoji              string `json:"emoji"`
+	MutualFriendsCount *int64 `json:"mutualFriendsCount,omitempty"`
 }
 
 func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +78,19 @@ func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot read reaction users")
 		return
 	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.UserID)
+	}
+	counts, e := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if e != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].UserID]
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }
 func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +119,7 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	rows, err := s.db.Query(r.Context(), `
 		SELECT COALESCE(participant.user_id,0), COALESCE(participant.username,''), COALESCE(participant.display_name,'')
-		FROM comments c JOIN posts p ON p.id=c.post_id
+		FROM comments c JOIN posts p ON p.id=c.post_id AND c.moderation_removed_at IS NULL
 		LEFT JOIN LATERAL (
 			SELECT l.user_id, u.username, u.display_name
 			FROM comment_likes l JOIN users u ON u.id=l.user_id
@@ -151,6 +166,19 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 	if !visible {
 		httpx.Error(w, http.StatusNotFound, "comment not found")
 		return
+	}
+	rows.Close()
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item.UserID)
+	}
+	counts, e := database.MutualFriendsCounts(r.Context(), s.db, claims.UserID, page)
+	if e != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return
+	}
+	for i := range items {
+		items[i].MutualFriendsCount = counts[items[i].UserID]
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }

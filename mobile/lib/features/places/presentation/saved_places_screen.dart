@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/soco_skeleton.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 
 /// DC-04: Saved Places collection synced with `/api/places/saved`.
@@ -200,74 +204,45 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
     }
   }
 
+  static (IconData, Color) _look(String category) => switch (category) {
+    'food' => (LucideIcons.utensils, SovoTileColors.orange),
+    'cafe' => (LucideIcons.coffee, SovoTileColors.amber),
+    'hotel' => (LucideIcons.building2, SovoTileColors.violet),
+    'attraction' => (LucideIcons.landmark, SovoTileColors.sky),
+    'shop' => (LucideIcons.shoppingBag, SovoTileColors.teal),
+    _ => (LucideIcons.mapPin, SovoTileColors.blue),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final sovo = context.sovo;
     final visible = _category == 'all'
         ? _places
         : _places.where((p) => p['category'] == _category).toList();
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'places.title'),
+        subtitle: _loading || _failed
+            ? ''
+            : tr(
+                context,
+                'places.count',
+              ).replaceAll('{count}', '${_places.length}'),
+        actions: [
+          IconButton(
+            key: const ValueKey('saved-places-add'),
+            tooltip: tr(context, 'places.addTitle'),
+            onPressed: _addPlace,
+            icon: const AppIcon(LucideIcons.plus),
+          ),
+        ],
+      ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space2,
-                vertical: SocoTokens.space1,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant),
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : theme.scaffoldBackgroundColor,
-                      foregroundColor: colors.onSurface,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-                  ),
-                  const SizedBox(width: SocoTokens.space2),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'places.title'),
-                      style: TextStyle(
-                        fontSize: SocoTokens.subtitle,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('saved-places-add'),
-                    tooltip: tr(context, 'places.addTitle'),
-                    onPressed: _addPlace,
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : SocoTokens.accentSoft,
-                      foregroundColor: dark ? colors.secondary : colors.primary,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.plus, size: 18),
-                  ),
-                ],
-              ),
-            ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -300,7 +275,7 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
                   ? Center(
                       child: Text(
                         tr(context, 'places.empty'),
-                        style: TextStyle(color: colors.onSurfaceVariant),
+                        style: TextStyle(color: sovo.text2),
                       ),
                     )
                   : ListView.separated(
@@ -314,56 +289,26 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
                         final address = place['address']?.toString() ?? '';
                         final note = place['note']?.toString() ?? '';
                         final cat = place['category']?.toString() ?? 'other';
-                        return Material(
+                        final (icon, tile) = _look(cat);
+                        return SovoCard(
                           key: ValueKey('saved-place-${place['id']}'),
-                          color: colors.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusLg,
-                            ),
-                            side: BorderSide(color: colors.outlineVariant),
-                          ),
-                          child: ListTile(
-                            leading: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: dark
-                                    ? colors.surfaceContainer
-                                    : SocoTokens.accentSoft,
-                                borderRadius: BorderRadius.circular(
-                                  SocoTokens.radiusMd,
-                                ),
-                              ),
-                              child: Center(
-                                child: AppIcon(
-                                  LucideIcons.mapPin,
-                                  size: 18,
-                                  color: dark
-                                      ? colors.secondary
-                                      : colors.primary,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            subtitle: Text(
-                              [
-                                tr(context, 'places.cat.$cat'),
-                                if (address.isNotEmpty) address,
-                                if (note.isNotEmpty) note,
-                              ].join(' · '),
-                            ),
+                          child: SovoRow(
+                            icon: icon,
+                            color: tile,
+                            title: name,
+                            subtitle: [
+                              tr(context, 'places.cat.$cat'),
+                              if (address.isNotEmpty) address,
+                              if (note.isNotEmpty) note,
+                            ].join(' · '),
                             trailing: IconButton(
                               tooltip: tr(context, 'places.delete'),
                               style: IconButton.styleFrom(
                                 minimumSize: const Size.square(
                                   SocoTokens.touch,
                                 ),
+                                backgroundColor: Colors.transparent,
+                                foregroundColor: sovo.text2,
                               ),
                               onPressed: () => _deletePlace(place),
                               icon: const AppIcon(LucideIcons.trash2, size: 18),

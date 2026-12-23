@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -26,18 +27,24 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -49,7 +56,7 @@ func main() {
 		storage:   objectstore.NewFromEnv(),
 	}
 	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
-		log.Fatalf("jwt rotation: %v", err)
+		return fmt.Errorf("jwt rotation: %w", err)
 	}
 	if geo, err := loadTravelGeography(config.Env("TRAVEL_BOUNDARIES_PATH", "")); err != nil {
 		log.Printf("travel geography unavailable: %v", err)
@@ -59,7 +66,7 @@ func main() {
 	}
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, s.routes()))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runTravelDocumentCleanup, s.runSocialEventReminders)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
@@ -69,6 +76,7 @@ func (s *server) routes() *http.ServeMux {
 	session := func(h http.HandlerFunc) http.Handler {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
 	}
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
@@ -81,8 +89,11 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("PUT /api/feed/topics/preference", session(s.changeTopicPreference))
 	mux.Handle("DELETE /api/feed/topics/preference", session(s.changeTopicPreference))
 	s.registerSocialEvents(mux)
+	s.registerSavedCollections(mux)
 	mux.Handle("GET /api/posts", session(s.list))
 	mux.Handle("GET /api/posts/{id}", session(s.detailPost))
+	mux.Handle("PUT /api/posts/{id}/view", session(s.recordPostView))
+	mux.Handle("GET /api/posts/{id}/insights", session(s.postInsights))
 	mux.Handle("PATCH /api/posts/{id}", session(s.editPost))
 	mux.Handle("DELETE /api/posts/{id}", session(s.deletePost))
 	mux.Handle("POST /api/posts/{id}/save", session(s.toggleSave))
@@ -107,10 +118,16 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/posts/{id}/reactions", session(s.listPostReactionUsers))
 	mux.Handle("GET /api/posts/{id}/comments", session(s.listCommentPage))
 	mux.Handle("POST /api/posts/{id}/comments", session(s.addComment))
+	mux.Handle("PUT /api/posts/{id}/comments/settings", session(s.setPostComments))
+	mux.Handle("PUT /api/posts/{id}/archive", session(s.setPostArchive))
 	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", session(s.listCommentReactionUsers))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", session(s.changeCommentLike))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", session(s.changeCommentLike))
 	mux.Handle("GET /api/stories", session(s.listStories))
+	mux.Handle("GET /api/stories/privacy/hidden-viewers", session(s.storyHiddenViewers))
+	mux.Handle("PUT /api/stories/privacy/hidden-viewers", session(s.storyHiddenViewers))
+	// Signed media URL; the signature is the credential.
+	mux.HandleFunc("GET /api/stories/{id}/media", s.serveStoryMedia)
 	mux.Handle("GET /api/stories/references", session(s.listStoryReferences))
 	mux.Handle("POST /api/stories", session(s.createStory))
 	mux.Handle("DELETE /api/stories/{id}", session(s.deleteStory))
@@ -125,5 +142,6 @@ func (s *server) routes() *http.ServeMux {
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
 	s.mountPlaces(mux)
+	s.mountModerationAppeals(mux)
 	return mux
 }

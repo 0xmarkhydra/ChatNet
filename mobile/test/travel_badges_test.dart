@@ -117,6 +117,8 @@ void main() {
     final api = _PinApi();
     await _open(tester, api);
 
+    await tester.ensureVisible(_card('ten_countries'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('ten_countries'));
     await tester.pumpAndSettle();
     expect(
@@ -128,6 +130,8 @@ void main() {
     await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(_card('departure'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('departure'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-badge-pin')));
@@ -144,6 +148,8 @@ void main() {
     );
 
     api.refusePin = true;
+    await tester.ensureVisible(_card('east_asia'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('east_asia'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-badge-pin')));

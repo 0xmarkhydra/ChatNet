@@ -8,7 +8,6 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
-	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -39,7 +38,7 @@ func (s *server) getChannelNotifications(w http.ResponseWriter, r *http.Request)
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
-	if !s.groupChannelExists(r.Context(), groupID, channelID) {
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -74,14 +73,14 @@ func (s *server) putChannelNotifications(w http.ResponseWriter, r *http.Request)
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
-	if !s.groupChannelExists(r.Context(), groupID, channelID) {
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
 	tag, err := s.db.Exec(r.Context(), `INSERT INTO group_channel_notification_preferences
     (conversation_id,user_id,channel_id,muted)
     SELECT cm.conversation_id,cm.user_id,$3,$4 FROM conversation_members cm
-    WHERE cm.conversation_id=$1 AND cm.user_id=$2
+    WHERE cm.conversation_id=$1 AND cm.user_id=$2 AND chat_channel_visible($1,$3,$2)
     ON CONFLICT(conversation_id,user_id,channel_id)
     DO UPDATE SET muted=EXCLUDED.muted,updated_at=NOW()`,
 		groupID, claims.UserID, channelID, v.Muted)
@@ -108,12 +107,16 @@ func (s *server) channelAvatarCapability(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	role, settings, err := s.groupGovernance(r.Context(), groupID, claims.UserID)
 	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
-	if !s.groupChannelExists(r.Context(), groupID, channelID) {
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -131,12 +134,16 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	role, settings, err := s.groupGovernance(r.Context(), groupID, claims.UserID)
 	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
-	if !s.groupChannelExists(r.Context(), groupID, channelID) {
+	if !s.groupChannelVisible(r.Context(), groupID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -144,20 +151,6 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeStrictJSON(http.MaxBytesReader(w, r.Body, 4096), &body) {
 		httpx.Error(w, 400, "invalid image request")
 		return
-	}
-	ref := ""
-	if body.Attachment != nil {
-		items, err := mediax.ValidateAttachments(r.Context(), s.storage, "profile", claims.UserID,
-			[]mediax.AttachmentInput{*body.Attachment}, 1)
-		if err != nil {
-			httpx.Error(w, 400, err.Error())
-			return
-		}
-		if len(items) != 1 || items[0].Kind != "image" {
-			httpx.Error(w, 400, "channel avatar must be an image")
-			return
-		}
-		ref = items[0].StorageRef
 	}
 	tx, err := s.db.Begin(r.Context())
 	if err != nil {
@@ -170,14 +163,19 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
-	tag, err := tx.Exec(r.Context(), `UPDATE group_channels
-    SET avatar_ref=$1 WHERE conversation_id=$2 AND id=$3 AND deleted_at IS NULL`, ref, groupID, channelID)
+	ref, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Attachment, "channel avatar")
 	if err != nil {
-		httpx.Error(w, 500, "cannot update channel image")
+		profileImageError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	var private bool
+	err = tx.QueryRow(r.Context(), `UPDATE group_channels SET avatar_ref=$1 WHERE conversation_id=$2 AND id=$3 AND chat_channel_visible($2,$3,$4) RETURNING private`, ref, groupID, channelID, claims.UserID).Scan(&private)
+	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "channel not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot update channel image")
 		return
 	}
 	if err := writeGroupAudit(r.Context(), tx, groupID, claims.UserID, "channel.avatar.updated", nil,
@@ -191,9 +189,13 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	url := ""
 	if ref != "" && s.storage != nil && s.storage.Configured() {
-		url, _ = s.storage.SignedGetURL(ref, time.Hour)
+		if private {
+			url = s.channelAvatarTicket(channelID, claims.UserID)
+		} else {
+			url, _ = s.storage.SignedGetURL(ref, time.Hour)
+		}
 	}
-	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), groupID),
+	s.publishConversationEvent(r.Context(), s.channelRecipients(r.Context(), groupID, channelID, s.memberIDs(r.Context(), groupID)),
 		realtimeEvent{Type: "conversation.updated", ConversationID: groupID})
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, 200, map[string]any{

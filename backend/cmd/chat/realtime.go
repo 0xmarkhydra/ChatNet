@@ -20,11 +20,14 @@ type realtimeEvent struct {
 	Type              string        `json:"type"`
 	ConversationID    int64         `json:"conversationId"`
 	Message           *message      `json:"message,omitempty"`
+	MessageID         int64         `json:"messageId,omitempty"`
 	Conversation      *conversation `json:"conversation,omitempty"`
 	ReaderID          int64         `json:"readerId,omitempty"`
 	LastReadMessageID int64         `json:"lastReadMessageId,omitempty"`
 	SenderID          int64         `json:"senderId,omitempty"`
 	DisplayName       string        `json:"displayName,omitempty"`
+	Activity          string        `json:"activity,omitempty"`
+	ChannelID         int64         `json:"channelId,omitempty"`
 }
 
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +88,25 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal([]byte(item.Payload), &event) != nil {
 				continue
 			}
+			channelID := event.ChannelID
+			if event.Message != nil {
+				channelID = event.Message.ChannelID
+			} else if event.MessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.MessageID)
+				if !ok {
+					continue
+				}
+			} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.LastReadMessageID)
+				if !ok {
+					continue
+				}
+			}
+			if channelID > 0 && !s.groupChannelVisible(r.Context(), event.ConversationID, channelID, claims.UserID) {
+				continue
+			}
 			actorID := int64(0)
 			if event.Message != nil {
 				actorID = event.Message.SenderID
@@ -142,6 +164,23 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	channelID := event.ChannelID
+	if event.Message != nil {
+		channelID = event.Message.ChannelID
+	} else if event.MessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.MessageID)
+		if !ok {
+			return
+		}
+	} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.LastReadMessageID)
+		if !ok {
+			return
+		}
+	}
+	userIDs = s.channelRecipients(ctx, event.ConversationID, channelID, userIDs)
 	actorID := int64(0)
 	if event.Message != nil {
 		actorID = event.Message.SenderID

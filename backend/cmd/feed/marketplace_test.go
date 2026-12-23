@@ -48,6 +48,7 @@ func TestMarketplaceEndpointsRequireAuthentication(t *testing.T) {
 		{"DELETE", "/api/marketplace/cart/1"},
 		{"POST", "/api/marketplace/orders"},
 		{"GET", "/api/marketplace/orders"},
+		{"GET", "/api/marketplace/orders/seller"}, {"GET", "/api/marketplace/orders/1"}, {"PUT", "/api/marketplace/orders/1/status"},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		res := httptest.NewRecorder()
@@ -59,7 +60,7 @@ func TestMarketplaceEndpointsRequireAuthentication(t *testing.T) {
 }
 
 func TestPaymentRemainsUnconfigured(t *testing.T) {
-	if payment := marketPaymentPending; payment != "awaiting_payment_configuration" {
+	if marketOrderPending != "pending_confirmation" || validOrderAction("paid") || validOrderAction("awaiting_payment_configuration") {
 		t.Fatal("payment unexpectedly enabled")
 	}
 }

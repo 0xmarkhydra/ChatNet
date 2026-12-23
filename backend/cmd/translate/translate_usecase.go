@@ -10,12 +10,18 @@ import (
 	"time"
 
 	"chatnet/internal/languagecatalog"
+	"github.com/google/uuid"
 )
 
 type translateInput struct {
 	Text      string `json:"text"`
 	Target    string `json:"target"`
 	MessageID int64  `json:"messageId,omitempty"`
+	// Automatic marks a translation the client requested because the
+	// conversation's automatic translation setting is on.
+	Automatic bool `json:"automatic,omitempty"`
+	// HistoryID saves a manually entered translation to the user's history.
+	HistoryID string `json:"historyId,omitempty"`
 }
 
 type translationProviderInfo struct {
@@ -33,9 +39,32 @@ type translationProvider interface {
 	complete(context.Context, string, string, int) (text, style string, err error)
 }
 
+// memberMessage is a message the viewer may read, with any stored
+// translation. Expiring and private-channel messages are never cached in Redis.
+type memberMessage struct {
+	text, stored string
+	expiresAt    *time.Time
+	private      bool
+}
+
+func (m memberMessage) expired(now time.Time) bool {
+	return m.expiresAt != nil && !now.Before(*m.expiresAt)
+}
+
 type translationMessages interface {
-	memberMessage(ctx context.Context, messageID, userID int64, target string) (text, stored string, err error)
-	saveMessageTranslation(ctx context.Context, messageID int64, target, translated string) error
+	memberMessage(ctx context.Context, messageID, userID int64, target string) (memberMessage, error)
+	// saveMessageTranslation returns errMessageExpired when the message is no
+	// longer visible to viewer.
+	saveMessageTranslation(ctx context.Context, messageID int64, target, translated string, viewer int64) error
+	// automaticTarget reports whether automatic translation is on for viewer
+	// in the message's conversation, and into which language.
+	automaticTarget(ctx context.Context, messageID, viewer int64) (enabled bool, target string, err error)
+}
+
+// translationHistory stores manually entered translations per user.
+type translationHistory interface {
+	lookup(ctx context.Context, userID int64, id uuid.UUID, text, target string) (string, bool, error)
+	save(ctx context.Context, userID int64, id uuid.UUID, text, target, translated string) (string, error)
 }
 
 type translationCache interface {
@@ -53,6 +82,8 @@ type translationUseCase struct {
 	messages translationMessages
 	cache    translationCache
 	quota    translationQuota
+	history  translationHistory
+	now      func() time.Time
 }
 
 type translationResult struct {
@@ -69,6 +100,13 @@ var (
 	errTranslationRateLimited   = errors.New("too many translations; try again later")
 	errProviderRateLimited      = errors.New("AI provider is limiting requests; try again later")
 	errTranslationQuotaDown     = errors.New("cannot check translation limit")
+	errHistoryUsage             = errors.New("historyId is for manually entered translation only")
+	errAutomaticNeedsMessage    = errors.New("messageId required for automatic translation")
+	errAutomaticMessageNotFound = errors.New("message not found")
+	errAutomaticTranslationOff  = errors.New("automatic translation disabled or settings changed")
+	errMessageExpired           = errors.New("message expired")
+	errMessageVisibility        = errors.New("cannot verify message visibility")
+	errHistoryUnavailable       = errors.New("translation history unavailable")
 )
 
 // providerRateLimited reports whether the AI provider answered HTTP 429.
@@ -85,18 +123,60 @@ func (u translationUseCase) translate(ctx context.Context, userID int64, input t
 	if !languagecatalog.Valid(target) {
 		return translationResult{}, errUnsupportedTarget
 	}
+	now := time.Now
+	if u.now != nil {
+		now = u.now
+	}
+
+	var historyID uuid.UUID
+	if input.HistoryID != "" {
+		id, err := uuid.Parse(input.HistoryID)
+		if err != nil || id == uuid.Nil || input.MessageID != 0 || input.Automatic || u.history == nil {
+			return translationResult{}, errHistoryUsage
+		}
+		historyID = id
+	}
+	// Automatic translation is re-checked at every step that can return text,
+	// so turning it off or changing the language stops pending requests.
+	automatic := func() error {
+		if !input.Automatic {
+			return nil
+		}
+		enabled, selected, err := u.messages.automaticTarget(ctx, input.MessageID, userID)
+		if err != nil {
+			return errAutomaticMessageNotFound
+		}
+		if !enabled || selected != target {
+			return errAutomaticTranslationOff
+		}
+		return nil
+	}
+	if input.Automatic && input.MessageID <= 0 {
+		return translationResult{}, errAutomaticNeedsMessage
+	}
+	if err := automatic(); err != nil {
+		return translationResult{}, err
+	}
 
 	provider := u.provider.info()
 	result := translationResult{provider: provider.name, model: provider.model}
 	text := strings.TrimSpace(input.Text)
+	var message memberMessage
 	if input.MessageID > 0 {
-		message, stored, err := u.messages.memberMessage(ctx, input.MessageID, userID, target)
+		var err error
+		message, err = u.messages.memberMessage(ctx, input.MessageID, userID, target)
 		if err != nil {
 			return translationResult{}, errMessageNotFound
 		}
-		text = message
-		if strings.TrimSpace(stored) != "" {
-			result.text, result.cache = stored, "thread"
+		if message.expired(now()) {
+			return translationResult{}, errMessageExpired
+		}
+		text = message.text
+		if strings.TrimSpace(message.stored) != "" {
+			if err := automatic(); err != nil {
+				return translationResult{}, err
+			}
+			result.text, result.cache = message.stored, "thread"
 			return result, nil
 		}
 	}
@@ -104,21 +184,42 @@ func (u translationUseCase) translate(ctx context.Context, userID int64, input t
 	if text == "" || len(text) > 8000 {
 		return translationResult{}, errInvalidText
 	}
+	if historyID != uuid.Nil {
+		value, found, err := u.history.lookup(ctx, userID, historyID, text, target)
+		if err != nil {
+			return translationResult{}, historyFailure(err)
+		}
+		if found {
+			result.text, result.cache = value, "history"
+			return result, nil
+		}
+	}
 	if !provider.configured {
 		return translationResult{}, errTranslationNotConfigured
 	}
 
+	// Text that can disappear (expiring, private channel or private history)
+	// stays out of the shared cache.
+	shareable := message.expiresAt == nil && !message.private && historyID == uuid.Nil
 	key := provider.cacheKey(text, target)
-	if u.cache != nil {
+	if u.cache != nil && shareable {
 		if cached, err := u.cache.get(ctx, key); err == nil && cached != "" {
+			if err := automatic(); err != nil {
+				return translationResult{}, err
+			}
 			if input.MessageID > 0 {
-				_ = u.messages.saveMessageTranslation(ctx, input.MessageID, target, cached)
+				if err := u.messages.saveMessageTranslation(ctx, input.MessageID, target, cached, userID); errors.Is(err, errMessageExpired) {
+					return translationResult{}, errMessageExpired
+				}
 			}
 			result.text, result.cache = cached, "hit"
 			return result, nil
 		}
 	}
 
+	if err := automatic(); err != nil {
+		return translationResult{}, err
+	}
 	if u.quota != nil {
 		allowed, err := u.quota.allow(ctx, userID)
 		if err != nil {
@@ -131,24 +232,50 @@ func (u translationUseCase) translate(ctx context.Context, userID int64, input t
 
 	translated, style, err := completeTranslation(ctx, u.provider, text, target)
 	if err != nil {
-		log.Printf("translate error provider=%s model=%s style=%s: %v", provider.name, provider.model, provider.style, err)
+		// The provider error can echo the source text, so it is not logged.
+		log.Printf("translate error provider=%s model=%s style=%s", provider.name, provider.model, provider.style)
 		if providerRateLimited(err) {
 			return translationResult{}, errProviderRateLimited
 		}
 		return translationResult{}, errTranslationProvider
 	}
 
-	if u.cache != nil {
+	if message.expired(now()) {
+		return translationResult{}, errMessageExpired
+	}
+	if err := automatic(); err != nil {
+		return translationResult{}, err
+	}
+	if u.cache != nil && shareable {
 		_ = u.cache.set(ctx, key, translated, 24*time.Hour)
 	}
 	if input.MessageID > 0 {
-		if err := u.messages.saveMessageTranslation(ctx, input.MessageID, target, translated); err != nil {
+		if err := u.messages.saveMessageTranslation(ctx, input.MessageID, target, translated, userID); err != nil {
+			if errors.Is(err, errMessageExpired) {
+				return translationResult{}, errMessageExpired
+			}
+			if !shareable {
+				return translationResult{}, errMessageVisibility
+			}
 			log.Printf("save message translation failed message=%d target=%s: %v", input.MessageID, target, err)
+		}
+	}
+	if historyID != uuid.Nil {
+		translated, err = u.history.save(ctx, userID, historyID, text, target, translated)
+		if err != nil {
+			return translationResult{}, historyFailure(err)
 		}
 	}
 
 	result.text, result.style, result.cache = translated, style, "miss"
 	return result, nil
+}
+
+func historyFailure(err error) error {
+	if errors.Is(err, errHistoryConflict) {
+		return errHistoryConflict
+	}
+	return errHistoryUnavailable
 }
 
 func completeTranslation(ctx context.Context, provider translationProvider, text, target string) (string, string, error) {

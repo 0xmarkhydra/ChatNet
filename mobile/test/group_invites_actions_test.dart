@@ -139,7 +139,10 @@ void main() {
 
     await tester.tap(find.text('7 ngày'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('group-invite-create')));
+    final create = find.byKey(const ValueKey('group-invite-create'));
+    await tester.ensureVisible(create);
+    await tester.pumpAndSettle();
+    await tester.tap(create);
     await tester.pumpAndSettle();
     expect(api.bodies[api.calls.indexOf('POST /api/conversations/7/invites')], {
       'expiresInHours': 168,
@@ -147,7 +150,10 @@ void main() {
     });
     final url = find.byKey(const ValueKey('group-invite-created-url'));
     expect(url, findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('group-invite-copy')));
+    final copy = find.byKey(const ValueKey('group-invite-copy'));
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
     await tester.pumpAndSettle();
     expect(copied.single, contains('groupInvite=abc123'));
 

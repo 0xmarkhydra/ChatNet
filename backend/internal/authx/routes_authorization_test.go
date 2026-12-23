@@ -17,6 +17,7 @@ import (
 // Resource-level authorization still needs handler integration tests.
 func TestRegisteredSessionRoutesRejectInvalidCredentials(t *testing.T) {
 	exceptions := map[string]bool{
+		"feed:GET /api/stories/{id}/media":            true, // Viewer-scoped signed media ticket; DB visibility checked per request.
 		"chat:GET /api/media/chat/{id}":               true, // Signed media ticket.
 		"chat:GET /api/users/{username}/avatar":       true, // Public profile asset.
 		"chat:GET /api/users/{username}/cover":        true, // Public profile asset.

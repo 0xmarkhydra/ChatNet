@@ -3,19 +3,21 @@ package main
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var (
-	errCallAlreadyActive   = errors.New("conversation already has an active call")
-	errCallInviteFailed    = errors.New("cannot invite call participants")
-	errJoinPrivacyCheck    = errors.New("cannot verify call privacy")
-	errJoinNotAllowed      = errors.New("not allowed to join this call")
-	errJoinBlockedConflict = errors.New("blocked participants cannot join the same call")
-	errJoinFailed          = errors.New("cannot join call")
+	errCallAlreadyActive      = errors.New("conversation already has an active call")
+	errCallInviteFailed       = errors.New("cannot invite call participants")
+	errJoinPrivacyCheck       = errors.New("cannot verify call privacy")
+	errJoinNotAllowed         = errors.New("not allowed to join this call")
+	errJoinBlockedConflict    = errors.New("blocked participants cannot join the same call")
+	errJoinFailed             = errors.New("cannot join call")
+	errCallCapacityCheck      = errors.New("cannot check call capacity")
+	errCallFull               = errors.New("call participant limit reached")
+	errCallConsentUnavailable = errors.New("call consent unavailable")
 )
 
 // callInvite is one row of call_participants written when a call starts.
@@ -55,24 +57,30 @@ func (c callLifecycleStore) create(ctx context.Context, call callSession, invite
 	if err != nil {
 		return call, err
 	}
+	// One statement for every invite keeps large group calls to a single round trip.
+	userIDs := make([]int64, 0, len(invites))
+	roles := make([]string, 0, len(invites))
+	joined := make([]bool, 0, len(invites))
 	for _, invite := range invites {
-		var joinedAt any
-		if invite.Joined {
-			joinedAt = time.Now()
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
-			VALUES($1,$2,$3,$4,NULL,NULL)`, call.ID, invite.UserID, invite.Role, joinedAt); err != nil {
-			return call, errCallInviteFailed
-		}
+		userIDs = append(userIDs, invite.UserID)
+		roles = append(roles, invite.Role)
+		joined = append(joined, invite.Joined)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
+		SELECT $1,m.user_id,m.role,CASE WHEN m.joined THEN NOW() END,NULL,NULL
+		FROM unnest($2::bigint[],$3::text[],$4::boolean[]) AS m(user_id,role,joined)`,
+		call.ID, userIDs, roles, joined); err != nil {
+		return call, errCallInviteFailed
 	}
 	return call, tx.Commit(ctx)
 }
 
 // join marks the participant joined under a per-call advisory lock, so two
-// blocked users can never be admitted to the same LiveKit room at once, even
-// across service instances.
-func (c callLifecycleStore) join(ctx context.Context, callID string, userID int64) error {
+// blocked users can never be admitted to the same LiveKit room at once and the
+// last slot cannot be taken twice, even across service instances. admit runs
+// under the lock once every check has passed, before the row is updated.
+func (c callLifecycleStore) join(ctx context.Context, callID string, userID int64, admit func(context.Context) error) error {
 	tx, err := c.db.Begin(ctx)
 	if err != nil {
 		return errJoinPrivacyCheck
@@ -112,6 +120,22 @@ func (c callLifecycleStore) join(ctx context.Context, callID string, userID int6
 	}
 	if conflict {
 		return errJoinBlockedConflict
+	}
+	// Rejoining an existing active identity does not consume another slot.
+	var others int
+	err = tx.QueryRow(ctx, `SELECT COUNT(*) FROM call_participants
+		WHERE call_id=$1 AND user_id<>$2 AND joined_at IS NOT NULL
+		AND left_at IS NULL AND declined_at IS NULL`, callID, userID).Scan(&others)
+	if err != nil {
+		return errCallCapacityCheck
+	}
+	if others >= maxCallParticipants {
+		return errCallFull
+	}
+	if admit != nil {
+		if err := admit(ctx); err != nil {
+			return err
+		}
 	}
 	tag, err := tx.Exec(ctx, `
         UPDATE call_participants SET joined_at=COALESCE(joined_at,NOW()),left_at=NULL

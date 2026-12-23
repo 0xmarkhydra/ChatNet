@@ -255,7 +255,7 @@ func (s *server) setChatLockPIN(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	// Lock the account even before a PIN row exists; serialize setup/recovery.
 	var passwordHash string
-	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR NO KEY UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
 		return
 	}
@@ -328,7 +328,7 @@ func (s *server) deleteChatLockPIN(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var passwordHash string
-	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR NO KEY UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
 		return
 	}

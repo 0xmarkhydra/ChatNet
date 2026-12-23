@@ -5,6 +5,9 @@ import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 
 /// FD-09: Social events & RSVP synced with `/api/feed/events`.
 class SocialEventsScreen extends StatefulWidget {
@@ -199,67 +202,24 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: SkyAppBar(
+        title: tr(context, 'events.title'),
+        scene: SkyScene.feed,
+        actions: [
+          IconButton(
+            key: const ValueKey('events-create-btn'),
+            tooltip: tr(context, 'events.createTitle'),
+            onPressed: _createEvent,
+            icon: const AppIcon(LucideIcons.plus),
+          ),
+        ],
+      ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SocoTokens.space2,
-                vertical: SocoTokens.space1,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant),
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, 'common.back'),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : theme.scaffoldBackgroundColor,
-                      foregroundColor: colors.onSurface,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-                  ),
-                  const SizedBox(width: SocoTokens.space2),
-                  Expanded(
-                    child: Text(
-                      tr(context, 'events.title'),
-                      style: TextStyle(
-                        fontSize: SocoTokens.subtitle,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('events-create-btn'),
-                    tooltip: tr(context, 'events.createTitle'),
-                    onPressed: _createEvent,
-                    style: IconButton.styleFrom(
-                      backgroundColor: dark
-                          ? colors.surfaceContainer
-                          : SocoTokens.accentSoft,
-                      foregroundColor: dark ? colors.secondary : colors.primary,
-                      minimumSize: const Size.square(SocoTokens.touch),
-                      shape: const CircleBorder(),
-                    ),
-                    icon: const AppIcon(LucideIcons.plus, size: 18),
-                  ),
-                ],
-              ),
-            ),
             Expanded(
               child: _loading
                   ? const SocoInboxSkeletonList(count: 3)
@@ -292,11 +252,11 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                           key: ValueKey('social-event-${ev['id']}'),
                           padding: const EdgeInsets.all(SocoTokens.space4),
                           decoration: BoxDecoration(
-                            color: colors.surface,
+                            color: context.sovo.surface,
                             borderRadius: BorderRadius.circular(
                               SocoTokens.radiusLg,
                             ),
-                            border: Border.all(color: colors.outlineVariant),
+                            border: Border.all(color: context.sovo.line),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -305,19 +265,31 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                 ev['title']?.toString() ?? '',
                                 style: TextStyle(
                                   fontSize: SocoTokens.subtitle,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: colors.onSurface,
                                 ),
                               ),
                               if ((ev['location']?.toString() ?? '')
                                   .isNotEmpty) ...[
                                 const SizedBox(height: 4),
-                                Text(
-                                  ev['location'].toString(),
-                                  style: TextStyle(
-                                    fontSize: SocoTokens.caption,
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                                Row(
+                                  children: [
+                                    AppIcon(
+                                      LucideIcons.mapPin,
+                                      size: SocoTokens.iconSm,
+                                      color: context.sovo.accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        ev['location'].toString(),
+                                        style: TextStyle(
+                                          fontSize: SocoTokens.caption,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                               if ((ev['description']?.toString() ?? '')

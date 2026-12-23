@@ -163,7 +163,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                         attachment: widget.items[index],
                         fit: fit,
                         errorBuilder: (_, _, _) =>
-                            const Icon(Icons.broken_image_outlined),
+                            const AppIcon(LucideIcons.imageOff),
                       );
                     }
                     return const SizedBox(
@@ -247,7 +247,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                           '${index + 1}/${items.length}',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -427,8 +427,8 @@ class FeedImageViewerState extends State<FeedImageViewer>
                           attachment: widget.images[_index],
                           key: ValueKey('feed-gallery-image-$_index'),
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.broken_image_outlined,
+                          errorBuilder: (_, _, _) => const AppIcon(
+                            LucideIcons.imageOff,
                             color: Colors.white70,
                             size: 64,
                           ),

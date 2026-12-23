@@ -165,7 +165,7 @@ class _TripBanner extends StatelessWidget {
                       style: _tripText(
                         context,
                         22,
-                        FontWeight.w800,
+                        FontWeight.w700,
                         color: Colors.white,
                       ),
                     ),
@@ -622,7 +622,7 @@ extension _TripListViews on _TravelListState {
                               style: _tripText(
                                 context,
                                 13,
-                                FontWeight.w800,
+                                FontWeight.w700,
                                 color: isToday ? Colors.white : s.text,
                               ),
                             ),
@@ -722,7 +722,7 @@ extension _TripListViews on _TravelListState {
                                           style: _tripText(
                                             context,
                                             15,
-                                            FontWeight.w800,
+                                            FontWeight.w700,
                                           ),
                                         ),
                                         if (day.isNotEmpty &&
@@ -789,7 +789,7 @@ extension _TripListViews on _TravelListState {
         ),
         _TripFooter(
           label: tr(context, 'profile.travelAddStop'),
-          icon: Icons.add,
+          icon: LucideIcons.plus,
           onPressed: writing ? null : () => _edit(),
         ),
       ],
@@ -1282,7 +1282,7 @@ class _TripDetailState extends State<_TripDetail> {
                         style: _tripText(
                           context,
                           24,
-                          FontWeight.w800,
+                          FontWeight.w700,
                           color: Colors.white,
                         ),
                       ),

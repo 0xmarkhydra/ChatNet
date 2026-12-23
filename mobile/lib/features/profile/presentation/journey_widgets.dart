@@ -152,7 +152,7 @@ class JourneyStatusChip extends StatelessWidget {
           label,
           maxLines: 1,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: strong ? s.onPrimarySoft : s.text2,
           ),
@@ -195,7 +195,7 @@ class JourneyStatTile extends StatelessWidget {
                   value,
                   style: TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     letterSpacing: -.4,
                     color: s.text,
                   ),

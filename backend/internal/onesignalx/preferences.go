@@ -122,7 +122,7 @@ func privateNotification(n Notification) Notification {
 			data[key] = value
 		}
 	}
-	return Notification{Title: "ChatNet", Body: "Bạn có thông báo mới.", URL: n.URL, Data: data}
+	return Notification{Title: "ChatNet", Body: "Bạn có thông báo mới.", URL: n.URL, Data: data, Silent: n.Silent}
 }
 
 // SendForUsers applies account-level preferences at delivery time, after the caller's
@@ -170,5 +170,5 @@ func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int
 	rows.Close()
 	return errors.Join(c.SendToSubscriptions(ctx, preview, n),
 		c.SendToSubscriptions(ctx, hidden, privateNotification(n)),
-		c.SendToSubscriptions(ctx, locked, Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới"}))
+		c.SendToSubscriptions(ctx, locked, Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới", Silent: n.Silent}))
 }

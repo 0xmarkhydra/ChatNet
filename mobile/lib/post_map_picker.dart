@@ -1,3 +1,5 @@
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -19,6 +21,9 @@ class _PostMapPicker extends StatefulWidget {
 }
 
 class _PostMapPickerState extends State<_PostMapPicker> {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   final controller = MapController();
   late final TextEditingController name;
   LatLng? selected;
@@ -64,10 +69,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => error =
-              'Không lấy được vị trí hiện tại. Bạn vẫn có thể chọn trên bản đồ.',
-        );
+        setState(() => error = _t('ui.couldNotGetYourLocationYou'));
       }
     } finally {
       if (mounted) setState(() => locating = false);
@@ -78,7 +80,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
   Widget build(BuildContext context) {
     final point = selected;
     return AlertDialog(
-      title: const Text('Chọn vị trí trên bản đồ'),
+      title: Text(_t('feedx.pickOnMap')),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(
         width: 480,
@@ -87,9 +89,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Di chuyển bản đồ và chạm để ghim. Không cần bật GPS.',
-              ),
+              Text(_t('ui.moveTheMapAndTapTo')),
               const SizedBox(height: 8),
               SizedBox(
                 height: 280,
@@ -120,8 +120,8 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                                 point: point,
                                 width: 42,
                                 height: 42,
-                                child: const Icon(
-                                  Icons.location_on,
+                                child: const AppIcon(
+                                  LucideIcons.mapPin,
                                   size: 38,
                                   color: Color(0xFF2464BA),
                                 ),
@@ -135,7 +135,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                             color: Colors.white,
                             child: Text(
                               '© OpenStreetMap contributors',
-                              style: TextStyle(fontSize: 10),
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                         ),
@@ -148,9 +148,9 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                         color: Colors.white,
                         shape: const CircleBorder(),
                         child: IconButton(
-                          tooltip: 'Về vị trí của tôi',
+                          tooltip: _t('explore.home'),
                           onPressed: locating ? null : locate,
-                          icon: const Icon(Icons.my_location),
+                          icon: const AppIcon(LucideIcons.locateFixed),
                         ),
                       ),
                     ),
@@ -166,11 +166,11 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                 controller: name,
                 enabled: point != null,
                 maxLength: 120,
-                decoration: const InputDecoration(
-                  labelText: 'Tên địa điểm (không bắt buộc)',
+                decoration: InputDecoration(
+                  labelText: _t('ui.placeNameOptional'),
                 ),
               ),
-              const Text('Chỉ người có quyền xem bài viết mới thấy vị trí.'),
+              Text(_t('ui.onlyPeopleWhoCanSeeThe')),
             ],
           ),
         ),
@@ -178,11 +178,11 @@ class _PostMapPickerState extends State<_PostMapPicker> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Hủy'),
+          child: Text(_t('common.cancel')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, ''),
-          child: const Text('Xóa'),
+          child: Text(_t('ui.delete')),
         ),
         FilledButton(
           onPressed: point == null
@@ -193,7 +193,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                     MapCheckIn(name.text, point.latitude, point.longitude),
                   ),
                 ),
-          child: const Text('Xác nhận'),
+          child: Text(_t('settings.accent.previewButton')),
         ),
       ],
     );

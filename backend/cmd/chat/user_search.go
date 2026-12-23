@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"chatnet/internal/searchx"
 )
@@ -88,6 +89,14 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 			"reason":       reason,
 		})
 	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	if !s.addMutualFriendCounts(w, r, claims.UserID, items) {
+		return
+	}
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -147,5 +156,33 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "cannot load people")
+		return
+	}
+	rows.Close()
+	if !s.addMutualFriendCounts(w, r, claims.UserID, items) {
+		return
+	}
 	httpx.JSON(w, http.StatusOK, items)
+}
+
+// addMutualFriendCounts adds mutualFriendsCount to each listed person, in one
+// query for the page. It answers 503 and false when the count is unavailable.
+func (s *server) addMutualFriendCounts(w http.ResponseWriter, r *http.Request, viewerID int64, items []map[string]any) bool {
+	page := make([]int64, 0, len(items))
+	for _, item := range items {
+		page = append(page, item["id"].(int64))
+	}
+	counts, err := database.MutualFriendsCounts(r.Context(), s.db, viewerID, page)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load mutual friends")
+		return false
+	}
+	for _, item := range items {
+		if n := counts[item["id"].(int64)]; n != nil {
+			item["mutualFriendsCount"] = *n
+		}
+	}
+	return true
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -23,45 +24,50 @@ type server struct {
 	jwtSecret string
 	push      *onesignalx.Client
 	storage   *objectstore.Client
+	// Tests can exercise the disabled state; production enables with verified forwarding.
+	messageExpiryEnabled bool
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatalf("chat schema migration: %v", err)
+		return fmt.Errorf("chat schema migration: %w", err)
 	}
 	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
-		log.Fatalf("chat scheduled messages migration: %v", err)
+		return fmt.Errorf("chat scheduled messages migration: %w", err)
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
 	s := &server{
-		db:        db,
-		redis:     rdb,
-		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
-		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
-		storage:   objectstore.NewFromEnv(),
+		db:                   db,
+		redis:                rdb,
+		jwtSecret:            config.Env("JWT_SECRET", "dev-secret-change-me"),
+		push:                 onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
+		storage:              objectstore.NewFromEnv(),
+		messageExpiryEnabled: true,
 	}
 	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
-		log.Fatalf("jwt rotation: %v", err)
+		return fmt.Errorf("jwt rotation: %w", err)
 	}
-	go s.expireNearby(ctx)
-	go s.cleanupOrphanChatMedia(ctx)
-	go s.runScheduledMessages(ctx)
-	go s.runGroupReminders(ctx)
 	port := config.Env("PORT", "8082")
 	log.Printf("chat service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, s.routes()))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
@@ -75,6 +81,10 @@ func (s *server) routes() *http.ServeMux {
 	s.registerChatLock(mux)
 	s.registerSavedPlaces(mux)
 	s.registerTyping(mux)
+	s.registerLocations(mux)
+	s.registerContactCards(mux)
+	s.registerTripCards(mux)
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
 	})
@@ -113,6 +123,10 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/friends/{id}", session(s.removeFriendConnection))
 	mux.Handle("GET /api/privacy", session(s.getPrivacy))
 	mux.Handle("PUT /api/privacy", session(s.updatePrivacy))
+	s.registerUserFollows(mux)
+	s.registerTrustedContacts(mux)
+	s.registerTrustedLocations(mux)
+	s.registerSafetyAlerts(mux)
 	mux.Handle("GET /api/users/blocked", session(s.listBlockedUsers))
 	mux.Handle("POST /api/users/{id}/block", session(s.blockUser))
 	mux.Handle("DELETE /api/users/{id}/block", session(s.unblockUser))
@@ -129,6 +143,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/conversation-categories/{categoryId}", session(s.deleteCategory))
 	mux.Handle("PUT /api/conversations/{id}/category", session(s.assignCategory))
 	mux.Handle("GET /api/link-preview", session(s.getLinkPreview))
+	s.registerSavedMessages(mux)
 	mux.Handle("GET /api/conversations", session(s.listConversations))
 	mux.Handle("PUT /api/conversations/{id}/archive", session(s.setConversationArchive))
 	mux.Handle("DELETE /api/conversations/{id}/archive", session(s.setConversationArchive))
@@ -145,6 +160,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/groups/{id}/join", session(s.joinPublicCommunity))
 	mux.Handle("GET /api/conversations/{id}/community", session(s.getCommunityProfile))
 	mux.Handle("PATCH /api/conversations/{id}/community", session(s.patchCommunityProfile))
+	mux.Handle("GET /api/conversations/{id}/translation-settings", session(s.conversationTranslationSettings))
+	mux.Handle("PUT /api/conversations/{id}/translation-settings", session(s.conversationTranslationSettings))
 	mux.Handle("GET /api/conversations/{id}/notification-settings", session(s.getGroupNotificationPreferences))
 	mux.Handle("PUT /api/conversations/{id}/notification-settings", session(s.putGroupNotificationPreferences))
 	mux.Handle("GET /api/conversations/{id}/avatar", session(s.groupAvatarCapability))
@@ -154,6 +171,9 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/conversations/{id}/channels", session(s.createGroupChannel))
 	mux.Handle("PATCH /api/conversations/{id}/channels/{channelId}", session(s.updateGroupChannel))
 	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}", session(s.deleteGroupChannel))
+	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/members", session(s.listPrivateChannelMembers))
+	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/members/{userId}", session(s.changePrivateChannelMember))
+	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}", session(s.changePrivateChannelMember))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/notifications", session(s.getChannelNotifications))
 	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/notifications", session(s.putChannelNotifications))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/avatar", session(s.channelAvatarCapability))
@@ -175,9 +195,12 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/conversations/{id}/messages", session(s.listMessages))
 	mux.Handle("DELETE /api/conversations/{id}/history", session(s.clearConversationHistory))
 	mux.Handle("GET /api/conversations/{id}/shared", session(s.listSharedContent))
+	mux.Handle("GET /api/conversations/{id}/shared/stats", session(s.sharedContentStats))
 	mux.Handle("POST /api/conversations/{id}/messages", session(s.createMessage))
 	mux.Handle("PATCH /api/messages/{id}", session(s.editMessage))
 	mux.Handle("DELETE /api/messages/{id}", session(s.deleteMessage))
+	mux.Handle("POST /api/conversations/{id}/report", session(s.reportGroup))
+	mux.Handle("POST /api/messages/{id}/report", session(s.reportMessage))
 	mux.Handle("POST /api/messages/{id}/reactions", session(s.toggleMessageReaction))
 	mux.Handle("GET /api/messages/{id}/reactions", session(s.listMessageReactionUsers))
 	mux.Handle("PUT /api/messages/{id}/pin", session(s.setMessagePin))
