@@ -2,6 +2,7 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'profile.passportBrand': 'SOVO PASSPORT',
     'chat.closeConversationInfo': 'Đóng thông tin hội thoại',
     'chat.manageConversation': 'Quản lý hội thoại',
     'chat.membersManagement': 'Thành viên và quản lý nhóm',
@@ -1358,6 +1359,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Bỏ khỏi bộ sưu tập',
   },
   'en': {
+    'profile.passportBrand': 'SOVO PASSPORT',
     'chat.closeConversationInfo': 'Close chat info',
     'chat.manageConversation': 'Manage chat',
     'chat.membersManagement': 'Members and group management',
@@ -2709,6 +2711,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Remove from collection',
   },
   'zh': {
+    'profile.passportBrand': 'SOVO 护照',
     'chat.closeConversationInfo': '关闭会话信息',
     'chat.manageConversation': '管理会话',
     'chat.membersManagement': '成员与群组管理',
@@ -3898,6 +3901,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'profile.passportBrand': 'SOVO パスポート',
     'chat.closeConversationInfo': '会話情報を閉じる',
     'chat.manageConversation': '会話を管理',
     'chat.membersManagement': 'メンバーとグループ管理',
@@ -5092,6 +5096,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'profile.passportBrand': 'SOVO 여권',
     'chat.closeConversationInfo': '대화 정보 닫기',
     'chat.manageConversation': '대화 관리',
     'chat.membersManagement': '멤버 및 그룹 관리',

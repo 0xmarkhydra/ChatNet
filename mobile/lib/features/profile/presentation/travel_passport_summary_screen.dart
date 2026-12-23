@@ -9,7 +9,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
-import '../../travel/presentation/travel_hub_screen.dart';
+import '../../travel/travel.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/travel_badge_level.dart';
 import 'screens/travel_badges_screen.dart';
@@ -292,7 +292,7 @@ class _TravelPassportSummaryScreenState
                         Expanded(
                           child: Text(
                             asset == null
-                                ? 'SOVO PASSPORT'
+                                ? tr(context, 'profile.passportBrand')
                                 : 'SOVO PASSPORT · ${theme.name.toUpperCase()}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1066,8 +1066,8 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'SOVO PASSPORT',
+                      Text(
+                        tr(context, 'profile.passportBrand'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
