@@ -19,11 +19,13 @@ class AuthScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.onAuthenticated,
     required this.onDemo,
+    this.reauthenticationRequired = false,
   });
 
   final Api api;
   final VoidCallback onAuthenticated;
   final VoidCallback onDemo;
+  final bool reauthenticationRequired;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -1438,6 +1440,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               parent: ClampingScrollPhysics(),
                             ),
                             slivers: [
+                              if (widget.reauthenticationRequired)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      16,
+                                      20,
+                                      0,
+                                    ),
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      child: message(
+                                        tr('sessionRevoked'),
+                                        alert: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding: EdgeInsets.fromLTRB(
