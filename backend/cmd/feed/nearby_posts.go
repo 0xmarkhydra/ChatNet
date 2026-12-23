@@ -98,7 +98,7 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
  p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0),
  EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),
  p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),
- p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,d.meters,`+postPlaceSQL+`
+ p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,d.meters,`+postPlaceSQL+`
  FROM distances d JOIN posts p ON p.id=d.id JOIN users u ON u.id=d.user_id LEFT JOIN places l ON l.id=p.place_id
  WHERE d.meters <= $4::double precision*1000
  AND (d.meters > $5::bigint OR (d.meters=$5 AND d.id<$6::bigint))
@@ -118,7 +118,7 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		var p nearbyPost
 		if err := rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
 			&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &p.originalID, &p.Saved,
-			&p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.DistanceMeters, &p.Place); err != nil {
+			&p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.DistanceMeters, &p.Place); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "nearby posts unavailable")
 			return
 		}

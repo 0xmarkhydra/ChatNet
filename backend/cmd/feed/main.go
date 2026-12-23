@@ -42,6 +42,7 @@ type comment struct {
 }
 
 type post struct {
+	CommentsEnabled     bool                `json:"commentsEnabled"`
 	viewerFriend        bool                // Internal ranking signal; never exposed in JSON.
 	Place               *placeLabel         `json:"place,omitempty"`
 	RecommendationOrder int64               `json:"recommendationOrder,omitempty"`
@@ -171,6 +172,7 @@ func main() {
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
 	mux.Handle("GET /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentPage)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addComment)))
+	mux.Handle("PUT /api/posts/{id}/comments/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setPostComments)))
 	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentReactionUsers)))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
@@ -299,7 +301,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,`+postPlaceSQL+`,
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,`+postPlaceSQL+`,
             CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
               CASE WHEN EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow') THEN 30 ELSE 0 END
               + CASE WHEN EXISTS (
@@ -360,7 +362,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		var p post
 		var originalID int64
 		var priority int
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}
@@ -1056,6 +1058,20 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+		return
+	}
+	var commentsEnabled bool
+	err = tx.QueryRow(r.Context(), `SELECT p.comments_enabled FROM posts p WHERE p.id=$1 AND `+feedAccessSQL+` AND p.repost_kind IS DISTINCT FROM 'quick' FOR UPDATE OF p`, postID, claims.UserID).Scan(&commentsEnabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot check comment setting")
+		return
+	}
+	if !commentsEnabled {
+		httpx.Error(w, 403, "comments disabled")
 		return
 	}
 	var commentID int64
