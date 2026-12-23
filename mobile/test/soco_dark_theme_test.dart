@@ -20,13 +20,14 @@ void main() {
 
     expect(dark.brightness, Brightness.dark);
     expect(light.brightness, Brightness.light);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF080D1A));
-    expect(dark.colorScheme.surface, const Color(0xFF121B30));
-    expect(dark.colorScheme.surfaceContainer, const Color(0xFF192644));
-    expect(dark.colorScheme.outlineVariant, const Color(0xFF23314E));
-    expect(dark.colorScheme.onSurface, const Color(0xFFF4F7FC));
-    expect(dark.colorScheme.onSurfaceVariant, const Color(0xFFA1B2CA));
-    expect(dark.colorScheme.secondary, const Color(0xFF60A5FA));
+    // The dark Material theme is built from the Sovo dark roles.
+    expect(dark.scaffoldBackgroundColor, SovoDark.bg);
+    expect(dark.colorScheme.surface, SovoDark.surface);
+    expect(dark.colorScheme.surfaceContainer, SovoDark.surface2);
+    expect(dark.colorScheme.outlineVariant, SovoDark.line);
+    expect(dark.colorScheme.onSurface, SovoDark.text);
+    expect(dark.colorScheme.onSurfaceVariant, SovoDark.text2);
+    expect(dark.colorScheme.secondary, SovoDark.accent);
   });
 
   test('DS-011 dark text and normal button labels meet AA', () {

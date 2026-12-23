@@ -7,18 +7,21 @@ import 'package:soco/core/theme/sovo_font.dart';
 export 'core/theme/sovo_colors.dart';
 
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
-const socoBlue = Color(0xFF2563EB);
-const socoViolet = Color(0xFF7C3AED);
-const socoOrange = Color(0xFFFF9F0E);
-const socoTeal = Color(0xFF14B8A6);
-const socoRed = Color(0xFFE11D48);
-const socoNavy = Color(0xFF111B33);
-const socoText = Color(0xFF111B33);
-const socoMuted = Color(0xFF52627E);
-const socoLine = Color(0xFFE2E8F5);
-const socoCanvas = Color(0xFFF4F6FC);
-const socoSurfaceMuted = Color(0xFFF7F9FE);
-const socoSoftBlue = Color(0xFFEEF3FF);
+
+// Older names for the light roles in SovoLight (core/theme/sovo_colors.dart).
+// They are light-only; new code should read `context.sovo` instead.
+const socoBlue = SovoLight.primary;
+const socoViolet = SovoLight.secondary;
+const socoOrange = SovoLight.warning;
+const socoTeal = SovoLight.info;
+const socoRed = SovoLight.badge;
+const socoNavy = SovoLight.text;
+const socoText = SovoLight.text;
+const socoMuted = SovoLight.text2;
+const socoLine = SovoLight.line;
+const socoCanvas = SovoLight.bg;
+const socoSurfaceMuted = SovoLight.bg;
+const socoSoftBlue = SovoLight.primarySoft;
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
