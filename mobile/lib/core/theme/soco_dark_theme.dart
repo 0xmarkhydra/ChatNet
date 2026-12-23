@@ -70,6 +70,7 @@ ThemeData buildSocoDarkTheme() {
       backgroundColor: SocoDarkColors.surface,
       showDragHandle: true,
     ),
+    dividerColor: SocoDarkColors.line,
     dividerTheme: const DividerThemeData(color: SocoDarkColors.line),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,

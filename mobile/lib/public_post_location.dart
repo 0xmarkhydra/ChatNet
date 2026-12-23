@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'core/theme/sovo_colors.dart';
 import 'core/widgets/app_icon.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
@@ -257,9 +258,7 @@ class PublicPostLocationLink extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
-    final color = theme.brightness == Brightness.dark
-        ? theme.colorScheme.onSurfaceVariant
-        : Colors.grey.shade600;
+    final color = context.sovo.accent;
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Row(
@@ -282,6 +281,7 @@ class PublicPostLocationLink extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: color,
+                      fontWeight: FontWeight.w600,
                       height: 1.3,
                     ),
                   ),

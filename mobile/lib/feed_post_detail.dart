@@ -772,7 +772,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final connectorColor = theme.dividerColor;
-    final muted = dark ? scheme.onSurfaceVariant : socoMuted;
+    final muted = context.sovo.text2;
     final accent = dark ? scheme.secondary : socoBlue;
     final reaction = dark ? scheme.error : SocoTokens.reactionLike;
     return Stack(
@@ -845,99 +845,37 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.start,
-                            spacing: 8,
-                            children: [
-                              InkWell(
-                                onTap: () => _visit(username),
-                                child: Text(
-                                  display,
-                                  style: TextStyle(
-                                    fontSize: SocoTokens.body,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                                ),
+                    Padding(
+                      // Room for the menu pinned to the tile corner.
+                      padding: const EdgeInsets.only(
+                        right: SocoTokens.touch - SocoTokens.space4,
+                        bottom: 2,
+                      ),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.start,
+                        spacing: 8,
+                        children: [
+                          InkWell(
+                            onTap: () => _visit(username),
+                            child: Text(
+                              display,
+                              style: TextStyle(
+                                fontSize: SocoTokens.body,
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
                               ),
-                              Text(
-                                _relative(comment['createdAt']),
-                                style: TextStyle(
-                                  fontSize: SocoTokens.caption,
-                                  color: muted,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                        PopupMenuButton<String>(
-                          key: ValueKey('post-comment-menu-${comment['id']}'),
-                          tooltip: tr(context, 'feed.commentOptions'),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 150),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: muted,
-                            minimumSize: const Size.square(SocoTokens.touch),
-                            maximumSize: const Size.square(SocoTokens.touch),
-                            padding: EdgeInsets.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.standard,
+                          Text(
+                            _relative(comment['createdAt']),
+                            style: TextStyle(
+                              fontSize: SocoTokens.caption,
+                              color: muted,
+                              height: 1.5,
+                            ),
                           ),
-                          icon: const AppIcon(
-                            LucideIcons.ellipsis,
-                            size: SocoTokens.iconSm,
-                          ),
-                          onSelected: (value) => _commentAction(comment, value),
-                          itemBuilder: (_) => [
-                            if (content.trim().isNotEmpty)
-                              PopupMenuItem(
-                                value: 'translate',
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const AppIcon(
-                                      LucideIcons.languages,
-                                      size: SocoTokens.iconMd,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        tr(
-                                          context,
-                                          _commentTranslations.containsKey(
-                                                comment['id'],
-                                              )
-                                              ? 'feed.commentOriginal'
-                                              : 'feed.translateComment',
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            if (mine) ...[
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Text(tr(context, 'feed.editComment')),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text(tr(context, 'feed.deleteComment')),
-                              ),
-                            ] else
-                              PopupMenuItem(
-                                value: 'report',
-                                child: Text(tr(context, 'feed.reportComment')),
-                              ),
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     if (content.isNotEmpty)
                       Text.rich(
@@ -1083,6 +1021,67 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             ],
           ),
         ),
+        Positioned(
+          top: 0,
+          right: SocoTokens.space1,
+          child: PopupMenuButton<String>(
+            key: ValueKey('post-comment-menu-${comment['id']}'),
+            tooltip: tr(context, 'feed.commentOptions'),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 150),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: muted,
+              minimumSize: const Size.square(SocoTokens.touch),
+              maximumSize: const Size.square(SocoTokens.touch),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
+            ),
+            icon: const AppIcon(LucideIcons.ellipsis, size: SocoTokens.iconSm),
+            onSelected: (value) => _commentAction(comment, value),
+            itemBuilder: (_) => [
+              if (content.trim().isNotEmpty)
+                PopupMenuItem(
+                  value: 'translate',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppIcon(
+                        LucideIcons.languages,
+                        size: SocoTokens.iconMd,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          tr(
+                            context,
+                            _commentTranslations.containsKey(comment['id'])
+                                ? 'feed.commentOriginal'
+                                : 'feed.translateComment',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (mine) ...[
+                PopupMenuItem(
+                  value: 'edit',
+                  child: Text(tr(context, 'feed.editComment')),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(tr(context, 'feed.deleteComment')),
+                ),
+              ] else
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text(tr(context, 'feed.reportComment')),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1156,7 +1155,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
-                foregroundColor: socoMuted,
+                foregroundColor: context.sovo.text2,
                 textStyle: const TextStyle(
                   fontFamily: kSovoFontFamily,
                   fontSize: SocoTokens.label,
@@ -1258,20 +1257,20 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (post['repostKind'] == 'quick')
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 9),
               child: Row(
                 children: [
                   AppIcon(
                     LucideIcons.repeat2,
                     size: SocoTokens.iconSm,
-                    color: socoMuted,
+                    color: context.sovo.text2,
                   ),
                   SizedBox(width: 5),
                   Text(
                     'Đã đăng lại',
                     style: TextStyle(
-                      color: socoMuted,
+                      color: context.sovo.text2,
                       fontSize: SocoTokens.caption,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1331,7 +1330,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 ),
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.transparent,
-                  foregroundColor: socoMuted,
+                  foregroundColor: context.sovo.text2,
                 ),
               ),
             ],
@@ -1533,7 +1532,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       IconData icon,
       int count,
       VoidCallback? tap, {
-      Color color = socoMuted,
+      Color? color,
       VoidCallback? longPress,
       bool selected = false,
     }) => Tooltip(
@@ -1554,14 +1553,18 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(icon, color: color, selected: selected),
+                AppIcon(
+                  icon,
+                  color: color ?? context.sovo.text2,
+                  selected: selected,
+                ),
                 if (count > 0) ...[
                   const SizedBox(width: 5),
                   Text(
                     '$count',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: SocoTokens.body,
-                      color: socoMuted,
+                      color: context.sovo.text2,
                     ),
                   ),
                 ],
@@ -1601,7 +1604,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ? reaction
                         : (liked ? '👍' : '❤️'),
                   ),
-            color: liked ? SocoTokens.reactionLike : socoMuted,
+            color: liked ? SocoTokens.reactionLike : context.sovo.text2,
             longPress: liking ? null : _chooseReaction,
             selected: liked,
           ),
@@ -1653,13 +1656,32 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     };
     return PopupMenuButton<String>(
       key: ValueKey(key),
-      initialValue: commentSort,
+      // No initialValue: it paints a grey block and covers the trigger.
+      position: PopupMenuPosition.under,
+      color: context.sovo.surface2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+        side: BorderSide(color: context.sovo.line),
+      ),
       onSelected: (value) => setState(() => commentSort = value),
       itemBuilder: (_) => [
         for (final entry in labels.entries)
           PopupMenuItem(
             value: entry.key,
-            child: Text(tr(context, entry.value)),
+            child: Row(
+              spacing: SocoTokens.space4,
+              children: [
+                Expanded(child: Text(tr(context, entry.value))),
+                Opacity(
+                  opacity: entry.key == commentSort ? 1 : 0,
+                  child: AppIcon(
+                    LucideIcons.check,
+                    size: SocoTokens.iconSm,
+                    color: context.sovo.accent,
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
       child: ConstrainedBox(
@@ -1780,15 +1802,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       children: [
                         Text(
                           tr(context, 'feed.viewActivity'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
+                            color: context.sovo.text2,
                           ),
                         ),
-                        const AppIcon(
+                        AppIcon(
                           LucideIcons.chevronRight,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
                       ],
                     ),
@@ -1816,10 +1838,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       onPressed: onTap,
       style: IconButton.styleFrom(
         backgroundColor: Colors.transparent,
-        foregroundColor: send ? socoBlue : socoMuted,
-        disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(
-          alpha: .4,
-        ),
+        foregroundColor: send ? socoBlue : context.sovo.text2,
+        disabledForegroundColor: (send ? socoBlue : context.sovo.text2)
+            .withValues(alpha: .4),
         minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1873,15 +1894,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       children: [
                         Text(
                           tr(context, 'feed.viewActivity'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
+                            color: context.sovo.text2,
                           ),
                         ),
-                        const AppIcon(
+                        AppIcon(
                           LucideIcons.chevronRight,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
                       ],
                     ),
