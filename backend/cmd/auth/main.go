@@ -122,6 +122,8 @@ func main() {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
 	mux.Handle("GET /api/auth/2fa", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorStatus)))
+	mux.HandleFunc("POST /api/auth/password/forgot", s.forgotPassword)
+	mux.HandleFunc("POST /api/auth/password/reset", s.resetPassword)
 	mux.Handle("GET /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPasswordStatus)))
 	mux.Handle("POST /api/auth/password/code", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.sendPasswordChangeCode)))
 	mux.Handle("PUT /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putPassword)))
