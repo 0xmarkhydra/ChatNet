@@ -69,7 +69,7 @@ func (s *server) revokeSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, sessionID, err := s.sessions().revokeOwned(r.Context(), sessionHash(request.RefreshToken), request.SessionID)
+	userID, sessionID, err := s.sessions().revokeOwned(r.Context(), sessionHash(request.RefreshToken), request.SessionID, s.requestSecurityInfo(r))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Do not leak whether the target exists on another account.
 		httpx.Error(w, http.StatusNotFound, "session not found")
@@ -97,7 +97,7 @@ func (s *server) revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	sessionIDs, err := s.sessions().revokeOthers(r.Context(), userID, sessionHash(request.RefreshToken))
+	sessionIDs, err := s.sessions().revokeOthers(r.Context(), userID, sessionHash(request.RefreshToken), s.requestSecurityInfo(r))
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot revoke other sessions")
 		return

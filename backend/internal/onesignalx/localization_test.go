@@ -17,7 +17,7 @@ import (
 )
 
 func TestPushCatalogCoverage(t *testing.T) {
-	keys := []string{"notification.generic", "notification.locked", "message", "message.image", "message.video", "message.audio", "message.file", "friend.request", "friend.accepted", "group.member.added", "group.member.removed", "group.activity", "group.reminder", "conversation.created", "call.audio", "call.video", "call.invite", "call.reminder", "push.test", "post.mention", "post.comment", "post.reply", "post.reaction", "post.repost", "event_reminder", "event_changed", "event_cancelled", "travel_invite", "travel_accepted", "travel_stage_changed", "order.pending_confirmation", "order.confirmed", "order.shipping", "order.received", "order.cancelled"}
+	keys := []string{"security.new_device", "notification.generic", "notification.locked", "message", "message.image", "message.video", "message.audio", "message.file", "friend.request", "friend.accepted", "group.member.added", "group.member.removed", "group.activity", "group.reminder", "conversation.created", "call.audio", "call.video", "call.invite", "call.reminder", "push.test", "post.mention", "post.comment", "post.reply", "post.reaction", "post.repost", "event_reminder", "event_changed", "event_cancelled", "travel_invite", "travel_accepted", "travel_stage_changed", "order.pending_confirmation", "order.confirmed", "order.shipping", "order.received", "order.cancelled"}
 	for _, key := range keys {
 		variants, ok := pushText[key]
 		if !ok {

@@ -224,6 +224,9 @@ func (s *server) putPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	err = rows.Err()
 	rows.Close()
+	if err == nil {
+		err = recordSecurityAction(r.Context(), tx, u.ID, "password_changed", s.requestSecurityInfo(r))
+	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 503, "cannot change password")
 		return

@@ -48,13 +48,14 @@ func (p Preferences) Valid() bool { _, err := p.QuietHours.location(); return er
 type Category string
 
 const (
-	DirectMessages Category = "directMessages"
-	GroupMessages  Category = "groupMessages"
-	Calls          Category = "calls"
-	FriendRequests Category = "friendRequests"
-	PostActivity   Category = "postActivity"
-	TravelActivity Category = "travelActivity"
-	OrderActivity  Category = "orderActivity"
+	DirectMessages   Category = "directMessages"
+	GroupMessages    Category = "groupMessages"
+	Calls            Category = "calls"
+	FriendRequests   Category = "friendRequests"
+	PostActivity     Category = "postActivity"
+	TravelActivity   Category = "travelActivity"
+	OrderActivity    Category = "orderActivity"
+	SecurityActivity Category = "securityActivity"
 )
 
 func (p Preferences) allows(c Category, now time.Time) bool {
@@ -74,6 +75,8 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 		enabled = p.TravelActivity
 	case OrderActivity:
 		enabled = p.OrderActivity
+	case SecurityActivity:
+		enabled = true
 	default:
 		return false
 	}

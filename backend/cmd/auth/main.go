@@ -14,6 +14,7 @@ import (
 	"chatnet/internal/config"
 	"chatnet/internal/database"
 	"chatnet/internal/httpx"
+	"chatnet/internal/onesignalx"
 	"chatnet/internal/ratelimit"
 	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +34,7 @@ type server struct {
 	resendKey      string
 	resendBase     string
 	trustedProxies []netip.Prefix
+	push           *onesignalx.Client
 }
 
 type user struct {
@@ -84,6 +86,7 @@ func run() error {
 		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
 		resendBase:     config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
 		trustedProxies: trustedProxies,
+		push:           onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	jwtRotation, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf)
 	if err != nil {
@@ -92,6 +95,11 @@ func run() error {
 	if s.otpRotation, err = otpPepperRotation(config.Env, jwtRotation); err != nil {
 		return fmt.Errorf("otp pepper rotation: %w", err)
 	}
+
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); s.runSecurityHistoryCleanup(workerCtx) }()
+	defer func() { stopWorker(); <-workerDone }()
 
 	port := config.Env("PORT", "8081")
 	log.Printf("auth service listening on :%s", port)
@@ -132,6 +140,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)
 	mux.HandleFunc("POST /api/auth/sessions/revoke", s.revokeSession)
 	mux.HandleFunc("POST /api/auth/sessions/revoke-others", s.revokeOtherSessions)
+	mux.Handle("GET /api/auth/security/history", session(s.securityHistory))
 	mux.Handle("POST /api/auth/e2ee/challenge", session(s.newE2EEChallenge))
 	mux.Handle("POST /api/auth/e2ee/devices", session(s.registerE2EEDevice))
 	mux.Handle("POST /api/auth/e2ee/devices/{deviceId}/revoke", session(s.revokeE2EEDevice))

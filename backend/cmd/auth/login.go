@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -55,6 +56,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(body.Password)) != nil {
+		if err == nil {
+			// A wrong password on a real account goes into its security history.
+			if e := recordSecurityFailure(r.Context(), s.db, u.ID, s.requestSecurityInfo(r)); e != nil {
+				log.Print("security history failed login recording unavailable")
+			}
+		}
 		httpx.Error(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}

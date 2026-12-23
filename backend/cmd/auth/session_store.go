@@ -31,13 +31,16 @@ type sessionStore interface {
 	revokeByToken(ctx context.Context, tokenHash string) (userID int64, sessionID string, err error)
 	owner(ctx context.Context, tokenHash string) (userID int64, sessionID string, err error)
 	listActive(ctx context.Context, userID int64) ([]managedSession, error)
-	revokeOwned(ctx context.Context, tokenHash, sessionID string) (userID int64, revokedID string, err error)
-	revokeOthers(ctx context.Context, userID int64, tokenHash string) ([]string, error)
+	// revokeOwned and revokeOthers record "other_session_revoked" in the
+	// account's security history in the same transaction.
+	revokeOwned(ctx context.Context, tokenHash, sessionID string, audit qrDevice) (userID int64, revokedID string, err error)
+	revokeOthers(ctx context.Context, userID int64, tokenHash string, audit qrDevice) ([]string, error)
 }
 
 // authDB is satisfied by both the pool and a transaction, so a session can be
 // created inside the transaction that checked the password and second factor.
 type authDB interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -179,28 +182,58 @@ func (p postgresAuthStore) listActive(ctx context.Context, userID int64) ([]mana
 	return items, rows.Err()
 }
 
-func (p postgresAuthStore) revokeOwned(ctx context.Context, tokenHash, sessionID string) (int64, string, error) {
+func (p postgresAuthStore) revokeOwned(ctx context.Context, tokenHash, sessionID string, audit qrDevice) (int64, string, error) {
+	tx, err := p.db.Begin(ctx)
+	if err != nil {
+		return 0, "", err
+	}
+	defer tx.Rollback(ctx)
+	// Match password/2FA lock ordering: account first, sessions second.
+	var ownerID int64
+	if err = tx.QueryRow(ctx, "SELECT user_id FROM auth_sessions WHERE token_hash=$1 AND expires_at>NOW()", tokenHash).Scan(&ownerID); err != nil {
+		return 0, "", err
+	}
+	if _, _, err = lockTwoFactorUser(ctx, tx, ownerID); err != nil {
+		return 0, "", err
+	}
 	// One statement binds the target to the owner of the active refresh token.
 	// A leaked session ID alone never grants permission to revoke another user.
 	var userID int64
 	var revokedID string
-	err := p.db.QueryRow(ctx, `
+	var other bool
+	err = tx.QueryRow(ctx, `
 		DELETE FROM auth_sessions
 		WHERE session_id=$2::uuid
 		  AND user_id=(
 		    SELECT user_id FROM auth_sessions
 		    WHERE token_hash=$1 AND expires_at>NOW()
 		  )
-		RETURNING user_id,session_id::text
-	`, tokenHash, sessionID).Scan(&userID, &revokedID)
-	return userID, revokedID, err
+		RETURNING user_id,session_id::text,token_hash<>$1
+	`, tokenHash, sessionID).Scan(&userID, &revokedID, &other)
+	if err != nil {
+		return 0, "", err
+	}
+	if other {
+		if err = recordSecurityAction(ctx, tx, userID, "other_session_revoked", audit); err != nil {
+			return 0, "", err
+		}
+	}
+	return userID, revokedID, tx.Commit(ctx)
 }
 
-func (p postgresAuthStore) revokeOthers(ctx context.Context, userID int64, tokenHash string) ([]string, error) {
+func (p postgresAuthStore) revokeOthers(ctx context.Context, userID int64, tokenHash string, audit qrDevice) ([]string, error) {
+	tx, err := p.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, _, err = lockTwoFactorUser(ctx, tx, userID); err != nil {
+		return nil, err
+	}
 	// Keep current session even if an old tab races another revocation.
 	// RETURNING gives Redis the exact revoked sessions instead of flushing every
 	// other device's positive cache (or invalidating this device).
-	rows, err := p.db.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 		DELETE FROM auth_sessions
 		WHERE user_id=$1 AND token_hash<>$2
 		  AND EXISTS(
@@ -212,14 +245,23 @@ func (p postgresAuthStore) revokeOthers(ctx context.Context, userID int64, token
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	return ids, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) > 0 {
+		if err = recordSecurityAction(ctx, tx, userID, "other_session_revoked", audit); err != nil {
+			return nil, err
+		}
+	}
+	return ids, tx.Commit(ctx)
 }
