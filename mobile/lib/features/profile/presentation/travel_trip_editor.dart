@@ -841,7 +841,7 @@ extension _StageEditorView on _TravelEditorState {
                           ListTile(
                             leading: const AppIcon(LucideIcons.newspaper),
                             title: Text(
-                              (post['content'] ?? post['id']).toString(),
+                              postPreviewText(post['content'] ?? post['id']),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -949,8 +949,9 @@ extension _StageEditorView on _TravelEditorState {
                           color: s.accent,
                         ),
                         title: Text(
-                          (post?['content'] ?? '#${draft['postId']}')
-                              .toString(),
+                          postPreviewText(
+                            post?['content'] ?? '#${draft['postId']}',
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: _tripText(context, 13, FontWeight.w500),

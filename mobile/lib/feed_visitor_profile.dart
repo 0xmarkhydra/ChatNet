@@ -1,3 +1,5 @@
+import 'public_post_location.dart';
+import 'features/feed/presentation/widgets/post_extras_view.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -400,10 +402,11 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              post['content']?.toString() ?? '',
+                              postContentWithoutLocation(post),
                               maxLines: 8,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            PostExtrasView(content: post['content']),
                             if (objects(post['attachments']).isNotEmpty) ...[
                               const SizedBox(height: 8),
                               for (final item in objects(post['attachments']))
