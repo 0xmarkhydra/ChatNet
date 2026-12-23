@@ -375,10 +375,19 @@ func (s *server) publishMLSEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var unarchived []int64
+	if input.EventType == "application" {
+		unarchived, err = unarchiveForMessage(r.Context(), tx, conversationID, claims.UserID, 0)
+		if err != nil {
+			httpx.Error(w, 503, "cannot update conversation archive")
+			return
+		}
+	}
 	if err = tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot commit MLS event")
 		return
 	}
+	s.notifyUnarchived(r.Context(), conversationID, unarchived)
 	httpx.JSON(w, http.StatusCreated, map[string]any{"id": id, "epoch": input.Epoch, "createdAt": created})
 }
 

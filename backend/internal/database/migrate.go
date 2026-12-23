@@ -176,6 +176,12 @@ var groupMentionAllSQL string
 //go:embed migrations/051_group_reminders.sql
 var groupRemindersSQL string
 
+//go:embed migrations/052_group_polls.sql
+var groupPollsSQL string
+
+//go:embed migrations/053_conversation_archives.sql
+var conversationArchivesSQL string
+
 // 090 is numbered apart from the 0xx series that other branches still add to.
 //
 //go:embed migrations/090_user_saved_places.sql
@@ -362,6 +368,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, groupRemindersSQL); err != nil {
 		return fmt.Errorf("apply group reminders migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupPollsSQL); err != nil {
+		return fmt.Errorf("apply group polls migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, conversationArchivesSQL); err != nil {
+		return fmt.Errorf("apply conversation archives migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, userSavedPlacesSQL); err != nil {
 		return fmt.Errorf("apply user saved places migration: %w", err)

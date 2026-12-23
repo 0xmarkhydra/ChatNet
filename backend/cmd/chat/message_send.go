@@ -295,6 +295,11 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		m.Attachments[position].ID = savedID
 	}
 
+	unarchived, err := unarchiveForMessage(r.Context(), tx, conversationID, claims.UserID, body.ChannelID)
+	if err != nil {
+		httpx.Error(w, 500, "cannot update conversation archive")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save message")
 		return
@@ -316,6 +321,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signChatAttachments(&m, claims.UserID)
 	s.publishConversationEvent(r.Context(), visibleIDs, realtimeEvent{Type: "message", ConversationID: conversationID, Message: &m})
+	s.notifyUnarchived(r.Context(), conversationID, unarchived)
 
 	recipients := make([]int64, 0, len(visibleIDs))
 	for _, uid := range visibleIDs {
