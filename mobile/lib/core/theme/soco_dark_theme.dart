@@ -74,12 +74,17 @@ ThemeData buildSocoDarkTheme() {
         borderSide: BorderSide(color: SocoDarkColors.accentText, width: 2),
       ),
     ),
+    // Button label styles must match the light theme's; see socoButtonLabel.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         minimumSize: const Size.square(SocoTokens.touch),
+        textStyle: socoButtonLabel,
       ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(textStyle: socoButtonLabel),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
