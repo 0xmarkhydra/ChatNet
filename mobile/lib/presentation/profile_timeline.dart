@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../api.dart';
 import '../core/widgets/app_icon.dart';
@@ -180,6 +181,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         foregroundColor: tab == item.$1 ? socoBlue : socoNavy,
                         shape: const StadiumBorder(),
                         textStyle: const TextStyle(
+                          fontFamily: kSovoFontFamily,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),

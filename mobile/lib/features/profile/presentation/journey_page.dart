@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/mobile_page_header.dart';
@@ -332,6 +333,7 @@ class _JourneyPageState extends State<JourneyPage> {
                                       horizontal: 16,
                                     ),
                                     textStyle: const TextStyle(
+                                      fontFamily: kSovoFontFamily,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -407,6 +409,7 @@ class _JourneyPageState extends State<JourneyPage> {
                 foregroundColor: s.accent,
                 minimumSize: const Size(44, 36),
                 textStyle: const TextStyle(
+                  fontFamily: kSovoFontFamily,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -531,6 +534,7 @@ class _JourneyPageState extends State<JourneyPage> {
                         minimumSize: const Size(0, 40),
                         shape: const StadiumBorder(),
                         textStyle: const TextStyle(
+                          fontFamily: kSovoFontFamily,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
@@ -849,6 +853,7 @@ class _JourneyPageState extends State<JourneyPage> {
                   foregroundColor: s.accent,
                   minimumSize: const Size(44, 44),
                   textStyle: const TextStyle(
+                    fontFamily: kSovoFontFamily,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
