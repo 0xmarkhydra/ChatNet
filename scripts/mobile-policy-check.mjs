@@ -27,6 +27,13 @@ export function findings(file, source) {
     scan('sticker-provider', /['"](?:https?:\/\/)?(?:[\w-]+\.)*(?:giphy\.com|tenor\.com|remove\.bg|giphy\.gif)[^'"]*['"]/gi);
     scan('sticker-config', /\bString\.fromEnvironment\s*\(\s*['"](?:GIPHY|TENOR|REMOVE_BG)[^'"]*['"]/g);
   }
+  // Colours and type sizes come from SovoColors / SovoText (core/theme), which
+  // is the only place allowed to define raw values. Colors.transparent is not
+  // a colour choice, so it stays allowed everywhere.
+  if (!file.startsWith('mobile/lib/core/theme/')) {
+    scan('raw-color', /\bColor\s*\(\s*0x[0-9A-Fa-f]+\s*\)|\bColor\.from(?:ARGB|RGBO)\s*\([^)]*\)|\bColors\.(?!transparent\b)\w+(?:\.\w+|\[\d+\])?/g);
+    scan('literal-font-size', /\bfontSize\s*:\s*\d+(?:\.\d+)?/g);
+  }
   scan('lint-suppression', /\/\/\s*ignore(?:_for_file)?:[^\r\n]+/g);
   // High-confidence literal UI copy only. Dynamic/user content and numeric labels
   // are not translations. Review covers other UI copy and all five locales.
