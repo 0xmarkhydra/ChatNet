@@ -3015,7 +3015,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         fontWeight: FontWeight.w400,
       ),
     );
-    return Container(
+    final card = Container(
       key: ValueKey('feed-post-${post['id']}'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       decoration: BoxDecoration(
@@ -3290,6 +3290,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
+                        // A pending like must not fall through to the card.
+                        onTap: () {},
                         onLongPress:
                             _pendingReactions.contains(
                               (post['id'] as num).toInt(),
@@ -3441,6 +3443,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         ],
       ),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => _openPostDetail(post),
+      child: card,
     );
   }
 
