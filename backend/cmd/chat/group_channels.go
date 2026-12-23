@@ -264,7 +264,7 @@ func (s *server) mutateGroupChannel(w http.ResponseWriter, r *http.Request, remo
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !groupPermission(role, cfg, "edit") {
+	if err != nil || !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}

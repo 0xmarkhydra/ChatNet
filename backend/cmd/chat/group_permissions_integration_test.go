@@ -94,6 +94,11 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 		"PUT /api/conversations/{id}/activities/{activityId}/pin":    s.setGroupActivityPin,
 		"DELETE /api/conversations/{id}/activities/{activityId}/pin": s.setGroupActivityPin,
 		"POST /api/conversations/{id}/activities/{activityId}/vote":  s.voteGroupActivity,
+		"PATCH /api/conversations/{id}/channels/{channelId}":         s.updateGroupChannel,
+		"DELETE /api/conversations/{id}/channels/{channelId}":        s.deleteGroupChannel,
+		"GET /api/conversations/{id}/channels/{channelId}/avatar":    s.channelAvatarCapability,
+		"PUT /api/conversations/{id}/channels/{channelId}/avatar":    s.updateChannelAvatar,
+		"PUT /api/conversations/{id}/members/{userId}/nickname":      s.setGroupNickname,
 		"GET /api/conversations/{id}/group-settings":                 s.getGroupSettings,
 		"PATCH /api/conversations/{id}/group-settings":               s.patchGroupSettings,
 		"PATCH /api/conversations/{id}":                              s.updateGroup,
@@ -287,5 +292,76 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 	req(1, "DELETE", invitePath(2), "", 200)
 	req(0, "PATCH", settings, `{"whoCanInvite":"owner"}`, 200)
 	req(1, "DELETE", invitePath(0), "", 403)
+	// Further review: channel editing is not included in the everyone group-name policy.
+	for _, policy := range []string{"owner", "admins", "everyone"} {
+		req(0, "PATCH", settings, fmt.Sprintf(`{"whoCanEditInfo":%q}`, policy), 200)
+		for actor := range editIDs {
+			var channelID int64
+			name := fmt.Sprintf("channel-review-%s-%d", policy, actor)
+			if err := db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,avatar_ref) VALUES($1,$2,$3,'fixture-avatar') RETURNING id", room, name, users[0]).Scan(&channelID); err != nil {
+				t.Fatal(err)
+			}
+			path := fmt.Sprintf("%s/channels/%d", base, channelID)
+			allowed := actor == 0 || (actor == 1 && policy != "owner")
+			want := 403
+			if allowed {
+				want = 200
+			}
+			req(actor, "PATCH", path, fmt.Sprintf(`{"name":%q}`, name+"-edited"), want)
+			req(actor, "GET", path+"/avatar", "", want)
+			req(actor, "PUT", path+"/avatar", `{"attachment":null}`, want)
+			req(actor, "DELETE", path, "", want)
+			var updated, avatar string
+			var deleted bool
+			if err := db.QueryRow(ctx, "SELECT name,avatar_ref,deleted_at IS NOT NULL FROM group_channels WHERE id=$1", channelID).Scan(&updated, &avatar, &deleted); err != nil {
+				t.Fatal(err)
+			}
+			if allowed && (updated != name+"-edited" || avatar != "" || !deleted) {
+				t.Fatalf("allowed channel mutation incomplete: %s actor=%d", policy, actor)
+			}
+			if !allowed && (updated != name || avatar != "fixture-avatar" || deleted) {
+				t.Fatalf("denied channel mutation persisted: %s actor=%d", policy, actor)
+			}
+		}
+	}
+	// Repeated overlapping writes on the same poll and member exercise the lock order.
+	votePath := fmt.Sprintf("%s/activities/%d/vote", base, activityID)
+	nicknamePath := fmt.Sprintf("%s/members/%d/nickname", base, users[2])
+	type requestResult struct {
+		status int
+		body   string
+	}
+	run := func(start <-chan struct{}, result chan<- requestResult, actor int, method, path, body string) {
+		<-start
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		result <- requestResult{rec.Code, rec.Body.String()}
+	}
+	for i := 0; i < 24; i++ {
+		for j, pair := range []struct {
+			actor      int
+			path, body string
+		}{
+			{2, nicknamePath, fmt.Sprintf(`{"nickname":"review-%d"}`, i)},
+			{0, activityPin, ""},
+		} {
+			start := make(chan struct{})
+			result := make(chan requestResult, 2)
+			go run(start, result, 2, "POST", votePath, fmt.Sprintf(`{"optionIndex":%d}`, j))
+			method := "PUT"
+			if j == 1 && i%2 == 1 {
+				method = "DELETE"
+			}
+			go run(start, result, pair.actor, method, pair.path, pair.body)
+			close(start)
+			for range 2 {
+				if r := <-result; r.status != 200 {
+					t.Fatalf("concurrent vote/%s iteration %d: %d %s", pair.path, i, r.status, r.body)
+				}
+			}
+		}
+	}
 	req(2, "POST", fmt.Sprintf("/api/conversations/%d/messages", direct), `{"text":"direct unaffected"}`, 201)
 }

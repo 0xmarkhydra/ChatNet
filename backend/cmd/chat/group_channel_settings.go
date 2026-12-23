@@ -113,7 +113,7 @@ func (s *server) channelAvatarCapability(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	role, settings, err := s.groupGovernance(r.Context(), groupID, claims.UserID)
-	if err != nil || !groupPermission(role, settings, "edit") {
+	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
@@ -136,7 +136,7 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, settings, err := s.groupGovernance(r.Context(), groupID, claims.UserID)
-	if err != nil || !groupPermission(role, settings, "edit") {
+	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
@@ -172,7 +172,7 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	role, settings, err = groupGovernanceTx(r.Context(), tx, groupID, claims.UserID, true)
-	if err != nil || !groupPermission(role, settings, "edit") {
+	if err != nil || !canEditCommunityProfile(role, settings) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
