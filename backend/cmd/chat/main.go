@@ -108,6 +108,7 @@ type realtimeEvent struct {
 	LastReadMessageID int64         `json:"lastReadMessageId,omitempty"`
 	SenderID          int64         `json:"senderId,omitempty"`
 	DisplayName       string        `json:"displayName,omitempty"`
+	Activity          string        `json:"activity,omitempty"`
 }
 
 type server struct {
