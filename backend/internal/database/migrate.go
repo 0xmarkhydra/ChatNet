@@ -170,7 +170,15 @@ var passwordChangedAtSQL string
 //go:embed migrations/049_group_nicknames.sql
 var groupNicknamesSQL string
 
-//go:embed migrations/050_user_saved_places.sql
+//go:embed migrations/050_group_mention_all.sql
+var groupMentionAllSQL string
+
+//go:embed migrations/051_group_reminders.sql
+var groupRemindersSQL string
+
+// 090 is numbered apart from the 0xx series that other branches still add to.
+//
+//go:embed migrations/090_user_saved_places.sql
 var userSavedPlacesSQL string
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -348,6 +356,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, groupNicknamesSQL); err != nil {
 		return fmt.Errorf("apply group nicknames migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupMentionAllSQL); err != nil {
+		return fmt.Errorf("apply group mention-all migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupRemindersSQL); err != nil {
+		return fmt.Errorf("apply group reminders migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, userSavedPlacesSQL); err != nil {
 		return fmt.Errorf("apply user saved places migration: %w", err)

@@ -25,6 +25,7 @@ type groupGovernanceSettings struct {
 	WhoCanInvite        string `json:"whoCanInvite"`
 	WhoCanPin           string `json:"whoCanPin"`
 	WhoCanCreateChannel string `json:"whoCanCreateChannel"`
+	WhoCanMentionAll    string `json:"whoCanMentionAll"`
 }
 
 type groupInviteLink struct {
@@ -49,7 +50,7 @@ const groupSettingsColumns = `COALESCE(gs.require_approval,FALSE), COALESCE(gs.a
  COALESCE(gs.who_can_send,'everyone'),
  COALESCE(gs.who_can_edit_info,CASE WHEN COALESCE(gs.admin_can_edit_info,TRUE) THEN 'admins' ELSE 'owner' END),
  COALESCE(gs.who_can_invite,CASE WHEN COALESCE(gs.admin_can_invite,TRUE) THEN 'admins' ELSE 'owner' END),
- COALESCE(gs.who_can_pin,'everyone'), COALESCE(gs.who_can_create_channel,'owner')`
+ COALESCE(gs.who_can_pin,'everyone'), COALESCE(gs.who_can_create_channel,'owner'), COALESCE(gs.who_can_mention_all,'everyone')`
 
 const groupSettingsQuery = `SELECT cm.role,` + groupSettingsColumns + `
  FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
@@ -60,7 +61,7 @@ func scanGroupSettings(row pgx.Row) (string, groupGovernanceSettings, error) {
 	var role string
 	var v groupGovernanceSettings
 	err := row.Scan(&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo,
-		&v.WhoCanSend, &v.WhoCanEditInfo, &v.WhoCanInvite, &v.WhoCanPin, &v.WhoCanCreateChannel)
+		&v.WhoCanSend, &v.WhoCanEditInfo, &v.WhoCanInvite, &v.WhoCanPin, &v.WhoCanCreateChannel, &v.WhoCanMentionAll)
 	return role, v, err
 }
 
@@ -110,6 +111,11 @@ func groupPermission(role string, v groupGovernanceSettings, action string) bool
 		if policy == "" {
 			policy = "owner"
 		}
+	case "mentionAll":
+		policy = v.WhoCanMentionAll
+		if policy == "" {
+			policy = "everyone"
+		}
 	case "approve":
 		policy = legacyGroupPolicy(v.AdminCanApprove)
 	case "audit":
@@ -130,6 +136,7 @@ type groupSettingsPatch struct {
 	WhoCanInvite        *string `json:"whoCanInvite"`
 	WhoCanPin           *string `json:"whoCanPin"`
 	WhoCanCreateChannel *string `json:"whoCanCreateChannel"`
+	WhoCanMentionAll    *string `json:"whoCanMentionAll"`
 }
 
 func applyGroupSettings(v groupGovernanceSettings, p groupSettingsPatch) (groupGovernanceSettings, bool) {
@@ -143,7 +150,7 @@ func applyGroupSettings(v groupGovernanceSettings, p groupSettingsPatch) (groupG
 		dst *string
 		src *string
 	}{
-		{&v.WhoCanSend, p.WhoCanSend}, {&v.WhoCanPin, p.WhoCanPin}, {&v.WhoCanCreateChannel, p.WhoCanCreateChannel},
+		{&v.WhoCanSend, p.WhoCanSend}, {&v.WhoCanPin, p.WhoCanPin}, {&v.WhoCanCreateChannel, p.WhoCanCreateChannel}, {&v.WhoCanMentionAll, p.WhoCanMentionAll},
 	} {
 		if pair.src != nil {
 			if !validGroupPolicy(*pair.src) {
@@ -251,14 +258,14 @@ func (s *server) patchGroupSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err = tx.Exec(r.Context(), `INSERT INTO group_settings(conversation_id,require_approval,admin_can_invite,admin_can_approve,admin_can_edit_info,
- who_can_send,who_can_edit_info,who_can_invite,who_can_pin,who_can_create_channel)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ who_can_send,who_can_edit_info,who_can_invite,who_can_pin,who_can_create_channel,who_can_mention_all)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
  ON CONFLICT(conversation_id) DO UPDATE SET require_approval=EXCLUDED.require_approval,
  admin_can_invite=EXCLUDED.admin_can_invite,admin_can_approve=EXCLUDED.admin_can_approve,admin_can_edit_info=EXCLUDED.admin_can_edit_info,
  who_can_send=EXCLUDED.who_can_send,who_can_edit_info=EXCLUDED.who_can_edit_info,who_can_invite=EXCLUDED.who_can_invite,
- who_can_pin=EXCLUDED.who_can_pin,who_can_create_channel=EXCLUDED.who_can_create_channel`,
+ who_can_pin=EXCLUDED.who_can_pin,who_can_create_channel=EXCLUDED.who_can_create_channel,who_can_mention_all=EXCLUDED.who_can_mention_all`,
 		id, body.RequireApproval, body.AdminCanInvite, body.AdminCanApprove, body.AdminCanEditInfo,
-		body.WhoCanSend, body.WhoCanEditInfo, body.WhoCanInvite, body.WhoCanPin, body.WhoCanCreateChannel)
+		body.WhoCanSend, body.WhoCanEditInfo, body.WhoCanInvite, body.WhoCanPin, body.WhoCanCreateChannel, body.WhoCanMentionAll)
 	if err != nil || writeGroupAudit(r.Context(), tx, id, claims.UserID, "settings.updated", nil, body) != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 500, "cannot update settings")
 		return

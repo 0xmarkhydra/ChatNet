@@ -51,8 +51,8 @@ func TestInviteTokenHash(t *testing.T) {
 
 func TestDetailedGroupPermissions(t *testing.T) {
 	for _, policy := range []string{"everyone", "admins", "owner"} {
-		cfg := groupGovernanceSettings{WhoCanSend: policy, WhoCanEditInfo: policy, WhoCanInvite: policy, WhoCanPin: policy, WhoCanCreateChannel: policy}
-		for _, action := range []string{"send", "edit", "invite", "pin", "channel"} {
+		cfg := groupGovernanceSettings{WhoCanSend: policy, WhoCanEditInfo: policy, WhoCanInvite: policy, WhoCanPin: policy, WhoCanCreateChannel: policy, WhoCanMentionAll: policy}
+		for _, action := range []string{"send", "edit", "invite", "pin", "channel", "mentionAll"} {
 			for _, role := range []string{"owner", "admin", "member", "outsider", ""} {
 				want := role == "owner" || (role == "admin" && policy != "owner") || (role == "member" && policy == "everyone")
 				if got := groupPermission(role, cfg, action); got != want {

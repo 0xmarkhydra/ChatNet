@@ -72,7 +72,7 @@ func TestGroupPushMentionPreferences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := shouldPushGroupMessage(tc.messages, tc.mentions, tc.text, "linhanh"); got != tc.want {
+			if got := shouldPushGroupMessage(tc.messages, tc.mentions, true, tc.text, "linhanh"); got != tc.want {
 				t.Fatalf("push=%v want %v for %q", got, tc.want, tc.text)
 			}
 		})
@@ -94,5 +94,14 @@ func TestChannelFingerprintIsolationAndLegacyCompatibility(t *testing.T) {
 	}
 	if sameMessageRequest(message{ConversationID: 91, ChannelID: 201, Text: "hello"}, 91, "hello", nil, nil, 202) {
 		t.Fatal("cross-channel retry accepted")
+	}
+}
+
+func TestGroupMentionAllDeniedStillAllowsIndividualMentions(t *testing.T) {
+	if shouldPushGroupMessage(false, true, false, "@all", "linhanh") ||
+		shouldPushGroupMessage(false, true, false, "@all", "all") ||
+		!shouldPushGroupMessage(false, true, false, "@all @linhanh", "linhanh") ||
+		!shouldPushGroupMessage(true, false, false, "@all", "linhanh") {
+		t.Fatal("mention-all denial changed individual or normal notification semantics")
 	}
 }

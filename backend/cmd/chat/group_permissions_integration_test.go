@@ -363,5 +363,62 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 			}
 		}
 	}
+	// @all only overrides muted-message preferences if the sender has the current policy.
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", room, users[3])
+	exec("INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications) VALUES($1,$2,FALSE,TRUE)", room, users[3])
+	var mutedUsername string
+	if err := db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", users[3]).Scan(&mutedUsername); err != nil {
+		t.Fatal(err)
+	}
+	candidates := []int64{users[3]}
+	if initial.WhoCanMentionAll != "everyone" {
+		t.Fatal("mention-all default changed")
+	}
+	req(0, "PATCH", settings, `{"whoCanMentionAll":"bad"}`, 400)
+	req(1, "PATCH", settings, `{"whoCanMentionAll":"owner"}`, 403)
+	req(2, "PATCH", settings, `{"whoCanMentionAll":"owner"}`, 403)
+	for _, policy := range []string{"owner", "admins", "everyone"} {
+		req(0, "PATCH", settings, fmt.Sprintf(`{"whoCanMentionAll":%q}`, policy), 200)
+		var saved groupGovernanceSettings
+		if err := json.Unmarshal(req(0, "PATCH", settings, `{"requireApproval":false}`, 200).Body.Bytes(), &saved); err != nil || saved.WhoCanMentionAll != policy {
+			t.Fatal("legacy settings lost mention-all")
+		}
+		for actor := range editIDs {
+			allowed := actor == 0 || (actor == 1 && policy != "owner") || (actor == 2 && policy == "everyone")
+			out := s.groupPushRecipients(ctx, room, 0, users[actor], candidates, "@ALL!")
+			if (len(out) == 1) != allowed {
+				t.Fatalf("mention-all policy %s actor %d", policy, actor)
+			}
+			if len(s.groupPushRecipients(ctx, room, 0, users[actor], candidates, "@"+mutedUsername)) != 1 {
+				t.Fatal("individual mention denied")
+			}
+			if len(s.groupPushRecipients(ctx, room, 0, users[actor], candidates, "regular message")) != 0 {
+				t.Fatal("mute ignored")
+			}
+		}
+	}
+	// Scheduled text remains unchanged; policy is read when dispatch delivers it.
+	req(0, "PATCH", settings, `{"whoCanSend":"everyone","whoCanMentionAll":"everyone"}`, 200)
+	scheduled, err := s.createScheduledMessage(ctx, room, users[2], scheduleMessageInput{Text: "@all", ClientID: fmt.Sprintf("mention-all-%d", stamp), SendAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req(0, "PATCH", settings, `{"whoCanMentionAll":"owner"}`, 200)
+	exec("UPDATE scheduled_messages SET send_at=NOW()-INTERVAL '1 second' WHERE id=$1", scheduled.ID)
+	delivered, sender, processed, err := s.dispatchScheduledMessage(ctx)
+	if err != nil || !processed || delivered == 0 || sender != users[2] {
+		t.Fatalf("scheduled @all dispatch: %d %d %v %v", delivered, sender, processed, err)
+	}
+	message, err := s.loadMessage(ctx, delivered, sender)
+	if err != nil || message.Text != "@all" {
+		t.Fatal("mention denied or changed stored text")
+	}
+	if len(s.groupPushRecipients(ctx, room, message.ChannelID, sender, candidates, message.Text)) != 0 {
+		t.Fatal("scheduled mention used stale permission")
+	}
+	var audited bool
+	if err := db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM group_admin_audit WHERE conversation_id=$1 AND action='settings.updated' AND details->>'whoCanMentionAll'='owner')", room).Scan(&audited); err != nil || !audited {
+		t.Fatal("mention-all audit missing")
+	}
 	req(2, "POST", fmt.Sprintf("/api/conversations/%d/messages", direct), `{"text":"direct unaffected"}`, 201)
 }

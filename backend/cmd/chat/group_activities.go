@@ -18,17 +18,18 @@ import (
 )
 
 type groupActivity struct {
-	ID          int64      `json:"id"`
-	Kind        string     `json:"kind"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body"`
-	Options     []string   `json:"options"`
-	Counts      []int      `json:"counts"`
-	MyVote      *int       `json:"myVote"`
-	ScheduledAt *time.Time `json:"scheduledAt,omitempty"`
-	PinnedAt    *time.Time `json:"pinnedAt,omitempty"`
-	CreatorName string     `json:"creatorName"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	ID                  int64      `json:"id"`
+	Kind                string     `json:"kind"`
+	Title               string     `json:"title"`
+	Body                string     `json:"body"`
+	Options             []string   `json:"options"`
+	Counts              []int      `json:"counts"`
+	MyVote              *int       `json:"myVote"`
+	ScheduledAt         *time.Time `json:"scheduledAt,omitempty"`
+	RemindBeforeMinutes int        `json:"remindBeforeMinutes"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	CreatorName         string     `json:"creatorName"`
+	CreatedAt           time.Time  `json:"createdAt"`
 }
 
 type groupActivityEvent struct {
@@ -40,15 +41,24 @@ type groupActivityEvent struct {
 }
 
 type newGroupActivity struct {
-	Kind        string     `json:"kind"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body"`
-	Options     []string   `json:"options"`
-	ScheduledAt *time.Time `json:"scheduledAt"`
-	Pin         bool       `json:"pin"`
+	Kind                string     `json:"kind"`
+	Title               string     `json:"title"`
+	Body                string     `json:"body"`
+	Options             []string   `json:"options"`
+	ScheduledAt         *time.Time `json:"scheduledAt"`
+	RemindBeforeMinutes int        `json:"remindBeforeMinutes"`
+	Pin                 bool       `json:"pin"`
 }
 
 func validGroupActivity(v *newGroupActivity, now func() time.Time) bool {
+	switch v.RemindBeforeMinutes {
+	case 0, 10, 30, 60, 1440:
+	default:
+		return false
+	}
+	if v.Kind != "reminder" && v.RemindBeforeMinutes != 0 {
+		return false
+	}
 	v.Title = strings.TrimSpace(v.Title)
 	v.Body = strings.TrimSpace(v.Body)
 	if v.Title == "" {
@@ -117,10 +127,10 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	activities := make([]groupActivity, 0)
-	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.kind,a.title,a.body,a.options,a.scheduled_at,a.pinned_at,a.created_at,
+	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.kind,a.title,a.body,a.options,a.scheduled_at,a.remind_before_minutes,a.pinned_at,a.created_at,
         COALESCE(NULLIF(u.display_name,''),u.username,'Thành viên đã rời')
         FROM group_activities a LEFT JOIN users u ON u.id=a.creator_id
-        WHERE a.conversation_id=$1 AND a.id IN (
+        WHERE a.conversation_id=$1 AND a.reminder_cancelled_at IS NULL AND a.id IN (
           SELECT id FROM (SELECT id FROM group_activities WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent
           UNION
           SELECT activity_id FROM (SELECT activity_id FROM group_activity_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent_events
@@ -138,7 +148,7 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var a groupActivity
 		var raw []byte
-		if err = rows.Scan(&a.ID, &a.Kind, &a.Title, &a.Body, &raw, &a.ScheduledAt, &a.PinnedAt, &a.CreatedAt, &a.CreatorName); err != nil {
+		if err = rows.Scan(&a.ID, &a.Kind, &a.Title, &a.Body, &raw, &a.ScheduledAt, &a.RemindBeforeMinutes, &a.PinnedAt, &a.CreatedAt, &a.CreatorName); err != nil {
 			break
 		}
 		if err = json.Unmarshal(raw, &a.Options); err != nil {
@@ -162,7 +172,7 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 	voteRows, err := s.db.Query(r.Context(), `SELECT v.activity_id,v.option_index,count(*)::int,
         bool_or(v.user_id=$2) FROM group_activity_votes v
         JOIN group_activities a ON a.id=v.activity_id
-        WHERE a.conversation_id=$1 AND a.id IN (
+        WHERE a.conversation_id=$1 AND a.reminder_cancelled_at IS NULL AND a.id IN (
           SELECT id FROM (SELECT id FROM group_activities WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent
           UNION
           SELECT activity_id FROM (SELECT activity_id FROM group_activity_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent_events
@@ -205,7 +215,7 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
         COALESCE(NULLIF(u.display_name,''),u.username,'Thành viên đã rời'),e.created_at
         FROM group_activity_events e LEFT JOIN users u ON u.id=e.actor_id
         JOIN group_activities a ON a.id=e.activity_id
-        WHERE e.conversation_id=$1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+        WHERE e.conversation_id=$1 AND a.reminder_cancelled_at IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id=$2 AND b.blocked_id=e.actor_id) OR (b.blocked_id=$2 AND b.blocker_id=e.actor_id)
           OR (b.blocker_id=$2 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$2 AND b.blocker_id=a.creator_id))
         ORDER BY e.id DESC LIMIT 200`, id, claims.UserID)
@@ -263,11 +273,11 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 	options, _ := json.Marshal(body.Options)
 	var activityID int64
 	err = tx.QueryRow(r.Context(), `INSERT INTO group_activities
-        (conversation_id,creator_id,kind,title,body,options,scheduled_at,pinned_at,pinned_by)
+        (conversation_id,creator_id,kind,title,body,options,scheduled_at,pinned_at,pinned_by,remind_before_minutes)
         VALUES($1,$2,$3,$4,$5,$6,$7,
           CASE WHEN $8::boolean THEN NOW() ELSE NULL END,
-          CASE WHEN $8::boolean THEN $2::bigint ELSE NULL END) RETURNING id`,
-		id, claims.UserID, body.Kind, body.Title, body.Body, options, body.ScheduledAt, body.Pin).Scan(&activityID)
+          CASE WHEN $8::boolean THEN $2::bigint ELSE NULL END,$9) RETURNING id`,
+		id, claims.UserID, body.Kind, body.Title, body.Body, options, body.ScheduledAt, body.Pin, body.RemindBeforeMinutes).Scan(&activityID)
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_events
             (conversation_id,activity_id,actor_id,kind) VALUES ($1,$2,$3,'created')`,
@@ -314,7 +324,7 @@ func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 	}
 	var previous *time.Time
 	err = tx.QueryRow(r.Context(), `SELECT a.pinned_at FROM group_activities a
-        WHERE a.id=$1 AND a.conversation_id=$2
+        WHERE a.id=$1 AND a.conversation_id=$2 AND a.reminder_cancelled_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
             (b.blocker_id=$3 AND b.blocked_id=a.creator_id) OR
             (b.blocked_id=$3 AND b.blocker_id=a.creator_id))
@@ -380,7 +390,7 @@ func (s *server) voteGroupActivity(w http.ResponseWriter, r *http.Request) {
 	var kind string
 	var total int
 	err = tx.QueryRow(r.Context(), `SELECT kind,jsonb_array_length(options)
-        FROM group_activities a WHERE a.id=$1 AND a.conversation_id=$2
+        FROM group_activities a WHERE a.id=$1 AND a.conversation_id=$2 AND a.reminder_cancelled_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id=$3 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$3 AND b.blocker_id=a.creator_id))
         FOR UPDATE`, activityID, conversationID, claims.UserID).Scan(&kind, &total)
