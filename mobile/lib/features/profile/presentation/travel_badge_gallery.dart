@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
-import '../../../core/widgets/sky_scene.dart';
-import '../../../core/widgets/sky_app_bar.dart';
-import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../models/travel_badge_level.dart';
+import 'screens/travel_badge_detail_screen.dart';
 import 'travel_badge_art.dart';
-import 'widgets/badge_sky_hero.dart';
-import 'travel_badge_detail_screen.dart';
 import 'travel_badge_models.dart';
 
 class TravelBadgeGallery extends StatefulWidget {
@@ -69,76 +64,6 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
         : _label(_earned(id) ? 'unlocked' : 'locked');
   }
 
-  Widget _guide(BuildContext context, TravelBadgeLevel badge) {
-    final muted = context.sovo.text2;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          tr(context, 'travel.badgeCondition'),
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(tr(context, 'travel.badgeRule_${badge.code}')),
-        const SizedBox(height: 12),
-        if (badge.level < badge.goals.length) ...[
-          LinearProgressIndicator(
-            value: badge.value / badge.goals[badge.level],
-            semanticsLabel: tr(context, 'travel.badge_${badge.code}'),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${badge.value} / ${badge.goals[badge.level]}',
-            textAlign: TextAlign.center,
-          ),
-        ] else
-          Text(
-            tr(context, 'travel.badgeMaxLevel'),
-            textAlign: TextAlign.center,
-          ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (index, goal) in badge.goals.indexed)
-              Expanded(
-                child: Column(
-                  children: [
-                    Opacity(
-                      opacity: badge.level > index ? 1 : .45,
-                      child: TravelBadgeArt(
-                        code: badge.code,
-                        level: index + 1,
-                        size: 56,
-                      ),
-                    ),
-                    Text(
-                      '$goal',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      tr(
-                        context,
-                        'travel.badge${TravelBadgeLevel.names[index]}',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text(
-          tr(context, 'travel.badgeEvidence'),
-          style: TextStyle(fontSize: 12, color: muted),
-        ),
-        const SizedBox(height: 16),
-      ],
-    );
-  }
-
   void _detail(String id) {
     final earned = _earned(id);
     final meta = travelBadgeCatalog[id];
@@ -146,7 +71,8 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
     if (meta != null) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => TravelBadgeDetailScreen(meta: meta, earned: earned),
+          builder: (_) =>
+              TravelBadgeDetailScreen.catalog(meta: meta, earned: earned),
         ),
       );
       return;
@@ -156,55 +82,12 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
     final status = _state(id);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => Scaffold(
-          appBar: SkyAppBar(
-            scene: SkyScene.explore,
-            title: tr(context, 'travel.badgeDetails'),
-            bodyHeight: 236,
-            body: BadgeSkyHero(
-              art: _image(id, 144),
-              title: label,
-              caption: status,
-            ),
-          ),
-          body: SafeArea(
-            top: false,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (leveled != null) _guide(context, leveled),
-                if (earned)
-                  Builder(
-                    builder: (button) => FilledButton.icon(
-                      icon: const AppIcon(LucideIcons.share2),
-                      label: Text(tr(context, 'travel.share')),
-                      onPressed: () async {
-                        final box = button.findRenderObject() as RenderBox;
-                        final origin =
-                            box.localToGlobal(Offset.zero) & box.size;
-                        try {
-                          await SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  '${tr(context, 'travel.passportTitle')} · $label · $status',
-                              sharePositionOrigin: origin,
-                            ),
-                          );
-                        } catch (_) {
-                          if (button.mounted) {
-                            ScaffoldMessenger.of(button).showSnackBar(
-                              SnackBar(
-                                content: Text(tr(button, 'travel.shareFailed')),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        builder: (_) => TravelBadgeDetailScreen.leveled(
+          artId: id,
+          earned: earned,
+          label: label,
+          status: status,
+          level: leveled,
         ),
       ),
     );
