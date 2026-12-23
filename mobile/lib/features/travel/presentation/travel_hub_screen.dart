@@ -1,82 +1,150 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
-import '../../interpretation/presentation/interpretation_screen.dart';
-import '../../profile/presentation/travel_passport_summary_screen.dart';
+import '../../interpretation/interpretation.dart';
+import '../../profile/profile.dart';
 import 'travel_expenses_screen.dart';
 import 'travel_itinerary_screen.dart';
 import 'travel_safety_screen.dart';
 
-/// TV-01 Sovo Travel Hub uniting itinerary, offline docs, journal,
-/// multi-currency expenses, utilities, safety packs, and passport.
+/// TV-01 Sovo Travel Hub uniting itinerary, docs, journal, expenses,
+/// utilities, safety packs, and passport around the user's own trip.
 class TravelHubScreen extends StatefulWidget {
-  const TravelHubScreen({
-    super.key,
-    required this.api,
-    this.tripTitle = 'Tokyo — Kamakura 2026',
-    this.destination = 'Tokyo, JP',
-  });
+  const TravelHubScreen({super.key, required this.api});
 
   final Api api;
-  final String tripTitle;
-  final String destination;
 
   @override
   State<TravelHubScreen> createState() => _TravelHubScreenState();
 }
 
+/// The trip to show: under way first (the one marked current wins), then the
+/// nearest upcoming one. Finished trips stay in the full list.
+Json? travelHubTrip(List<Json> trips, String today) {
+  String day(Json trip, String key) => (trip[key] ?? '').toString();
+  final open = trips.where((t) => day(t, 'endDate').compareTo(today) >= 0);
+  final active =
+      open.where((t) => day(t, 'startDate').compareTo(today) <= 0).toList()
+        ..sort((a, b) {
+          final current =
+              (b['current'] == true ? 1 : 0) - (a['current'] == true ? 1 : 0);
+          return current != 0
+              ? current
+              : day(b, 'startDate').compareTo(day(a, 'startDate'));
+        });
+  if (active.isNotEmpty) return active.first;
+  final upcoming = open.toList()
+    ..sort((a, b) => day(a, 'startDate').compareTo(day(b, 'startDate')));
+  return upcoming.firstOrNull;
+}
+
 class _TravelHubScreenState extends State<TravelHubScreen> {
-  bool _travelMode = true;
+  late final TravelTrips _trips = TravelTrips(widget.api);
+  Json? _trip;
+  bool _busy = true, _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final rows = await _trips.trips();
+      if (!mounted) return;
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      setState(() => _trip = travelHubTrip(rows, today));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openPlan(int tab) async {
+    if (_busy) return;
+    final trip = _trip;
+    if (trip == null) {
+      if (_failed || await _trips.create(context)) await _load();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TravelItineraryScreen(api: widget.api, trip: trip, initialTab: tab),
+      ),
+    );
+  }
+
+  Future<void> _openAllTrips() async {
+    await _trips.openAll(context);
+    if (mounted) await _load();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
-    final tokyoNow = DateTime.now().toUtc().add(const Duration(hours: 9));
-    final clock =
-        '${tokyoNow.hour.toString().padLeft(2, '0')}:${tokyoNow.minute.toString().padLeft(2, '0')}';
+    final trip = _trip;
+    final title = (trip?['title'] ?? '').toString();
+    final destination = (trip?['destination'] ?? '').toString();
+    final local = MaterialLocalizations.of(context);
+    final dates = [
+      for (final key in ['startDate', 'endDate'])
+        if (DateTime.tryParse((trip?[key] ?? '').toString()) case final date?)
+          local.formatShortMonthDay(date),
+    ].join(' – ');
+    final planHint = trip != null
+        ? title
+        : _busy
+        ? tr(context, 'common.loading')
+        : tr(
+            context,
+            _failed ? 'travelHub.loadFailed' : 'travelHub.noTripHint',
+          );
 
     void push(Widget screen) => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-    Widget quickTile({
-      required IconData icon,
-      required String label,
-      required Color color,
-      required VoidCallback onTap,
-    }) => Expanded(
-      child: Material(
-        color: dark ? SocoDarkColors.surface : colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-          side: BorderSide(
-            color: dark ? SocoDarkColors.line : colors.outlineVariant,
-          ),
-        ),
+    Widget quickTile(
+      IconData icon,
+      String label,
+      Color color,
+      VoidCallback onTap,
+    ) => Expanded(
+      child: Semantics(
+        button: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: SocoTokens.space3,
-              horizontal: SocoTokens.space1,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: SocoTokens.space2),
             child: Column(
               children: [
                 Container(
-                  width: 38,
-                  height: 38,
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: dark ? 0.2 : 0.12),
-                    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                    color: color,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                   ),
-                  child: Center(child: AppIcon(icon, color: color, size: 19)),
+                  child: AppIcon(
+                    icon,
+                    color: Colors.white,
+                    size: SocoTokens.iconLg,
+                  ),
                 ),
                 const SizedBox(height: SocoTokens.space2),
                 Text(
@@ -85,65 +153,12 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: SocoTokens.caption,
-                    fontWeight: FontWeight.w700,
-                    color: colors.onSurface,
+                    fontWeight: FontWeight.w600,
+                    color: context.sovo.text,
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-
-    Widget moduleRow({
-      required Key key,
-      required IconData icon,
-      required Color color,
-      required String title,
-      required String subtitle,
-      required VoidCallback onTap,
-    }) => Padding(
-      padding: const EdgeInsets.only(bottom: SocoTokens.space2),
-      child: Material(
-        color: dark ? SocoDarkColors.surface : colors.surface,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-          side: BorderSide(
-            color: dark ? SocoDarkColors.line : colors.outlineVariant,
-          ),
-        ),
-        child: ListTile(
-          key: key,
-          onTap: onTap,
-          leading: Container(
-            width: SocoTokens.controlMd,
-            height: SocoTokens.controlMd,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: dark ? 0.2 : 0.12),
-              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-            ),
-            child: Center(child: AppIcon(icon, color: color, size: 20)),
-          ),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: colors.onSurface,
-            ),
-          ),
-          subtitle: Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: SocoTokens.caption,
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          trailing: AppIcon(
-            LucideIcons.chevronRight,
-            color: colors.onSurfaceVariant,
-            size: 18,
           ),
         ),
       ),
@@ -151,203 +166,147 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
 
     return Scaffold(
       key: const ValueKey('travel-hub-screen'),
-      backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-      appBar: AppBar(
-        backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          tr(context, 'travelHub.title'),
-          style: const TextStyle(fontWeight: FontWeight.w800),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'travelHub.title'),
+        bodyHeight: 72,
+        body: SkyHeadline(
+          title: trip != null
+              ? (destination.isEmpty ? title : destination)
+              : _busy || _failed
+              ? tr(context, 'profile.travelTrips')
+              : tr(context, 'travelHub.noTrip'),
+          caption: trip != null
+              ? [
+                  if (destination.isNotEmpty) title,
+                  dates,
+                ].where((part) => part.isNotEmpty).join(' · ')
+              : planHint,
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: SocoTokens.space3),
-            child: ActionChip(
-              avatar: AppIcon(
-                LucideIcons.plane,
-                size: 14,
-                color: _travelMode
-                    ? (dark ? SocoDarkColors.emeraldText : SocoTokens.emerald)
-                    : colors.onSurfaceVariant,
-              ),
-              label: Text(
-                _travelMode ? 'ON' : 'OFF',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              onPressed: () => setState(() => _travelMode = !_travelMode),
-            ),
-          ),
-        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(SocoTokens.space4),
+        padding: const EdgeInsets.fromLTRB(
+          SocoTokens.space4,
+          SocoTokens.space2,
+          SocoTokens.space4,
+          SocoTokens.space6,
+        ),
         children: [
-          Container(
-            padding: const EdgeInsets.all(SocoTokens.space4),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF0F172A),
-                  Color(0xFF1D4ED8),
-                  Color(0xFF6D28D9),
-                ],
+          Row(
+            children: [
+              quickTile(
+                LucideIcons.languages,
+                tr(context, 'calls.ambientTab'),
+                SovoTileColors.blue,
+                () => push(
+                  InterpretationScreen(
+                    api: widget.api,
+                    visible: true,
+                    standalone: true,
+                  ),
+                ),
               ),
-              borderRadius: BorderRadius.circular(20),
-            ),
+              quickTile(
+                LucideIcons.calendarDays,
+                tr(context, 'travelHub.itinerary'),
+                SovoTileColors.violet,
+                () => _openPlan(0),
+              ),
+              quickTile(
+                LucideIcons.wallet,
+                tr(context, 'travelHub.expenses'),
+                SovoTileColors.teal,
+                () => push(const TravelExpensesScreen()),
+              ),
+              quickTile(
+                LucideIcons.shieldAlert,
+                tr(context, 'travelHub.safety'),
+                SovoTileColors.orange,
+                () => push(const TravelSafetyScreen()),
+              ),
+            ],
+          ),
+          const SizedBox(height: SocoTokens.space3),
+          SovoCard(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.destination,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: SocoTokens.display,
-                    fontWeight: FontWeight.w800,
-                  ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-itinerary'),
+                  icon: LucideIcons.route,
+                  title: tr(context, 'travelHub.itinerary'),
+                  subtitle: planHint,
+                  onTap: () => _openPlan(0),
                 ),
-                const SizedBox(height: SocoTokens.space1),
-                Text(
-                  '$clock (UTC+9) · ${widget.tripTitle}',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: SocoTokens.label,
-                  ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-docs'),
+                  icon: LucideIcons.ticket,
+                  color: SovoTileColors.violet,
+                  title: tr(context, 'travelHub.docs'),
+                  subtitle: tr(context, 'ui.comingSoon'),
                 ),
-                const SizedBox(height: SocoTokens.space3),
-                Wrap(
-                  spacing: SocoTokens.space2,
-                  runSpacing: SocoTokens.space2,
-                  children: [
-                    _pill('1 JPY ≈ 168đ'),
-                    _pill('JA ↔ VI'),
-                    _pill('SOS: 110'),
-                  ],
+                SovoRow(
+                  key: const ValueKey('travel-hub-journal'),
+                  icon: LucideIcons.bookOpen,
+                  color: SovoTileColors.amber,
+                  title: tr(context, 'travelHub.journal'),
+                  subtitle: planHint,
+                  onTap: () => _openPlan(2),
+                ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-trips'),
+                  icon: LucideIcons.briefcase,
+                  color: SovoTileColors.sky,
+                  title: tr(context, 'profile.travelTrips'),
+                  subtitle: tr(context, 'profile.travelViewAll'),
+                  onTap: _openAllTrips,
+                ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-expenses'),
+                  icon: LucideIcons.wallet,
+                  color: SovoTileColors.teal,
+                  title: tr(context, 'travelHub.expenses'),
+                  subtitle: 'JPY · USD · KRW · VND',
+                  onTap: () => push(const TravelExpensesScreen()),
                 ),
               ],
             ),
           ),
           const SizedBox(height: SocoTokens.space3),
-          Row(
-            children: [
-              quickTile(
-                icon: LucideIcons.languages,
-                label: tr(context, 'calls.ambientTab'),
-                color: accent,
-                onTap: () =>
-                    push(InterpretationScreen(api: widget.api, visible: true)),
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              quickTile(
-                icon: LucideIcons.calendarDays,
-                label: tr(context, 'travelHub.itinerary'),
-                color: dark ? SocoDarkColors.violet : const Color(0xFF7C3AED),
-                onTap: () =>
-                    push(TravelItineraryScreen(tripTitle: widget.tripTitle)),
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              quickTile(
-                icon: LucideIcons.wallet,
-                label: tr(context, 'travelHub.expenses'),
-                color: dark ? SocoDarkColors.emeraldText : SocoTokens.emerald,
-                onTap: () => push(const TravelExpensesScreen()),
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              quickTile(
-                icon: LucideIcons.siren,
-                label: tr(context, 'travelHub.safety'),
-                color: dark ? SocoDarkColors.reactionLike : SocoTokens.danger,
-                onTap: () => push(const TravelSafetyScreen()),
-              ),
-            ],
-          ),
-          const SizedBox(height: SocoTokens.space4),
-          moduleRow(
-            key: const ValueKey('travel-hub-itinerary'),
-            icon: LucideIcons.calendarDays,
-            color: accent,
-            title: tr(context, 'travelHub.itinerary'),
-            subtitle: widget.tripTitle,
-            onTap: () =>
-                push(TravelItineraryScreen(tripTitle: widget.tripTitle)),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-docs'),
-            icon: LucideIcons.ticket,
-            color: dark ? SocoDarkColors.violet : const Color(0xFF7C3AED),
-            title: tr(context, 'travelHub.docs'),
-            subtitle: 'JL070 · Hotel · JR Pass',
-            onTap: () => push(
-              TravelItineraryScreen(tripTitle: widget.tripTitle, initialTab: 1),
+          SovoCard(
+            child: Column(
+              children: [
+                SovoRow(
+                  key: const ValueKey('travel-hub-utilities'),
+                  icon: LucideIcons.calculator,
+                  color: SovoTileColors.sky,
+                  title: tr(context, 'travelHub.utilities'),
+                  subtitle: tr(context, 'travelHub.converter'),
+                  onTap: () =>
+                      push(const TravelExpensesScreen(initialUtilities: true)),
+                ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-safety'),
+                  icon: LucideIcons.shieldAlert,
+                  color: SovoTileColors.red,
+                  title: tr(context, 'travelHub.safety'),
+                  subtitle: tr(context, 'travelHub.offlinePacks'),
+                  onTap: () => push(const TravelSafetyScreen()),
+                ),
+                SovoRow(
+                  key: const ValueKey('travel-hub-passport'),
+                  icon: LucideIcons.globe,
+                  color: SovoTileColors.slate,
+                  title: tr(context, 'profile.travelPassport'),
+                  subtitle: tr(context, 'travel.overview'),
+                  onTap: () =>
+                      push(TravelPassportSummaryScreen(api: widget.api)),
+                ),
+              ],
             ),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-journal'),
-            icon: LucideIcons.bookOpen,
-            color: dark ? SocoDarkColors.orangeText : const Color(0xFFD97706),
-            title: tr(context, 'travelHub.journal'),
-            subtitle: widget.destination,
-            onTap: () => push(
-              TravelItineraryScreen(tripTitle: widget.tripTitle, initialTab: 2),
-            ),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-expenses'),
-            icon: LucideIcons.wallet,
-            color: dark ? SocoDarkColors.emeraldText : SocoTokens.emerald,
-            title: tr(context, 'travelHub.expenses'),
-            subtitle: 'JPY · USD · KRW · VND',
-            onTap: () => push(const TravelExpensesScreen()),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-utilities'),
-            icon: LucideIcons.calculator,
-            color: accent,
-            title: tr(context, 'travelHub.utilities'),
-            subtitle: tr(context, 'travelHub.converter'),
-            onTap: () =>
-                push(const TravelExpensesScreen(initialUtilities: true)),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-safety'),
-            icon: LucideIcons.shieldAlert,
-            color: dark ? SocoDarkColors.reactionLike : SocoTokens.danger,
-            title: tr(context, 'travelHub.safety'),
-            subtitle: tr(context, 'travelHub.offlinePacks'),
-            onTap: () => push(const TravelSafetyScreen()),
-          ),
-          moduleRow(
-            key: const ValueKey('travel-hub-passport'),
-            icon: LucideIcons.globe,
-            color: accent,
-            title: tr(context, 'profile.travelPassport'),
-            subtitle: tr(context, 'travel.overview'),
-            onTap: () => push(TravelPassportSummaryScreen(api: widget.api)),
           ),
         ],
       ),
     );
   }
-
-  Widget _pill(String label) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: SocoTokens.space3,
-        vertical: SocoTokens.space1,
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: SocoTokens.caption,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ),
-  );
 }

@@ -117,6 +117,8 @@ void main() {
     final api = _PinApi();
     await _open(tester, api);
 
+    await tester.ensureVisible(_card('ten_countries'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('ten_countries'));
     await tester.pumpAndSettle();
     expect(
@@ -125,16 +127,18 @@ void main() {
     );
     expect(find.byKey(const ValueKey('travel-badge-pin')), findsNothing);
     expect(find.text('7/10'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(_card('departure'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('departure'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-badge-pin')));
     await _settle(tester);
     expect(api.pins, ['departure']);
     expect(find.byKey(const ValueKey('travel-badge-unpin')), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
     expect(
       tester
@@ -144,11 +148,13 @@ void main() {
     );
 
     api.refusePin = true;
+    await tester.ensureVisible(_card('east_asia'));
+    await tester.pumpAndSettle();
     await tester.tap(_card('east_asia'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-badge-pin')));
     await _settle(tester);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
     expect(
       tester

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/sky_scene.dart';
+import '../../../../core/widgets/sky_app_bar.dart';
 import '../../../../api.dart';
-import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
+import '../../../../core/widgets/sovo_card.dart';
 import '../../../../core/widgets/soco_skeleton.dart';
 import '../../../../localization.dart';
 import '../../data/travel_badge_repository.dart';
 import '../../models/travel_badge_models.dart';
+import '../widgets/badge_sky_hero.dart';
 import '../widgets/travel_badge_art.dart';
 import '../widgets/travel_badge_card.dart';
 import 'travel_badge_detail_screen.dart';
@@ -94,39 +98,22 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
     final board = _board;
     return Scaffold(
       key: const ValueKey('travel-badges-screen'),
-      appBar: AppBar(
-        title: Text(tr(context, 'travel.badges.title')),
-        actions: [
-          if (board != null)
-            Padding(
-              padding: const EdgeInsets.only(right: SocoTokens.space4),
-              child: Center(
-                child: Container(
-                  key: const ValueKey('travel-badges-count'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SocoTokens.space3,
-                    vertical: SocoTokens.space1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF4FF),
-                    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                  ),
-                  child: Text(
-                    tr(context, 'travel.badges.unlockedCount')
-                        .replaceAll('{count}', '${board.unlockedCount}')
-                        .replaceAll('{total}', '${board.badges.length}'),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'travel.badges.title'),
+        subtitle: board == null
+            ? ''
+            : tr(context, 'travel.badges.unlockedCount')
+                  .replaceAll('{count}', '${board.unlockedCount}')
+                  .replaceAll('{total}', '${board.badges.length}'),
+        bodyHeight: board == null
+            ? 0
+            : board.pinned == null
+            ? 72
+            : 196,
+        body: board == null ? null : _hero(context, board),
       ),
-      body: SafeArea(child: _body(context, board)),
+      body: SafeArea(top: false, child: _body(context, board)),
     );
   }
 
@@ -202,8 +189,8 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
               padding: const EdgeInsets.only(bottom: SocoTokens.space3),
               child: Text(tr(context, 'travel.geographyUnavailable')),
             ),
-          _hero(context, board),
-          const SizedBox(height: SocoTokens.space4),
+          _level(context, board.level),
+          const SizedBox(height: SocoTokens.space3),
           _filters(context, board),
           const SizedBox(height: SocoTokens.space3),
           if (shown.isEmpty)
@@ -246,7 +233,25 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
 
   Widget _hero(BuildContext context, TravelBadgeBoard board) {
     final pinned = board.pinned;
-    final level = board.level;
+    return KeyedSubtree(
+      key: const ValueKey('travel-badges-hero'),
+      child: BadgeSkyHero(
+        art: pinned == null
+            ? const SizedBox.shrink()
+            : TravelBadgeArt(badge: pinned, size: 92, animate: true),
+        titleKey: const ValueKey('travel-badges-hero-name'),
+        title: pinned == null
+            ? tr(context, 'travel.badges.noPin')
+            : tr(context, 'travel.badge.${pinned.id}'),
+        caption: pinned == null
+            ? tr(context, 'travel.badges.noPinHint')
+            : tr(context, 'travel.badge.${pinned.id}.rule'),
+        pill: pinned == null ? null : tr(context, 'travel.badges.pinnedHero'),
+      ),
+    );
+  }
+
+  Widget _level(BuildContext context, TravelLevel level) {
     final levelName = level.level == 0
         ? tr(context, 'travel.badges.levelNone')
         : tr(context, 'travel.badges.level')
@@ -257,111 +262,45 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
         : tr(context, 'travel.badges.xp')
               .replaceAll('{xp}', '${level.xp}')
               .replaceAll('{next}', '${level.nextLevelAt}');
-    const sub = TextStyle(color: Color(0xFFCBD4E1), fontSize: 11.5);
-    // The hero is dark in both themes, as in the design.
-    return DarkImageGuard(
-      child: Container(
-        key: const ValueKey('travel-badges-hero'),
-        padding: const EdgeInsets.all(SocoTokens.space4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0x666366F1)),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF312E81)],
-            stops: [0, 0.6, 1],
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (pinned != null)
-                  TravelBadgeArt(badge: pinned, size: 92, animate: true),
-                if (pinned != null) const SizedBox(width: SocoTokens.space3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: SocoTokens.space2,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7B39ED),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          pinned != null
-                              ? '★ ${tr(context, 'travel.badges.pinnedHero')}'
-                              : tr(context, 'travel.badges.noPin'),
-                          style: const TextStyle(
-                            color: Color(0xFFDDD6FD),
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: SocoTokens.space2),
-                      Text(
-                        pinned != null
-                            ? tr(context, 'travel.badge.${pinned.id}')
-                            : tr(context, 'travel.badges.noPinHint'),
-                        key: const ValueKey('travel-badges-hero-name'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: SocoTokens.subtitle,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (pinned != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          tr(context, 'travel.badge.${pinned.id}.rule'),
-                          style: sub,
-                        ),
-                      ],
-                    ],
-                  ),
+    return SovoCard(
+      padding: const EdgeInsets.all(SocoTokens.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SocoTokens.space2,
+            children: [
+              Text(
+                levelName,
+                key: const ValueKey('travel-badges-level'),
+                style: TextStyle(
+                  color: context.sovo.text,
+                  fontSize: SocoTokens.subtitle,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
-            const SizedBox(height: SocoTokens.space3),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    levelName,
-                    key: const ValueKey('travel-badges-level'),
-                    style: const TextStyle(
-                      color: Color(0xFF60A5FA),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  xpLine,
-                  key: const ValueKey('travel-badges-xp'),
-                  style: sub,
-                ),
-              ],
-            ),
-            const SizedBox(height: SocoTokens.space1),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: level.progress,
-                minHeight: 6,
-                backgroundColor: const Color(0x33FFFFFF),
-                color: const Color(0xFF60A5FA),
               ),
-            ),
-          ],
-        ),
+              Text(
+                xpLine,
+                key: const ValueKey('travel-badges-xp'),
+                style: TextStyle(
+                  color: context.sovo.accent,
+                  fontSize: SocoTokens.label,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SocoTokens.space2),
+          LinearProgressIndicator(
+            value: level.progress,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+            backgroundColor: context.sovo.primarySoft,
+            color: context.sovo.primary,
+          ),
+        ],
       ),
     );
   }
@@ -382,7 +321,7 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
         context,
         'travel.badges.filterProgress',
       ).replaceAll('{count}', '${count((b) => !b.unlocked && !b.rulePending)}'),
-      _BadgeFilter.rare: '★ ${tr(context, 'travel.badges.filterRare')}',
+      _BadgeFilter.rare: tr(context, 'travel.badges.filterRare'),
     };
     return Wrap(
       spacing: SocoTokens.space2,
@@ -393,7 +332,6 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
             key: ValueKey('travel-badges-filter-${entry.key.name}'),
             label: Text(entry.value),
             selected: _filter == entry.key,
-            showCheckmark: false,
             materialTapTargetSize: MaterialTapTargetSize.padded,
             onSelected: (_) => setState(() => _filter = entry.key),
           ),

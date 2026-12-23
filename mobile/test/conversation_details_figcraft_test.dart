@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/features/chat/presentation/conversation_details_screen.dart';
 import 'package:soco/theme.dart';
@@ -25,10 +26,7 @@ void main() {
         find.byKey(const ValueKey('conversation-details-screen')),
       );
       expect(page.backgroundColor, dark ? SocoDarkColors.canvas : socoCanvas);
-      expect(
-        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
-        page.backgroundColor,
-      );
+      expect(find.byType(SkyAppBar), findsOneWidget);
       final row = find.byKey(const ValueKey('details-Ảnh và tệp'));
       final card = tester.widget<Material>(
         find.ancestor(of: row, matching: find.byType(Material)).first,

@@ -23,11 +23,7 @@ Future<void> _openMuteAction(WidgetTester tester, String label) async {
   await tester.longPress(room.hitTestable());
   await tester.pumpAndSettle();
   final action = find.text(label);
-  await tester.scrollUntilVisible(
-    action,
-    90,
-    scrollable: find.byType(Scrollable).last,
-  );
+  await tester.ensureVisible(action);
   await tester.pumpAndSettle();
   await tester.tap(action.hitTestable());
   await tester.pumpAndSettle();
@@ -45,8 +41,10 @@ void main() {
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
 
-    await _openMuteAction(tester, 'Tắt thông báo hội thoại');
-    await tester.tap(find.text('Vô thời hạn'));
+    await _openMuteAction(tester, 'Tắt thông báo');
+    await tester.tap(find.text('Đến khi bật lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-choice-confirm')));
     await tester.pumpAndSettle();
     expect(api.requests, hasLength(1));
     expect(api.requests.single.$1, 'PUT');
@@ -59,7 +57,7 @@ void main() {
       'mentionNotifications': false,
     });
 
-    await _openMuteAction(tester, 'Bật thông báo hội thoại');
+    await _openMuteAction(tester, 'Bật thông báo');
     expect(api.requests, hasLength(2));
     expect(api.requests.last.$1, 'PUT');
     expect(api.requests.last.$2, '/api/conversations/2/notification-settings');

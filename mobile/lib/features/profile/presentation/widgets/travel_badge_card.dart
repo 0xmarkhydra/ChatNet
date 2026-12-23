@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../localization.dart';
 import '../../models/travel_badge_models.dart';
 import 'travel_badge_art.dart';
@@ -19,39 +20,26 @@ class TravelBadgeCard extends StatelessWidget {
   final TravelBadgeState state;
   final VoidCallback onTap;
 
-  static const _ink = Color(0xFF111B33);
-  static const _muted = Color(0xFF52627E);
-  static const _caption = Color(0xFF687894);
-  static const _violet = Color(0xFF7B39ED);
-
-  static Color rarityColor(TravelBadgeRarity rarity) => switch (rarity) {
-    TravelBadgeRarity.common => const Color(0xFF2563EB),
-    TravelBadgeRarity.rare => const Color(0xFF059668),
-    TravelBadgeRarity.epic => const Color(0xFFEA580C),
-    TravelBadgeRarity.legendary => const Color(0xFFB45309),
-  };
-
   static String stars(TravelBadgeRarity rarity) =>
       List.filled(rarity.index + 1, '★').join(' ');
 
   @override
   Widget build(BuildContext context) {
+    final sovo = context.sovo;
     final pinned = state == TravelBadgeState.pinned;
     final lit = badge.unlocked;
     final name = tr(context, 'travel.badge.${badge.id}');
     final line = switch (state) {
-      TravelBadgeState.pinned => '★ ${tr(context, 'travel.badges.pinned')}',
-      TravelBadgeState.unlocked => stars(badge.rarity),
+      TravelBadgeState.pinned => tr(context, 'travel.badges.pinned'),
+      TravelBadgeState.unlocked => tr(
+        context,
+        'travel.rarity.${badge.rarity.name}',
+      ),
       TravelBadgeState.comingSoon => tr(context, 'travel.badges.comingSoon'),
       _ =>
         tr(context, 'travel.badges.progress')
             .replaceAll('{current}', '${badge.current}')
             .replaceAll('{target}', '${badge.target}'),
-    };
-    final lineColor = switch (state) {
-      TravelBadgeState.pinned => _violet,
-      TravelBadgeState.unlocked => rarityColor(badge.rarity),
-      _ => _caption,
     };
     final showBar =
         state == TravelBadgeState.inProgress ||
@@ -62,12 +50,10 @@ class TravelBadgeCard extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         key: ValueKey('travel-badge-card-${badge.id}'),
-        color: pinned ? const Color(0xFFF4F3FF) : Colors.white,
+        color: pinned ? sovo.primarySoft : sovo.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-          side: BorderSide(
-            color: pinned ? const Color(0xFF7C3AED) : const Color(0xFFE8ECF5),
-          ),
+          side: BorderSide(color: pinned ? sovo.primary : sovo.line),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -94,7 +80,7 @@ class TravelBadgeCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: SocoTokens.caption,
                       fontWeight: FontWeight.w700,
-                      color: lit ? _ink : _muted,
+                      color: lit ? sovo.text : sovo.text2,
                     ),
                   ),
                   if (showBar) ...[
@@ -105,8 +91,8 @@ class TravelBadgeCard extends StatelessWidget {
                         key: ValueKey('travel-badge-progress-${badge.id}'),
                         value: badge.progress,
                         minHeight: 5,
-                        backgroundColor: const Color(0xFFFCE7F3),
-                        color: const Color(0xFFEE416A),
+                        backgroundColor: sovo.primarySoft,
+                        color: sovo.primary,
                       ),
                     ),
                   ],
@@ -117,9 +103,9 @@ class TravelBadgeCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: SocoTokens.caption,
                       fontWeight: FontWeight.w600,
-                      color: lineColor,
+                      color: pinned ? sovo.onPrimarySoft : sovo.text2,
                     ),
                   ),
                 ],

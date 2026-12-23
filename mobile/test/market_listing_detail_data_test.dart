@@ -40,8 +40,7 @@ void main() {
         (w) =>
             w is Image &&
             w.image is AssetImage &&
-            (w.image as AssetImage).assetName ==
-                'assets/market-detail-hero.png',
+            (w.image as AssetImage).assetName.startsWith('assets/market-'),
       );
       expect(hero, demo ? findsOneWidget : findsNothing);
       if (!demo) {

@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/core/theme/sovo_colors.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 
 import 'support/chat_gesture_harness.dart';
 
@@ -34,9 +35,8 @@ void main() {
     final title = tester.widget<Text>(
       find.descendant(of: header, matching: find.text('Linh Nguyễn')).first,
     );
-    expect(title.style!.color, c.text);
+    expect(title.style!.color, SkyColors.ink);
 
-    // The key is on the quote first, then on the message bubble.
     final bubble = tester.widget<Container>(
       find
           .descendant(
@@ -50,7 +50,7 @@ void main() {
     final composer = tester.widget<Container>(
       find.byKey(const ValueKey('conversation-composer')),
     );
-    expect((composer.decoration! as BoxDecoration).color, c.bg);
+    expect((composer.decoration! as BoxDecoration).color, c.surface);
     final input = tester.widget<TextField>(
       find.byKey(const ValueKey('composer-message-input')),
     );
@@ -58,8 +58,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
     await tester.pumpAndSettle();
-    final menu = tester.widget<Container>(
-      find.byKey(const ValueKey('composer-menu-panel')),
+    final menu = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('composer-menu-panel')),
+            matching: find.byType(Material),
+          )
+          .first,
     );
     expect(menu.color, c.surface);
     await closeChat(tester);

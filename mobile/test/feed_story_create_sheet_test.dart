@@ -170,7 +170,7 @@ void main() {
       final text = find.byKey(const ValueKey('story-text-choice'));
       expect(tester.getSize(media).width, greaterThanOrEqualTo(44));
       expect(tester.getSize(text).height, greaterThanOrEqualTo(82));
-      if (scale == 1.0) expect(tester.getSize(text).height, 82);
+      if (scale == 1.0) expect(tester.getSize(text).height, 132);
       await tester.tap(text);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('story-text-input')), findsOneWidget);
@@ -188,11 +188,11 @@ void main() {
       expect(validateStoryMedia('zero.jpg', 0), isNotNull);
       expect(
         validateStoryMedia('big.jpg', 20 * 1024 * 1024 + 1),
-        contains('20 MB'),
+        'storyx.photoTooBig',
       );
       expect(
         validateStoryMedia('big.mov', 150 * 1024 * 1024 + 1),
-        contains('150 MB'),
+        'storyx.videoTooBig',
       );
     });
   });

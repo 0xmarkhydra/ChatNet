@@ -500,7 +500,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
               padding: EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
-                style: TextStyle(fontSize: 11, color: socoMuted),
+                style: TextStyle(fontSize: 12, color: socoMuted),
               ),
             ),
           ],
@@ -704,7 +704,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       hasRecording: wav != null,
       seconds: seconds,
       failure: failure,
-      statusIcon: Icon(
+      statusIcon: AppIcon(
         recording ? LucideIcons.mic : LucideIcons.audioLines,
         size: 48,
         color: recording ? Colors.red : socoBlue,

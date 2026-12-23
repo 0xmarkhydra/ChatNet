@@ -9,7 +9,11 @@ import 'package:soco/features/market/market.dart'
     show formatMarketPrice, MarketProductDetailScreen;
 import '../../../models/feed_models.dart';
 import '../../../presentation/mobile_header_search.dart';
-import '../../../theme.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../widgets.dart';
 
 enum _Tab { all, messages, people, posts, market }
@@ -164,34 +168,39 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         products.isEmpty;
     return Scaffold(
       key: const ValueKey('global-search-screen'),
-      backgroundColor: socoCanvas,
+      backgroundColor: context.sovo.bg,
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MobileHeaderSearchField(
-                      inputKey: const ValueKey('global-search-input'),
-                      controller: controller,
-                      focusNode: focus,
-                      hintText: tr(context, 'search.hint'),
-                      onChanged: _changed,
-                      onSubmitted: (_) => _run(),
+            SkyBar(
+              scene: SkyScene.explore,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const ValueKey('global-search-cancel'),
+                      tooltip: tr(context, 'common.close'),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const AppIcon(LucideIcons.chevronLeft),
                     ),
-                  ),
-                  TextButton(
-                    key: const ValueKey('global-search-cancel'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(tr(context, 'common.close')),
-                  ),
-                ],
+                    Expanded(
+                      child: MobileHeaderSearchField(
+                        inputKey: const ValueKey('global-search-input'),
+                        controller: controller,
+                        focusNode: focus,
+                        hintText: tr(context, 'search.hint'),
+                        inConversation: true,
+                        onChanged: _changed,
+                        onSubmitted: (_) => _run(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             SizedBox(
-              height: 38,
+              height: 44,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -204,14 +213,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         label: Text(tr(context, 'search.tab.${t.name}')),
                         selected: tab == t,
                         showCheckmark: false,
-                        selectedColor: socoBlue,
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: socoLine),
-                        labelStyle: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: tab == t ? Colors.white : socoText,
-                        ),
                         onSelected: (_) => setState(() => tab = t),
                       ),
                     ),
@@ -229,7 +230,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Text(
                         error,
-                        style: const TextStyle(color: socoRed),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   if (empty)
@@ -238,7 +241,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       child: Center(
                         child: Text(
                           tr(context, 'search.empty'),
-                          style: const TextStyle(color: socoMuted),
+                          style: TextStyle(color: context.sovo.text2),
                         ),
                       ),
                     ),
@@ -270,62 +273,55 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   Widget _recent(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
         children: [
-          Expanded(child: _label(tr(context, 'search.recent'))),
+          Expanded(child: SovoSectionTitle(tr(context, 'search.recent'))),
           TextButton(
             onPressed: () => setState(() => recent = const []),
             child: Text(tr(context, 'search.clearHistory')),
           ),
         ],
       ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final item in recent)
-            ActionChip(
-              label: Text(item),
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: socoLine),
-              onPressed: () {
-                controller.text = item;
-                _run();
-              },
-            ),
-        ],
+      SovoCard(
+        child: Column(
+          children: [
+            for (final item in recent)
+              SovoRow(
+                title: item,
+                leading: AppIcon(
+                  LucideIcons.history,
+                  size: SocoTokens.iconMd,
+                  color: context.sovo.text2,
+                ),
+                trailing: IconButton(
+                  tooltip: tr(context, 'search.remove'),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: context.sovo.text2,
+                  ),
+                  onPressed: () => setState(
+                    () => recent = recent.where((e) => e != item).toList(),
+                  ),
+                  icon: const AppIcon(LucideIcons.x, size: SocoTokens.iconSm),
+                ),
+                onTap: () {
+                  controller.text = item;
+                  _run();
+                },
+              ),
+          ],
+        ),
       ),
     ],
   );
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Text(
-      text.toUpperCase(),
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        color: socoMuted,
-        letterSpacing: .4,
-      ),
-    ),
-  );
-
   Widget _section(String title, List<Widget> rows) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _label(title),
-      Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: socoLine),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(children: rows),
-      ),
+      SovoSectionTitle(title),
+      SovoCard(child: Column(children: rows)),
     ],
   );
 
@@ -344,7 +340,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
     ),
     subtitle: subtitle.isEmpty
         ? null
@@ -356,10 +352,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     key: key,
     onPressed: onTap,
     style: FilledButton.styleFrom(
-      backgroundColor: socoBlue,
+      backgroundColor: context.sovo.primarySoft,
+      foregroundColor: context.sovo.onPrimarySoft,
       minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+      textStyle: const TextStyle(
+        fontFamily: 'Be Vietnam Pro',
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+      ),
     ),
     child: Text(text),
   );
@@ -378,7 +379,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         fetchProfileImage: !widget.api.isDemo,
       ),
       title: '${c['name']}',
-      subtitle: isGroup ? '${room['memberCount'] ?? ''}' : '@${c['username']}',
+      subtitle: isGroup
+          ? '${room['memberCount'] ?? ''}'
+          : c['username'] == null
+          ? ''
+          : '@${c['username']}',
       onTap: room is Map<String, dynamic>
           ? () => _openRoom(room)
           : () => _message(c),
@@ -420,7 +425,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _postRow(FeedPost p) => _row(
     key: ValueKey('search-post-${p.id}'),
-    leading: const AppIcon(LucideIcons.newspaper, color: socoBlue),
+    leading: const SovoIconTile(
+      LucideIcons.newspaper,
+      color: SovoTileColors.blue,
+    ),
     title: p.content.replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
@@ -447,7 +455,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               ),
             )
           : null,
-      leading: const AppIcon(LucideIcons.store, color: socoViolet),
+      leading: const SovoIconTile(
+        LucideIcons.store,
+        color: SovoTileColors.violet,
+      ),
       title: '${p['title']}',
       subtitle: [
         price,

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,10 +68,8 @@ Future<String?> showMessageContextMenu(
   final reply = tr(context, 'chat.actions.reply');
   final copy = tr(context, 'chat.actions.copy');
   final localizations = MaterialLocalizations.of(context);
-  final more = localizations.moreButtonTooltip;
   HapticFeedback.selectionClick();
   var expanded = false;
-  var fullActions = false;
   final locale = UiTranslations.localeOf(context).split(RegExp('[-_]')).first;
   final labels = _actionLabels[locale] ?? _actionLabels['en']!;
   return showGeneralDialog<String>(
@@ -87,25 +84,30 @@ Future<String?> showMessageContextMenu(
       final colors = Theme.of(context).colorScheme;
       final textStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
         color: colors.onSurface,
-        fontSize: SocoTokens.subtitle,
-        fontWeight: FontWeight.w400,
+        fontSize: SocoTokens.body,
+        fontWeight: FontWeight.w600,
       );
       void close(String result) => Navigator.of(context).pop(result);
       Widget action(
         String label,
         IconData icon,
         String result, {
-        VoidCallback? onTap,
         bool destructive = false,
       }) => InkWell(
         key: ValueKey('message-context-$result'),
-        onTap: onTap ?? () => close(result),
+        onTap: () => close(result),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: SocoTokens.touch),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             child: Row(
               children: [
+                AppIcon(
+                  icon,
+                  size: SocoTokens.iconMd,
+                  color: destructive ? colors.error : colors.onSurface,
+                ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Text(
                     label,
@@ -114,22 +116,11 @@ Future<String?> showMessageContextMenu(
                         : textStyle,
                   ),
                 ),
-                const SizedBox(width: 12),
-                AppIcon(
-                  icon,
-                  size: SocoTokens.iconMd,
-                  color: destructive ? colors.error : colors.onSurface,
-                ),
               ],
             ),
           ),
         ),
       );
-      Widget separator({bool section = false}) => ColoredBox(
-        color: colors.outlineVariant.withValues(alpha: section ? .56 : .32),
-        child: SizedBox(height: section ? 5 : .5, width: double.infinity),
-      );
-
       Widget reaction(String emoji, {bool quick = false}) => Semantics(
         button: true,
         selected: selectedReaction == emoji,
@@ -164,10 +155,7 @@ Future<String?> showMessageContextMenu(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: ColoredBox(color: colors.surface.withValues(alpha: .10)),
-            ),
+            const ColoredBox(color: Color(0x99080D1A)),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -336,7 +324,7 @@ Future<String?> showMessageContextMenu(
                                     ),
                                     const SizedBox(height: 10),
                                     SizedBox(
-                                      width: math.min(236, width),
+                                      width: math.min(264, width),
                                       child: Material(
                                         color: colors.surface.withValues(
                                           alpha: .97,
@@ -350,100 +338,67 @@ Future<String?> showMessageContextMenu(
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            if (fullActions) ...[
-                                              if (translationAction !=
-                                                  null) ...[
-                                                action(
-                                                  labels[translationAction]!,
-                                                  LucideIcons.languages,
-                                                  'translate',
-                                                ),
-                                                separator(),
-                                              ],
+                                            if (canInteract)
                                               action(
-                                                labels['forward']!,
-                                                LucideIcons.forward,
-                                                'forward',
+                                                reply,
+                                                LucideIcons.reply,
+                                                'reply',
                                               ),
-                                              if (canSave) ...[
-                                                separator(),
-                                                action(
-                                                  tr(context, 'chat.saveText'),
-                                                  LucideIcons.bookmark,
-                                                  'save',
-                                                ),
-                                              ],
-                                              separator(),
+                                            if (mine && canCopy)
                                               action(
                                                 tr(
                                                   context,
-                                                  'chat.selectedCount',
-                                                ).replaceAll('{count}', '1'),
-                                                LucideIcons.checkSquare,
-                                                'select',
+                                                  'chat.actions.edit',
+                                                ),
+                                                LucideIcons.pencil,
+                                                'edit',
                                               ),
-                                              if (canInteract) ...[
-                                                separator(),
-                                                action(
-                                                  labels[isPinned
-                                                      ? 'unpin'
-                                                      : 'pin']!,
-                                                  LucideIcons.pin,
-                                                  'pin',
-                                                ),
-                                              ],
-                                              if (mine) ...[
-                                                if (canCopy) ...[
-                                                  separator(),
-                                                  action(
-                                                    tr(
-                                                      context,
-                                                      'chat.actions.edit',
-                                                    ),
-                                                    LucideIcons.pencil,
-                                                    'edit',
-                                                  ),
-                                                ],
-                                                separator(),
-                                                action(
-                                                  tr(
-                                                    context,
-                                                    'chat.actions.recall',
-                                                  ),
-                                                  LucideIcons.trash2,
-                                                  'recall',
-                                                  destructive: true,
-                                                ),
-                                              ],
-                                            ] else ...[
-                                              if (canInteract)
-                                                action(
-                                                  reply,
-                                                  LucideIcons.reply,
-                                                  'reply',
-                                                ),
-                                              if (canCopy) ...[
-                                                if (canInteract) separator(),
-                                                action(
-                                                  copy,
-                                                  LucideIcons.copy,
-                                                  'copy',
-                                                ),
-                                              ],
-                                            ],
-                                            if (fullActions ||
-                                                canInteract ||
-                                                canCopy)
-                                              separator(section: true),
+                                            if (canCopy)
+                                              action(
+                                                copy,
+                                                LucideIcons.copy,
+                                                'copy',
+                                              ),
                                             action(
-                                              more,
-                                              LucideIcons.ellipsis,
-                                              'more',
-                                              onTap: () => refresh(() {
-                                                fullActions = !fullActions;
-                                                expanded = false;
-                                              }),
+                                              labels['forward']!,
+                                              LucideIcons.forward,
+                                              'forward',
                                             ),
+                                            if (translationAction != null)
+                                              action(
+                                                labels[translationAction]!,
+                                                LucideIcons.languages,
+                                                'translate',
+                                              ),
+                                            if (canInteract)
+                                              action(
+                                                labels[isPinned
+                                                    ? 'unpin'
+                                                    : 'pin']!,
+                                                LucideIcons.pin,
+                                                'pin',
+                                              ),
+                                            if (canSave)
+                                              action(
+                                                tr(context, 'chat.saveText'),
+                                                LucideIcons.bookmark,
+                                                'save',
+                                              ),
+                                            action(
+                                              tr(context, 'chat.selectMany'),
+                                              LucideIcons.listChecks,
+                                              'select',
+                                            ),
+                                            if (mine)
+                                              action(
+                                                tr(
+                                                  context,
+                                                  'chat.actions.recall',
+                                                ),
+                                                LucideIcons.undo2,
+                                                'recall',
+                                                destructive: true,
+                                              ),
                                           ],
                                         ),
                                       ),

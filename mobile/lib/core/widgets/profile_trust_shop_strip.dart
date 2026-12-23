@@ -74,7 +74,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                               Text(
                                 tr(context, 'profile.shop'),
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -98,8 +98,8 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                 Text(
                                   rating!.toStringAsFixed(1),
                                   style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 if (reviewCount != null &&
@@ -108,7 +108,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                   Text(
                                     '($reviewCount)',
                                     style: const TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: socoMuted,
                                     ),
                                   ),
@@ -162,7 +162,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                           Text(
                             label,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: status ? socoBlue : socoMuted,
                             ),

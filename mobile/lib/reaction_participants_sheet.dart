@@ -4,7 +4,6 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
-import 'theme.dart';
 import 'widgets.dart';
 
 /// Shared participant list for chat message reactions and Newsfeed reactions.
@@ -162,9 +161,9 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                         ? tr(context, 'reactions.sheet.postTitle')
                         : tr(context, 'reactions.sheet.messageTitle'),
                     style: TextStyle(
-                      color: chat ? colors.onSurface : socoNavy,
+                      color: colors.onSurface,
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -290,7 +289,7 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                     child: Text(
                       tr(context, error),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
+                      style: TextStyle(color: colors.error),
                     ),
                   ),
                 if (loading)

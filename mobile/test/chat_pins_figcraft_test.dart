@@ -123,8 +123,6 @@ void main() {
 
     await tester.longPress(message);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     final unpin = find.byKey(const ValueKey('message-context-pin'));
     expect(
       find.descendant(of: unpin, matching: find.text('Bỏ ghim')),

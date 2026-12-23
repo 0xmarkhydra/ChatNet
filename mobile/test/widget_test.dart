@@ -49,7 +49,7 @@ void main() {
     await tester.tap(find.text('Call'));
     await tester.pump();
     expect(find.textContaining('chưa được hỗ trợ'), findsOneWidget);
-    expect(find.text('Sovo SECURE CALL'), findsNothing);
+    expect(find.text('Bản xem thử cuộc gọi'), findsNothing);
   });
 
   testWidgets('demo opens responsive Sovo shell', (tester) async {
@@ -324,15 +324,11 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
@@ -387,11 +383,11 @@ void main() {
     expect(find.text('File phương tiện'), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-panel'))),
-      const Size(350, 844),
+      const Size(390, 844),
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-avatar'))),
-      const Size(92, 92),
+      const Size(80, 80),
     );
     expect(
       find.byKey(const ValueKey('chat-info-shared-preview')),
@@ -489,10 +485,10 @@ void main() {
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Sovo SECURE CALL'), findsOneWidget);
+    expect(find.text('Bản xem thử cuộc gọi'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
-    final hangUp = find.widgetWithIcon(IconButton, Icons.call_end_rounded);
+    final hangUp = find.byTooltip('Kết thúc');
     expect(hangUp.hitTestable(), findsOneWidget);
     await tester.tap(hangUp);
     await tester.pumpAndSettle();
@@ -558,9 +554,9 @@ void main() {
     await tester.tap(find.byTooltip('QR của tôi'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Kết nối bằng QR'), findsOneWidget);
-    expect(find.text('QR của tôi'), findsOneWidget);
-    expect(find.text('Sao chép link hồ sơ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-qr-page')), findsOneWidget);
+    expect(find.text('Mã của tôi'), findsOneWidget);
+    expect(find.text('Sao chép link'), findsOneWidget);
   });
 
   testWidgets('profile language picker filters catalog', (tester) async {

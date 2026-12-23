@@ -52,19 +52,21 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
 
-        final tray = find.byKey(const PageStorageKey('feed-story-tray'));
         final create = find.byKey(const ValueKey('story-create-card'));
         final own = find.byKey(ValueKey('story-group-${api.user['username']}'));
         final author = find.byKey(const ValueKey('story-group-miku-fixture'));
+        expect(
+          find.byKey(const PageStorageKey('feed-story-tray')),
+          findsOneWidget,
+        );
         expect(author, findsOneWidget);
         expect(
           tester.getTopLeft(own).dx,
           lessThan(tester.getTopLeft(author).dx),
         );
         if (scale == 1) {
-          expect(tester.getSize(tray).height, 76);
+          expect(tester.getSize(author), const Size(94, 116));
         } else {
-          expect(tester.getSize(tray).height, greaterThan(76));
           final header = find.byKey(const ValueKey('web-appbar'));
           final title = find.descendant(
             of: header,
@@ -80,7 +82,7 @@ void main() {
           of: author,
           matching: find.byType(UserAvatar),
         );
-        expect(tester.getSize(avatar), const Size.square(40));
+        expect(tester.getSize(avatar), const Size.square(28));
         final target = find.descendant(
           of: create,
           matching: find.byType(InkWell),

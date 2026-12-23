@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/features/chat/presentation/widgets/chat_message_interactions.dart';
 import 'package:soco/features/chat/presentation/widgets/chat_peek_dialog.dart';
 import 'package:soco/features/chat/presentation/widgets/inbox_swipe_row.dart';
@@ -101,6 +102,7 @@ void main() {
   ) async {
     var pinned = false;
     var copied = false;
+    var peekPinned = false;
     final api = DemoApi();
     await tester.pumpWidget(
       ProviderScope(
@@ -131,7 +133,7 @@ void main() {
                     onCancel: () {},
                     onCopy: () => copied = true,
                     onForward: () {},
-                    onDelete: () {},
+                    onRecall: () {},
                   ),
                   Builder(
                     builder: (context) => TextButton(
@@ -140,10 +142,15 @@ void main() {
                         api: api,
                         room: const {'id': 1, 'name': 'Maya', 'unreadCount': 2},
                         preview: 'Hello there',
-                        locked: false,
                         onOpen: () {},
-                        onTogglePin: () {},
-                        onToggleLock: () {},
+                        actions: [
+                          (
+                            id: 'pin',
+                            icon: LucideIcons.pin,
+                            label: 'Pin',
+                            onTap: () => peekPinned = true,
+                          ),
+                        ],
                       ),
                       child: const Text('peek'),
                     ),
@@ -168,6 +175,10 @@ void main() {
     await tester.tap(find.text('peek'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-peek-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-peek-pin')));
+    await tester.pumpAndSettle();
+    expect(peekPinned, isTrue);
+    expect(find.byKey(const ValueKey('chat-peek-dialog')), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
   });

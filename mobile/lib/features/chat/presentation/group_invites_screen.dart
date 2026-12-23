@@ -5,6 +5,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
@@ -50,7 +52,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
   final denied = <_Section>{};
   final failed = <_Section>{};
   bool loading = true, busy = false;
-  int expiryHours = 24;
+  int expiryHours = 24, maxUses = 0;
   String? createdUrl;
   _Section activeTab = _Section.links;
 
@@ -117,7 +119,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final result = object(
       await widget.api.request('POST', '$_base/invites', {
         'expiresInHours': expiryHours,
-        'maxUses': 0,
+        'maxUses': maxUses,
       }),
     );
     final token = result['token'];
@@ -177,85 +179,21 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     }
   }
 
-  Widget _header() {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final subtitle = widget.groupName?.trim() ?? '';
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(
-        horizontal: SocoTokens.space2,
-        vertical: SocoTokens.space1,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('group-invites-back'),
-            tooltip: t('common.back'),
-            onPressed: () => Navigator.of(context).maybePop(),
-            style: IconButton.styleFrom(
-              backgroundColor: dark
-                  ? colors.surfaceContainer
-                  : theme.scaffoldBackgroundColor,
-              foregroundColor: colors.onSurface,
-              minimumSize: const Size.square(SocoTokens.touch),
-              shape: const CircleBorder(),
-            ),
-            icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
-          ),
-          const SizedBox(width: SocoTokens.space2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  t('group.invites.title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: SocoTokens.subtitle,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
-                  ),
-                ),
-                if (subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: SocoTokens.caption,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (!denied.contains(_Section.links))
-            IconButton(
-              key: const ValueKey('group-invite-header-create'),
-              tooltip: t('group.invites.create'),
-              onPressed: busy ? null : _create,
-              style: IconButton.styleFrom(
-                backgroundColor: dark
-                    ? colors.surfaceContainer
-                    : SocoTokens.accentSoft,
-                foregroundColor: dark ? colors.secondary : colors.primary,
-                minimumSize: const Size.square(SocoTokens.touch),
-                shape: const CircleBorder(),
-              ),
-              icon: const AppIcon(LucideIcons.plus, size: 18),
-            ),
-        ],
-      ),
-    );
-  }
+  PreferredSizeWidget _header() => SkyAppBar(
+    title: t('group.invites.title'),
+    subtitle: widget.groupName?.trim() ?? '',
+    scene: SkyScene.explore,
+    backKey: const ValueKey('group-invites-back'),
+    actions: [
+      if (!denied.contains(_Section.links))
+        IconButton(
+          key: const ValueKey('group-invite-header-create'),
+          tooltip: t('group.invites.create'),
+          onPressed: busy ? null : _create,
+          icon: const AppIcon(LucideIcons.plus),
+        ),
+    ],
+  );
 
   Widget _segmentedTabs() {
     final theme = Theme.of(context);
@@ -373,12 +311,11 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final accent = dark ? colors.secondary : colors.primary;
     final url = createdUrl;
 
-    Widget expiryChip(int hours, String key) {
-      final selected = expiryHours == hours;
+    Widget choice(String label, bool selected, VoidCallback onTap) {
       return Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          onTap: busy ? null : () => setState(() => expiryHours = hours),
+          onTap: busy ? null : () => setState(onTap),
           child: Container(
             constraints: const BoxConstraints(minHeight: SocoTokens.touch),
             alignment: Alignment.center,
@@ -393,7 +330,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
               ),
             ),
             child: Text(
-              t(key),
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -428,12 +365,39 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
           const SizedBox(height: SocoTokens.space2),
           Row(
             children: [
-              expiryChip(24, 'group.invites.expiry1d'),
-              const SizedBox(width: SocoTokens.space2),
-              expiryChip(168, 'group.invites.expiry7d'),
+              for (final (hours, key) in const [
+                (24, 'group.invites.expiry1d'),
+                (168, 'group.invites.expiry7d'),
+                (720, 'groupAdmin.expiry30d'),
+              ]) ...[
+                if (hours != 24) const SizedBox(width: SocoTokens.space2),
+                choice(t(key), expiryHours == hours, () => expiryHours = hours),
+              ],
             ],
           ),
+          const SizedBox(height: SocoTokens.space3),
+          Text(
+            t('groupAdmin.maxUses'),
+            style: TextStyle(
+              fontSize: SocoTokens.caption,
+              fontWeight: FontWeight.w700,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: SocoTokens.space2),
+          Row(
+            children: [
+              for (final uses in const [10, 20, 0]) ...[
+                if (uses != 10) const SizedBox(width: SocoTokens.space2),
+                choice(
+                  uses == 0 ? t('groupAdmin.unlimited') : '$uses',
+                  maxUses == uses,
+                  () => maxUses = uses,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: SocoTokens.space3),
           FilledButton.icon(
             key: const ValueKey('group-invite-create'),
             style: FilledButton.styleFrom(
@@ -709,10 +673,11 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final now = DateTime.now();
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: _header(),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            _header(),
             Expanded(
               child: loading
                   ? const SocoInboxSkeletonList(count: 4)

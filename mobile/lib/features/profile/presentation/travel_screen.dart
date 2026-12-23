@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../../../core/theme/sovo_colors.dart';
@@ -14,6 +16,7 @@ import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
+part 'travel_trip_access.dart';
 part 'travel_trip_editor.dart';
 part 'travel_trip_views.dart';
 
@@ -337,6 +340,8 @@ class _TravelListState extends State<_TravelList> {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
+            // The stage editor draws its own handle.
+            showDragHandle: false,
             clipBehavior: Clip.antiAlias,
             backgroundColor: context.sovo.surface,
             shape: const RoundedRectangleBorder(
@@ -345,9 +350,9 @@ class _TravelListState extends State<_TravelList> {
             builder: (_) =>
                 FractionallySizedBox(heightFactor: .92, child: editor),
           )
-        : await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => editor),
-          );
+        : await Navigator.of(
+            context,
+          ).push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (ok == true && _current) await _load();
   }
 
@@ -359,7 +364,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'items',
@@ -379,7 +387,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'stages',
@@ -513,7 +524,7 @@ class _TravelListState extends State<_TravelList> {
                   : kind == 'recaps'
                   ? _recap
                   : () => _edit(),
-              icon: const Icon(Icons.add),
+              icon: const AppIcon(LucideIcons.plus),
               label: Text(
                 tr(
                   context,
@@ -611,7 +622,7 @@ class _TravelListState extends State<_TravelList> {
                                       height: 80,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) =>
-                                          const Icon(Icons.broken_image),
+                                          const AppIcon(LucideIcons.imageOff),
                                     ),
                               ],
                             ),
@@ -767,6 +778,7 @@ class _TravelEditorState extends State<_TravelEditor> {
     placeSearch.dispose();
     super.dispose();
   }
+
   @override
   void initState() {
     super.initState();
@@ -1050,9 +1062,11 @@ class _TravelEditorState extends State<_TravelEditor> {
     if (kind == 'trips') return _buildTripEditor();
     if (kind == 'stages' && !widget.shared) return _buildStageEditor();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          tr(context, kind == 'recaps' ? 'profile.travelRecap' : 'common.edit'),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(
+          context,
+          kind == 'recaps' ? 'profile.travelRecap' : 'common.edit',
         ),
       ),
       body: ListView(
@@ -1120,7 +1134,7 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const AppIcon(LucideIcons.x),
                   onPressed: busy
                       ? null
                       : () => change(

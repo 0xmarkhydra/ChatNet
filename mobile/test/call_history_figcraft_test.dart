@@ -71,7 +71,7 @@ Future<void> _openHistory(
 void _expectRow(WidgetTester tester, Finder row) {
   expect(tester.getSize(row).height, greaterThanOrEqualTo(64));
   final avatar = find.descendant(of: row, matching: find.byType(UserAvatar));
-  expect(tester.getSize(avatar), const Size.square(42));
+  expect(tester.getSize(avatar), const Size.square(44));
 }
 
 Future<void> _close(WidgetTester tester) async {
@@ -221,7 +221,7 @@ void main() {
       room['name'] = 'Một tên liên hệ rất dài để xem bố cục cuộc gọi hẹp';
       room['blockedByMe'] = true;
       await _openHistory(tester, api, 320);
-      final filter = find.widgetWithText(ChoiceChip, 'Gọi nhỡ');
+      final filter = _key('call-history-filter-missed');
       await _tapVisible(tester, filter);
       final row = _key('call-history-row-missed-fixture');
       _expectRow(tester, row);
@@ -234,7 +234,7 @@ void main() {
       expect(
         find.descendant(
           of: row,
-          matching: find.textContaining('Video · Gọi nhỡ'),
+          matching: find.textContaining('Gọi video · Gọi nhỡ'),
         ),
         findsOneWidget,
       );

@@ -40,10 +40,10 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
     final ink = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
     final muted = dark ? SocoDarkColors.muted : const Color(0xFF64748B);
     final regions = [
-      ('all', 'Tất cả (34)'),
-      ('north', 'Miền Bắc'),
-      ('central', 'Miền Trung'),
-      ('south', 'Miền Nam'),
+      ('all', tr(context, 'travel.regionAll')),
+      ('north', tr(context, 'travel.regionNorth')),
+      ('central', tr(context, 'travel.regionCentral')),
+      ('south', tr(context, 'travel.regionSouth')),
     ];
     final items = kTravelPassportThemes.where((theme) {
       if (_region == 'all') return true;
@@ -66,15 +66,15 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Theme thẻ Passport',
+                          tr(context, 'travel.passportTheme'),
                           style: TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: ink,
                           ),
                         ),
                         Text(
-                          '34 tỉnh thành Việt Nam · VN-2025',
+                          tr(context, 'travel.themeCount'),
                           style: TextStyle(fontSize: 12, color: muted),
                         ),
                       ],
@@ -83,13 +83,13 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                   IconButton(
                     tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.close_rounded, color: ink),
+                    icon: AppIcon(LucideIcons.x, color: ink),
                   ),
                 ],
               ),
             ),
             SizedBox(
-              height: 40,
+              height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -100,24 +100,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                       child: ChoiceChip(
                         key: ValueKey('passport-theme-region-${r.$1}'),
                         label: Text(r.$2),
-                        showCheckmark: false,
                         selected: _region == r.$1,
-                        selectedColor: const Color(0xFF2563EB),
-                        backgroundColor: dark
-                            ? SocoDarkColors.surface
-                            : const Color(0xFFF1F5F9),
-                        side: BorderSide(
-                          color: _region == r.$1
-                              ? Colors.transparent
-                              : (dark
-                                    ? SocoDarkColors.line
-                                    : const Color(0xFFE2E8F0)),
-                        ),
-                        labelStyle: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: _region == r.$1 ? Colors.white : ink,
-                        ),
                         onSelected: (_) => setState(() => _region = r.$1),
                       ),
                     ),
@@ -210,7 +193,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                     style: TextStyle(
                                       color: theme.accent,
                                       fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                       letterSpacing: 0.6,
                                     ),
                                   ),
@@ -251,7 +234,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                   Text(

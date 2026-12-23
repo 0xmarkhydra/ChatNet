@@ -77,6 +77,7 @@ flutter:
   assets:
     - assets/travel/
     - assets/travel/badges/
+    - assets/travel/scenes/
     - assets/travel/provinces/
     - assets/auth-hero.jpg
     - assets/soco-mark.svg

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
@@ -87,7 +86,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('DS-007 OLED dock uses FigCraft colors and keeps six tabs', (
+  testWidgets('DS-007 OLED Wave Nav uses FigCraft colors and has five tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -102,24 +101,21 @@ void main() {
             selected: SocoTab.chat,
             onSelected: (tab) => chosen = tab,
             unreadTotal: 1,
-            compact: true,
           ),
         ),
       ),
     );
-    final capsule = tester.widget<DecoratedBox>(
+    expect(
       find.byKey(const ValueKey('nav-capsule')),
+      paints..path(color: SocoDarkColors.surface),
     );
-    final decoration = capsule.decoration as BoxDecoration;
-    expect(decoration.color, const Color(0xDB0F172A));
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            (widget is SocoNavIcon &&
-                widget.color == SocoDarkColors.navMuted) ||
-            (widget is AppIcon && widget.color == SocoDarkColors.navMuted),
+            widget is SocoNavIcon && widget.color == SocoDarkColors.muted,
       ),
-      findsNWidgets(4),
+      // Contacts, Explore and Feed; Profile shows the account avatar.
+      findsNWidgets(3),
     );
     const key = ValueKey('nav-discover');
     expect(tester.getSize(find.byKey(key)).height, greaterThanOrEqualTo(44));

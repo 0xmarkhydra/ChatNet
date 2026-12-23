@@ -293,7 +293,7 @@ void main() {
   }
 
   testWidgets(
-    'chat composer follows the wallpaper and identity opens information',
+    'chat keeps the wallpaper below the scene and identity opens information',
     (tester) async {
       useLightTheme();
       final api = DemoApi();
@@ -304,7 +304,6 @@ void main() {
       await tester.pumpAndSettle();
       final header = find.byKey(const ValueKey('conversation-header'));
       final composer = find.byKey(const ValueKey('conversation-composer'));
-      expect(tester.widget<Container>(header).decoration, isNull);
       final wallpaper = tester
           .widget<ColoredBox>(
             find.ancestor(of: header, matching: find.byType(ColoredBox)).first,
@@ -313,8 +312,7 @@ void main() {
       expect(wallpaper, const Color(0xFFF7ECDA));
       final decoration =
           tester.widget<Container>(composer).decoration as BoxDecoration;
-      expect(decoration.color, wallpaper);
-      expect(decoration.border, isNull);
+      expect(decoration.color, Colors.white);
       final input = tester.widget<TextField>(
         find.byKey(const ValueKey('composer-message-input')),
       );
@@ -421,7 +419,7 @@ void main() {
     expect(api.historyStarts, greaterThan(0));
     api.preferencesGate.complete();
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Gửi Like'), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-voice-action')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -509,71 +507,63 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'direct chat shows sender avatar at end of each received cluster',
-    (tester) async {
-      final api = DemoApi();
-      api.preferences['autoTranslate'] = false;
-      api.rooms.firstWhere((room) => room['id'] == 2)['otherUsername'] =
-          'linhnguyen';
-      final now = DateTime.now().toUtc();
-      api.messages[2] = [
-        api.message(20, 2, 2, 'Linh Nguyễn', 'First')
-          ..['createdAt'] = now
-              .subtract(const Duration(minutes: 3))
-              .toIso8601String(),
-        api.message(21, 2, 2, 'Linh Nguyễn', 'Second')
-          ..['createdAt'] = now
-              .subtract(const Duration(minutes: 2))
-              .toIso8601String(),
-        api.message(22, 2, 1, 'Minh Anh', 'Own')
-          ..['createdAt'] = now
-              .subtract(const Duration(minutes: 1))
-              .toIso8601String(),
-        api.message(23, 2, 2, 'Linh Nguyễn', 'Third')
-          ..['createdAt'] = now.toIso8601String(),
-      ];
-      await openChatParityDemo(tester, api);
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-      await tester.pumpAndSettle();
-      Finder bubble(int id) => find.byKey(ValueKey('chat-message-$id'));
-      Finder avatar(int id) =>
-          find.descendant(of: bubble(id), matching: find.byType(UserAvatar));
-      expect(avatar(20), findsNothing);
-      expect(avatar(21), findsOneWidget);
-      expect(avatar(22), findsNothing);
-      expect(avatar(23), findsOneWidget);
-      final timeLabel = RegExp(r'\b\d{1,2}:\d{2}\b');
-      for (final id in [20, 21, 22, 23]) {
-        expect(
-          find.descendant(
-            of: bubble(id),
-            matching: find.textContaining(timeLabel),
-          ),
-          findsNothing,
-        );
-      }
-      expect(find.byKey(const ValueKey('chat-seen-22')), findsOneWidget);
-      final portrait = tester.widget<UserAvatar>(avatar(23));
-      expect(portrait.circular, isTrue);
-      expect(portrait.size, 28);
+  testWidgets('direct chat keeps the portrait in the header only', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.preferences['autoTranslate'] = false;
+    api.rooms.firstWhere((room) => room['id'] == 2)['otherUsername'] =
+        'linhnguyen';
+    final now = DateTime.now().toUtc();
+    api.messages[2] = [
+      api.message(20, 2, 2, 'Linh Nguyễn', 'First')
+        ..['createdAt'] = now
+            .subtract(const Duration(minutes: 3))
+            .toIso8601String(),
+      api.message(21, 2, 2, 'Linh Nguyễn', 'Second')
+        ..['createdAt'] = now
+            .subtract(const Duration(minutes: 2))
+            .toIso8601String(),
+      api.message(22, 2, 1, 'Minh Anh', 'Own')
+        ..['createdAt'] = now
+            .subtract(const Duration(minutes: 1))
+            .toIso8601String(),
+      api.message(23, 2, 2, 'Linh Nguyễn', 'Third')
+        ..['createdAt'] = now.toIso8601String(),
+    ];
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+    Finder bubble(int id) => find.byKey(ValueKey('chat-message-$id'));
+    Finder avatar(int id) =>
+        find.descendant(of: bubble(id), matching: find.byType(UserAvatar));
+    expect(avatar(20), findsNothing);
+    expect(avatar(21), findsNothing);
+    expect(avatar(22), findsNothing);
+    expect(avatar(23), findsNothing);
+    final timeLabel = RegExp(r'\b\d{1,2}:\d{2}\b');
+    // Only the last bubble of a cluster shows its time.
+    for (final id in [21, 22, 23]) {
+      expect(find.byKey(ValueKey('chat-sent-at-$id')), findsOneWidget);
+    }
+    for (final id in [20]) {
       expect(
-        portrait.username,
-        api.rooms.firstWhere((room) => room['id'] == 2)['otherUsername'],
+        find.descendant(
+          of: bubble(id),
+          matching: find.textContaining(timeLabel),
+        ),
+        findsNothing,
       );
-      expect(
-        tester.getTopLeft(find.text('First')).dx,
-        tester.getTopLeft(find.text('Second')).dx,
-      );
-      expect(
-        tester.getTopRight(avatar(23)).dx,
-        lessThan(tester.getTopLeft(find.text('Third')).dx),
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    },
-  );
+    }
+    expect(find.byKey(const ValueKey('chat-seen-22')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('First')).dx,
+      tester.getTopLeft(find.text('Second')).dx,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('group messages show sender portrait, own messages do not', (
     tester,
@@ -707,60 +697,52 @@ void main() {
     }
   });
 
-  testWidgets(
-    'composer expands with keyboard or draft and retains the send slot',
-    (tester) async {
-      final api = DemoApi();
-      await openChatParityDemo(tester, api);
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-      await tester.pumpAndSettle();
-      final action = find.byKey(const ValueKey('composer-primary-action'));
-      final input = find.byKey(const ValueKey('composer-message-input'));
-      final media = find.byKey(const ValueKey('composer-quick-media'));
-      final voice = find.byKey(const ValueKey('composer-voice-action'));
-      final emoji = find.byKey(const ValueKey('composer-emoji-action'));
-      expect(media, findsOneWidget);
-      expect(voice, findsOneWidget);
-      expect(emoji, findsOneWidget);
-      expect(find.byTooltip('Gửi Like'), findsOneWidget);
-      final idleWidth = tester.getSize(input).width;
-      final initialSize = tester.getSize(action);
-      final initialX = tester.getTopLeft(action).dx;
-      await tester.tap(input);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, idleWidth);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await tester.pumpAndSettle();
-      expect(media, findsNothing);
-      expect(voice, findsNothing);
-      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
-      expect(emoji, findsOneWidget);
-      await tester.enterText(input, 'Bản nháp');
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
-      expect(tester.getSize(action), initialSize);
-      expect(tester.getTopLeft(action).dx, initialX);
-      tester.view.resetViewInsets();
-      await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
-      expect(media, findsNothing);
-      expect(voice, findsNothing);
-      expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(find.text('Bản nháp'), findsOneWidget);
-      expect(tester.widget<TextField>(input).controller?.text, isEmpty);
-      tester.widget<TextField>(input).focusNode!.unfocus();
-      await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, idleWidth);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(find.text('👍'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 300));
-    },
-  );
+  testWidgets('composer swaps voice for send while there is a draft', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('composer-primary-action'));
+    final input = find.byKey(const ValueKey('composer-message-input'));
+    final media = find.byKey(const ValueKey('composer-quick-media'));
+    final voice = find.byKey(const ValueKey('composer-voice-action'));
+    final emoji = find.byKey(const ValueKey('composer-emoji-action'));
+    expect(media, findsOneWidget);
+    expect(voice, findsOneWidget);
+    expect(emoji, findsOneWidget);
+    expect(action, findsNothing);
+    final idleWidth = tester.getSize(input).width;
+    final slot = tester.getRect(voice);
+    await tester.tap(input);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(input).width, idleWidth);
+    await tester.enterText(input, 'Bản nháp');
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
+    expect(tester.getSize(action), slot.size);
+    expect(tester.getTopLeft(action).dx, slot.left);
+    expect(media, findsNothing);
+    expect(voice, findsNothing);
+    expect(emoji, findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('Bản nháp'), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller?.text, isEmpty);
+    expect(voice, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('composer-menu-like')));
+    await tester.pumpAndSettle();
+    expect(find.text('👍'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 
   testWidgets('emoji button inside composer opens existing emoji picker', (
     tester,
@@ -834,7 +816,7 @@ void main() {
     await tester.tap(find.byTooltip('Tùy chọn khác'));
     await tester.pumpAndSettle();
     final menu = find.byKey(const ValueKey('composer-menu-panel'));
-    for (final label in ['Tin nhắn nhanh', 'Tệp', 'Ảnh / video', 'Emoji']) {
+    for (final label in ['Tin nhanh', 'Tệp', 'Ảnh', 'Emoji', 'Gửi Like']) {
       expect(
         find.descendant(of: menu, matching: find.text(label)),
         findsOneWidget,

@@ -23,10 +23,19 @@ void main() {
     await closeChat(tester);
   });
 
-  testWidgets('tapping a bubble toggles its time', (tester) async {
+  testWidgets('the last bubble of a cluster shows its time; a tap shows the '
+      'time of an earlier one', (tester) async {
     final api = RecordingApi();
-    api.messages[2] = [row(api, 201, 2, DateTime(2026, 1, 12, 9, 7))];
+    api.messages[2] = [
+      row(api, 201, 2, DateTime(2026, 1, 12, 9, 7)),
+      row(api, 202, 2, DateTime(2026, 1, 12, 9, 8)),
+    ];
     await openChat(tester, api);
+    expect(find.byKey(const ValueKey('chat-sent-at-201')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('chat-sent-at-202'))).data,
+      startsWith('09:08'),
+    );
     final time = find.byKey(const ValueKey('chat-time-201'));
     expect(time, findsNothing);
     await tester.tap(find.text('Tin 201'));

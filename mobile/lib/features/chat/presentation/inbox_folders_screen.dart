@@ -2,6 +2,7 @@ import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
 
 import '../../../api.dart';
 import '../../../theme.dart';
@@ -86,10 +87,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
     return Scaffold(
       key: const ValueKey('inbox-folders-screen'),
       backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        title: Text(tr(context, 'folders.title')),
-      ),
+      appBar: SkyAppBar(title: tr(context, 'folders.title')),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -125,7 +123,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                           key: ValueKey('folder-${f['id']}'),
                           title: Text(
                             '${f['name']}',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           trailing: Padding(
                             padding: const EdgeInsets.only(right: 28),

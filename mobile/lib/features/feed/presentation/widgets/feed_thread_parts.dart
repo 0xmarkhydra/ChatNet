@@ -159,7 +159,7 @@ class FeedThreadBadge extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: dark ? Theme.of(context).colorScheme.secondary : socoBlue,
           ),

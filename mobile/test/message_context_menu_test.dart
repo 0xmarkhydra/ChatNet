@@ -51,59 +51,48 @@ void main() {
     expect(menu, findsNothing);
 
     await open();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     expect(menu, findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('message-context-pin')));
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
     expect(result, 'pin');
   });
-  testWidgets(
-    'own message uses overlay and exposes edit and recall only in More',
-    (tester) async {
-      String? result;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async {
-                  result = await showMessageContextMenu(
-                    context,
-                    preview: const Text('My message'),
-                    position: const Offset(300, 200),
-                    canCopy: true,
-                    isPinned: false,
-                    mine: true,
-                  );
-                },
-                child: const Text('Open own'),
-              ),
+  testWidgets('own message uses overlay and exposes edit and recall', (
+    tester,
+  ) async {
+    String? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showMessageContextMenu(
+                  context,
+                  preview: const Text('My message'),
+                  position: const Offset(300, 200),
+                  canCopy: true,
+                  isPinned: false,
+                  mine: true,
+                );
+              },
+              child: const Text('Open own'),
             ),
           ),
         ),
-      );
-      await tester.tap(find.text('Open own'));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('message-context-menu')),
-        findsOneWidget,
-      );
-      expect(find.byType(BottomSheet), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('message-context-more')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('message-context-edit')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('message-context-recall')),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const ValueKey('message-context-edit')));
-      await tester.pumpAndSettle();
-      expect(result, 'edit');
-    },
-  );
+      ),
+    );
+    await tester.tap(find.text('Open own'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('message-context-menu')), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(const ValueKey('message-context-edit')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('message-context-recall')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('message-context-edit')));
+    await tester.pumpAndSettle();
+    expect(result, 'edit');
+  });
 }

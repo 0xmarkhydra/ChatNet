@@ -12,19 +12,25 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
+    this.color,
   });
 
   final VoidCallback onPressed;
   final bool back;
+
+  /// Icon colour on a scene; the accent colour elsewhere.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr(context, back ? 'common.close' : 'common.search'),
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      foregroundColor: Theme.of(context).brightness == Brightness.dark
-          ? SocoDarkColors.accentText
-          : socoBlue,
+      foregroundColor:
+          color ??
+          (Theme.of(context).brightness == Brightness.dark
+              ? SocoDarkColors.accentText
+              : socoBlue),
       backgroundColor: Colors.transparent,
       hoverColor: Theme.of(context).brightness == Brightness.dark
           ? SocoDarkColors.surfaceSoft
@@ -36,7 +42,7 @@ class MobileSearchAction extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     icon: back
-        ? const Icon(Icons.arrow_back_rounded, size: 22)
+        ? const AppIcon(LucideIcons.arrowLeft, size: 22)
         : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
   );
 }
@@ -136,8 +142,8 @@ class MobileHeaderSearchField extends StatelessWidget {
                     ),
                     icon: useScheme
                         ? AppIcon(LucideIcons.x, size: 18, color: iconColor)
-                        : const Icon(
-                            Icons.close_rounded,
+                        : const AppIcon(
+                            LucideIcons.x,
                             size: 18,
                             color: Color(0xFF7991B5),
                           ),

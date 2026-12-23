@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -101,73 +105,34 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
     final accent = dark ? SocoDarkColors.accentText : colors.primary;
     return Scaffold(
       key: const ValueKey('travel-expenses-screen'),
-      backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-      appBar: AppBar(
-        backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          tr(
-            context,
-            _showUtilities ? 'travelHub.utilities' : 'travelHub.expenses',
-          ),
-          style: const TextStyle(fontWeight: FontWeight.w800),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(
+          context,
+          _showUtilities ? 'travelHub.utilities' : 'travelHub.expenses',
         ),
       ),
-      floatingActionButton: _showUtilities
+      bottomNavigationBar: _showUtilities
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _addExpense,
-              icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconSm),
-              label: Text(tr(context, 'travelHub.addExpense')),
+          : SovoBottomBar(
+              child: FilledButton.icon(
+                onPressed: _addExpense,
+                icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconSm),
+                label: Text(tr(context, 'travelHub.addExpense')),
+              ),
             ),
       body: Column(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: dark ? SocoDarkColors.line : colors.outlineVariant,
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                for (final tab in [false, true])
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => setState(() => _showUtilities = tab),
-                      child: Container(
-                        height: SocoTokens.touch,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: _showUtilities == tab
-                                  ? accent
-                                  : Colors.transparent,
-                              width: _showUtilities == tab ? 2 : 0,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          tr(
-                            context,
-                            tab ? 'travelHub.utilities' : 'travelHub.expenses',
-                          ),
-                          style: TextStyle(
-                            fontSize: SocoTokens.body,
-                            fontWeight: _showUtilities == tab
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: _showUtilities == tab
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+            child: SovoSegmented(
+              items: {
+                false: tr(context, 'travelHub.expenses'),
+                true: tr(context, 'travelHub.utilities'),
+              },
+              value: _showUtilities,
+              onChanged: (tab) => setState(() => _showUtilities = tab),
             ),
           ),
           Expanded(
@@ -201,15 +166,8 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
         96,
       ),
       children: [
-        Container(
+        SovoCard(
           padding: const EdgeInsets.all(SocoTokens.space4),
-          decoration: BoxDecoration(
-            color: dark ? SocoDarkColors.surface : colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-            border: Border.all(
-              color: dark ? SocoDarkColors.line : colors.outlineVariant,
-            ),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -226,7 +184,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                 _formatVnd(totalVnd),
                 style: TextStyle(
                   fontSize: SocoTokens.display,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -253,83 +211,21 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
           ),
         ),
         const SizedBox(height: SocoTokens.space3),
-        for (final item in _expenses)
-          Container(
-            margin: const EdgeInsets.only(bottom: SocoTokens.space2),
-            padding: const EdgeInsets.all(SocoTokens.space3),
-            decoration: BoxDecoration(
-              color: dark ? SocoDarkColors.surface : colors.surface,
-              borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-              border: Border.all(
-                color: dark ? SocoDarkColors.line : colors.outlineVariant,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: SocoTokens.controlMd,
-                  height: SocoTokens.controlMd,
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? SocoDarkColors.accentSoft
-                        : colors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                  ),
-                  child: Center(
-                    child: AppIcon(
-                      LucideIcons.receipt,
-                      color: accent,
-                      size: SocoTokens.iconMd,
-                    ),
-                  ),
+        SovoCard(
+          child: Column(
+            children: [
+              for (final item in _expenses)
+                SovoRow(
+                  icon: LucideIcons.receipt,
+                  color: SovoTileColors.orange,
+                  title: item.title,
+                  subtitle: '${item.payer} · ${_members.length}',
+                  value:
+                      '${item.amount.round()} ${item.currency}\n≈ ${_formatVnd(_toVnd(item.amount, item.currency))}',
                 ),
-                const SizedBox(width: SocoTokens.space3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      Text(
-                        '${item.payer} · ${_members.length}',
-                        style: TextStyle(
-                          fontSize: SocoTokens.caption,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: SocoTokens.space2),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${item.amount.round()} ${item.currency}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    Text(
-                      '≈ ${_formatVnd(_toVnd(item.amount, item.currency))}',
-                      style: TextStyle(
-                        fontSize: SocoTokens.caption,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            ],
           ),
+        ),
         Padding(
           padding: const EdgeInsets.only(top: SocoTokens.space2),
           child: Text(
@@ -359,22 +255,15 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
     return ListView(
       padding: const EdgeInsets.all(SocoTokens.space4),
       children: [
-        Container(
+        SovoCard(
           padding: const EdgeInsets.all(SocoTokens.space4),
-          decoration: BoxDecoration(
-            color: dark ? SocoDarkColors.surface : colors.surface,
-            borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-            border: Border.all(
-              color: dark ? SocoDarkColors.line : colors.outlineVariant,
-            ),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 tr(context, 'travelHub.converter'),
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -432,7 +321,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                 '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${converted.toStringAsFixed(2)} $_toCurrency'}',
                 style: TextStyle(
                   fontSize: SocoTokens.page,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
@@ -440,22 +329,15 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
           ),
         ),
         const SizedBox(height: SocoTokens.space3),
-        Container(
+        SovoCard(
           padding: const EdgeInsets.all(SocoTokens.space4),
-          decoration: BoxDecoration(
-            color: dark ? SocoDarkColors.surface : colors.surface,
-            borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-            border: Border.all(
-              color: dark ? SocoDarkColors.line : colors.outlineVariant,
-            ),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 tr(context, 'travelHub.worldClock'),
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colors.onSurface,
                 ),
               ),
@@ -482,7 +364,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                         clock(city.$3),
                         style: TextStyle(
                           fontSize: SocoTokens.subtitle,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: accent,
                         ),
                       ),

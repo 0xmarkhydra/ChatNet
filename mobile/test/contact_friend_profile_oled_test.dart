@@ -39,22 +39,13 @@ void main() {
             ),
           ),
         );
-        final dialog = tester.widget<Dialog>(find.byType(Dialog));
         expect(
-          dialog.backgroundColor,
-          dark ? SocoDarkColors.surface : Colors.white,
-        );
-        final hero = tester.widget<Container>(
-          find.byKey(const ValueKey('friend-profile-hero')),
-        );
-        final decoration = hero.decoration! as BoxDecoration;
-        expect(
-          decoration.color,
-          dark ? SocoDarkColors.surfaceSoft : socoSurfaceMuted,
-        );
-        expect(
-          (decoration.border! as Border).top.color,
-          dark ? SocoDarkColors.line : socoLine,
+          tester
+              .widget<Scaffold>(
+                find.byKey(const ValueKey('friend-profile-page')),
+              )
+              .backgroundColor,
+          dark ? SocoDarkColors.canvas : socoCanvas,
         );
         final call = find.widgetWithIcon(IconButton, LucideIcons.phone);
         expect(tester.widget<IconButton>(call).onPressed, isNull);

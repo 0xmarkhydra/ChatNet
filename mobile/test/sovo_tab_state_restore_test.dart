@@ -67,17 +67,18 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    final names = ['chat', 'contacts', 'discover', 'travel', 'feed', 'profile'];
+    final names = ['chat', 'contacts', 'discover', 'feed', 'profile'];
     final xs = [
       for (final name in names)
         tester.getCenter(find.byKey(ValueKey('nav-$name'))).dx,
     ];
     expect(xs, orderedEquals([...xs]..sort()));
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-travel')), findsNothing);
     for (final (name, label) in [
       ('contacts', 'Danh bạ'),
       ('discover', 'Khám phá'),
-      ('travel', 'Hành trình'),
+      ('feed', 'Bảng tin'),
     ]) {
       expect(
         tester.getSemantics(find.byKey(ValueKey('nav-$name'))).label,

@@ -236,7 +236,6 @@ void main() {
           home: Scaffold(
             bottomNavigationBar: StatefulBuilder(
               builder: (context, rebuild) => SocoBottomNavigationBar(
-                compact: true,
                 selected: selected,
                 unreadTotal: 120,
                 onSelected: (tab) => rebuild(() => selected = tab),
@@ -269,8 +268,7 @@ void main() {
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
       final pill = tester.getRect(indicator);
       expect(pill.center.dx, closeTo(feed.center.dx, .5));
-      expect(pill.width, closeTo(feed.width, .5));
-      expect(pill.height, closeTo(54, .5));
+      expect(pill.size, const Size(48, 48));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

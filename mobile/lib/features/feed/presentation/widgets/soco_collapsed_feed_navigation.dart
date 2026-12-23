@@ -87,12 +87,14 @@ class SocoFeedDockHandoff extends StatelessWidget {
     super.key,
     required this.collapsed,
     required this.travel,
+    required this.pillBottom,
     required this.dock,
     required this.onExpand,
   });
 
   final bool collapsed;
   final double travel;
+  final double pillBottom;
   final Widget dock;
   final VoidCallback onExpand;
 
@@ -133,16 +135,19 @@ class SocoFeedDockHandoff extends StatelessWidget {
                 alignment: Alignment.bottomCenter,
                 minHeight: 0,
                 maxHeight: double.infinity,
-                child: IgnorePointer(
-                  ignoring: !pillInteractive,
-                  child: ExcludeSemantics(
-                    excluding: !pillInteractive,
-                    child: Opacity(
-                      key: const ValueKey('feed-dock-collapsed-opacity'),
-                      opacity: incoming,
-                      child: SocoCollapsedFeedNavigation(
-                        key: const ValueKey('feed-collapsed-navigation'),
-                        onExpand: onExpand,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: pillBottom),
+                  child: IgnorePointer(
+                    ignoring: !pillInteractive,
+                    child: ExcludeSemantics(
+                      excluding: !pillInteractive,
+                      child: Opacity(
+                        key: const ValueKey('feed-dock-collapsed-opacity'),
+                        opacity: incoming,
+                        child: SocoCollapsedFeedNavigation(
+                          key: const ValueKey('feed-collapsed-navigation'),
+                          onExpand: onExpand,
+                        ),
                       ),
                     ),
                   ),

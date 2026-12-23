@@ -1,3 +1,4 @@
+import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -41,6 +42,9 @@ class ContactCard extends StatefulWidget {
 }
 
 class _ContactCardState extends State<ContactCard> {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   String displayName = '';
 
   @override
@@ -96,7 +100,7 @@ class _ContactCardState extends State<ContactCard> {
         ? (dark ? SocoDarkColors.surface : colors.surfaceContainerLow)
         : (dark ? const Color(0xFF0E172A) : const Color(0xFF1F2A5E));
     final radius = BorderRadius.circular(SocoTokens.radiusLg);
-    final badgeText = isFriend ? 'SOVO PASS · BẠN BÈ' : 'SOVO PASS';
+    final badgeText = isFriend ? _t('ui.sovoPassFriend') : 'SOVO PASS';
 
     Widget actionButton({
       required IconData icon,
@@ -218,14 +222,14 @@ class _ContactCardState extends State<ContactCard> {
                                     badgeText,
                                     maxLines: 1,
                                     style: TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 12,
                                       letterSpacing: 0.3,
                                       color: isFriend
                                           ? (dark
                                                 ? SocoDarkColors.emeraldText
                                                 : colors.tertiary)
                                           : Colors.white,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ],
@@ -240,7 +244,7 @@ class _ContactCardState extends State<ContactCard> {
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.right,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: subtitleColor,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -269,14 +273,14 @@ class _ContactCardState extends State<ContactCard> {
                                   style: TextStyle(
                                     color: foreground,
                                     fontSize: 15,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     height: 1.2,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   isFriend
-                                      ? 'Bạn bè Sovo'
+                                      ? _t('ui.sovoFriend')
                                       : '@${widget.username}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -337,7 +341,7 @@ class _ContactCardState extends State<ContactCard> {
                       if (isFriend) ...[
                         actionButton(
                           icon: LucideIcons.phone,
-                          label: 'Gọi điện',
+                          label: _t('ui.call'),
                           color: foreground,
                           onTap: widget.onCall != null
                               ? () => widget.onCall!(name)
@@ -350,7 +354,7 @@ class _ContactCardState extends State<ContactCard> {
                         ),
                         actionButton(
                           icon: LucideIcons.messageCircle,
-                          label: 'Nhắn tin',
+                          label: _t('friend.message'),
                           color: accentAction,
                           onTap: widget.onMessage != null
                               ? () => widget.onMessage!(name)
@@ -363,14 +367,14 @@ class _ContactCardState extends State<ContactCard> {
                         ),
                         actionButton(
                           icon: LucideIcons.user,
-                          label: 'Hồ sơ',
+                          label: _t('friend.title'),
                           color: subtitleColor,
                           onTap: fallbackOpen,
                         ),
                       ] else ...[
                         actionButton(
                           icon: LucideIcons.userPlus,
-                          label: 'Kết bạn',
+                          label: _t('map.addFriend'),
                           color: SocoDarkColors.accentText,
                           onTap: widget.onAddFriend != null
                               ? () => widget.onAddFriend!(name)
@@ -383,7 +387,7 @@ class _ContactCardState extends State<ContactCard> {
                         ),
                         actionButton(
                           icon: LucideIcons.messageCircle,
-                          label: 'Nhắn tin',
+                          label: _t('friend.message'),
                           color: Colors.white,
                           onTap: widget.onMessage != null
                               ? () => widget.onMessage!(name)
@@ -396,7 +400,7 @@ class _ContactCardState extends State<ContactCard> {
                         ),
                         actionButton(
                           icon: LucideIcons.user,
-                          label: 'Hồ sơ',
+                          label: _t('friend.title'),
                           color: Colors.white70,
                           onTap: fallbackOpen,
                         ),

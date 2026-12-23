@@ -10,8 +10,8 @@ export 'core/theme/sovo_colors.dart';
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
 const socoBlue = Color(0xFF2563EB);
 const socoViolet = Color(0xFF7C3AED);
-const socoOrange = Color(0xFFFF9F0E);
-const socoTeal = Color(0xFF14B8A6);
+const socoOrange = Color(0xFFD97706);
+const socoTeal = Color(0xFF0D9488);
 const socoRed = Color(0xFFE11D48);
 const socoNavy = Color(0xFF111B33);
 const socoText = Color(0xFF111B33);
@@ -57,6 +57,7 @@ ThemeData buildSocoTheme({
       tertiary: socoOrange,
       surface: Colors.white,
       outline: socoLine,
+      outlineVariant: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
     fontFamily: 'Be Vietnam Pro',
@@ -65,13 +66,13 @@ ThemeData buildSocoTheme({
         color: socoNavy,
         fontSize: 30,
         height: 1.15,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       headlineSmall: TextStyle(
         color: socoNavy,
         fontSize: 22,
         height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       titleLarge: TextStyle(
         color: socoNavy,
@@ -111,7 +112,10 @@ ThemeData buildSocoTheme({
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(
+          fontFamily: 'Be Vietnam Pro',
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -125,7 +129,7 @@ ThemeData buildSocoTheme({
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: accent.primary,
-        backgroundColor: accent.softLight,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size.square(44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
@@ -143,6 +147,20 @@ ThemeData buildSocoTheme({
       },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    chipTheme: sovoChipTheme(SovoColors.light),
+    // The outline token is a hairline, too faint for the "off" switch.
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.white
+            : const Color(0xFF64748B),
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : const Color(0xFF64748B),
+      ),
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: socoNavy,
