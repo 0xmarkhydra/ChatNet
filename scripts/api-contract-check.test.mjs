@@ -17,6 +17,11 @@ test('extracts TS template and Dart interpolated literals with nested quotes', (
   assert.deepEqual([...extractClientPaths(dart)], ['/api/posts/{}']);
 });
 
+test('ignores Dart doc-comment backticks', () => {
+  const dart = "/// Server filtering (`/api/chat-lock/*`) is not wired yet.\napi.request('PUT', '/api/chat-lock/pin');";
+  assert.deepEqual([...extractClientPaths(dart, { dart: true })], ['/api/chat-lock/pin']);
+});
+
 test('matches wildcard segments, rest wildcards and rejects unknown paths', () => {
   assert.ok(matchRoute(routes, '/api/posts/{}'));
   assert.ok(matchRoute(routes, '/api/posts/42'));

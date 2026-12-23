@@ -79,9 +79,10 @@ export function readLiteral(text, start) {
   return { value: out, end: i + 1 };
 }
 
-export function extractClientPaths(text) {
+// Dart has no backtick strings: a backtick there is doc-comment markup.
+export function extractClientPaths(text, { dart = false } = {}) {
   const found = new Set();
-  const re = /['"`]\/api(?=[/'"`?])/g;
+  const re = dart ? /['"]\/api(?=[/'"?])/g : /['"`]\/api(?=[/'"`?])/g;
   let m;
   while ((m = re.exec(text))) {
     const { value, end } = readLiteral(text, m.index);
@@ -138,7 +139,7 @@ function main() {
   for (const [name, cfg] of Object.entries(CLIENTS)) {
     const paths = new Map();
     for (const file of walk(path.join(ROOT, cfg.dir), cfg.ext, cfg.skip)) {
-      for (const p of extractClientPaths(readFileSync(file, 'utf8'))) {
+      for (const p of extractClientPaths(readFileSync(file, 'utf8'), { dart: file.endsWith('.dart') })) {
         if (!paths.has(p)) paths.set(p, path.relative(ROOT, file));
       }
     }
