@@ -45,6 +45,7 @@ type server struct {
 	liveKitAPIKey    string
 	liveKitAPISecret string
 	webURL           string
+	chatURL          string
 	push             *onesignalx.Client
 	limiter          ratelimit.Limiter
 }
@@ -151,6 +152,7 @@ func main() {
 		liveKitAPIKey:    strings.TrimSpace(config.Env("LIVEKIT_API_KEY", "")),
 		liveKitAPISecret: strings.TrimSpace(config.Env("LIVEKIT_API_SECRET", "")),
 		webURL:           strings.TrimRight(config.Env("CHATNET_WEB_URL", "https://chat.codelocal.cloud"), "/"),
+		chatURL:          strings.TrimSpace(config.Env("CHAT_URL", "http://127.0.0.1:8082")),
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	s.limiter.Redis = rdb
@@ -623,39 +625,6 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		"e2eeRequired":        true,
 		"expiresInSeconds":    int(liveKitTokenTTL.Seconds()),
 	})
-}
-
-func (s *server) declineCall(w http.ResponseWriter, r *http.Request) {
-	claims, _ := authx.ClaimsFromContext(r.Context())
-	call, member, err := s.authorizedCall(r.Context(), strings.TrimSpace(r.PathValue("id")), claims.UserID)
-	if err != nil {
-		httpx.Error(w, http.StatusForbidden, "not allowed to access this call")
-		return
-	}
-	if call.Status != "ringing" && call.Status != "active" {
-		httpx.JSON(w, http.StatusOK, call)
-		return
-	}
-	if member.ConversationType == "direct" || claims.UserID == call.CreatedBy {
-		if _, err := s.db.Exec(r.Context(), `
-			UPDATE call_participants SET declined_at=COALESCE(declined_at,NOW()),left_at=COALESCE(left_at,NOW())
-			WHERE call_id=$1 AND user_id=$2`, call.ID, claims.UserID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		if err := s.finishCall(r.Context(), &call, "cancelled"); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot cancel call")
-			return
-		}
-		s.afterCallFinished(call)
-	} else {
-		if err := s.markParticipantLeftAndQueue(r.Context(), call, claims.UserID, true); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
-			return
-		}
-		s.publishCallEvent(r.Context(), s.callUserIDs(r.Context(), call.ID), "call.updated", call)
-	}
-	httpx.JSON(w, http.StatusOK, call)
 }
 
 func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
