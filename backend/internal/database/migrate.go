@@ -173,6 +173,9 @@ var groupNicknamesSQL string
 //go:embed migrations/050_group_mention_all.sql
 var groupMentionAllSQL string
 
+//go:embed migrations/051_group_reminders.sql
+var groupRemindersSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -351,6 +354,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, groupMentionAllSQL); err != nil {
 		return fmt.Errorf("apply group mention-all migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupRemindersSQL); err != nil {
+		return fmt.Errorf("apply group reminders migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
