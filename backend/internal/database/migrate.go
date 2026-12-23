@@ -305,6 +305,12 @@ var marketProductReportsSQL string
 //go:embed migrations/098_account_security_history.sql
 var accountSecurityHistorySQL string
 
+//go:embed migrations/100_friend_request_read.sql
+var friendRequestReadSQL string
+
+//go:embed migrations/099_notification_indexes.sql
+var notificationIndexesSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -613,6 +619,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, accountSecurityHistorySQL); err != nil {
 		return fmt.Errorf("migration 098 account security history: %w", err)
+	}
+	if _, err = tx.Exec(ctx, notificationIndexesSQL); err != nil {
+		return fmt.Errorf("migration 099 notification indexes: %w", err)
+	}
+	if _, err = tx.Exec(ctx, friendRequestReadSQL); err != nil {
+		return fmt.Errorf("migration 100 friend request read: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)

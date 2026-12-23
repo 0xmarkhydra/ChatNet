@@ -27463,6 +27463,322 @@
           }
         }
       }
+    },
+    "/api/feed/notifications": {
+      "get": {
+        "operationId": "feed_get_api_feed_notifications",
+        "tags": [
+          "feed"
+        ],
+        "description": "List visible notifications with source-qualified IDs and stable opaque cursor.",
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread",
+                "friends",
+                "travel"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page and unread counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "unreadCounts"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "source",
+                          "id",
+                          "kind",
+                          "author",
+                          "authorDisplayName",
+                          "createdAt",
+                          "readAt"
+                        ],
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "mention",
+                              "activity",
+                              "follow",
+                              "event",
+                              "travel",
+                              "order",
+                              "safety",
+                              "moderation",
+                              "friend"
+                            ]
+                          },
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "authorDisplayName": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "readAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "postId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "conversationId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "activityId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "commentId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "eventId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "tripId": {
+                            "type": "string"
+                          },
+                          "tripOwnerId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "stageDay": {
+                            "type": "string"
+                          },
+                          "orderId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "orderStatus": {
+                            "type": "string"
+                          },
+                          "safetyAlertId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "moderationDecisionId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "moderationReason": {
+                            "type": "string"
+                          },
+                          "moderationTargetType": {
+                            "type": "string"
+                          },
+                          "senderId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "friendStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "accepted",
+                              "processed"
+                            ]
+                          },
+                          "mutualFriendsCount": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "unreadCounts": {
+                      "type": "object",
+                      "properties": {
+                        "all": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "unread": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "friends": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "travel": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-verified",
+        "x-chatnet-source": "backend/cmd/feed/notification_center.go"
+      }
+    },
+    "/api/feed/notifications/read-all": {
+      "post": {
+        "operationId": "feed_post_api_feed_notifications_read_all",
+        "tags": [
+          "feed"
+        ],
+        "description": "Mark visible notifications in selected filter read.",
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unread",
+                "friends",
+                "travel"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Updated"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-verified",
+        "x-chatnet-source": "backend/cmd/feed/notification_center.go"
+      }
+    },
+    "/api/feed/notifications/{source}/{id}/read": {
+      "post": {
+        "operationId": "feed_post_api_feed_notifications_by_source_by_id_read",
+        "tags": [
+          "feed"
+        ],
+        "description": "Mark one visible source-qualified notification read.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mention",
+                "activity",
+                "follow",
+                "event",
+                "travel",
+                "order",
+                "safety",
+                "moderation",
+                "friend"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Updated"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "503": {
+            "description": "Unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-verified",
+        "x-chatnet-source": "backend/cmd/feed/notification_center.go"
+      }
     }
   },
   "components": {
