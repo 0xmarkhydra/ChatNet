@@ -12155,7 +12155,7 @@
         "tags": [
           "feed"
         ],
-        "summary": "List events with viewer RSVP; current implementation has no event visibility predicate.",
+        "summary": "List upcoming scheduled events, excluding bidirectional blocks. No query preserves legacy array; city, limit or cursor enables pagination.",
         "security": [
           {
             "bearerAuth": []
@@ -12167,75 +12167,217 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "creatorId": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "description": {
-                        "type": "string"
-                      },
-                      "location": {
-                        "type": "string"
-                      },
-                      "startsAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "conversationId": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "goingCount": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "interestedCount": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "myRsvp": {
-                        "type": "string"
-                      },
-                      "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "creatorId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "location": {
+                            "type": "string"
+                          },
+                          "startsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "conversationId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "goingCount": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "interestedCount": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "myRsvp": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "coverUrl": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "scheduled",
+                              "cancelled"
+                            ]
+                          },
+                          "cancelledAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "creatorId": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "location": {
+                                "type": "string"
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "conversationId": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "goingCount": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "interestedCount": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "myRsvp": {
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "endsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "coverUrl": {
+                                "type": "string"
+                              },
+                              "city": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "scheduled",
+                                  "cancelled"
+                                ]
+                              },
+                              "cancelledAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        },
+                        "nextCursor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ]
                     }
-                  }
+                  ]
                 }
               }
             }
           },
+          "400": {
+            "description": "Invalid pagination"
+          },
           "401": {
             "description": "Authentication or verification required"
-          },
-          "500": {
-            "description": "Internal error"
           },
           "503": {
             "description": "Service unavailable"
           }
         },
         "x-chatnet-contract-status": "handler-derived",
-        "x-chatnet-source": "backend/cmd/feed/events.go#listSocialEvents"
+        "x-chatnet-source": "backend/cmd/feed/events.go#listSocialEvents",
+        "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "feed_post_api_feed_events",
         "tags": [
           "feed"
         ],
-        "summary": "Create social event, optional conversation.",
+        "summary": "Create a scheduled event, optionally linked to a group the creator belongs to; limited to ten attempts per hour.",
         "security": [
           {
             "bearerAuth": []
@@ -12288,6 +12430,27 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "coverUrl": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "cancelled"
+                      ]
+                    },
+                    "cancelledAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
                 }
@@ -12299,6 +12462,12 @@
           },
           "401": {
             "description": "Authentication or verification required"
+          },
+          "404": {
+            "description": "Group not found or no membership"
+          },
+          "429": {
+            "description": "Too many requests"
           },
           "503": {
             "description": "Service unavailable"
@@ -12336,6 +12505,24 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "coverUrl": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string",
+                    "maxLength": 120
                   }
                 },
                 "required": [
@@ -12346,6 +12533,404 @@
             }
           }
         }
+      }
+    },
+    "/api/feed/events/{id}": {
+      "get": {
+        "operationId": "feed_get_api_feed_events_by_id",
+        "tags": [
+          "feed"
+        ],
+        "summary": "View event detail, including cancelled events, excluding bidirectional blocks.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "creatorId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "conversationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "goingCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "interestedCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "myRsvp": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "coverUrl": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "cancelled"
+                      ]
+                    },
+                    "cancelledAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Event or group not found"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/feed/events.go#getSocialEvent"
+      },
+      "patch": {
+        "operationId": "feed_patch_api_feed_events_by_id",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Update fields; creator only. Omitted fields stay unchanged; null clears endsAt or conversationId.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "creatorId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "conversationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "goingCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "interestedCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "myRsvp": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "coverUrl": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "cancelled"
+                      ]
+                    },
+                    "cancelledAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Event or group not found"
+          },
+          "409": {
+            "description": "Event cancelled"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/feed/events.go#updateSocialEvent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "conversationId": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "coverUrl": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "feed_delete_api_feed_events_by_id",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Soft cancel by creator only; repeated cancellation returns existing event.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "creatorId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "conversationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "goingCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "interestedCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "myRsvp": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "coverUrl": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "cancelled"
+                      ]
+                    },
+                    "cancelledAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Event or group not found"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/feed/events.go#cancelSocialEvent"
       }
     },
     "/api/feed/moderation/appeals": {
@@ -23486,6 +24071,12 @@
           },
           "401": {
             "description": "Authentication or verification required"
+          },
+          "404": {
+            "description": "Event not found"
+          },
+          "409": {
+            "description": "Event cancelled"
           },
           "503": {
             "description": "Service unavailable"
