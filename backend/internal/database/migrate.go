@@ -281,6 +281,9 @@ var moderationAppealsSQL string
 //go:embed migrations/090_translation_history.sql
 var translationHistorySQL string
 
+//go:embed migrations/091_travel_stage_details.sql
+var travelStageDetailsSQL string
+
 //go:embed migrations/095_social_event_details.sql
 var socialEventDetailsSQL string
 
@@ -571,6 +574,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	// The expiry view must see all additive message columns.
 	if _, err = tx.Exec(ctx, translationHistorySQL); err != nil {
 		return fmt.Errorf("migration 090 translation history: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelStageDetailsSQL); err != nil {
+		return fmt.Errorf("migration 091 travel stage details: %w", err)
 	}
 	if _, err = tx.Exec(ctx, socialEventDetailsSQL); err != nil {
 		return fmt.Errorf("migration 095 social event details: %w", err)

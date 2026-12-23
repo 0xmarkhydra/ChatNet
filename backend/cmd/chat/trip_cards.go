@@ -21,18 +21,26 @@ type tripCardInput struct {
 	TripID   string `json:"tripId"`
 	ClientID string `json:"clientId"`
 }
+type tripCardStage struct {
+	ID       string  `json:"id"`
+	Day      string  `json:"day"`
+	StartsAt *string `json:"startsAt"`
+	Name     *string `json:"name"`
+	Done     bool    `json:"done"`
+}
 type tripCardState struct {
-	MessageID        int64   `json:"messageId"`
-	Available        bool    `json:"available"`
-	CanViewItinerary bool    `json:"canViewItinerary"`
-	CanInvite        bool    `json:"canInvite"`
-	OwnerID          *int64  `json:"ownerId,omitempty"`
-	OwnerUsername    *string `json:"ownerUsername,omitempty"`
-	TripID           *string `json:"tripId,omitempty"`
-	Title            *string `json:"title,omitempty"`
-	Destination      *string `json:"destination,omitempty"`
-	StartDate        *string `json:"startDate,omitempty"`
-	EndDate          *string `json:"endDate,omitempty"`
+	MessageID        int64           `json:"messageId"`
+	Available        bool            `json:"available"`
+	CanViewItinerary bool            `json:"canViewItinerary"`
+	CanInvite        bool            `json:"canInvite"`
+	OwnerID          *int64          `json:"ownerId,omitempty"`
+	OwnerUsername    *string         `json:"ownerUsername,omitempty"`
+	TripID           *string         `json:"tripId,omitempty"`
+	Title            *string         `json:"title,omitempty"`
+	Destination      *string         `json:"destination,omitempty"`
+	StartDate        *string         `json:"startDate,omitempty"`
+	EndDate          *string         `json:"endDate,omitempty"`
+	Stages           []tripCardStage `json:"stages,omitempty"`
 }
 
 func (s *server) registerTripCards(mux *http.ServeMux) {
@@ -202,8 +210,12 @@ func (s *server) getTripCard(w http.ResponseWriter, r *http.Request) {
 	var owner *int64
 	var username, trip, title, destination, start, end *string
 	var member, shared bool
+	var stages []byte
 	err := s.db.QueryRow(r.Context(), `SELECT t.user_id,u.username,t.id::text,t.title,t.destination,t.start_date::text,t.end_date::text,
- COALESCE(t.shared,FALSE),COALESCE(t.user_id=$2 OR EXISTS(SELECT 1 FROM travel_trip_members tm WHERE tm.user_id=t.user_id AND tm.trip_id=t.id AND tm.member_id=$2 AND tm.accepted),FALSE)
+ COALESCE(t.shared,FALSE),COALESCE(t.user_id=$2 OR EXISTS(SELECT 1 FROM travel_trip_members tm WHERE tm.user_id=t.user_id AND tm.trip_id=t.id AND tm.member_id=$2 AND tm.accepted),FALSE),
+ CASE WHEN t.user_id=$2 OR EXISTS(SELECT 1 FROM travel_trip_members tm WHERE tm.user_id=t.user_id AND tm.trip_id=t.id AND tm.member_id=$2 AND tm.accepted)
+ THEN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'day',i.day,'startsAt',to_char(i.starts_at,'HH24:MI'),'name',i.name,'done',i.done) ORDER BY i.day,i.position,i.starts_at NULLS LAST,i.id),'[]'::jsonb)
+ FROM travel_trip_stages i WHERE i.user_id=t.user_id AND i.trip_id=t.id AND i.deleted_at IS NULL) END
  FROM message_structured_data d JOIN active_chat_messages m ON m.id=d.message_id
  JOIN conversations c ON c.id=m.conversation_id AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
@@ -216,7 +228,7 @@ func (s *server) getTripCard(w http.ResponseWriter, r *http.Request) {
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocker_id=m.user_id AND b.blocked_id=$2))
  AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
  (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocker_id=peer.user_id AND b.blocked_id=$2)
- WHERE peer.conversation_id=c.id AND peer.user_id<>$2))`, id, claims.UserID, s.isChatLockUnlocked(r.Context(), claims)).Scan(&owner, &username, &trip, &title, &destination, &start, &end, &shared, &member)
+ WHERE peer.conversation_id=c.id AND peer.user_id<>$2))`, id, claims.UserID, s.isChatLockUnlocked(r.Context(), claims)).Scan(&owner, &username, &trip, &title, &destination, &start, &end, &shared, &member, &stages)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "trip card not found")
 		return
@@ -237,6 +249,10 @@ func (s *server) getTripCard(w http.ResponseWriter, r *http.Request) {
 			result.OwnerUsername = username
 			result.TripID = trip
 			result.Destination = destination
+			if len(stages) > 0 && json.Unmarshal(stages, &result.Stages) != nil {
+				httpx.Error(w, 503, "cannot load trip card")
+				return
+			}
 		}
 	}
 	// Outsiders get only the shared title and dates, never private destinations,

@@ -40,6 +40,9 @@ type travelStage struct {
 	Deleted   bool                `json:"deleted,omitempty"`
 	ID        string              `json:"id"`
 	Day       string              `json:"day"`
+	StartsAt  *string             `json:"startsAt"`
+	Name      *string             `json:"name"`
+	Done      *bool               `json:"done"`
 	Note      string              `json:"note"`
 	PlaceID   *string             `json:"placeId"`
 	PostID    *int64              `json:"postId"`

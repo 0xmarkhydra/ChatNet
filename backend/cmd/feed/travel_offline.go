@@ -91,7 +91,7 @@ func (s *server) readOfflinePackage(ctx context.Context, tx pgx.Tx, r *http.Requ
 	if err != nil {
 		return p, err
 	}
-	rows, err := tx.Query(ctx, stageSelectSQL+" WHERE i.user_id=$1 AND i.trip_id=$3::uuid AND i.deleted_at IS NULL ORDER BY i.position,i.id LIMIT 10001", owner, viewer, trip)
+	rows, err := tx.Query(ctx, stageSelectSQL+" WHERE i.user_id=$1 AND i.trip_id=$3::uuid AND i.deleted_at IS NULL ORDER BY i.day,i.position,i.starts_at NULLS LAST,i.id LIMIT 10001", owner, viewer, trip)
 	if err != nil {
 		return p, err
 	}

@@ -5,6 +5,7 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
@@ -22,13 +23,13 @@ type stageRecord struct {
 	rawPostID *int64
 }
 
-const stageSelectSQL = `SELECT i.id::text,i.day::text,i.note,i.place_id,CASE WHEN p.id IS NOT NULL AND ` + feedAccessSQL + ` THEN i.post_id END,COALESCE(l.name,''),i.photos,i.version,i.position,i.updated_by,i.updated_at,i.deleted_at IS NOT NULL,i.post_id
+const stageSelectSQL = `SELECT i.id::text,i.day::text,i.note,i.place_id,CASE WHEN p.id IS NOT NULL AND ` + feedAccessSQL + ` THEN i.post_id END,COALESCE(l.name,''),i.photos,i.version,i.position,i.updated_by,i.updated_at,i.deleted_at IS NOT NULL,i.post_id,to_char(i.starts_at,'HH24:MI'),i.name,i.done
 FROM travel_trip_stages i LEFT JOIN places l ON l.id=i.place_id LEFT JOIN posts p ON p.id=i.post_id`
 
 func scanStageRecord(row interface{ Scan(...any) error }) (stageRecord, error) {
 	var v stageRecord
 	i := &v.stage
-	err := row.Scan(&i.ID, &i.Day, &i.Note, &i.PlaceID, &i.PostID, &i.PlaceName, &i.Photos, &i.Version, &i.Position, &i.UpdatedBy, &i.UpdatedAt, &i.Deleted, &v.rawPostID)
+	err := row.Scan(&i.ID, &i.Day, &i.Note, &i.PlaceID, &i.PostID, &i.PlaceName, &i.Photos, &i.Version, &i.Position, &i.UpdatedBy, &i.UpdatedAt, &i.Deleted, &v.rawPostID, &i.StartsAt, &i.Name, &i.Done)
 	return v, err
 }
 func readStageRecord(ctx context.Context, tx pgx.Tx, owner, viewer int64, trip, id string, lock bool) (stageRecord, error) {
@@ -57,7 +58,48 @@ func (s *server) stageConflict(w http.ResponseWriter, v *stageRecord) {
 }
 func validTravelStage(b travelStage) bool {
 	d, err := time.Parse("2006-01-02", b.Day)
-	return err == nil && d.Year() >= 1900 && d.Year() <= 2100 && utf8.ValidString(b.Note) && utf8.RuneCountInString(b.Note) <= 2000 && strings.IndexByte(b.Note, 0) < 0 && validTravelReference(b.PlaceID, b.PostID) && (strings.TrimSpace(b.Note) != "" || b.PlaceID != nil || b.PostID != nil || len(b.Photos) > 0) && len(b.Photos) <= 4 && b.Version >= 0 && (b.Position == nil || (*b.Position >= 0 && *b.Position <= 1000000))
+	return err == nil && d.Year() >= 1900 && d.Year() <= 2100 && utf8.ValidString(b.Note) && utf8.RuneCountInString(b.Note) <= 2000 && strings.IndexByte(b.Note, 0) < 0 && validTravelReference(b.PlaceID, b.PostID) && (strings.TrimSpace(b.Note) != "" || b.PlaceID != nil || b.PostID != nil || len(b.Photos) > 0 || b.Name != nil) && len(b.Photos) <= 4 && b.Version >= 0 && (b.Position == nil || (*b.Position >= 0 && *b.Position <= 1000000))
+}
+
+// Raw optional strings distinguish omitted legacy fields from explicit null.
+type travelStageInput struct {
+	travelStage
+	StartsAt json.RawMessage `json:"startsAt"`
+	Name     json.RawMessage `json:"name"`
+}
+
+func (in travelStageInput) metadata(b *travelStage) bool {
+	if in.StartsAt != nil {
+		if json.Unmarshal(in.StartsAt, &b.StartsAt) != nil {
+			return false
+		}
+		if b.StartsAt != nil {
+			x := *b.StartsAt
+			if len(x) != 5 {
+				return false
+			}
+			if _, err := time.Parse("15:04", x); err != nil {
+				return false
+			}
+		}
+	}
+	if in.Name != nil {
+		if json.Unmarshal(in.Name, &b.Name) != nil {
+			return false
+		}
+		if b.Name != nil {
+			x := strings.TrimSpace(*b.Name)
+			if x == "" {
+				b.Name = nil
+			} else {
+				if !utf8.ValidString(x) || utf8.RuneCountInString(x) > 160 || strings.IndexByte(x, 0) >= 0 {
+					return false
+				}
+				b.Name = &x
+			}
+		}
+	}
+	return true
 }
 func (s *server) travelStages(w http.ResponseWriter, r *http.Request) {
 	s.listVersionedStages(w, r, false)
@@ -125,8 +167,8 @@ func (s *server) listVersionedStages(w http.ResponseWriter, r *http.Request, sha
 		}
 	}
 	rows, err := tx.Query(ctx, stageSelectSQL+` WHERE i.user_id=$1 AND i.trip_id=$3::uuid AND i.deleted_at IS NULL
-AND ($4::uuid IS NULL OR (i.position,i.id)>(SELECT position,id FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$3::uuid AND id=$4::uuid))
-ORDER BY i.position,i.id LIMIT 51`, owner, c.UserID, trip, after)
+AND ($4::uuid IS NULL OR (i.day,i.position,COALESCE(i.starts_at,TIME '24:00'),i.id)>(SELECT day,position,COALESCE(starts_at,TIME '24:00'),id FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$3::uuid AND id=$4::uuid))
+ORDER BY i.day,i.position,i.starts_at NULLS LAST,i.id LIMIT 51`, owner, c.UserID, trip, after)
 	if err != nil {
 		travelWriteError(w, err)
 		return
@@ -219,6 +261,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 		return
 	}
 	var b travelStage
+	var input travelStageInput
 	deleting := r.Method == "DELETE"
 	if deleting {
 		if raw := r.URL.Query().Get("version"); raw != "" {
@@ -234,7 +277,12 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 			return
 		}
 	} else {
-		if !travelDecodeLimit(w, r, &b, 16384) {
+		if !travelDecodeLimit(w, r, &input, 16384) {
+			return
+		}
+		b = input.travelStage
+		if !input.metadata(&b) {
+			httpx.Error(w, 400, "invalid stage time or name")
 			return
 		}
 		b.Note = strings.TrimSpace(b.Note)
@@ -244,7 +292,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 				httpx.Error(w, 400, "invalid shared stage")
 				return
 			}
-		} else if !validTravelStage(b) {
+		} else if !validTravelStage(b) && !(b.Version > 0 && input.Name == nil && b.Note == "" && b.PlaceID == nil && b.PostID == nil && len(b.Photos) == 0) {
 			httpx.Error(w, 400, "invalid stage")
 			return
 		}
@@ -306,7 +354,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 			s.stageConflict(w, &prior)
 			return
 		}
-		_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET deleted_at=NOW(),version=version+1,updated_by=$4,updated_at=NOW(),note='',place_id=NULL,post_id=NULL,photos='[]'::jsonb
+		_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET deleted_at=NOW(),version=version+1,updated_by=$4,updated_at=NOW(),note='',place_id=NULL,post_id=NULL,photos='[]'::jsonb,starts_at=NULL,name=NULL,done=FALSE
 WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, c.UserID)
 		if err != nil {
 			travelWriteError(w, err)
@@ -319,6 +367,25 @@ WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, c.UserI
 		}
 		if !exists && (b.Version > 0 || shared) {
 			s.stageConflict(w, nil)
+			return
+		}
+		if exists {
+			if input.StartsAt == nil {
+				b.StartsAt = prior.stage.StartsAt
+			}
+			if input.Name == nil {
+				b.Name = prior.stage.Name
+			}
+			if b.Done == nil {
+				b.Done = prior.stage.Done
+			}
+		}
+		if b.Done == nil {
+			done := false
+			b.Done = &done
+		}
+		if !shared && !validTravelStage(b) {
+			httpx.Error(w, 400, "invalid stage")
 			return
 		}
 		var valid bool
@@ -334,8 +401,8 @@ AND ($1::bigint IS NULL OR EXISTS(SELECT 1 FROM posts p WHERE p.id=$1 AND `+feed
 			return
 		}
 		if shared {
-			_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET day=$4::date,note=$5,place_id=$6,version=version+1,updated_by=$7,updated_at=NOW()
-WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, b.Note, b.PlaceID, c.UserID)
+			_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET day=$4::date,note=$5,place_id=$6,version=version+1,updated_by=$7,updated_at=NOW(),starts_at=$8::text::time,name=$9,done=$10
+WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, b.Note, b.PlaceID, c.UserID, b.StartsAt, b.Name, b.Done)
 		} else {
 			inputs := make([]mediax.AttachmentInput, 0, len(b.Photos))
 			for _, a := range b.Photos {
@@ -365,18 +432,18 @@ WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, 
 				if prior.stage.Position != nil {
 					oldPosition = *prior.stage.Position
 				}
-				same := prior.stage.Day == b.Day && prior.stage.Note == b.Note && reflect.DeepEqual(prior.stage.PlaceID, b.PlaceID) && reflect.DeepEqual(prior.rawPostID, b.PostID) && reflect.DeepEqual(prior.stage.Photos, photos) && position == oldPosition
+				same := prior.stage.Day == b.Day && prior.stage.Note == b.Note && reflect.DeepEqual(prior.stage.PlaceID, b.PlaceID) && reflect.DeepEqual(prior.rawPostID, b.PostID) && reflect.DeepEqual(prior.stage.Photos, photos) && position == oldPosition && reflect.DeepEqual(prior.stage.StartsAt, b.StartsAt) && reflect.DeepEqual(prior.stage.Name, b.Name) && reflect.DeepEqual(prior.stage.Done, b.Done)
 				if !same {
 					s.stageConflict(w, &prior)
 					return
 				}
 				// Identical legacy replay is not a new version.
 			} else if exists {
-				_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET day=$4::date,note=$5,place_id=$6,post_id=$7,photos=$8::jsonb,position=$9,version=version+1,updated_by=$10,updated_at=NOW()
-WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, b.Note, b.PlaceID, b.PostID, photos, position, c.UserID)
+				_, err = tx.Exec(ctx, `UPDATE travel_trip_stages SET day=$4::date,note=$5,place_id=$6,post_id=$7,photos=$8::jsonb,position=$9,version=version+1,updated_by=$10,updated_at=NOW(),starts_at=$11::text::time,name=$12,done=$13
+WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, id, b.Day, b.Note, b.PlaceID, b.PostID, photos, position, c.UserID, b.StartsAt, b.Name, b.Done)
 			} else {
-				_, err = tx.Exec(ctx, `INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,post_id,photos,position,updated_by,updated_at)
-VALUES($1,$2::uuid,$3::uuid,$4::date,$5,$6,$7,$8::jsonb,$9,$10,NOW())`, owner, trip, id, b.Day, b.Note, b.PlaceID, b.PostID, photos, position, c.UserID)
+				_, err = tx.Exec(ctx, `INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,post_id,photos,position,updated_by,updated_at,starts_at,name,done)
+VALUES($1,$2::uuid,$3::uuid,$4::date,$5,$6,$7,$8::jsonb,$9,$10,NOW(),$11::text::time,$12,$13)`, owner, trip, id, b.Day, b.Note, b.PlaceID, b.PostID, photos, position, c.UserID, b.StartsAt, b.Name, b.Done)
 			}
 		}
 		if err != nil {

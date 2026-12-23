@@ -60,7 +60,7 @@ func TestTripCardsIntegration(t *testing.T) {
 	const secondTrip = "00000000-0000-4000-8000-000000000097"
 	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared) VALUES($1,$2::uuid,'Fixture trip','private destination','2026-12-24','2026-12-27',TRUE),($1,$3::uuid,'Second fixture','private location','2026-12-24','2026-12-27',TRUE)", ids[0], trip, secondTrip)
 	exec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,TRUE),($1,$2::uuid,$4,FALSE)", ids[0], trip, ids[1], ids[3])
-	exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note) VALUES($1,$2::uuid,'00000000-0000-4000-8000-000000000098','2026-12-24','secret itinerary')", ids[0], trip)
+	exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,starts_at,name,done) VALUES($1,$2::uuid,'00000000-0000-4000-8000-000000000098','2026-12-24','secret itinerary','07:45','private stage name',TRUE)", ids[0], trip)
 	var room int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','trip card fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
 		t.Fatal(err)
@@ -133,9 +133,14 @@ func TestTripCardsIntegration(t *testing.T) {
 	if !member.Available || !member.CanViewItinerary || member.CanInvite || member.Destination == nil {
 		t.Fatal(member)
 	}
+	for _, card := range []tripCardState{owner, member} {
+		if len(card.Stages) != 1 || card.Stages[0].StartsAt == nil || *card.Stages[0].StartsAt != "07:45" || card.Stages[0].Name == nil || *card.Stages[0].Name != "private stage name" || !card.Stages[0].Done {
+			t.Fatal("missing stage metadata", card)
+		}
+	}
 	for _, i := range []int{2, 3} {
 		x := read(i)
-		if !x.Available || x.CanInvite || x.CanViewItinerary || x.Title == nil || *x.Title != "Fixture trip" || x.StartDate == nil || *x.StartDate != "2026-12-24" || x.EndDate == nil || x.Destination != nil || x.OwnerID != nil || x.OwnerUsername != nil || x.TripID != nil {
+		if !x.Available || x.CanInvite || x.CanViewItinerary || x.Title == nil || *x.Title != "Fixture trip" || x.StartDate == nil || *x.StartDate != "2026-12-24" || x.EndDate == nil || x.Destination != nil || x.OwnerID != nil || x.OwnerUsername != nil || x.TripID != nil || len(x.Stages) != 0 {
 			t.Fatal("outsider got private trip data", x)
 		}
 	}
@@ -157,7 +162,7 @@ func TestTripCardsIntegration(t *testing.T) {
 	}
 	call(1, "POST", base, input, 404)
 	exec("UPDATE travel_trips SET shared=TRUE WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)
-	if x := read(1); !x.Available || x.CanViewItinerary || x.Destination != nil {
+	if x := read(1); !x.Available || x.CanViewItinerary || x.Destination != nil || len(x.Stages) != 0 {
 		t.Fatal(x)
 	}
 	// A block with trip owner removes even the shared preview.
@@ -170,7 +175,7 @@ func TestTripCardsIntegration(t *testing.T) {
 			t.Fatal("deleted trip exposed", x)
 		}
 	}
-	if list := string(call(2, "GET", fmt.Sprintf("/api/conversations/%d/messages", room), "", 200)); !strings.Contains(list, "trip_card") || strings.Contains(list, "Updated trip") || strings.Contains(list, trip) {
+	if list := string(call(2, "GET", fmt.Sprintf("/api/conversations/%d/messages", room), "", 200)); !strings.Contains(list, "trip_card") || strings.Contains(list, "Updated trip") || strings.Contains(list, trip) || strings.Contains(list, "private stage name") {
 		t.Fatal("history copied private trip", list)
 	}
 }

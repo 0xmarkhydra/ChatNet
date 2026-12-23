@@ -196,4 +196,64 @@ func TestTravelStageVersioningIntegration(t *testing.T) {
 	}
 	call(0, "PUT", grant, `{"canEdit":false}`, 200)
 	call(1, "PUT", shared+"/"+a, edit("denied", 2), 403)
+
+	for _, old := range list(0, own) {
+		if old.StartsAt != nil || old.Name != nil || old.Done == nil || *old.Done {
+			t.Fatal("legacy stage defaults", old)
+		}
+	}
+	stage := uuid.NewString()
+	call(0, "PUT", own+"/"+stage, `{"day":"2026-12-24","name":"Station","startsAt":"7:45","done":true}`, 400)
+	call(0, "PUT", own+"/"+stage, `{"day":"2026-12-24","name":"Station","startsAt":"24:00","done":true}`, 400)
+	call(0, "PUT", own+"/"+stage, `{"day":"2026-12-24","name":"Station","startsAt":"07:45","done":true}`, 204)
+	getStage := func(actor int, path, id string) travelStage {
+		t.Helper()
+		for _, x := range list(actor, path) {
+			if x.ID == id {
+				return x
+			}
+		}
+		t.Fatal("stage missing", id)
+		return travelStage{}
+	}
+	checkFields := func(v travelStage, wantVersion int64) {
+		t.Helper()
+		if v.Version != wantVersion || v.StartsAt == nil || *v.StartsAt != "07:45" || v.Name == nil || *v.Name != "Station" || v.Done == nil || !*v.Done {
+			t.Fatal("metadata not preserved", v)
+		}
+	}
+	checkFields(getStage(0, own, stage), 1)
+	// Legacy editor knows version/day/note but none of the new fields.
+	call(0, "PUT", own+"/"+stage, edit("legacy edit", 1), 204)
+	checkFields(getStage(0, own, stage), 2)
+	call(1, "PUT", shared+"/"+stage, `{"day":"2026-12-24","note":"denied","version":2,"done":false}`, 403)
+	call(0, "PUT", grant, `{"canEdit":true}`, 200)
+	_, lost := race("PUT", own+"/"+stage, edit("owner edit", 2), "PUT", shared+"/"+stage, edit("member edit", 2))
+	checkFields(latest(lost.w.Body.Bytes()), 3)
+	var pkg travelOfflinePackage
+	if e := json.Unmarshal(call(0, "GET", owner+"/offline-package", "", 200), &pkg); e != nil {
+		t.Fatal(e)
+	}
+	found := false
+	for _, x := range pkg.Stages {
+		if x.ID == stage {
+			checkFields(x, 3)
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("metadata missing from offline package")
+	}
+	early, late := uuid.NewString(), uuid.NewString()
+	call(0, "PUT", own+"/"+early, `{"day":"2026-12-24","name":"Early","startsAt":"06:45","position":0}`, 204)
+	call(0, "PUT", own+"/"+late, `{"day":"2026-12-25","name":"Tomorrow","startsAt":"01:00","position":0}`, 204)
+	vlist := list(0, own)
+	if len(vlist) != 5 || vlist[0].ID != early || vlist[1].ID != stage || vlist[4].ID != late {
+		t.Fatal("order day/position/time", vlist)
+	}
+	call(1, "PUT", shared+"/"+stage, `{"day":"2026-12-24","note":"clear","version":3,"startsAt":null,"name":null,"done":false}`, 204)
+	cleared := getStage(0, own, stage)
+	if cleared.StartsAt != nil || cleared.Name != nil || cleared.Done == nil || *cleared.Done {
+		t.Fatal("explicit clear", cleared)
+	}
 }
