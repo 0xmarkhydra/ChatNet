@@ -186,6 +186,7 @@ func main() {
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
+	go s.runTravelDocumentCleanup(ctx)
 	s.mountPlaces(mux)
 
 	port := config.Env("PORT", "8083")

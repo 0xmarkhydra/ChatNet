@@ -218,6 +218,9 @@ var travelExpensesSQL string
 //go:embed migrations/067_travel_settlements.sql
 var travelSettlementsSQL string
 
+//go:embed migrations/068_travel_documents.sql
+var travelDocumentsSQL string
+
 //go:embed migrations/071_trusted_contacts.sql
 var trustedContactsSQL string
 
@@ -450,6 +453,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelSettlementsSQL); err != nil {
 		return fmt.Errorf("apply travel settlements migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelDocumentsSQL); err != nil {
+		return fmt.Errorf("migration 068 travel documents: %w", err)
 	}
 	if _, err = tx.Exec(ctx, trustedContactsSQL); err != nil {
 		return fmt.Errorf("apply trusted contacts migration: %w", err)
