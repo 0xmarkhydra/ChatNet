@@ -239,6 +239,9 @@ var trustedLiveLocationsSQL string
 //go:embed migrations/076_post_insights.sql
 var postInsightsSQL string
 
+//go:embed migrations/077_story_hidden_viewers.sql
+var storyHiddenViewersSQL string
+
 //go:embed migrations/079_account_data_exports.sql
 var accountDataExportsSQL string
 
@@ -486,6 +489,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, postInsightsSQL); err != nil {
 		return fmt.Errorf("migration 076 post insights: %w", err)
+	}
+	if _, err = tx.Exec(ctx, storyHiddenViewersSQL); err != nil {
+		return fmt.Errorf("migration 077 story hidden viewers: %w", err)
 	}
 	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
 		return fmt.Errorf("apply account data exports migration: %w", err)

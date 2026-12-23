@@ -179,6 +179,9 @@ func main() {
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("GET /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStories)))
+	mux.Handle("GET /api/stories/privacy/hidden-viewers", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.storyHiddenViewers)))
+	mux.Handle("PUT /api/stories/privacy/hidden-viewers", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.storyHiddenViewers)))
+	mux.HandleFunc("GET /api/stories/{id}/media", s.serveStoryMedia)
 	mux.Handle("GET /api/stories/references", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryReferences)))
 	mux.Handle("POST /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createStory)))
 	mux.Handle("DELETE /api/stories/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteStory)))
@@ -706,6 +709,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// ponytail: rows expire eagerly on reads; add object-store lifecycle cleanup when orphan cleanup ships.
 	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL`)
@@ -716,8 +720,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 		FROM stories s JOIN users u ON u.id=s.user_id
 		WHERE s.expires_at > NOW()
 		  AND ($2 OR s.kind <> 'text')
-		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		    (b.blocker_id=$1 AND b.blocked_id=s.user_id) OR (b.blocked_id=$1 AND b.blocker_id=s.user_id))
+		  AND story_viewer_allowed(s.user_id,$1)
 		ORDER BY (s.user_id=$1) DESC,s.created_at DESC
 		LIMIT 100`, claims.UserID, r.URL.Query().Get("includeText") == "true")
 	if err != nil {
@@ -749,7 +752,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)
@@ -916,6 +919,7 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
+	s.signStoryMedia(item.Attachment, item.ID, claims.UserID)
 	httpx.JSON(w, http.StatusCreated, item)
 }
 

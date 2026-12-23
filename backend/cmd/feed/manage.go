@@ -407,7 +407,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	case "comment":
 		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND `+feedAccessSQL+` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "story":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND expires_at>NOW() AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=st.user_id) OR (b.blocked_id=$2 AND b.blocker_id=st.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`, b.TargetID, c.UserID).Scan(&allowed)
 	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot check report")

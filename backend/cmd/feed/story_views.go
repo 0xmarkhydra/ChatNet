@@ -39,7 +39,7 @@ func (s *server) recordStoryView(w http.ResponseWriter, r *http.Request) {
 	var visible bool
 	err := s.db.QueryRow(r.Context(), `WITH visible AS (
 		SELECT s.id FROM stories s
-		WHERE s.id=$1 AND s.user_id<>$2 AND s.expires_at>NOW() AND `+storyNotBlockedSQL+`
+		WHERE s.id=$1 AND s.user_id<>$2 AND s.expires_at>NOW() AND `+storyViewerAllowedSQL+`
 	), recorded AS (
 		INSERT INTO story_views(story_id,user_id) SELECT id,$2 FROM visible ON CONFLICT DO NOTHING
 	) SELECT EXISTS (SELECT 1 FROM visible)`, id, claims.UserID).Scan(&visible)

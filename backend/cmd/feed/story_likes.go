@@ -14,9 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const storyNotBlockedSQL = `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
-	(b.blocker_id=$2 AND b.blocked_id=s.user_id) OR
-	(b.blocker_id=s.user_id AND b.blocked_id=$2))`
+const storyViewerAllowedSQL = `story_viewer_allowed(s.user_id,$2)`
 
 type storyLiker struct {
 	ID          int64  `json:"id"`
@@ -72,7 +70,7 @@ func (s *server) getStoryLikes(w http.ResponseWriter, r *http.Request) {
 	var emoji string
 	err := s.db.QueryRow(ctx, `SELECT s.user_id=$2,
 		COALESCE((SELECT l.emoji FROM story_likes l WHERE l.story_id=s.id AND l.user_id=$2),'')
-		FROM stories s WHERE s.id=$1 AND s.expires_at>NOW() AND `+storyNotBlockedSQL, id, claims.UserID).Scan(&owner, &emoji)
+		FROM stories s WHERE s.id=$1 AND s.expires_at>NOW() AND `+storyViewerAllowedSQL, id, claims.UserID).Scan(&owner, &emoji)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusNotFound, "story not found")
 		return
@@ -133,7 +131,7 @@ func (s *server) changeStoryLike(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const allowed = `SELECT s.id FROM stories s
-		WHERE s.id=$1 AND s.user_id<>$2 AND s.expires_at>NOW() AND ` + storyNotBlockedSQL
+		WHERE s.id=$1 AND s.user_id<>$2 AND s.expires_at>NOW() AND ` + storyViewerAllowedSQL
 	var query string
 	args := []any{id, claims.UserID}
 	if r.Method == http.MethodPut {

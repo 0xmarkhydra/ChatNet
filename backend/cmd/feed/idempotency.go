@@ -196,7 +196,7 @@ func (s *server) respondExistingStory(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	if attachment.Kind != "text" {
-		mediax.SignAttachment(s.storage, &attachment)
+		s.signStoryMedia(&attachment, item.ID, userID)
 		item.Attachment = &attachment
 	}
 	httpx.JSON(w, http.StatusCreated, item)
