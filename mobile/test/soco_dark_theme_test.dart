@@ -20,13 +20,14 @@ void main() {
 
     expect(dark.brightness, Brightness.dark);
     expect(light.brightness, Brightness.light);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF18191A));
-    expect(dark.colorScheme.surface, const Color(0xFF242526));
-    expect(dark.colorScheme.surfaceContainer, const Color(0xFF323436));
-    expect(dark.colorScheme.outlineVariant, const Color(0xFF3E4042));
-    expect(dark.colorScheme.onSurface, const Color(0xFFE4E6EB));
-    expect(dark.colorScheme.onSurfaceVariant, const Color(0xFFB0B3B8));
-    expect(dark.colorScheme.secondary, const Color(0xFF60A5FA));
+    // The dark Material theme is built from the Sovo dark roles.
+    expect(dark.scaffoldBackgroundColor, SovoDark.bg);
+    expect(dark.colorScheme.surface, SovoDark.surface);
+    expect(dark.colorScheme.surfaceContainer, SovoDark.surface2);
+    expect(dark.colorScheme.outlineVariant, SovoDark.line);
+    expect(dark.colorScheme.onSurface, SovoDark.text);
+    expect(dark.colorScheme.onSurfaceVariant, SovoDark.text2);
+    expect(dark.colorScheme.secondary, SovoDark.accent);
   });
 
   test('DS-011 dark text and normal button labels meet AA', () {
@@ -111,7 +112,7 @@ void main() {
       find.byKey(const ValueKey('nav-capsule')),
     );
     final decoration = capsule.decoration as BoxDecoration;
-    expect(decoration.color, const Color(0xDB242526));
+    expect(decoration.color, const Color(0xDB0F172A));
     expect(
       find.byWidgetPredicate(
         (widget) =>

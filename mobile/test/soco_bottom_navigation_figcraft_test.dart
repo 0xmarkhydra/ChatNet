@@ -128,7 +128,7 @@ void main() {
           decoration.color,
           brightness == Brightness.dark
               ? highContrast
-                    ? SocoDarkColors.surface
+                    ? const Color(0xff0f172a)
                     : SocoDarkColors.navSurface
               : const Color(0xccffffff),
         );

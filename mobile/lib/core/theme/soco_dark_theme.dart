@@ -4,28 +4,33 @@ import 'package:flutter/material.dart';
 import 'soco_tokens.dart';
 import 'sovo_font.dart';
 
-/// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
+/// Older names for the dark roles in [SovoDark]. Every opaque colour points
+/// there; new code should read `context.sovo` instead.
 abstract final class SocoDarkColors {
-  static const canvas = Color(0xFF18191A);
-  static const surface = Color(0xFF242526);
-  static const surfaceSoft = Color(0xFF323436);
-  static const surfaceMuted = Color(0xFF3A3B3C);
+  static const canvas = SovoDark.bg;
+  static const surface = SovoDark.surface;
+  static const surfaceSoft = SovoDark.surface2;
+  static const surfaceMuted = SovoDark.surface2;
+
+  /// Translucent accent wash laid over images and surfaces.
   static const accentSoft = Color(0x701E3A8A);
-  static const violet = Color(0xFFA78BFA);
+  static const violet = SovoDark.secondary;
   static const skeletonBase = surfaceSoft;
   static const skeletonHighlight = line;
-  static const line = Color(0xFF3E4042);
-  static const ink = Color(0xFFE4E6EB);
-  static const muted = Color(0xFFB0B3B8);
-  static const accentText = Color(0xFF60A5FA);
-  static const primary = Color(0xFF2563EB);
-  static const onPrimary = Color(0xFFFFFFFF);
-  static const reactionLike = Color(0xFFFB7185);
-  static const greenText = Color(0xFF2DD4BF);
-  static const emeraldText = Color(0xFF4ADE80);
-  static const orangeText = Color(0xFFFBBF24);
-  static const navSurface = Color(0xDB242526);
-  static const navMuted = Color(0xFFB0B3B8);
+  static const line = SovoDark.line;
+  static const ink = SovoDark.text;
+  static const muted = SovoDark.text2;
+  static const accentText = SovoDark.accent;
+  static const primary = SovoDark.primary;
+  static const onPrimary = SovoDark.onPrimary;
+  static const reactionLike = SovoDark.like;
+  static const greenText = SovoDark.info;
+  static const emeraldText = SovoDark.success;
+  static const orangeText = SovoDark.warning;
+
+  /// Translucent glass behind the floating navigation dock.
+  static const navSurface = Color(0xDB0F172A);
+  static const navMuted = SovoDark.text3;
 }
 
 /// Real dark Material theme for migrated surfaces. Do not nest it inside the

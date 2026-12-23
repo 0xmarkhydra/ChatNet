@@ -269,7 +269,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final index = _currentIndex;
     final tint = dark
-        ? (highContrast ? SocoDarkColors.surface : SocoDarkColors.navSurface)
+        ? (highContrast ? const Color(0xFF0F172A) : SocoDarkColors.navSurface)
         : (highContrast ? Colors.white : const Color(0xccffffff));
     final inactive = dark ? SocoDarkColors.navMuted : const Color(0xff3f4e6e);
     final selection = dark && highContrast

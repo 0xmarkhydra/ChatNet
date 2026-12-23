@@ -8031,10 +8031,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Color get _mutedText => _tone(socoMuted, (c) => c.text2);
 
   static const _darkWallpapers = <String, Color>{
-    'blue': Color(0xFF1D2F50),
-    'green': Color(0xFF1D3629),
-    'rose': Color(0xFF382531),
-    'sand': Color(0xFF382F20),
+    'blue': Color(0xFF0E1C33),
+    'green': Color(0xFF0F2219),
+    'rose': Color(0xFF24141C),
+    'sand': Color(0xFF231C12),
   };
   Color _wallpaperColor(Object? name) => _tone(
     _wallpapers[name] ?? _defaultWallpaper,
