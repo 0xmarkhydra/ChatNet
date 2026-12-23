@@ -222,36 +222,13 @@ func (s *server) pushPostActivity(postID int64, body, kind string, recipients []
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		rows, err := s.db.Query(ctx, `
-            SELECT DISTINCT subscription_id::text FROM push_subscriptions
-            WHERE user_id=ANY($1::bigint[])
-        `, ids)
-		if err != nil {
-			log.Printf("post mention subscriptions failed: %v", err)
-			return
-		}
-		subscriptions := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				subscriptions = append(subscriptions, id)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			log.Printf("post mention subscription scan failed: %v", err)
-		}
-		rows.Close()
-		if len(subscriptions) == 0 {
-			return
-		}
-		err = s.push.SendToSubscriptions(ctx, subscriptions, onesignalx.Notification{
-			Title: "ChatNet",
-			Body:  body,
-			URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
-			Data:  map[string]any{"type": kind, "postId": postID},
+		err := s.push.SendForUsers(ctx, s.db, ids, onesignalx.PostActivity, onesignalx.Notification{
+			Title: "ChatNet", Body: body,
+			URL:  fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
+			Data: map[string]any{"type": kind, "postId": postID},
 		})
 		if err != nil {
-			log.Printf("post mention push failed: %v", err)
+			log.Printf("post activity push failed: %T", err)
 		}
 	}()
 }

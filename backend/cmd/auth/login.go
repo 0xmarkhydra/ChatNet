@@ -37,7 +37,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.startSession(w, r, u, http.StatusOK)
+	s.startSession(w, r, u, http.StatusOK, hash)
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,7 @@ normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 |---|---|---|
 | Auth và dữ liệu | `JWT_SECRET`, `OTP_PEPPER`, `DATABASE_URL`, `REDIS_URL` | Runtime backend. Mỗi môi trường dùng cấu hình riêng, không dùng mặc định demo cho production |
 | Xoay vòng khóa | `JWT_SECRET_PREVIOUS`, `JWT_SECRET_PREVIOUS_UNTIL`, `OTP_PEPPER_PREVIOUS`, `OTP_PEPPER_PREVIOUS_UNTIL` | Chỉ khi đổi khóa: khóa cũ chỉ dùng để xác minh đến hạn RFC 3339; mọi dịch vụ backend phải nhận cùng giá trị. Xem [xác thực và phiên](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
+| Xác thực hai lớp (TOTP) | `CHATNET_TOTP_ENCRYPTION_KEY` | Khóa riêng của backend, Base64 chuẩn của 32 byte ngẫu nhiên. Compose mặc định rỗng; thiếu khóa thì không cho thiết lập TOTP. Chỉ cung cấp từ kho bí mật của môi trường. |
 | Email | `RESEND_API_KEY`, `RESEND_API_BASE_URL`, `CHATNET_EMAIL_FROM` | OTP thật cần nhà cung cấp và sender hợp lệ |
 | Dịch văn bản | `AI_PROVIDER`, `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_STYLE`, `AI_AUTH_HEADER`, `AI_AUTH_SCHEME` | [Translate service](../../backend/cmd/translate/main.go) |
 | Gọi và dịch thoại | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GEMINI_API_KEY` | Compose ở baseline truyền ba biến LiveKit nhưng không truyền `GEMINI_API_KEY`. Để kiểm dịch thoại trên môi trường QA, cần tiêm biến này riêng vào tiến trình/container backend. Chỉ đặt biến trong shell hoặc `.env` không tự làm Compose truyền vào container |
@@ -46,6 +47,10 @@ Không coi [.env.example](../../.env.example) là danh sách runtime đầy đ�
 - React/Vite: `VITE_API_URL` ưu tiên khi chọn API; nếu bỏ trống, `VITE_API_PROXY=1` chọn cùng origin, nếu không dùng mặc định của client. `CHATNET_API_PROXY_TARGET` cấu hình proxy dev của Vite. [Client config](../../frontend/src/shared/lib/config.ts), [Vite](../../frontend/vite.config.ts).
 - `VITE_GIPHY_API_KEY`, `VITE_JAMENDO_CLIENT_ID` dùng cho nội dung tích hợp; `VITE_STORY_REPLY_REFERENCE` bật tham chiếu story có cấu trúc. Các cờ `VITE_FEED_CREATE_IDEMPOTENCY`, `VITE_FEED_CREATE_PERSISTENCE` và `VITE_FEED_CREATE_REPLAY` điều khiển các phần khác nhau của tạo bài và khôi phục. Chúng có thể xuất hiện trong bundle; không đưa secret của provider backend vào `VITE_*`. [Dockerfile](../../Dockerfile.frontend), [story](../../frontend/src/features/feed/hooks/useStoryActions.ts), [journal](../../frontend/src/shared/lib/feedCreateJournal.ts), [mutation engine](../../frontend/src/shared/lib/mutationEngine.ts).
 - Flutter: `API_URL` và `WEB_URL` là `--dart-define`; bản web container yêu cầu API HTTPS tại build. `GIPHY_API_KEY` là define của picker, không phải biến server và không được Dockerfile này cấp. `PORT` chọn cổng Nginx runtime. [API client](../../mobile/lib/api.dart), [picker](../../mobile/lib/presentation/chat_rich_media.dart), [Dockerfile](../../mobile/Dockerfile).
+### Vận hành khóa TOTP
+
+- Giữ khóa ổn định và sao lưu an toàn. Đổi hoặc mất khóa làm mã TOTP của các tài khoản đã bật không dùng được nữa; chỉ mã dự phòng còn hiệu lực.
+- Không ghi khóa thật vào repo, tài liệu hoặc log. Chỉ cho người dùng thật bật 2FA sau khi Web và mobile có màn nhập mã.
 
 ## Lịch sử thay đổi
 

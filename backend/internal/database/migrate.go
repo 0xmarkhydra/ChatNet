@@ -155,7 +155,22 @@ var postThreadPartsSQL string
 //go:embed migrations/044_travel_pinned_badge.sql
 var travelPinnedBadgeSQL string
 
-//go:embed migrations/045_user_saved_places.sql
+//go:embed migrations/045_notification_preferences.sql
+var notificationPreferencesSQL string
+
+//go:embed migrations/046_group_permissions.sql
+var groupPermissionsSQL string
+
+//go:embed migrations/047_two_factor.sql
+var twoFactorSQL string
+
+//go:embed migrations/048_password_changed_at.sql
+var passwordChangedAtSQL string
+
+//go:embed migrations/049_group_nicknames.sql
+var groupNicknamesSQL string
+
+//go:embed migrations/050_user_saved_places.sql
 var userSavedPlacesSQL string
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -318,6 +333,21 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelPinnedBadgeSQL); err != nil {
 		return fmt.Errorf("apply travel pinned badge migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, notificationPreferencesSQL); err != nil {
+		return fmt.Errorf("apply notification preferences migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupPermissionsSQL); err != nil {
+		return fmt.Errorf("apply group permissions migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, twoFactorSQL); err != nil {
+		return fmt.Errorf("apply two-factor migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, passwordChangedAtSQL); err != nil {
+		return fmt.Errorf("apply password changed at migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupNicknamesSQL); err != nil {
+		return fmt.Errorf("apply group nicknames migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, userSavedPlacesSQL); err != nil {
 		return fmt.Errorf("apply user saved places migration: %w", err)

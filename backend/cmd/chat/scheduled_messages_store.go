@@ -47,6 +47,13 @@ func checkScheduledRoom(ctx context.Context, tx pgx.Tx, conversationID, userID, 
 	if err != nil {
 		return err
 	}
+	allowed, err := groupSendAllowed(ctx, tx, conversationID, userID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errScheduledForbidden
+	}
 	var encrypted bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM e2ee_mls_groups WHERE conversation_id=$1 AND epoch>0

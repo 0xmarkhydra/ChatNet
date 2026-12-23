@@ -38,6 +38,13 @@ func validCommunityFields(v communityFields) bool {
 	return (v.Visibility == "public" || v.Visibility == "private") && len([]rune(v.Description)) <= 500 &&
 		len([]rune(v.Topic)) <= 100 && len([]rune(v.Rules)) <= 5000
 }
+
+// Community metadata is restricted to the owner and eligible administrators;
+// the everyone edit-info setting applies only to the group name and avatar.
+func canEditCommunityProfile(role string, settings groupGovernanceSettings) bool {
+	return (role == "owner" || role == "admin") && groupPermission(role, settings, "edit")
+}
+
 func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -50,7 +57,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,
    CASE WHEN m.role IS NOT NULL THEN c.group_rules ELSE '' END,c.group_visibility,
    (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id),
-   COALESCE(m.role,''),COALESCE(gs.admin_can_edit_info,TRUE),COALESCE(c.group_avatar_ref,''),
+   COALESCE(m.role,''),COALESCE(gs.who_can_edit_info,CASE WHEN COALESCE(gs.admin_can_edit_info,TRUE) THEN 'admins' ELSE 'owner' END),COALESCE(c.group_avatar_ref,''),
    EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$2 AND status='pending')
    FROM conversations c
    LEFT JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$2
@@ -58,7 +65,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
    WHERE c.id=$1 AND c.type='group' AND (m.role IS NOT NULL OR
      ($3::boolean AND c.group_visibility='public' AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
        (b.blocker_id=$2 AND b.blocked_id=c.created_by) OR (b.blocked_id=$2 AND b.blocker_id=c.created_by))))`, id, claims.UserID, r.URL.Query().Get("preview") == "1").
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount, &v.Role, &settings.AdminCanEditInfo, &avatar, &v.Pending)
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount, &v.Role, &settings.WhoCanEditInfo, &avatar, &v.Pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "group not found")
 		return
@@ -67,7 +74,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot load group")
 		return
 	}
-	v.CanEdit = groupPermission(v.Role, settings, "edit")
+	v.CanEdit = canEditCommunityProfile(v.Role, settings)
 	if v.Role != "" && avatar != "" && s.storage != nil && s.storage.Configured() {
 		v.AvatarURL, _ = s.storage.SignedGetURL(avatar, time.Hour)
 	}
@@ -91,7 +98,7 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !groupPermission(role, cfg, "edit") {
+	if err != nil || !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}

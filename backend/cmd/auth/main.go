@@ -24,6 +24,7 @@ type server struct {
 	redis     *redis.Client
 	limiter   ratelimit.Limiter
 	jwtSecret string
+	totpKey   []byte
 	otpPepper string
 	// otpRotation keeps codes sent before an OTP_PEPPER rotation verifiable.
 	otpRotation    authx.SecretRotation
@@ -70,6 +71,7 @@ func main() {
 		redis:          rdb,
 		limiter:        ratelimit.Limiter{Redis: rdb},
 		jwtSecret:      jwtSecret,
+		totpKey:        parseTwoFactorKey(config.Env("CHATNET_TOTP_ENCRYPTION_KEY", "")),
 		otpPepper:      config.Env("OTP_PEPPER", jwtSecret),
 		emailFrom:      config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
 		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
@@ -104,6 +106,15 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/auth/email/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/email/resend", s.registerResend)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
+	mux.Handle("GET /api/auth/2fa", session(s.twoFactorStatus))
+	mux.Handle("GET /api/auth/password", session(s.getPasswordStatus))
+	mux.Handle("POST /api/auth/password/code", session(s.sendPasswordChangeCode))
+	mux.Handle("PUT /api/auth/password", session(s.putPassword))
+	mux.Handle("POST /api/auth/2fa/setup", session(s.twoFactorSetup))
+	mux.Handle("POST /api/auth/2fa/enable", session(s.twoFactorEnable))
+	mux.Handle("POST /api/auth/2fa/recovery-codes", session(s.twoFactorRecovery))
+	mux.Handle("POST /api/auth/2fa/disable", session(s.twoFactorDisable))
 	mux.HandleFunc("POST /api/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)

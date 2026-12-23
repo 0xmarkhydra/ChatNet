@@ -4,7 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // accountStore reads accounts for password login and the /me endpoint.
@@ -30,7 +31,15 @@ type sessionStore interface {
 	revokeOthers(ctx context.Context, userID int64, tokenHash string) ([]string, error)
 }
 
-type postgresAuthStore struct{ db *pgxpool.Pool }
+// authDB is satisfied by both the pool and a transaction, so a session can be
+// created inside the transaction that checked the password and second factor.
+type authDB interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+type postgresAuthStore struct{ db authDB }
 
 func (s *server) accounts() accountStore { return postgresAuthStore{db: s.db} }
 func (s *server) sessions() sessionStore { return postgresAuthStore{db: s.db} }

@@ -36,20 +36,8 @@ func (s *server) sendPushAsync(userIDs []int64, notification onesignalx.Notifica
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		rows, err := s.db.Query(ctx, `SELECT subscription_id::text FROM push_subscriptions WHERE user_id = ANY($1::bigint[]) ORDER BY updated_at DESC`, userIDs)
-		if err != nil {
-			return
-		}
-		defer rows.Close()
-		ids := []string{}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && id != "" {
-				ids = append(ids, id)
-			}
-		}
-		if err := s.push.SendToSubscriptions(ctx, ids, notification); err != nil {
-			log.Printf("call push notification failed: %v", err)
+		if err := s.push.SendForUsers(ctx, s.db, userIDs, onesignalx.Calls, notification); err != nil {
+			log.Printf("call push notification failed: %T", err)
 		}
 	}()
 }

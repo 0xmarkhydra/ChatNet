@@ -221,6 +221,16 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
+		return
+	}
+
 	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
 		return
 	}

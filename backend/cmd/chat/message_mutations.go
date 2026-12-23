@@ -48,6 +48,27 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if !s.guardPlaintextDuringMLS(w, r, tx, conversationID) {
 		return
 	}
+	var membership int64
+	if err := tx.QueryRow(r.Context(), `
+		SELECT conversation_id FROM conversation_members
+		WHERE conversation_id=$1 AND user_id=$2 FOR SHARE
+	`, conversationID, claims.UserID).Scan(&membership); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		} else {
+			httpx.Error(w, http.StatusInternalServerError, "cannot verify conversation membership")
+		}
+		return
+	}
+	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusForbidden, "group send permission required")
+		return
+	}
 	if err := tx.QueryRow(r.Context(), `
 		UPDATE messages m
 		SET text=$1,edited_at=NOW()

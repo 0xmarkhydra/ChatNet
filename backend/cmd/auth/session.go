@@ -38,24 +38,65 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return body.RefreshToken, true
 }
 
-func (s *server) startSession(w http.ResponseWriter, r *http.Request, u user, status int) {
-	w.Header().Set("Cache-Control", "no-store")
+func (s *server) issueSession(ctx context.Context, tx pgx.Tx, u user, agent string) (map[string]any, error) {
 	refresh, err := randomURL(32)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create session")
-		return
+		return nil, err
 	}
-	sessionID, err := s.sessions().create(r.Context(), u.ID, sessionHash(refresh), time.Now().Add(sessionTTL), r.UserAgent())
+	sessionID, err := postgresAuthStore{db: tx}.create(ctx, u.ID, sessionHash(refresh), time.Now().Add(sessionTTL), agent)
 	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot save session")
-		return
+		return nil, err
 	}
 	access, err := authx.Sign(s.jwtSecret, u.ID, u.Username, u.DisplayName, sessionID)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create token")
+		return nil, err
+	}
+	return map[string]any{"token": access, "refreshToken": refresh, "user": u}, nil
+}
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, u user, status int, expectedPasswordHash ...string) {
+	w.Header().Set("Cache-Control", "no-store")
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
 		return
 	}
-	httpx.JSON(w, status, map[string]any{"token": access, "refreshToken": refresh, "user": u})
+	defer tx.Rollback(r.Context())
+	// Serialize both first-factor entry points with enrollment and password changes.
+	u, hash, err := lockTwoFactorUser(r.Context(), tx, u.ID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
+	if len(expectedPasswordHash) > 0 && hash != expectedPasswordHash[0] {
+		httpx.Error(w, 401, "invalid email or password")
+		return
+	}
+	f, err := readTwoFactor(r.Context(), tx, u.ID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
+	if f.enabled {
+		ticket, err := randomURL(32)
+		if err != nil {
+			httpx.Error(w, 503, "cannot create two-factor ticket")
+			return
+		}
+		_, err = tx.Exec(r.Context(), `WITH expired AS (DELETE FROM two_factor_login_tickets WHERE expires_at<=NOW())
+  INSERT INTO two_factor_login_tickets(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes')`, twoFactorHash("ticket", ticket), u.ID)
+		if err != nil || tx.Commit(r.Context()) != nil {
+			httpx.Error(w, 503, "cannot save two-factor ticket")
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"twoFactorRequired": true, "ticket": ticket, "expiresInSeconds": int(twoFactorTTL.Seconds())})
+		return
+	}
+	result, err := s.issueSession(r.Context(), tx, u, r.UserAgent())
+	if err != nil || tx.Commit(r.Context()) != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
+	httpx.JSON(w, status, result)
 }
 
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
