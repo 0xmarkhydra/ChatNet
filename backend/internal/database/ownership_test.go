@@ -26,30 +26,35 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
-	"conversations feed r":             "posts shared into groups and group moderation read the group",
-	"message_translations chat r":      "messages are listed with the caller's saved translation",
-	"users chat r":                     "profiles, search and member lists read accounts",
-	"activity_notifications chat w":    "group activity events notify members in the same transaction",
-	"call_revocations chat w":          "removing a member or blocking a user revokes call access atomically",
-	"conversation_members auth r":      "E2EE key packages are released only to fellow members",
-	"conversation_members call r":      "only members may start or join a conversation call",
-	"conversation_members feed r":      "sharing a post into a chat checks membership",
-	"conversation_members translate r": "a message is translated only for a member of its conversation",
-	"conversations call r":             "calls need the conversation type",
-	"conversations feed w":             "feed moderation makes a reported public group private",
-	"e2ee_devices chat r":              "MLS bootstrap reads the registered devices",
-	"friend_connections feed r":        "friends-only posts and stories",
-	"group_activities feed r":          "activity notifications link to the activity",
-	"message_translations chat w":      "editing or deleting a message drops its stale translations",
-	"messages translate r":             "translating a stored message reads its text",
-	"push_subscriptions call r":        "incoming call push notifications",
-	"push_subscriptions feed r":        "feed push notifications",
-	"stories chat r":                   "story replies render inside chat",
-	"user_blocks call r":               "blocked users cannot call",
-	"user_blocks feed r":               "blocked users cannot see or react to posts",
-	"users chat w":                     "profile and privacy columns are edited in the chat service",
-	"users feed r":                     "post authors and mentions show names and avatars",
+	"conversations feed r":                     "posts shared into groups and group moderation read the group",
+	"message_translations chat r":              "messages are listed with the caller's saved translation",
+	"users chat r":                             "profiles, search and member lists read accounts",
+	"activity_notifications chat w":            "group activity events notify members in the same transaction",
+	"call_revocations chat w":                  "removing a member or blocking a user revokes call access atomically",
+	"conversation_members auth r":              "E2EE key packages are released only to fellow members",
+	"conversation_members call r":              "only members may start or join a conversation call",
+	"conversation_members feed r":              "sharing a post into a chat checks membership",
+	"conversation_members translate r":         "a message is translated only for a member of its conversation",
+	"conversations call r":                     "calls need the conversation type",
+	"conversations feed w":                     "feed moderation makes a reported public group private",
+	"e2ee_devices chat r":                      "MLS bootstrap reads the registered devices",
+	"friend_connections feed r":                "friends-only posts and stories",
+	"group_activities feed r":                  "activity notifications link to the activity",
+	"message_translations chat w":              "editing or deleting a message drops its stale translations",
+	"messages translate r":                     "translating a stored message reads its text",
+	"stories chat r":                           "story replies render inside chat",
+	"user_blocks call r":                       "blocked users cannot call",
+	"user_blocks feed r":                       "blocked users cannot see or react to posts",
+	"users chat w":                             "profile and privacy columns are edited in the chat service",
+	"users feed r":                             "post authors and mentions show names and avatars",
+	"auth_sessions internal/authx r":           "the session middleware in every service checks the session row",
+	"push_subscriptions internal/onesignalx r": "the push helper used by chat, call and feed reads subscriptions",
+	"users internal/onesignalx r":              "push preferences are read per account",
 }
+
+// sharedDataPackages lists internal packages whose SQL runs inside several
+// services, so their table access is checked like a service's.
+var sharedDataPackages = []string{"authx", "onesignalx"}
 
 var (
 	createTableRe = regexp.MustCompile(`(?i)CREATE TABLE (?:IF NOT EXISTS )?(\w+)`)
@@ -80,8 +85,16 @@ func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map
 	t.Helper()
 	out := map[string]map[string]map[string]bool{}
 	dirs, _ := filepath.Glob("../../cmd/*")
+	// Shared helpers that query tables on behalf of several services are
+	// scanned as their own reader or writer, named internal/<package>.
+	for _, pkg := range sharedDataPackages {
+		dirs = append(dirs, filepath.Join("..", pkg))
+	}
 	for _, dir := range dirs {
 		service := filepath.Base(dir)
+		if filepath.Base(filepath.Dir(dir)) == ".." {
+			service = "internal/" + service
+		}
 		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 		for _, f := range files {
 			if strings.HasSuffix(f, "_test.go") {

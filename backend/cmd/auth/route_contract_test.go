@@ -12,6 +12,7 @@ import (
 var routeExceptions = map[string]routecontract.Exception{
 	"GET /health":                           {Access: routecontract.Open, Reason: "load balancer health check"},
 	"POST /api/auth/login":                  {Access: routecontract.OwnCredential, Reason: "password login"},
+	"POST /api/auth/2fa/verify":             {Access: routecontract.OwnCredential, Reason: "two-factor login ticket"},
 	"POST /api/auth/logout":                 {Access: routecontract.OwnCredential, Reason: "refresh token"},
 	"POST /api/auth/refresh":                {Access: routecontract.OwnCredential, Reason: "refresh token"},
 	"POST /api/auth/register/start":         {Access: routecontract.OwnCredential, Reason: "sign-up, emails a code"},
