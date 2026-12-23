@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/sky_scene.dart';
+import '../../../../core/widgets/sky_app_bar.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/theme/soco_tokens.dart';
@@ -94,8 +96,9 @@ class _TravelBadgesScreenState extends State<TravelBadgesScreen> {
     final board = _board;
     return Scaffold(
       key: const ValueKey('travel-badges-screen'),
-      appBar: AppBar(
-        title: Text(tr(context, 'travel.badges.title')),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'travel.badges.title'),
         actions: [
           if (board != null)
             Padding(

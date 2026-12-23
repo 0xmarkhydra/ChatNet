@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
@@ -269,7 +271,10 @@ class JourneyMap extends StatelessWidget {
     );
     if (embedded) return map;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'profile.travelMap'))),
+      appBar: SkyAppBar(
+        scene: SkyScene.profile,
+        title: tr(context, 'profile.travelMap'),
+      ),
       body: SafeArea(child: map),
     );
   }
@@ -318,8 +323,9 @@ class JourneyGallery extends StatelessWidget {
                 context: context,
                 builder: (ctx) => Dialog.fullscreen(
                   child: Scaffold(
-                    appBar: AppBar(
-                      title: Text(m['place'] ?? ''),
+                    appBar: SkyAppBar(
+                      scene: SkyScene.profile,
+                      title: m['place']?.toString() ?? '',
                       actions: [
                         if (m['postId'] != null && onOpen != null)
                           IconButton(
@@ -462,12 +468,11 @@ void openJourneyAlbum(
   Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (context) => Scaffold(
-        appBar: AppBar(
-          title: Text(
-            album.place.isEmpty
-                ? tr(context, 'profile.travelMemories')
-                : album.place,
-          ),
+        appBar: SkyAppBar(
+          scene: SkyScene.profile,
+          title: album.place.isEmpty
+              ? tr(context, 'profile.travelMemories')
+              : album.place,
           actions: [
             if (album.media.first['postId'] case final int postId)
               if (onOpenPost != null)

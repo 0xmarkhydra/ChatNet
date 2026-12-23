@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/sky_scene.dart';
+import '../../../../core/widgets/sky_app_bar.dart';
 import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../localization.dart';
@@ -59,7 +61,10 @@ class _TravelBadgeDetailScreenState extends State<TravelBadgeDetailScreen> {
         : 'travel.badge.${badge.id}.rule';
     return Scaffold(
       key: ValueKey('travel-badge-detail-${badge.id}'),
-      appBar: AppBar(title: Text(tr(context, 'travel.badges.detailTitle'))),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'travel.badges.detailTitle'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(SocoTokens.space4),

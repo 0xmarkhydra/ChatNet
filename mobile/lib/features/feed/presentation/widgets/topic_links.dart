@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/sky_scene.dart';
+import '../../../../core/widgets/sky_app_bar.dart';
 import '../../../../api.dart';
 import '../../../../localization.dart';
 import '../../../../presentation/explore_nearby_posts.dart';
@@ -44,12 +46,11 @@ class FeedDiscoveryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        tr(
-          context,
-          topic == null ? 'feed.nearbyPosts' : 'feed.topicDestination',
-        ),
+    appBar: SkyAppBar(
+      scene: SkyScene.feed,
+      title: tr(
+        context,
+        topic == null ? 'feed.nearbyPosts' : 'feed.topicDestination',
       ),
     ),
     body: SafeArea(

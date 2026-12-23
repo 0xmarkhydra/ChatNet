@@ -542,7 +542,11 @@ void main() {
     expect(avatar(22), findsNothing);
     expect(avatar(23), findsNothing);
     final timeLabel = RegExp(r'\b\d{1,2}:\d{2}\b');
-    for (final id in [20, 21, 22, 23]) {
+    // Only the last bubble of a cluster shows its time.
+    for (final id in [21, 22, 23]) {
+      expect(find.byKey(ValueKey('chat-sent-at-$id')), findsOneWidget);
+    }
+    for (final id in [20]) {
       expect(
         find.descendant(
           of: bubble(id),

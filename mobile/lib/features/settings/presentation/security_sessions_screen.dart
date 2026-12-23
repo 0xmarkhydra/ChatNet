@@ -1,6 +1,10 @@
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
@@ -121,10 +125,10 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     final others = sessions.where((s) => s['current'] != true).length;
     return Scaffold(
       key: const ValueKey('security-sessions-screen'),
-      backgroundColor: socoCanvas,
-      appBar: AppBar(
-        backgroundColor: socoCanvas,
-        title: Text(tr(context, 'security.title')),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.chat,
+        title: tr(context, 'security.title'),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -227,9 +231,9 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     final seen = DateTime.tryParse('${s['lastSeenAt']}')?.toLocal();
     return ListTile(
       key: ValueKey('security-session-${s['id']}'),
-      leading: AppIcon(
+      leading: SovoIconTile(
         current ? LucideIcons.smartphone : LucideIcons.monitorSmartphone,
-        color: socoBlue,
+        color: current ? SovoTileColors.violet : SovoTileColors.slate,
       ),
       title: Text(
         deviceLabel.isEmpty
@@ -237,7 +241,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
             : deviceLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
       ),
       subtitle: Text(
         current
@@ -253,7 +257,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                 tr(context, 'security.inUse'),
                 style: const TextStyle(
                   color: socoTeal,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   fontSize: 12,
                 ),
               )
@@ -281,31 +285,13 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     onChanged: busy ? null : (_) => onTap(),
     title: Text(
       title,
-      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
     ),
     subtitle: Text(hint),
   );
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-    child: Text(
-      text.toUpperCase(),
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        color: socoMuted,
-        letterSpacing: .4,
-      ),
-    ),
-  );
+  Widget _label(String text) => SovoSectionTitle(text);
 
-  Widget _card(List<Widget> children) => Material(
-    color: Colors.white,
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      side: const BorderSide(color: socoLine),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Column(children: children),
-  );
+  Widget _card(List<Widget> children) =>
+      SovoCard(child: Column(children: children));
 }

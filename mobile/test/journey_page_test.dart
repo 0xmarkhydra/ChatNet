@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('memory:1')));
     await tester.pumpAndSettle();
     expect(find.text('Hội An 1'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
     expect(tester.state<ScrollableState>(scrollable).position.pixels, offset);
     await tester.tap(find.text('Xem tất cả'));

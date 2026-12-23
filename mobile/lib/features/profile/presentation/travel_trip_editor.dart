@@ -313,10 +313,7 @@ extension _TripEditorView on _TravelEditorState {
     );
     return Scaffold(
       backgroundColor: s.bg,
-      appBar: AppBar(
-        backgroundColor: s.surface,
-        title: Text(title, style: _tripText(context, 21, FontWeight.w700)),
-      ),
+      appBar: SkyAppBar(scene: SkyScene.explore, title: title),
       body: Form(
         key: _tripFormKey,
         child: ListView(
@@ -519,11 +516,13 @@ extension _StageEditorView on _TravelEditorState {
                               day == today
                                   ? tr(context, 'profile.travelTripToday')
                                   : range.contains(day)
-                                  ? tr(context, 'profile.travelDayN')
-                                        .replaceAll(
-                                          '{n}',
-                                          '${range.indexOf(day) + 1}',
-                                        )
+                                  ? tr(
+                                      context,
+                                      'profile.travelDayN',
+                                    ).replaceAll(
+                                      '{n}',
+                                      '${range.indexOf(day) + 1}',
+                                    )
                                   : '•',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -621,7 +620,8 @@ extension _StageEditorView on _TravelEditorState {
                   ],
                 ),
               ),
-              if (selected) AppIcon(LucideIcons.check, size: 18, color: s.accent),
+              if (selected)
+                AppIcon(LucideIcons.check, size: 18, color: s.accent),
             ],
           ),
         ),
@@ -720,10 +720,7 @@ extension _StageEditorView on _TravelEditorState {
                             height: width,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => Center(
-                              child: AppIcon(
-                                LucideIcons.image,
-                                color: s.text3,
-                              ),
+                              child: AppIcon(LucideIcons.image, color: s.text3),
                             ),
                           )
                         : Padding(
@@ -860,9 +857,7 @@ extension _StageEditorView on _TravelEditorState {
   Widget _buildStageEditor() {
     final s = context.sovo;
     final editing = widget.initial['version'] != null;
-    final post = posts
-        .where((p) => p['id'] == draft['postId'])
-        .firstOrNull;
+    final post = posts.where((p) => p['id'] == draft['postId']).firstOrNull;
     return Material(
       color: s.surface,
       child: SafeArea(
@@ -941,7 +936,10 @@ extension _StageEditorView on _TravelEditorState {
                       color: s.surface2,
                       borderRadius: BorderRadius.circular(14),
                       child: ListTile(
-                        leading: AppIcon(LucideIcons.newspaper, color: s.accent),
+                        leading: AppIcon(
+                          LucideIcons.newspaper,
+                          color: s.accent,
+                        ),
                         title: Text(
                           (post?['content'] ?? '#${draft['postId']}')
                               .toString(),
@@ -951,9 +949,7 @@ extension _StageEditorView on _TravelEditorState {
                         ),
                         trailing: IconButton(
                           tooltip: tr(context, 'profile.travelDetachPost'),
-                          onPressed: busy
-                              ? null
-                              : () => change('postId', null),
+                          onPressed: busy ? null : () => change('postId', null),
                           icon: const AppIcon(LucideIcons.x, size: 18),
                         ),
                       ),

@@ -94,7 +94,7 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 Future<void> _menu(WidgetTester tester, int id) async {
-  await tester.longPress(find.byKey(ValueKey('chat-message-$id')));
+  await tester.longPress(find.byKey(ValueKey('chat-bubble-width-$id')));
   await tester.pumpAndSettle();
 }
 
