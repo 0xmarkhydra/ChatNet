@@ -200,7 +200,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"notifications", `SELECT direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone FROM notification_preferences WHERE user_id=$1`},
 	{"friends", `SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS friend_id,status,requested_by=$1 AS requested_by_me,created_at,updated_at FROM friend_connections WHERE user_low=$1 OR user_high=$1`},
 	{"blocks", `SELECT blocked_id,created_at FROM user_blocks WHERE blocker_id=$1`},
-	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM messages WHERE user_id=$1 AND deleted_at IS NULL`},
+	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM active_chat_messages WHERE user_id=$1 AND deleted_at IS NULL`},
 	{"posts", `SELECT id,content,visibility,created_at,updated_at,background,publish_location FROM posts WHERE user_id=$1 AND repost_of IS NULL`},
 	{"trips", `SELECT id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion,created_at,updated_at FROM travel_trips WHERE user_id=$1`},
 	{"trip_stages", `SELECT trip_id,id,day,note,place_id,version FROM travel_trip_stages WHERE user_id=$1`},
@@ -220,7 +220,7 @@ var exportJSONQueries = []struct{ name, query string }{
 const exportMediaQuery = `SELECT DISTINCT ON (ref,scope) ref,scope,name FROM (
  SELECT avatar_ref AS ref,'profile' AS scope,'avatar' AS name FROM users WHERE id=$1
  UNION ALL SELECT cover_ref,'profile','cover' FROM users WHERE id=$1
- UNION ALL SELECT a.storage_ref,'chat',a.original_name FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.user_id=$1 AND m.deleted_at IS NULL AND NOT m.forwarded
+ UNION ALL SELECT a.storage_ref,'chat',a.original_name FROM message_attachments a JOIN active_chat_messages m ON m.id=a.message_id WHERE m.user_id=$1 AND m.deleted_at IS NULL AND NOT m.forwarded
  UNION ALL SELECT a.storage_ref,'feed',a.original_name FROM post_attachments a JOIN posts p ON p.id=a.post_id WHERE p.user_id=$1 AND p.repost_of IS NULL
  UNION ALL SELECT storage_ref,'story',original_name FROM stories WHERE user_id=$1 AND expires_at>NOW()
  UNION ALL SELECT media->>'storageRef','feed',COALESCE(media->>'name','memory') FROM travel_memories WHERE user_id=$1

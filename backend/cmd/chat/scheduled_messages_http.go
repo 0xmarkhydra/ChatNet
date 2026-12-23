@@ -46,8 +46,10 @@ func scheduledJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func scheduledError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errScheduledBody), errors.Is(err, errScheduledTime), errors.Is(err, errScheduledID), errors.Is(err, errScheduledRoom):
+	case errors.Is(err, errScheduledBody), errors.Is(err, errScheduledTime), errors.Is(err, errScheduledID), errors.Is(err, errScheduledRoom), errors.Is(err, errScheduledExpiry):
 		httpx.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, errScheduledExpiryUnavailable):
+		httpx.Error(w, 503, err.Error())
 	case errors.Is(err, errScheduledForbidden):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, pgx.ErrNoRows):

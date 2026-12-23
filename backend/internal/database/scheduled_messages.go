@@ -28,5 +28,8 @@ func MigrateScheduledMessages(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, silentMessagesSQL); err != nil {
 		return fmt.Errorf("apply silent scheduled messages migration: %w", err)
 	}
+	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
+		return fmt.Errorf("apply expiring scheduled messages migration: %w", err)
+	}
 	return tx.Commit(ctx)
 }

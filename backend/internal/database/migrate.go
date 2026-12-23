@@ -200,6 +200,9 @@ var messageReportsSQL string
 //go:embed migrations/059_silent_messages.sql
 var silentMessagesSQL string
 
+//go:embed migrations/060_expiring_messages.sql
+var expiringMessagesSQL string
+
 //go:embed migrations/061_structured_messages.sql
 var structuredMessagesSQL string
 
@@ -447,6 +450,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, accountDeletionSQL); err != nil {
 		return fmt.Errorf("apply account deletion migration: %w", err)
+	}
+	// The expiry view must see all additive message columns.
+	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
+		return fmt.Errorf("apply expiring messages migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

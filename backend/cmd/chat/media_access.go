@@ -65,7 +65,7 @@ func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
 const mediaAccessSQL = `
  SELECT ma.storage_ref, ma.content_type, ma.original_name, ma.kind, (cm.locked_at IS NOT NULL)
  FROM message_attachments ma
- JOIN messages m ON m.id=ma.message_id AND m.deleted_at IS NULL
+ JOIN active_chat_messages m ON m.id=ma.message_id AND m.deleted_at IS NULL
  JOIN conversations c ON c.id=m.conversation_id
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
  WHERE ma.id=$1

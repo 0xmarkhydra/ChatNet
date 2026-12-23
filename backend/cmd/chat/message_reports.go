@@ -89,7 +89,7 @@ func (s *server) reportMessage(w http.ResponseWriter, r *http.Request) {
 		err = tx.QueryRow(ctx, `SELECT m.user_id,m.conversation_id,m.text,COALESCE((
  SELECT jsonb_agg(jsonb_build_object('name',a.original_name,'kind',a.kind,'contentType',a.content_type,'sizeBytes',a.size_bytes) ORDER BY a.position,a.id)
  FROM message_attachments a WHERE a.message_id=m.id),'[]'::jsonb)
- FROM messages m JOIN conversations c ON c.id=m.conversation_id
+ FROM active_chat_messages m JOIN conversations c ON c.id=m.conversation_id
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
  WHERE m.id=$1 AND m.deleted_at IS NULL AND m.id>cm.cleared_through_message_id
  AND (cm.locked_at IS NULL OR $3::boolean) AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)

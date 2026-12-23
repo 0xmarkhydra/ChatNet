@@ -142,7 +142,7 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 COALESCE(NULLIF(BTRIM(other.display_name),''),other.username,''),
                 COALESCE(NULLIF(BTRIM(u.display_name),''),u.username),m.text,m.created_at,
         ` + fileID + `,` + fileName + `,` + fileKind + `
-            FROM messages m
+            FROM active_chat_messages m
             JOIN conversations c ON c.id=m.conversation_id
             JOIN conversation_members viewer ON viewer.conversation_id=c.id AND viewer.user_id=$1
             JOIN users u ON u.id=m.user_id

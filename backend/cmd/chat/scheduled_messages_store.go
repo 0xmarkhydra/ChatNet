@@ -19,20 +19,21 @@ var (
 )
 
 type scheduledMessage struct {
-	ID        int64     `json:"id"`
-	Text      *string   `json:"text,omitempty"`
-	SendAt    time.Time `json:"sendAt"`
-	ChannelID int64     `json:"channelId,omitempty"`
-	State     string    `json:"state"`
-	MessageID *int64    `json:"messageId,omitempty"`
-	Silent    bool      `json:"silent"`
+	ID               int64     `json:"id"`
+	Text             *string   `json:"text,omitempty"`
+	SendAt           time.Time `json:"sendAt"`
+	ChannelID        int64     `json:"channelId,omitempty"`
+	State            string    `json:"state"`
+	MessageID        *int64    `json:"messageId,omitempty"`
+	Silent           bool      `json:"silent"`
+	ExpiresInSeconds int       `json:"expiresInSeconds,omitempty"`
 }
 
-const scheduledColumns = "id,body,send_at,COALESCE(channel_id,0),state,message_id,silent"
+const scheduledColumns = "id,body,send_at,COALESCE(channel_id,0),state,message_id,silent,expires_in_seconds"
 
 func scanScheduled(row pgx.Row) (scheduledMessage, error) {
 	var m scheduledMessage
-	err := row.Scan(&m.ID, &m.Text, &m.SendAt, &m.ChannelID, &m.State, &m.MessageID, &m.Silent)
+	err := row.Scan(&m.ID, &m.Text, &m.SendAt, &m.ChannelID, &m.State, &m.MessageID, &m.Silent, &m.ExpiresInSeconds)
 	return m, err
 }
 
@@ -103,6 +104,9 @@ func (s *server) createScheduledMessage(ctx context.Context, conversationID, use
 	if err := input.normalize(); err != nil {
 		return scheduledMessage{}, err
 	}
+	if input.ExpiresInSeconds != 0 && !s.messageExpiryEnabled {
+		return scheduledMessage{}, errScheduledExpiryUnavailable
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return scheduledMessage{}, err
@@ -141,9 +145,9 @@ func (s *server) createScheduledMessage(ctx context.Context, conversationID, use
 		return scheduledMessage{}, errScheduledLimit
 	}
 	m, err := scanScheduled(tx.QueryRow(ctx, `INSERT INTO scheduled_messages
-		(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at,silent)
-		VALUES ($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8) RETURNING `+scheduledColumns,
-		userID, conversationID, input.Channel, input.ClientID, fingerprint, input.Text, input.SendAt, input.Silent))
+		(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at,silent,expires_in_seconds)
+		VALUES ($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8,$9) RETURNING `+scheduledColumns,
+		userID, conversationID, input.Channel, input.ClientID, fingerprint, input.Text, input.SendAt, input.Silent, input.ExpiresInSeconds))
 	if err != nil {
 		return scheduledMessage{}, err
 	}
@@ -199,9 +203,10 @@ func (s *server) dispatchScheduledMessage(ctx context.Context) (messageID, sende
 	var id, conversationID, channelID int64
 	var text string
 	var silent bool
-	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id,COALESCE(channel_id,0),body,silent
+	var expires int
+	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id,COALESCE(channel_id,0),body,silent,expires_in_seconds
 		FROM scheduled_messages WHERE state='pending' AND send_at <= NOW()
-		ORDER BY send_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &conversationID, &senderID, &channelID, &text, &silent)
+		ORDER BY send_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &conversationID, &senderID, &channelID, &text, &silent, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, false, nil
 	}
@@ -218,8 +223,8 @@ func (s *server) dispatchScheduledMessage(ctx context.Context) (messageID, sende
 		err := tx.Commit(ctx)
 		return 0, 0, err == nil, err
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,channel_id,silent)
-		VALUES($1,$2,$3,NULLIF($4,0),$5) RETURNING id`, conversationID, senderID, text, channelID, silent).Scan(&messageID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,channel_id,silent,expires_at)
+		VALUES($1,$2,$3,NULLIF($4,0),$5,CASE WHEN $6::int=0 THEN NULL ELSE NOW()+$6::int*INTERVAL '1 second' END) RETURNING id`, conversationID, senderID, text, channelID, silent, expires).Scan(&messageID); err != nil {
 		return 0, 0, false, err
 	}
 	unarchived, err := unarchiveForMessage(ctx, tx, conversationID, senderID, channelID)

@@ -21,7 +21,7 @@ func (s *server) unreadSummary(w http.ResponseWriter, r *http.Request) {
 		SELECT COUNT(*)
 		FROM conversation_members cm
 		JOIN conversations c ON c.id=cm.conversation_id
-		JOIN messages m ON m.conversation_id=c.id
+		JOIN active_chat_messages m ON m.conversation_id=c.id
           AND m.id>GREATEST(cm.cleared_through_message_id,
             CASE WHEN c.type='group' THEN COALESCE((
               SELECT gcr.last_read_message_id FROM group_channel_reads gcr

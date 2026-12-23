@@ -161,7 +161,7 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 			req(actor, "PUT", base+"/avatar", `{"attachment":null}`, status(200))
 			req(actor, "POST", base+"/invites", `{"expiresInHours":1}`, status(201))
 			req(actor, "POST", base+"/channels", fmt.Sprintf(`{"name":"%s-%d"}`, policy, actor), status(201))
-			req(actor, "POST", base+"/messages", `{"text":"message","forwarded":true}`, status(201))
+			req(actor, "POST", base+"/messages", fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d}`, msg), status(201))
 			pin := fmt.Sprintf("/api/messages/%d/pin", msg)
 			req(actor, "PUT", pin, "", status(200))
 			req(actor, "DELETE", pin, "", status(200))

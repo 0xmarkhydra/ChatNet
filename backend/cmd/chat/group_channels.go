@@ -66,7 +66,7 @@ WITH rooms AS (
 SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_ref,
   COALESCE((SELECT n.muted FROM group_channel_notification_preferences n
     WHERE n.conversation_id=$1 AND n.user_id=$2 AND n.channel_id=rooms.id),FALSE),
-  (SELECT COUNT(*) FROM messages m
+  (SELECT COUNT(*) FROM active_chat_messages m
     WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
       AND m.user_id<>$2
       AND m.id > GREATEST(COALESCE((
@@ -87,7 +87,7 @@ FROM rooms
 JOIN conversation_members cm ON cm.conversation_id=$1 AND cm.user_id=$2
 LEFT JOIN LATERAL (
   SELECT m.id,m.text,m.created_at,m.user_id
-  FROM messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
+  FROM active_chat_messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
     AND m.id>cm.cleared_through_message_id
     AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
       (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
@@ -152,7 +152,7 @@ func (s *server) markGroupChannelRead(w http.ResponseWriter, r *http.Request) {
 INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id)
 SELECT cm.conversation_id,cm.user_id,$3,
   GREATEST(cm.cleared_through_message_id,COALESCE((
-    SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=$1
+    SELECT MAX(m.id) FROM active_chat_messages m WHERE m.conversation_id=$1
       AND COALESCE(m.channel_id,0)=$3
       AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
         (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR

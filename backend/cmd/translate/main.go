@@ -200,20 +200,25 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	text := strings.TrimSpace(body.Text)
+	var expiresAt *time.Time
 	if body.MessageID > 0 {
 		var stored string
 		err := s.db.QueryRow(r.Context(), `
-			SELECT m.text, COALESCE(mt.translated_text,'')
-			FROM messages m
+			SELECT m.text, COALESCE(mt.translated_text,''),m.expires_at
+			FROM active_chat_messages m
 			JOIN conversation_members cm
 			  ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			LEFT JOIN message_translations mt
 			  ON mt.message_id=m.id AND mt.target_language=$3
 			WHERE m.id=$1`,
 			body.MessageID, claims.UserID, target,
-		).Scan(&text, &stored)
+		).Scan(&text, &stored, &expiresAt)
 		if err != nil {
 			httpx.Error(w, http.StatusNotFound, "message not found in your conversations")
+			return
+		}
+		if expiresAt != nil && !time.Now().Before(*expiresAt) {
+			httpx.Error(w, 404, "message expired")
 			return
 		}
 		if strings.TrimSpace(stored) != "" {
@@ -237,10 +242,13 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	key := s.cacheKey(text, target)
-	if s.redis != nil {
+	if s.redis != nil && expiresAt == nil {
 		if cached, err := s.redis.Get(r.Context(), key).Result(); err == nil && cached != "" {
 			if body.MessageID > 0 {
-				_ = s.saveMessageTranslation(r.Context(), body.MessageID, target, cached)
+				if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, cached); errors.Is(err, errMessageExpired) {
+					httpx.Error(w, 404, "message expired")
+					return
+				}
 			}
 			httpx.JSON(w, http.StatusOK, map[string]string{
 				"translatedText": cached,
@@ -259,11 +267,23 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.redis != nil {
+	if expiresAt != nil && !time.Now().Before(*expiresAt) {
+		httpx.Error(w, 404, "message expired")
+		return
+	}
+	if s.redis != nil && expiresAt == nil {
 		_ = s.redis.Set(r.Context(), key, translated, 24*time.Hour).Err()
 	}
 	if body.MessageID > 0 {
 		if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, translated); err != nil {
+			if errors.Is(err, errMessageExpired) {
+				httpx.Error(w, 404, "message expired")
+				return
+			}
+			if expiresAt != nil {
+				httpx.Error(w, 503, "cannot verify message expiry")
+				return
+			}
 			log.Printf("save message translation failed message=%d target=%s: %v", body.MessageID, target, err)
 		}
 	}
@@ -277,18 +297,23 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var errMessageExpired = errors.New("message expired or unavailable")
+
 func (s *server) saveMessageTranslation(ctx context.Context, messageID int64, target, translated string) error {
-	_, err := s.db.Exec(ctx, `
+	tag, err := s.db.Exec(ctx, `
 		INSERT INTO message_translations(
 			message_id,target_language,translated_text,provider,model,updated_at
 		)
-		VALUES($1,$2,$3,$4,$5,NOW())
+		SELECT $1,$2,$3,$4,$5,NOW() FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL FOR SHARE
 		ON CONFLICT(message_id,target_language) DO UPDATE SET
 			translated_text=EXCLUDED.translated_text,
 			provider=EXCLUDED.provider,
 			model=EXCLUDED.model,
 			updated_at=NOW()`,
 		messageID, target, translated, s.provider, s.model)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errMessageExpired
+	}
 	return err
 }
 

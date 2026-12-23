@@ -24,7 +24,7 @@ func (s *server) listMessageReactionUsers(w http.ResponseWriter, r *http.Request
 
 	var conversationID int64
 	err := s.db.QueryRow(r.Context(), `
-    SELECT m.conversation_id FROM messages m
+    SELECT m.conversation_id FROM active_chat_messages m
     WHERE m.id=$1 AND m.deleted_at IS NULL
       AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
         (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR

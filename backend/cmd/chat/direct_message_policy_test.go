@@ -138,7 +138,17 @@ func TestDirectMessagePrivacyIntegration(t *testing.T) {
 	}
 	direct(0, 1, 403)
 	call(0, "POST", messages, `{"text":"denied text"}`, 403)
-	call(0, "POST", messages, `{"text":"denied forward","forwarded":true}`, 403)
+	// The forward is valid in its source room; destination privacy must still deny it.
+	var sourceRoom, sourceMessage int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','forward fixture',$1) RETURNING id", ids[0]).Scan(&sourceRoom); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", sourceRoom)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", sourceRoom, ids[0])
+	if err = db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'denied forward') RETURNING id", sourceRoom, ids[0]).Scan(&sourceMessage); err != nil {
+		t.Fatal(err)
+	}
+	call(0, "POST", messages, fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d}`, sourceMessage), 403)
 	call(0, "POST", messages, fmt.Sprintf(`{"text":"denied reply","clientId":"dm-policy-story-denied","replyToStoryId":%d}`, story), 403)
 	when := time.Now().Add(time.Minute).Format(time.RFC3339Nano)
 	call(0, "POST", schedPath, fmt.Sprintf(`{"text":"denied schedule","clientId":"dm-policy-schedule-denied","sendAt":%q}`, when), 403)
@@ -161,8 +171,11 @@ func TestDirectMessagePrivacyIntegration(t *testing.T) {
 	exec("DELETE FROM friend_connections WHERE user_low=LEAST($1::bigint,$2::bigint) AND user_high=GREATEST($1::bigint,$2::bigint)", ids[0], ids[1])
 	call(0, "POST", messages, `{"text":"former friend denied"}`, 403)
 	call(1, "POST", messages, `{"text":"recipient initiated"}`, 201)
-	call(0, "POST", messages, `{"text":"established message"}`, 201)
-	call(0, "POST", messages, `{"text":"established forward","forwarded":true}`, 201)
+	var established message
+	if err = json.Unmarshal(call(0, "POST", messages, `{"text":"established message"}`, 201), &established); err != nil {
+		t.Fatal(err)
+	}
+	call(0, "POST", messages, fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d}`, established.ID), 201)
 	call(0, "POST", messages, fmt.Sprintf(`{"text":"established story reply","clientId":"dm-policy-story-allowed","replyToStoryId":%d}`, story), 201)
 	call(0, "POST", schedPath, fmt.Sprintf(`{"text":"established schedule","clientId":"dm-policy-schedule-allowed","sendAt":%q}`, time.Now().Add(time.Minute).Format(time.RFC3339Nano)), 201)
 	if direct(0, 1, 201) != room {
