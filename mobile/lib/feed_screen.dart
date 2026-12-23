@@ -2597,9 +2597,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           FilledButton(
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
+            // The main action uses the app's primary colour, like every
+            // other primary button.
             style: FilledButton.styleFrom(
-              backgroundColor: dark ? colors.primary : const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 18),
               shape: RoundedRectangleBorder(
