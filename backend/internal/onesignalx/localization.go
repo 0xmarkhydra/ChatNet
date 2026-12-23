@@ -12,6 +12,8 @@ import (
 var pushLocales = [...]string{"en", "vi", "zh", "ja", "ko"}
 
 var pushText = map[string][5]string{
+	"safety.safe":                {"A trusted contact checked in.", "Một liên hệ tin cậy đã báo an toàn.", "一位可信联系人已报平安。", "信頼できる連絡先から無事の知らせが届きました。", "신뢰하는 연락처가 무사함을 알렸습니다."},
+	"safety.help":                {"A trusted contact needs help.", "Một liên hệ tin cậy đang cần hỗ trợ.", "一位可信联系人需要帮助。", "信頼できる連絡先が助けを必要としています。", "신뢰하는 연락처가 도움이 필요합니다."},
 	"security.new_device":        {"New sign-in detected. Review your account security.", "Phát hiện đăng nhập mới. Hãy kiểm tra bảo mật tài khoản.", "检测到新的登录。请检查账户安全。", "新しいログインを検出しました。アカウントの安全性を確認してください。", "새 로그인이 감지되었습니다. 계정 보안을 확인하세요."},
 	"notification.generic":       {"You have a new notification.", "Bạn có thông báo mới.", "您有一条新通知。", "新しい通知があります。", "새 알림이 있습니다."},
 	"notification.locked":        {"You have a new message.", "Bạn có tin nhắn mới.", "您有一条新消息。", "新しいメッセージがあります。", "새 메시지가 있습니다."},
