@@ -679,7 +679,12 @@ extension _StageEditorView on _TravelEditorState {
             'name': draft['placeName'] ?? selectedId,
           }, true),
         for (final place in matches) _placeRow(place, false),
-        if (matches.isEmpty && query.isNotEmpty)
+        if (matches.isEmpty &&
+            query.isNotEmpty &&
+            !(selected?['name'] ?? draft['placeName'] ?? '')
+                .toString()
+                .toLowerCase()
+                .contains(query))
           Padding(
             padding: const EdgeInsets.all(10),
             child: Text(
@@ -1008,6 +1013,7 @@ extension _StageEditorView on _TravelEditorState {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           textStyle: const TextStyle(
+                            fontFamily: kSovoFontFamily,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),

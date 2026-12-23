@@ -2,6 +2,7 @@ import 'sovo_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'soco_tokens.dart';
+import 'sovo_font.dart';
 
 /// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
 abstract final class SocoDarkColors {
@@ -54,7 +55,7 @@ ThemeData buildSocoDarkTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: SocoDarkColors.canvas,
-    fontFamily: 'TikTokSans',
+    fontFamily: kSovoFontFamily,
     appBarTheme: const AppBarTheme(
       backgroundColor: SocoDarkColors.canvas,
       foregroundColor: SocoDarkColors.ink,
@@ -73,12 +74,17 @@ ThemeData buildSocoDarkTheme() {
         borderSide: BorderSide(color: SocoDarkColors.accentText, width: 2),
       ),
     ),
+    // Button label styles must match the light theme's; see socoButtonLabel.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         minimumSize: const Size.square(SocoTokens.touch),
+        textStyle: socoButtonLabel,
       ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(textStyle: socoButtonLabel),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(

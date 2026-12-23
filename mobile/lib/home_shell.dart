@@ -15,6 +15,7 @@ import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
+import 'presentation/soco_nav_clearance.dart';
 
 import 'api.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
@@ -64,7 +65,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
   // The live interpreter modal is up; the shortcut steps aside meanwhile.
   bool _liveInterpretationOpen = false;
   final int _interpretationRequest = 0;
-  bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -798,15 +798,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ? _expandedHeaderSearch()
                 : null,
             interpretationRequest: _interpretationRequest,
-            interpretationBottomInset: compact ? 86 : 0,
-            onCategoryChanged: (category) {
-              if (mounted) {
-                setState(
-                  () => _exploreInterpretationSelected =
-                      category == ExploreCategory.interpretation,
-                );
-              }
-            },
+            interpretationBottomInset: compact
+                ? kSocoDockHeight + socoDockMargin(context)
+                : 0,
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
@@ -818,13 +812,17 @@ class HomeShellState extends ConsumerState<HomeShell> {
         _cachedScreen(
           SocoTab.travel,
           compact,
-          () => Padding(
+          () => Builder(
             // Keeps the page clear of the floating dock.
-            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
-            child: TravelScreen(
-              key: const ValueKey('travel'),
-              api: widget.api,
-              onOpenPost: openFeedPost,
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(
+                bottom: SocoNavClearance.dockOf(context),
+              ),
+              child: TravelScreen(
+                key: const ValueKey('travel'),
+                api: widget.api,
+                onOpenPost: openFeedPost,
+              ),
             ),
           ),
         ),
@@ -883,6 +881,19 @@ class HomeShellState extends ConsumerState<HomeShell> {
             Expanded(child: _searchField()),
           ],
           const Spacer(),
+          if (!_floatingInterpretationTab)
+            _interpretationHeaderButton(
+              style: IconButton.styleFrom(
+                foregroundColor: socoBlue,
+                hoverColor: socoSoftBlue,
+                minimumSize: const Size.square(44),
+                maximumSize: const Size.square(44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
           ..._headerActions(),
         ],
       ),
@@ -1004,11 +1015,26 @@ class HomeShellState extends ConsumerState<HomeShell> {
     onPressed: _openMobileSearch,
   );
 
+  /// The floating interpreter button covers content, so it only floats over
+  /// the inbox and the feed, where conversations happen.
+  bool get _floatingInterpretationTab =>
+      tab == SocoTab.chat || tab == SocoTab.feed;
+
+  /// Header entry to the interpreter for pages without the floating button.
+  Widget _interpretationHeaderButton({ButtonStyle? style}) => IconButton(
+    key: const ValueKey('header-interpretation'),
+    tooltip: tr(context, 'calls.ambientTab'),
+    style: style,
+    onPressed: _openInterpretation,
+    icon: const AppIcon(LucideIcons.languages),
+  );
+
   List<Widget> _marketHeaderActions() => [
     MobileHeaderSearchButton(
       key: const ValueKey('market-header-search'),
       onPressed: _openMobileSearch,
     ),
+    _interpretationHeaderButton(style: MobilePageHeader.actionStyle(context)),
     IconButton(
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
@@ -1264,7 +1290,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             !_mobileSearchOpen &&
             chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
-        final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
+        final navBottom = socoDockMargin(context);
         final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
         final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
@@ -1371,7 +1397,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       : null,
                                   child: KeyedSubtree(
                                     key: contentKey,
-                                    child: _screens(compact),
+                                    child: SocoNavClearance(
+                                      bottom: compact && !hideBottomNav
+                                          ? kSocoDockHeight + navBottom
+                                          : 0,
+                                      child: _screens(compact),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1382,10 +1413,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         ),
                         if (!compact &&
                             !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            tab != SocoTab.travel &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
+                            _floatingInterpretationTab)
                           Positioned(
                             right: 16,
                             bottom: 88,
@@ -1401,19 +1429,18 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             ),
                           ),
                         // Draggable live-interpretation button on phones. It
-                        // settles on a side edge, slides away while the user
-                        // scrolls down to read, and stays off Profile and open
-                        // chats so it never covers a conversation.
+                        // settles on a side edge and slides away while the
+                        // user scrolls down to read. It floats only over the
+                        // inbox and the feed, never over an open conversation;
+                        // other pages reach the interpreter from their header.
                         if (compact &&
                             !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            !(tab == SocoTab.chat && conversationOpen) &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
+                            _floatingInterpretationTab &&
+                            !(tab == SocoTab.chat && conversationOpen))
                           Positioned.fill(
                             child: InterpretationShortcut(
                               topInset: headerHeight,
-                              bottomInset: navBottom + 74 + 4,
+                              bottomInset: navBottom + kSocoDockHeight + 4,
                               position: _shortcutPosition,
                               onMoved: (point) =>
                                   setState(() => _shortcutPosition = point),
@@ -1443,6 +1470,43 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               ),
                             ),
                           ),
+                        // Fades the page out under the dock so rows passing
+                        // beneath it read as scrolling content, not as a bar
+                        // stuck below the navigation.
+                        if (compact && !hideBottomNav)
+                          Positioned(
+                            key: const ValueKey('floating-navigation-scrim'),
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: navBottom + kSocoDockHeight / 2,
+                            child: IgnorePointer(
+                              child: AnimatedOpacity(
+                                duration: chromeDuration,
+                                curve: chromeCurve,
+                                opacity: _chromeHidden ? 0 : 1,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: const [0, 0.55],
+                                      colors: [
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ).withValues(alpha: 0),
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         // Share scroll visibility with the header without resizing content.
                         // Keep the dock clear of physical display insets.
                         if (compact && !hideBottomNav)
@@ -1453,11 +1517,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             bottom: navBottom,
                             left: navLeft,
                             right: navRight,
-                            height: 74,
+                            height: kSocoDockHeight,
                             child: handoffFeedDock
                                 ? SocoFeedDockHandoff(
                                     collapsed: _chromeHidden,
-                                    travel: 74 + navBottom + 24,
+                                    travel: kSocoDockHeight + navBottom + 24,
                                     dock: _bottomNavigation(true),
                                     onExpand: () {
                                       if (_scrollChrome.reveal()) {
@@ -1471,7 +1535,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       duration: chromeDuration,
                                       curve: chromeCurve,
                                       offset: _chromeHidden
-                                          ? Offset(0, 1 + (navBottom + 24) / 74)
+                                          ? Offset(
+                                              0,
+                                              1 +
+                                                  (navBottom + 24) /
+                                                      kSocoDockHeight,
+                                            )
                                           : Offset.zero,
                                       child: AnimatedOpacity(
                                         duration: chromeDuration,

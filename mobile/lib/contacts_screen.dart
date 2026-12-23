@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/widgets/mobile_page_header.dart';
 import 'presentation/mobile_header_search.dart';
@@ -2362,6 +2363,10 @@ ButtonStyle _contactActionStyle({bool secondary = false}) =>
       minimumSize: const Size(44, 44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+      textStyle: const TextStyle(
+        fontFamily: kSovoFontFamily,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
     );

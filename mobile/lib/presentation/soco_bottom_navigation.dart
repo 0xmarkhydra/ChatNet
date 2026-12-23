@@ -10,7 +10,7 @@ import '../widgets.dart';
 import 'mobile_shell_state.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
 
-/// Native five-tab, icon-only PWA navigation. A single animated indicator glides between
+/// Native five-tab PWA navigation with a short label under each icon. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
 class SocoBottomNavigationBar extends StatelessWidget {
   const SocoBottomNavigationBar({
@@ -238,6 +238,15 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   ],
                                 ),
                               ),
+                              _NavLabel(
+                                tr(context, item.label),
+                                color: _current == item.tab
+                                    ? activeColor
+                                    : dark
+                                    ? SocoDarkColors.navMuted
+                                    : const Color(0xFF8893A9),
+                                active: _current == item.tab,
+                              ),
                             ],
                           ),
                         ),
@@ -370,12 +379,24 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     key: ValueKey('nav-${item.tab.name}'),
                                     onTap: () => onSelected(item.tab),
                                     reducedMotion: reduceMotion,
-                                    child: Center(
-                                      child: _navGlyph(
-                                        item.tab,
-                                        active: _current == item.tab,
-                                        inactive: inactive,
-                                      ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        _navGlyph(
+                                          item.tab,
+                                          active: _current == item.tab,
+                                          inactive: inactive,
+                                        ),
+                                        const SizedBox(height: 3),
+                                        _NavLabel(
+                                          tr(context, item.label),
+                                          color: _current == item.tab
+                                              ? Colors.white
+                                              : inactive,
+                                          active: _current == item.tab,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -402,8 +423,8 @@ class SocoBottomNavigationBar extends StatelessWidget {
     if (tab == SocoTab.profile) return _navAvatar(active: active);
     final color = active ? Colors.white : inactive;
     final icon = tab == SocoTab.travel
-        ? AppIcon(LucideIcons.route, size: 23, color: color)
-        : SocoNavIcon(tab: tab, size: 23, color: color, filled: active);
+        ? AppIcon(LucideIcons.route, size: 21, color: color)
+        : SocoNavIcon(tab: tab, size: 21, color: color, filled: active);
     if (tab != SocoTab.chat || unreadTotal <= 0) return icon;
     return Stack(
       clipBehavior: Clip.none,
@@ -456,7 +477,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
         name: name.isEmpty ? '?' : name,
         username: username.isNotEmpty ? username : name,
         imageUrl: avatarUrl,
-        size: active ? 30 : 26,
+        size: active ? 24 : 22,
         circular: true,
         showShadow: false,
         fetchProfileImage: username.isNotEmpty,
@@ -491,6 +512,38 @@ class SocoBottomNavigationBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Short text under each navigation icon. Screen readers already hear the
+/// label from the destination's [Semantics], so the text is excluded there.
+class _NavLabel extends StatelessWidget {
+  const _NavLabel(this.text, {required this.color, required this.active});
+
+  final String text;
+  final Color color;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        text,
+        key: ValueKey('nav-label-$text'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        // Labels stay readable but must not push the icon out of the dock.
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          height: 1.1,
+          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+        ),
+      ),
+    ),
+  );
 }
 
 class _DockButton extends StatefulWidget {
