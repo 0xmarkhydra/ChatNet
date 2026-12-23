@@ -21,11 +21,14 @@ type Client struct {
 }
 
 type Notification struct {
-	Title  string
-	Body   string
-	URL    string
-	Data   map[string]any
-	Silent bool
+	Title      string
+	Body       string
+	URL        string
+	Data       map[string]any
+	Silent     bool
+	MessageKey string
+	Args       []string
+	locale     string
 }
 
 func New(appID, apiKey string) *Client {
@@ -72,12 +75,26 @@ func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []stri
 		return nil
 	}
 
+	n = LocalizeNotification(n, n.locale)
+	// The account's app locale is authoritative. OneSignal requires en even
+	// for other languages; using the same chosen text as fallback also handles
+	// a subscription whose device language differs from the app preference.
+	headings := map[string]string{"en": strings.TrimSpace(n.Title)}
+	contents := map[string]string{"en": strings.TrimSpace(n.Body)}
+	if n.locale != "en" {
+		code := n.locale
+		if code == "zh" {
+			code = "zh-Hans"
+		}
+		headings[code] = headings["en"]
+		contents[code] = contents["en"]
+	}
 	payload := map[string]any{
 		"app_id":                   c.appID,
 		"target_channel":           "push",
 		"include_subscription_ids": ids,
-		"headings":                 map[string]string{"en": strings.TrimSpace(n.Title)},
-		"contents":                 map[string]string{"en": strings.TrimSpace(n.Body)},
+		"headings":                 headings,
+		"contents":                 contents,
 	}
 	if n.Silent {
 		// Android 8+ requires a verified quiet category. Never fall back to the normal, potentially noisy channel.

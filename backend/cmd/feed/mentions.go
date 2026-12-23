@@ -231,10 +231,10 @@ func (s *server) publishFeedNotificationUpdate(ctx context.Context, recipients [
 }
 
 func (s *server) pushPostMentions(postID int64, authorName string, recipients []int64) {
-	s.pushPostActivity(postID, fmt.Sprintf("%s đã gắn thẻ bạn trong một bài viết.", authorName), "post.mention", recipients)
+	s.pushPostActivity(postID, "post.mention", recipients, authorName)
 }
 
-func (s *server) pushPostActivity(postID int64, body, kind string, recipients []int64) {
+func (s *server) pushPostActivity(postID int64, kind string, recipients []int64, args ...string) {
 	if len(recipients) == 0 {
 		return
 	}
@@ -249,7 +249,7 @@ func (s *server) pushPostActivity(postID int64, body, kind string, recipients []
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		err := s.push.SendForUsers(ctx, s.db, ids, onesignalx.PostActivity, onesignalx.Notification{
-			Title: "ChatNet", Body: body,
+			Title: "ChatNet", MessageKey: kind, Args: args,
 			URL:  fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
 			Data: map[string]any{"type": kind, "postId": postID},
 		})

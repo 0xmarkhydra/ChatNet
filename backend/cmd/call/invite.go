@@ -175,7 +175,7 @@ func (s *server) inviteCall(w http.ResponseWriter, r *http.Request) {
 	if len(invited) > 0 {
 		s.publishCallEvent(r.Context(), invited, "call.created", call)
 		s.sendPushAsync(invited, onesignalx.Notification{
-			Title: "ChatNet", Body: "Bạn được mời tham gia cuộc gọi nhóm.",
+			Title: "ChatNet", MessageKey: "call.invite",
 			URL:  fmt.Sprintf("%s/?conversation=%d&call=%s", s.webURL, call.ConversationID, url.QueryEscape(call.ID)),
 			Data: map[string]any{"type": "call.created", "callId": call.ID, "conversationId": call.ConversationID, "mediaType": call.MediaType},
 		})

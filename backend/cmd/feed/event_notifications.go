@@ -98,18 +98,11 @@ func (s *server) publishEventNotifications(ctx context.Context, eventID int64, k
 	if s.push == nil || !s.push.Configured() {
 		return
 	}
-	body := "Sự kiện sắp bắt đầu."
-	if kind == "event_changed" {
-		body = "Sự kiện đã đổi lịch hoặc địa điểm."
-	}
-	if kind == "event_cancelled" {
-		body = "Sự kiện đã bị hủy."
-	}
 	pushCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	// Durable inbox is committed before best-effort push, as with group reminders.
 	if err = s.push.SendForUsers(pushCtx, s.db, recipients, onesignalx.PostActivity, onesignalx.Notification{
-		Title: "ChatNet", Body: body, Data: map[string]any{"type": kind, "eventId": eventID},
+		Title: "ChatNet", MessageKey: kind, Data: map[string]any{"type": kind, "eventId": eventID},
 	}); err != nil {
 		log.Printf("event notification push: %T", err)
 	}

@@ -163,7 +163,7 @@ func (s *server) createContactCard(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		recipients = s.groupPushRecipients(ctx, room, 0, claims.UserID, recipients, msg.Text)
-		s.sendPushAsync(recipients, onesignalx.Notification{Title: "ChatNet", Body: "You have a new message.", Data: map[string]any{"type": "message", "conversationId": room, "messageId": id}})
+		s.sendPushAsync(recipients, onesignalx.Notification{Title: "ChatNet", MessageKey: "message", Data: map[string]any{"type": "message", "conversationId": room, "messageId": id}})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	status := 200

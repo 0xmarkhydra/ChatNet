@@ -428,12 +428,17 @@ func (s *server) testPushNotification(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  "🔔 Thông báo ChatNet đang hoạt động.",
-		URL:   "https://chat.codelocal.cloud/",
-		Data:  map[string]any{"type": "push.test"},
-	}); err != nil {
+	locale, err := onesignalx.LoadPushLocale(ctx, s.db, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load push language")
+		return
+	}
+	if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.LocalizeNotification(onesignalx.Notification{
+		Title:      "ChatNet",
+		MessageKey: "push.test",
+		URL:        "https://chat.codelocal.cloud/",
+		Data:       map[string]any{"type": "push.test"},
+	}, locale)); err != nil {
 		log.Printf("onesignal test notification failed user=%d: %v", claims.UserID, err)
 		httpx.Error(w, http.StatusBadGateway, "cannot send test notification")
 		return
@@ -1136,10 +1141,10 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title: "ChatNet",
-		Body:  "Bạn vừa được thêm vào một nhóm chat mới.",
-		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", id),
-		Data:  map[string]any{"type": "conversation.created", "conversationId": id},
+		Title:      "ChatNet",
+		MessageKey: "conversation.created",
+		URL:        fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", id),
+		Data:       map[string]any{"type": "conversation.created", "conversationId": id},
 	})
 
 	httpx.JSON(w, http.StatusCreated, c)
@@ -1760,16 +1765,21 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, claims.UserID, recipients, body.Text)
-	notificationBody := "Bạn có một tin nhắn mới."
+	messageKey := "message"
 	if m.ExpiresAt == nil && body.Text == "" && len(attachments) > 0 {
-		notificationBody = "Bạn nhận được " + mediax.PreviewLabel(attachments[0].Kind) + "."
+		switch attachments[0].Kind {
+		case "image", "video", "audio":
+			messageKey = "message." + attachments[0].Kind
+		default:
+			messageKey = "message.file"
+		}
 	}
 	s.sendPushAsync(recipients, onesignalx.Notification{
-		Title:  "ChatNet",
-		Body:   notificationBody,
-		Silent: m.Silent,
-		URL:    fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
-		Data:   map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
+		Title:      "ChatNet",
+		MessageKey: messageKey,
+		Silent:     m.Silent,
+		URL:        fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d&message=%d", conversationID, m.ID),
+		Data:       map[string]any{"type": "message", "conversationId": conversationID, "messageId": m.ID},
 	})
 
 	httpx.JSON(w, http.StatusCreated, m)

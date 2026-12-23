@@ -170,7 +170,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 		}
 		for _, i := range []int{0, 2} {
 			v, ok := got[subscriptions[i]]
-			if !ok || v.Headings["en"] != "ChatNet" || v.Contents["en"] != "Bạn có tin nhắn mới" || v.URL != "" || len(v.Data) != 0 {
+			if !ok || v.Headings["en"] != "ChatNet" || v.Contents["en"] != "You have a new message." || v.URL != "" || len(v.Data) != 0 {
 				t.Fatalf("locked push leaked or missing, actor=%d", i)
 			}
 		}

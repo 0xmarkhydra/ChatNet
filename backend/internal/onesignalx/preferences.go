@@ -133,7 +133,7 @@ func privateNotification(n Notification) Notification {
 			data[key] = value
 		}
 	}
-	return Notification{Title: "ChatNet", Body: "Bạn có thông báo mới.", URL: n.URL, Data: data, Silent: n.Silent}
+	return LocalizeNotification(Notification{Title: "ChatNet", MessageKey: "notification.generic", URL: n.URL, Data: data, Silent: n.Silent}, "en")
 }
 
 // SendForUsers applies account-level preferences at delivery time, after the caller's
@@ -146,40 +146,59 @@ func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int
 	if category == DirectMessages || category == GroupMessages {
 		conversationID, _ = n.Data["conversationId"].(int64)
 	}
-	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,cm.locked_at IS NOT NULL,`+preferenceColumns+`
+	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,cm.locked_at IS NOT NULL,COALESCE(up.app_locale,'auto'),`+preferenceColumns+`
  FROM push_subscriptions ps LEFT JOIN notification_preferences np ON np.user_id=ps.user_id
+ LEFT JOIN user_preferences up ON up.user_id=ps.user_id
  LEFT JOIN conversation_members cm ON cm.user_id=ps.user_id AND cm.conversation_id=$2
  WHERE ps.user_id=ANY($1::bigint[])`, users, conversationID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	var preview, hidden, locked []string
+	type recipientGroup struct {
+		locale  string
+		privacy int
+	}
+	groups := map[recipientGroup][]string{}
 	now := time.Now()
 	for rows.Next() {
-		var id string
+		var id, locale string
 		var p Preferences
 		var conversationLocked bool
-		args := append([]any{&id, &conversationLocked}, p.columns()...)
+		args := append([]any{&id, &conversationLocked, &locale}, p.columns()...)
 		if err := rows.Scan(args...); err != nil {
 			return err
 		}
 		if !p.allows(category, now) {
 			continue
 		}
+		key := recipientGroup{locale: normalizePushLocale(locale)}
 		if conversationLocked {
-			locked = append(locked, id)
-		} else if p.ShowPreview {
-			preview = append(preview, id)
-		} else {
-			hidden = append(hidden, id)
+			key.privacy = 2
+		} else if !p.ShowPreview {
+			key.privacy = 1
 		}
+		groups[key] = append(groups[key], id)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	rows.Close()
-	return errors.Join(c.SendToSubscriptions(ctx, preview, n),
-		c.SendToSubscriptions(ctx, hidden, privateNotification(n)),
-		c.SendToSubscriptions(ctx, locked, Notification{Title: "ChatNet", Body: "Bạn có tin nhắn mới", Silent: n.Silent}))
+	var errs []error
+	for _, locale := range pushLocales {
+		for privacy := 0; privacy < 3; privacy++ {
+			ids := groups[recipientGroup{locale, privacy}]
+			if len(ids) == 0 {
+				continue
+			}
+			notice := n
+			if privacy == 1 {
+				notice = privateNotification(n)
+			} else if privacy == 2 {
+				notice = Notification{Title: "ChatNet", MessageKey: "notification.locked", Silent: n.Silent}
+			}
+			errs = append(errs, c.SendToSubscriptions(ctx, ids, LocalizeNotification(notice, locale)))
+		}
+	}
+	return errors.Join(errs...)
 }

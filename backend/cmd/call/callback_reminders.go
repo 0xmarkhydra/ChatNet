@@ -184,6 +184,6 @@ func (s *server) processCallbackReminder(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	s.publishRawEvent(ctx, []int64{user}, callEvent{Type: "call.reminder", CallID: callID, ConversationID: room})
-	s.sendPushAsync([]int64{user}, onesignalx.Notification{Title: "ChatNet", Body: "Đến giờ gọi lại.", URL: fmt.Sprintf("%s/?conversation=%d", s.webURL, room), Data: map[string]any{"type": "call.reminder", "callId": callID, "conversationId": room}})
+	s.sendPushAsync([]int64{user}, onesignalx.Notification{Title: "ChatNet", MessageKey: "call.reminder", URL: fmt.Sprintf("%s/?conversation=%d", s.webURL, room), Data: map[string]any{"type": "call.reminder", "callId": callID, "conversationId": room}})
 	return true, nil
 }

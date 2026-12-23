@@ -59,20 +59,7 @@ func (s *server) publishMarketOrderNotices(ctx context.Context, ids []int64) {
 		if s.push == nil || !s.push.Configured() {
 			continue
 		}
-		body := "Đơn hàng có cập nhật."
-		switch n.status {
-		case marketOrderPending:
-			body = "Bạn có đơn hàng mới."
-		case marketOrderConfirmed:
-			body = "Đơn hàng đã được xác nhận."
-		case marketOrderShipping:
-			body = "Đơn hàng đang giao."
-		case marketOrderReceived:
-			body = "Đơn hàng đã hoàn tất."
-		case marketOrderCancelled:
-			body = "Đơn hàng đã bị hủy."
-		}
-		if err = s.push.SendForUsers(ctx, s.db, []int64{n.user}, onesignalx.OrderActivity, onesignalx.Notification{Title: "ChatNet", Body: body, Data: map[string]any{"type": "order_status", "orderId": n.order, "orderStatus": n.status}}); err != nil {
+		if err = s.push.SendForUsers(ctx, s.db, []int64{n.user}, onesignalx.OrderActivity, onesignalx.Notification{Title: "ChatNet", MessageKey: "order." + n.status, Data: map[string]any{"type": "order_status", "orderId": n.order, "orderStatus": n.status}}); err != nil {
 			log.Printf("order notice push: %T", err)
 		}
 	}
