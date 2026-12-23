@@ -34,6 +34,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-chatnet-demo-secret}
       OTP_PEPPER: ${OTP_PEPPER:-chatnet-demo-otp-pepper}
+      CHATNET_TOTP_ENCRYPTION_KEY: ${CHATNET_TOTP_ENCRYPTION_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_API_BASE_URL: ${RESEND_API_BASE_URL:-https://api.resend.com}
       CHATNET_EMAIL_FROM: ${CHATNET_EMAIL_FROM:-}
