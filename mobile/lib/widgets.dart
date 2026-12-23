@@ -6,7 +6,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
 import 'theme.dart';
-import 'core/theme/dark_mode.dart';
 import 'core/widgets/soco_story_ring.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
 
@@ -463,39 +462,37 @@ class UserAvatar extends StatelessWidget {
                               ),
                             ),
                           )
-                  : DarkImageGuard(
-                      child: ClipRRect(
-                        borderRadius: circular
-                            ? BorderRadius.circular(size)
-                            : BorderRadius.circular(size * .32),
-                        child: Image.network(
-                          resolvedImageUrl,
-                          fit: BoxFit.cover,
-                          // Profile assets redirect to signed object-storage URLs.
-                          // Use the browser image element first, just like React.
-                          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                          gaplessPlayback: false,
-                          frameBuilder: (_, child, frame, synchronous) =>
-                              frame != null || synchronous
-                              ? child
-                              : Center(
-                                  child: Text(
-                                    initials,
-                                    style: TextStyle(
-                                      color: socoBlue,
-                                      fontSize: size * .32,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                  : ClipRRect(
+                      borderRadius: circular
+                          ? BorderRadius.circular(size)
+                          : BorderRadius.circular(size * .32),
+                      child: Image.network(
+                        resolvedImageUrl,
+                        fit: BoxFit.cover,
+                        // Profile assets redirect to signed object-storage URLs.
+                        // Use the browser image element first, just like React.
+                        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                        gaplessPlayback: false,
+                        frameBuilder: (_, child, frame, synchronous) =>
+                            frame != null || synchronous
+                            ? child
+                            : Center(
+                                child: Text(
+                                  initials,
+                                  style: TextStyle(
+                                    color: socoBlue,
+                                    fontSize: size * .32,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                          errorBuilder: (_, _, _) => Center(
-                            child: Text(
-                              initials,
-                              style: TextStyle(
-                                color: socoBlue,
-                                fontSize: size * .32,
-                                fontWeight: FontWeight.w800,
                               ),
+                        errorBuilder: (_, _, _) => Center(
+                          child: Text(
+                            initials,
+                            style: TextStyle(
+                              color: socoBlue,
+                              fontSize: size * .32,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),

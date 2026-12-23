@@ -222,9 +222,7 @@ void main() {
         final row = find.byKey(const ValueKey('rail-room-2'));
         final matches = find.ancestor(
           of: row,
-          matching: find.byWidgetPredicate(
-            (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
-          ),
+          matching: find.byWidgetPredicate((w) => w is ColorFiltered),
         );
         expect(matches, findsNothing);
         expect(
