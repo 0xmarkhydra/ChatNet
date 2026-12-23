@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_scene.dart';
@@ -68,8 +67,13 @@ class _TravelPassportSummaryScreenState
       final ready = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
-      // Short screens scroll the passport with the page.
-      final onScene = ready != null && MediaQuery.sizeOf(context).height >= 600;
+      // Short, narrow or large-text screens scroll the passport with the page.
+      final size = MediaQuery.sizeOf(context);
+      final onScene =
+          ready != null &&
+          size.height >= 600 &&
+          size.width >= 360 &&
+          MediaQuery.textScalerOf(context).scale(14) < 20;
       return Scaffold(
         key: const ValueKey('travel-passport-summary'),
         backgroundColor: context.sovo.bg,
@@ -574,9 +578,8 @@ class _TravelPassportSummaryScreenState
   }
 
   Widget _statsCard(BuildContext context, _TravelCounts summary) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final tileBg = context.sovo.surface2;
+    final sovo = context.sovo;
+    final tileBg = sovo.surface2;
     Widget statTile({
       required Key valueKey,
       required IconData icon,
@@ -593,11 +596,7 @@ class _TravelPassportSummaryScreenState
         children: [
           Row(
             children: [
-              AppIcon(
-                icon,
-                size: 16,
-                color: dark ? SocoDarkColors.accentText : colors.primary,
-              ),
+              AppIcon(icon, size: 16, color: sovo.accent),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -606,7 +605,7 @@ class _TravelPassportSummaryScreenState
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: context.sovo.text,
+                    color: sovo.text,
                   ),
                 ),
               ),
@@ -617,7 +616,7 @@ class _TravelPassportSummaryScreenState
             label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: context.sovo.text2),
+            style: TextStyle(fontSize: 12, color: sovo.text2),
           ),
         ],
       ),
@@ -669,9 +668,8 @@ class _TravelPassportSummaryScreenState
   }
 
   Widget _badgesPreviewCard(BuildContext context, Set<String> earned) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final sovo = context.sovo;
+    final accent = sovo.accent;
     final items = earned.take(4).toList();
     return SovoCard(
       padding: const EdgeInsets.all(14),
@@ -686,13 +684,13 @@ class _TravelPassportSummaryScreenState
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: context.sovo.text2,
+                    color: sovo.text2,
                     letterSpacing: 0.4,
                   ),
                 ),
               ),
               TextButton(
-                key: const ValueKey('travel-summary-badges'),
+                key: const ValueKey('travel-summary-badges-open'),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => TravelBadgesScreen(api: widget.api),
@@ -745,9 +743,7 @@ class _TravelPassportSummaryScreenState
                           else
                             CircleAvatar(
                               radius: 26,
-                              backgroundColor: dark
-                                  ? SocoDarkColors.accentSoft
-                                  : colors.primary.withValues(alpha: 0.14),
+                              backgroundColor: sovo.primarySoft,
                               child: AppIcon(
                                 LucideIcons.award,
                                 size: 24,
@@ -763,7 +759,7 @@ class _TravelPassportSummaryScreenState
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: context.sovo.text,
+                              color: sovo.text,
                             ),
                           ),
                         ],
