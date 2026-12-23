@@ -121,6 +121,14 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 
 Hàng này ghi nhận bằng chứng hiện có. Quyết định phê duyệt vẫn để trống cho owner.
 
+### Bằng chứng review Sovo Mobile
+
+| Ngày ghi | Người chạy | Nguồn | Giới hạn |
+|---|---|---|---|
+| 2026-12-20 | Chưa xác minh từ transcript gốc | [Bản tóm tắt review Sovo Mobile](https://github.com/0xmarkhydra/ChatNet/commit/f4ff5cca366093aea9cb2f3492a8076d3f2be73b) | Chỉ review tài liệu và source. Chưa chạy code, test hoặc build; chưa mở SVG hoặc kiểm chứng FigCraft. Chưa có transcript gốc. |
+
+Hàng này ghi nhận bằng chứng hiện có. Quyết định phê duyệt vẫn để trống cho owner.
+
 ## 4. Phiên bản trước
 
 | ID | Tài liệu | Phiên bản | Owner | Người duyệt | Ngày | Quyết định / ghi chú |
