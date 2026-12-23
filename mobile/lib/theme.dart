@@ -111,11 +111,12 @@ ThemeData buildSocoTheme({
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: socoButtonLabel,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        textStyle: socoButtonLabel,
         foregroundColor: accent.primary,
         minimumSize: const Size(48, 46),
         side: const BorderSide(color: Color(0xFFDCE5FB)),
