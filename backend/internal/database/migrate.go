@@ -215,6 +215,9 @@ var safetyAlertsSQL string
 //go:embed migrations/079_account_data_exports.sql
 var accountDataExportsSQL string
 
+//go:embed migrations/080_account_deletion.sql
+var accountDeletionSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -435,6 +438,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
 		return fmt.Errorf("apply account data exports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountDeletionSQL); err != nil {
+		return fmt.Errorf("apply account deletion migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
