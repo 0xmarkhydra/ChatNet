@@ -206,6 +206,9 @@ var expiringMessagesSQL string
 //go:embed migrations/061_structured_messages.sql
 var structuredMessagesSQL string
 
+//go:embed migrations/063_call_callback_reminders.sql
+var callbackRemindersSQL string
+
 //go:embed migrations/066_travel_expenses.sql
 var travelExpensesSQL string
 
@@ -432,6 +435,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, structuredMessagesSQL); err != nil {
 		return fmt.Errorf("apply structured messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, callbackRemindersSQL); err != nil {
+		return fmt.Errorf("migration 063 call callback reminders: %w", err)
 	}
 	if _, err = tx.Exec(ctx, travelExpensesSQL); err != nil {
 		return fmt.Errorf("apply travel expenses migration: %w", err)

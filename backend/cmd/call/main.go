@@ -157,6 +157,7 @@ func main() {
 	}
 	s.limiter.Redis = rdb
 	go s.reapExpiredCalls(ctx)
+	go s.runCallbackReminders(ctx)
 	go s.processCallRevocations(ctx)
 	go diagnoseGeminiLiveOnBoot()
 
@@ -177,6 +178,8 @@ func main() {
 	mux.Handle("POST /api/calls/interpretation/session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createInterpretationSession)))
 	mux.HandleFunc("GET /api/calls/interpretation/stream", s.streamInterpretation)
 	mux.Handle("POST /api/calls/{id}/decline", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.declineCall)))
+	mux.Handle("PUT /api/calls/{id}/reminder", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putCallbackReminder)))
+	mux.Handle("DELETE /api/calls/{id}/reminder", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteCallbackReminder)))
 	mux.Handle("POST /api/calls/{id}/leave", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.leaveCall)))
 	mux.Handle("POST /api/calls/{id}/end", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.endCall)))
 	mux.Handle("POST /api/calls/{id}/e2ee/public-key", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putPublicKey)))
