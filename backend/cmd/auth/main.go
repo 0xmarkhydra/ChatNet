@@ -48,6 +48,7 @@ type server struct {
 	redis          *redis.Client
 	limiter        ratelimit.Limiter
 	jwtSecret      string
+	totpKey        []byte
 	otpPepper      string
 	emailFrom      string
 	resendKey      string
@@ -102,6 +103,7 @@ func main() {
 		redis:          rdb,
 		limiter:        ratelimit.Limiter{Redis: rdb},
 		jwtSecret:      jwtSecret,
+		totpKey:        parseTwoFactorKey(config.Env("CHATNET_TOTP_ENCRYPTION_KEY", "")),
 		otpPepper:      config.Env("OTP_PEPPER", jwtSecret),
 		emailFrom:      config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
 		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
@@ -118,6 +120,19 @@ func main() {
 	mux.HandleFunc("POST /api/auth/email/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/email/resend", s.registerResend)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	s.registerQRLogin(mux)
+	mux.HandleFunc("POST /api/auth/2fa/verify", s.twoFactorVerify)
+	mux.Handle("GET /api/auth/2fa", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorStatus)))
+	mux.HandleFunc("GET /api/auth/username-available", s.usernameAvailable)
+	mux.HandleFunc("POST /api/auth/password/forgot", s.forgotPassword)
+	mux.HandleFunc("POST /api/auth/password/reset", s.resetPassword)
+	mux.Handle("GET /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getPasswordStatus)))
+	mux.Handle("POST /api/auth/password/code", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.sendPasswordChangeCode)))
+	mux.Handle("PUT /api/auth/password", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putPassword)))
+	mux.Handle("POST /api/auth/2fa/setup", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorSetup)))
+	mux.Handle("POST /api/auth/2fa/enable", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorEnable)))
+	mux.Handle("POST /api/auth/2fa/recovery-codes", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorRecovery)))
+	mux.Handle("POST /api/auth/2fa/disable", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.twoFactorDisable)))
 	mux.HandleFunc("POST /api/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)
@@ -424,37 +439,74 @@ func (s *server) registerResend(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email      string  `json:"email"`
+		Identifier *string `json:"identifier"`
+		Password   string  `json:"password"`
 	}
 	if !decodeAuthBody(w, r, &body) {
 		return
 	}
-
 	email := strings.ToLower(strings.TrimSpace(body.Email))
-	if !validEmail(email) || len(body.Password) > maxPasswordLength {
-		httpx.Error(w, http.StatusUnauthorized, "invalid email or password")
-		return
+	identifier := email
+	if body.Identifier != nil {
+		identifier = strings.ToLower(strings.TrimSpace(*body.Identifier))
+		if email != "" && email != identifier {
+			httpx.Error(w, 401, "invalid email or password")
+			return
+		}
 	}
-	if !s.allow(w, r, "login-email", email, 12, 10*time.Minute) {
+	byEmail := strings.Contains(identifier, "@")
+	valid := validEmail(identifier)
+	if !byEmail && body.Identifier != nil {
+		valid = len(identifier) >= 3 && len(identifier) <= 64 && validUsername(identifier)
+	}
+	if !valid || len(body.Password) > maxPasswordLength {
+		httpx.Error(w, 401, "invalid email or password")
 		return
 	}
 	if !s.allow(w, r, "login-ip", clientIP(r, s.trustedProxies), 40, 10*time.Minute) {
 		return
 	}
-
 	var u user
 	var hash string
-	err := s.db.QueryRow(r.Context(), `
-		SELECT id,email,username,display_name,password_hash,created_at
-		FROM users WHERE email=$1`, email,
-	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &hash, &u.CreatedAt)
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(body.Password)) != nil {
-		httpx.Error(w, http.StatusUnauthorized, "invalid email or password")
+	const fields = `SELECT id,email,username,display_name,password_hash,created_at FROM users `
+	query := fields + `WHERE email=$1`
+	if !byEmail {
+		// Refuse ambiguous case-insensitive legacy names rather than selecting an arbitrary account.
+		query = fields + `WHERE lower(username)=$1 AND (SELECT count(*) FROM users WHERE lower(username)=$1)=1`
+	}
+	err := s.db.QueryRow(r.Context(), query, identifier).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &hash, &u.CreatedAt)
+	subject := identifier
+	if err == nil {
+		// Keep the existing email bucket for legacy clients and use it for both aliases.
+		subject = strings.ToLower(u.Email)
+	}
+	if !s.allow(w, r, "login-email", subject, 12, 10*time.Minute) {
 		return
 	}
+	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(body.Password)) != nil {
+		httpx.Error(w, 401, "invalid email or password")
+		return
+	}
+	s.startSession(w, r, u, http.StatusOK, hash)
+}
 
-	s.startSession(w, r, u, http.StatusOK)
+func (s *server) usernameAvailable(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	username := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("username")))
+	if len(username) < 3 || len(username) > 64 || !validUsername(username) {
+		httpx.Error(w, 400, "invalid username")
+		return
+	}
+	if !s.allow(w, r, "username-available-ip", clientIP(r, s.trustedProxies), 30, time.Minute) {
+		return
+	}
+	var exists bool
+	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=$1)`, username).Scan(&exists); err != nil {
+		httpx.Error(w, 503, "username availability unavailable")
+		return
+	}
+	httpx.JSON(w, 200, map[string]bool{"available": !exists})
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {

@@ -42,6 +42,8 @@ type comment struct {
 }
 
 type post struct {
+	Archived            bool                `json:"archived"`
+	CommentsEnabled     bool                `json:"commentsEnabled"`
 	viewerFriend        bool                // Internal ranking signal; never exposed in JSON.
 	Place               *placeLabel         `json:"place,omitempty"`
 	RecommendationOrder int64               `json:"recommendationOrder,omitempty"`
@@ -142,8 +144,11 @@ func main() {
 	mux.Handle("PUT /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
 	mux.Handle("DELETE /api/feed/topics/preference", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeTopicPreference)))
 	s.registerSocialEvents(mux)
+	s.registerSavedCollections(mux)
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
+	mux.Handle("PUT /api/posts/{id}/view", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.recordPostView)))
+	mux.Handle("GET /api/posts/{id}/insights", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.postInsights)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
 	mux.Handle("DELETE /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deletePost)))
 	mux.Handle("POST /api/posts/{id}/save", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.toggleSave)))
@@ -168,10 +173,15 @@ func main() {
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
 	mux.Handle("GET /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentPage)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addComment)))
+	mux.Handle("PUT /api/posts/{id}/comments/settings", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setPostComments)))
+	mux.Handle("PUT /api/posts/{id}/archive", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setPostArchive)))
 	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentReactionUsers)))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("GET /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStories)))
+	mux.Handle("GET /api/stories/privacy/hidden-viewers", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.storyHiddenViewers)))
+	mux.Handle("PUT /api/stories/privacy/hidden-viewers", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.storyHiddenViewers)))
+	mux.HandleFunc("GET /api/stories/{id}/media", s.serveStoryMedia)
 	mux.Handle("GET /api/stories/references", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryReferences)))
 	mux.Handle("POST /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createStory)))
 	mux.Handle("DELETE /api/stories/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteStory)))
@@ -185,6 +195,7 @@ func main() {
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
+	go s.runTravelDocumentCleanup(ctx)
 	s.mountPlaces(mux)
 
 	port := config.Env("PORT", "8083")
@@ -218,12 +229,30 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	// Treat LIKE metacharacters as literal input, not as user-supplied wildcards.
 	query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
 	scope := r.URL.Query().Get("scope")
-	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" {
+	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" && scope != "archived" {
 		httpx.Error(w, http.StatusBadRequest, "invalid scope")
 		return
 	}
 	if scope == "" {
 		scope = "all"
+	}
+	var collectionID int64
+	if raw := r.URL.Query().Get("collection"); raw != "" {
+		var err error
+		collectionID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || collectionID < 1 || scope != "saved" {
+			httpx.Error(w, 400, "invalid collection")
+			return
+		}
+		var owned bool
+		if err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM saved_collections WHERE id=$1 AND user_id=$2)", collectionID, claims.UserID).Scan(&owned); err != nil {
+			httpx.Error(w, 503, "cannot load collection")
+			return
+		}
+		if !owned {
+			httpx.Error(w, 404, "collection not found")
+			return
+		}
 	}
 	rawTopic := r.URL.Query().Get("topic")
 	topicKey := normalizeTopic(rawTopic)
@@ -277,7 +306,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,`+postPlaceSQL+`,
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,p.archived_at IS NOT NULL,`+postPlaceSQL+`,
             CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
               CASE WHEN EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow') THEN 30 ELSE 0 END
               + CASE WHEN EXISTS (
@@ -285,7 +314,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
                   JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
                   JOIN posts history ON history.id=sp.post_id
                   WHERE candidate.post_id=p.id AND prior.post_id<>p.id AND history.visibility='public'
-                  AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  AND history.archived_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
                    WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
                 ) THEN 6 ELSE 0 END
               + LEAST(20,GREATEST(0,p.likes_count)*2)
@@ -300,14 +329,17 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
 		  AND p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
 		  THEN 1 ELSE 0 END AS priority) feed_rank
-		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
+		WHERE ((p.archived_at IS NULL AND $4<>'archived') OR (p.archived_at IS NOT NULL AND $4='archived' AND p.user_id=$2)) AND ((NOT $9::boolean AND ($1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
 		  OR ($9::boolean AND p.created_at <= $10::timestamptz AND ($1::bigint=0 OR (feed_rank.priority,p.id)<($11::int,$1::bigint)))) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
-		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
-		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
+		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4 IN ('mine','archived') AND p.user_id=$2)
+		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
+ AND ($13::bigint=0 OR EXISTS(SELECT 1 FROM saved_collection_items i WHERE i.collection_id=$13 AND i.user_id=$2 AND i.post_id=p.id)))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
 		         AND ((f.user_low=$2 AND f.user_high=p.user_id) OR (f.user_high=$2 AND f.user_low=p.user_id))
 		       ) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
+		          SELECT 1 FROM user_follows f WHERE f.follower_id=$2 AND f.followed_id=p.user_id
+		       )) OR (p.visibility='public' AND p.community_id IS NULL AND EXISTS (
 		          SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
 		          WHERE pt.post_id=p.id AND tp.user_id=$2 AND tp.preference='follow'
 		       )))))
@@ -318,7 +350,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest)
+		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, collectionID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -335,7 +367,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		var p post
 		var originalID int64
 		var priority int
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.Archived, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}
@@ -677,6 +709,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// ponytail: rows expire eagerly on reads; add object-store lifecycle cleanup when orphan cleanup ships.
 	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL`)
@@ -687,8 +720,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 		FROM stories s JOIN users u ON u.id=s.user_id
 		WHERE s.expires_at > NOW()
 		  AND ($2 OR s.kind <> 'text')
-		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		    (b.blocker_id=$1 AND b.blocked_id=s.user_id) OR (b.blocked_id=$1 AND b.blocker_id=s.user_id))
+		  AND story_viewer_allowed(s.user_id,$1)
 		ORDER BY (s.user_id=$1) DESC,s.created_at DESC
 		LIMIT 100`, claims.UserID, r.URL.Query().Get("includeText") == "true")
 	if err != nil {
@@ -720,7 +752,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)
@@ -887,6 +919,7 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
+	s.signStoryMedia(item.Attachment, item.ID, claims.UserID)
 	httpx.JSON(w, http.StatusCreated, item)
 }
 
@@ -1031,6 +1064,20 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+		return
+	}
+	var commentsEnabled bool
+	err = tx.QueryRow(r.Context(), `SELECT p.comments_enabled FROM posts p WHERE p.id=$1 AND p.archived_at IS NULL AND `+feedAccessSQL+` AND p.repost_kind IS DISTINCT FROM 'quick' FOR UPDATE OF p`, postID, claims.UserID).Scan(&commentsEnabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot check comment setting")
+		return
+	}
+	if !commentsEnabled {
+		httpx.Error(w, 403, "comments disabled")
 		return
 	}
 	var commentID int64

@@ -1,0 +1,220 @@
+{
+  "version": "2026-12-23.1",
+  "countries": [
+    {
+      "countryCode": "AU",
+      "contacts": [
+        {
+          "kind": "emergency",
+          "label": "Cảnh sát, cứu hỏa và cấp cứu",
+          "phone": "000",
+          "sourceUrl": "https://www.acma.gov.au/emergency-calls",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "consular",
+          "label": "Bảo hộ công dân Việt Nam tại Úc (gọi trong nước)",
+          "phone": "0466401665",
+          "sourceUrl": "https://vietnamembassy.org.au/vi/lien-he",
+          "checkedAt": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "countryCode": "JP",
+      "contacts": [
+        {
+          "kind": "police",
+          "label": "Cảnh sát",
+          "phone": "110",
+          "sourceUrl": "https://www.japan.travel/en/plan/hotline/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "fire",
+          "label": "Cứu hỏa",
+          "phone": "119",
+          "sourceUrl": "https://www.japan.travel/en/plan/hotline/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "ambulance",
+          "label": "Cấp cứu y tế",
+          "phone": "119",
+          "sourceUrl": "https://www.japan.travel/en/plan/hotline/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "consular",
+          "label": "Đại sứ quán Việt Nam tại Tokyo – khẩn cấp lãnh sự",
+          "phone": "+818035909136",
+          "sourceUrl": "https://vnembassy-jp.org/en/node/72",
+          "checkedAt": "2026-12-23",
+          "address": "50-11 Motoyoyogi-cho, Shibuya-ku, Tokyo 151-0062"
+        }
+      ]
+    },
+    {
+      "countryCode": "KR",
+      "contacts": [
+        {
+          "kind": "police",
+          "label": "Cảnh sát",
+          "phone": "112",
+          "sourceUrl": "https://english.visitkorea.or.kr/svc/contents/infoHtmlView.do?vcontsId=248145",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "fire",
+          "label": "Cứu hỏa",
+          "phone": "119",
+          "sourceUrl": "https://english.visitkorea.or.kr/svc/contents/infoHtmlView.do?vcontsId=248145",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "ambulance",
+          "label": "Cấp cứu y tế",
+          "phone": "119",
+          "sourceUrl": "https://english.visitkorea.or.kr/svc/contents/infoHtmlView.do?vcontsId=248145",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "embassy",
+          "label": "Đại sứ quán Việt Nam tại Seoul – số điện thoại chung",
+          "phone": "+8227205124",
+          "sourceUrl": "https://vnembassy-seoul.mofa.gov.vn/lien-he",
+          "checkedAt": "2026-12-23",
+          "address": "123 Bukchon-ro, Jongno-gu, Seoul 03052"
+        }
+      ]
+    },
+    {
+      "countryCode": "SG",
+      "contacts": [
+        {
+          "kind": "police",
+          "label": "Cảnh sát",
+          "phone": "999",
+          "sourceUrl": "https://www.gov.sg/contact-us/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "fire",
+          "label": "Cứu hỏa",
+          "phone": "995",
+          "sourceUrl": "https://www.gov.sg/contact-us/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "ambulance",
+          "label": "Cấp cứu y tế",
+          "phone": "995",
+          "sourceUrl": "https://www.gov.sg/contact-us/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "embassy",
+          "label": "Đại sứ quán Việt Nam tại Singapore – số điện thoại chung",
+          "phone": "+6564672207",
+          "sourceUrl": "https://www.mfa.gov.sg/travelling-overseas/travel-advisories-notices-and-visa-information/vietnam/",
+          "checkedAt": "2026-12-23",
+          "address": "10 Leedon Park, Singapore 267887"
+        }
+      ]
+    },
+    {
+      "countryCode": "TH",
+      "contacts": [
+        {
+          "kind": "police",
+          "label": "Cảnh sát",
+          "phone": "191",
+          "sourceUrl": "https://www.thailand.go.th/issue-focus-detail/essential-tourist-assistance-contact-numbers-to-ensure-a-smooth-and-safe-journey?hl=en",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "ambulance",
+          "label": "Cấp cứu y tế",
+          "phone": "1669",
+          "sourceUrl": "https://www.thailand.go.th/issue-focus-detail/essential-tourist-assistance-contact-numbers-to-ensure-a-smooth-and-safe-journey?hl=en",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "touristPolice",
+          "label": "Cảnh sát du lịch",
+          "phone": "1155",
+          "sourceUrl": "https://www.thailand.go.th/issue-focus-detail/essential-tourist-assistance-contact-numbers-to-ensure-a-smooth-and-safe-journey?hl=en",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "consular",
+          "label": "Đại sứ quán Việt Nam tại Thái Lan – bảo hộ công dân",
+          "phone": "+66898966653",
+          "sourceUrl": "https://vnembassy-bangkok.mofa.gov.vn/web/guest/tin-chi-tiet/chi-tiet/khuyen-cao-cong-dan-viet-nam-ve-tinh-hinh-tai-bien-gioi-thai-lan-cam-pu-chia-57324-173.html",
+          "checkedAt": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "countryCode": "US",
+      "contacts": [
+        {
+          "kind": "emergency",
+          "label": "Cảnh sát, cứu hỏa và cấp cứu",
+          "phone": "911",
+          "sourceUrl": "https://www.911.gov/calling-911/",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "consular",
+          "label": "Đại sứ quán Việt Nam tại Washington, DC – khẩn cấp lãnh sự",
+          "phone": "+12027391666",
+          "sourceUrl": "https://vietnamembassy-usa.org/embassy/contact-us",
+          "checkedAt": "2026-12-23",
+          "address": "1233 20th Street NW, Suite 400, Washington, DC 20036"
+        },
+        {
+          "kind": "consular",
+          "label": "Đại sứ quán Việt Nam tại Washington, DC – khẩn cấp lãnh sự (số thứ hai)",
+          "phone": "+12027168666",
+          "sourceUrl": "https://vietnamembassy-usa.org/embassy/contact-us",
+          "checkedAt": "2026-12-23",
+          "address": "1233 20th Street NW, Suite 400, Washington, DC 20036"
+        }
+      ]
+    },
+    {
+      "countryCode": "VN",
+      "contacts": [
+        {
+          "kind": "emergency",
+          "label": "Tổng đài khẩn cấp quốc gia",
+          "phone": "112",
+          "sourceUrl": "https://xaydungchinhsach.chinhphu.vn/tong-dai-so-112-tiep-nhan-24-7-cac-thong-tin-ve-su-co-thien-tai-tham-hoa-119250902150528929.htm",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "police",
+          "label": "Công an",
+          "phone": "113",
+          "sourceUrl": "https://congbao.chinhphu.vn/tai-ve-van-ban-so-04-vbhn-btttt-36965-40179#page=28",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "fire",
+          "label": "Cứu hỏa",
+          "phone": "114",
+          "sourceUrl": "https://congbao.chinhphu.vn/tai-ve-van-ban-so-04-vbhn-btttt-36965-40179#page=28",
+          "checkedAt": "2026-12-23"
+        },
+        {
+          "kind": "ambulance",
+          "label": "Cấp cứu y tế",
+          "phone": "115",
+          "sourceUrl": "https://congbao.chinhphu.vn/tai-ve-van-ban-so-04-vbhn-btttt-36965-40179#page=28",
+          "checkedAt": "2026-12-23"
+        }
+      ]
+    }
+  ]
+}

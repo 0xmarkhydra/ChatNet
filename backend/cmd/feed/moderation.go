@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"io"
 	"net/http"
 	"strconv"
@@ -21,16 +23,27 @@ func (s *server) isFeedModerator(r *http.Request, userID int64) (bool, error) {
 	return allowed, err
 }
 
+type moderationGroupSnapshot struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	AvatarSet   bool   `json:"avatarSet"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
 type moderationReport struct {
-	ID         int64      `json:"id"`
-	TargetType string     `json:"targetType"`
-	TargetID   int64      `json:"targetId"`
-	Reporter   string     `json:"reporter"`
-	Reason     string     `json:"reason"`
-	Preview    string     `json:"preview"`
-	Status     string     `json:"status"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
+	GroupSnapshot       *moderationGroupSnapshot `json:"groupSnapshot,omitempty"`
+	GroupDetails        string                   `json:"groupDetails,omitempty"`
+	Encrypted           bool                     `json:"encrypted,omitempty"`
+	Snapshot            *string                  `json:"snapshot,omitempty"`
+	SnapshotAttachments json.RawMessage          `json:"snapshotAttachments,omitempty"`
+	ID                  int64                    `json:"id"`
+	TargetType          string                   `json:"targetType"`
+	TargetID            int64                    `json:"targetId"`
+	Reporter            string                   `json:"reporter"`
+	Reason              string                   `json:"reason"`
+	Preview             string                   `json:"preview"`
+	Status              string                   `json:"status"`
+	CreatedAt           time.Time                `json:"createdAt"`
+	ReviewedAt          *time.Time               `json:"reviewedAt,omitempty"`
 }
 
 func (s *server) getModerationMe(w http.ResponseWriter, r *http.Request) {
@@ -81,18 +94,23 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 		before = n
 	}
 	rows, err := s.db.Query(r.Context(), `
-        SELECT fr.id,fr.target_type,fr.target_id,u.username,fr.reason,
+        SELECT * FROM (
+        SELECT fr.id,fr.target_type::text,fr.target_id,CASE WHEN fr.target_type='community' THEN 'anonymous' ELSE u.username END,fr.reason,
                COALESCE(CASE fr.target_type
-                 WHEN 'community' THEN (SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group')
+                 WHEN 'community' THEN COALESCE(CASE WHEN fr.group_snapshot IS NOT NULL THEN LEFT(CONCAT_WS(' - ',fr.group_snapshot->>'name',fr.group_snapshot->>'description'),500) END,(SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group'))
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
+                 WHEN 'place_review' THEN (SELECT LEFT(v.comment,500) FROM place_reviews v WHERE v.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
                END,'[Nội dung không còn tồn tại]'),
-               fr.status,fr.created_at,fr.reviewed_at
+               fr.status,fr.created_at,fr.reviewed_at,FALSE AS encrypted,NULL::text AS snapshot,NULL::jsonb AS snapshot_attachments,fr.group_snapshot,fr.group_report_details
         FROM feed_reports fr JOIN users u ON u.id=fr.reporter_id
-        WHERE fr.status=$1 AND ($2::bigint=0 OR fr.id<$2)
-        ORDER BY fr.id DESC LIMIT $3
-    `, status, before, limit)
+        WHERE fr.status=$1 AND ($2::bigint=0 OR fr.id<$2) AND (fr.target_type<>'community' OR group_report_reviewer_allowed(fr.target_id,fr.group_snapshot,$4))
+        UNION ALL
+        SELECT mr.id,'message',mr.target_id,'anonymous',mr.reason,LEFT(mr.snapshot,500),mr.status,mr.created_at,mr.reviewed_at,mr.encrypted,mr.snapshot,mr.snapshot_attachments,NULL::jsonb,''::text
+        FROM message_reports mr WHERE mr.status=$1 AND ($2::bigint=0 OR mr.id<$2) AND mr.reported_user_id IS DISTINCT FROM $4::bigint
+        ) queue ORDER BY id DESC LIMIT $3
+    `, status, before, limit, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 503, "cannot load moderation reports")
 		return
@@ -101,10 +119,27 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	items := []moderationReport{}
 	for rows.Next() {
 		var item moderationReport
+		var groupSnapshot []byte
 		if err := rows.Scan(&item.ID, &item.TargetType, &item.TargetID, &item.Reporter,
-			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt); err != nil {
+			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt, &item.Encrypted, &item.Snapshot, &item.SnapshotAttachments, &groupSnapshot, &item.GroupDetails); err != nil {
 			httpx.Error(w, 500, "cannot read moderation reports")
 			return
+		}
+		if len(groupSnapshot) > 0 {
+			var raw struct {
+				Name        string
+				Description string
+				AvatarRef   string
+			}
+			if json.Unmarshal(groupSnapshot, &raw) != nil {
+				httpx.Error(w, 500, "cannot read group snapshot")
+				return
+			}
+			v := &moderationGroupSnapshot{Name: raw.Name, Description: raw.Description, AvatarSet: raw.AvatarRef != ""}
+			if v.AvatarSet && s.storage != nil && s.storage.Configured() {
+				v.AvatarURL, _ = s.storage.SignedGetURL(raw.AvatarRef, time.Hour)
+			}
+			item.GroupSnapshot = v
 		}
 		items = append(items, item)
 	}
@@ -112,6 +147,7 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot read moderation reports")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, 200, items)
 }
 
@@ -152,11 +188,23 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	}
 	var targetType, status string
 	var targetID int64
-	if err := tx.QueryRow(r.Context(),
+	err = tx.QueryRow(r.Context(),
 		"SELECT target_type,target_id,status FROM feed_reports WHERE id=$1 FOR UPDATE", id,
-	).Scan(&targetType, &targetID, &status); err != nil {
-		httpx.Error(w, 404, "report not found")
+	).Scan(&targetType, &targetID, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		s.reviewChatMessageReport(w, r, tx, id, claims.UserID, body.Decision)
 		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot load report")
+		return
+	}
+	if targetType == "community" {
+		var allowed bool
+		if e := tx.QueryRow(r.Context(), "SELECT group_report_reviewer_allowed(target_id,group_snapshot,$2) FROM feed_reports WHERE id=$1", id, claims.UserID).Scan(&allowed); e != nil || !allowed {
+			httpx.Error(w, 404, "report not found")
+			return
+		}
 	}
 	if status != "pending" {
 		httpx.Error(w, 409, "report already reviewed")
@@ -174,6 +222,8 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 			query = "DELETE FROM comments WHERE id=$1"
 		case "story":
 			query = "DELETE FROM stories WHERE id=$1"
+		case "place_review":
+			query = "UPDATE place_reviews SET removed_at=COALESCE(removed_at,NOW()) WHERE id=$1"
 		default:
 			httpx.Error(w, 400, "unsupported content type")
 			return
@@ -202,4 +252,67 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"id": id, "status": map[bool]string{true: "removed", false: "dismissed"}[body.Decision == "remove"]})
+}
+
+func (s *server) reviewChatMessageReport(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id, reviewer int64, decision string) {
+	ctx := r.Context()
+	var target, room int64
+	var sender *int64
+	var encrypted bool
+	var status string
+	err := tx.QueryRow(ctx, `SELECT target_id,conversation_id,reported_user_id,encrypted,status
+ FROM message_reports WHERE id=$1 AND reported_user_id IS DISTINCT FROM $2::bigint`, id, reviewer).Scan(&target, &room, &sender, &encrypted, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "report not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot load report")
+		return
+	}
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('chatnet:message-report-review:' || $1::boolean::text || ':' || $2::bigint::text,0))`, encrypted, target); err != nil {
+		httpx.Error(w, 503, "cannot load report")
+		return
+	}
+	if err = tx.QueryRow(ctx, "SELECT status FROM message_reports WHERE id=$1 AND reported_user_id IS DISTINCT FROM $2::bigint FOR UPDATE", id, reviewer).Scan(&status); err != nil {
+		httpx.Error(w, 404, "report not found")
+		return
+	}
+	if status != "pending" {
+		httpx.Error(w, 409, "report already reviewed")
+		return
+	}
+	if encrypted && decision == "remove" {
+		httpx.Error(w, 409, "encrypted content cannot be recalled from devices")
+		return
+	}
+	if decision == "remove" {
+		if sender != nil {
+			var removed int64
+			err = tx.QueryRow(ctx, `UPDATE messages SET text='',deleted_at=COALESCE(deleted_at,NOW()),edited_at=NULL
+   WHERE id=$1 AND conversation_id=$2 AND user_id=$3 RETURNING id`, target, room, *sender).Scan(&removed)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				httpx.Error(w, 500, "cannot remove reported content")
+				return
+			}
+			if err == nil {
+				for _, q := range []string{"DELETE FROM message_pins WHERE message_id=$1", "DELETE FROM message_attachments WHERE message_id=$1", "DELETE FROM message_translations WHERE message_id=$1"} {
+					if _, err = tx.Exec(ctx, q, removed); err != nil {
+						httpx.Error(w, 500, "cannot remove reported content")
+						return
+					}
+				}
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE message_reports SET status='removed',reviewed_by=$1,reviewed_at=NOW()
+  WHERE target_id=$2 AND encrypted=FALSE AND status='pending'`, reviewer, target)
+	} else {
+		_, err = tx.Exec(ctx, "UPDATE message_reports SET status='dismissed',reviewed_by=$1,reviewed_at=NOW() WHERE id=$2 AND status='pending'", reviewer, id)
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		httpx.Error(w, 500, "cannot save moderation decision")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, 200, map[string]any{"id": id, "status": map[bool]string{true: "removed", false: "dismissed"}[decision == "remove"]})
 }

@@ -17,6 +17,7 @@ import (
 )
 
 type profileState struct {
+	followProfileStats
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayName"`
 	Bio         string    `json:"bio"`
@@ -97,7 +98,8 @@ func (s *server) profileForUserID(r *http.Request, userID int64) (profileState, 
 	}
 	profile.AvatarSet = avatarRef != ""
 	profile.CoverSet = coverRef != ""
-	return profile, nil
+	profile.followProfileStats, err = s.followStats(r.Context(), userID, userID)
+	return profile, err
 }
 
 func (s *server) getProfile(w http.ResponseWriter, r *http.Request) {
@@ -212,39 +214,32 @@ func (s *server) updateProfileMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "cannot update profile image")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var storageRef any
 	if body.Attachment != nil {
-		items, err := mediax.ValidateAttachments(
-			r.Context(),
-			s.storage,
-			"profile",
-			claims.UserID,
-			[]mediax.AttachmentInput{*body.Attachment},
-			1,
-		)
+		ref, err := s.validateProfileImage(r.Context(), tx, claims.UserID, body.Attachment, "profile media")
 		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, err.Error())
+			profileImageError(w, err)
 			return
 		}
-		if len(items) != 1 || items[0].Kind != "image" {
-			httpx.Error(w, http.StatusBadRequest, "profile media must be an image")
-			return
-		}
-		storageRef = items[0].StorageRef
+		storageRef = ref
 	}
-
-	var err error
 	switch kind {
 	case "avatar":
-		_, err = s.db.Exec(r.Context(), `
+		_, err = tx.Exec(r.Context(), `
 			UPDATE users SET avatar_ref=$1, profile_updated_at=NOW() WHERE id=$2
 		`, storageRef, claims.UserID)
 	case "cover":
-		_, err = s.db.Exec(r.Context(), `
+		_, err = tx.Exec(r.Context(), `
 			UPDATE users SET cover_ref=$1, profile_updated_at=NOW() WHERE id=$2
 		`, storageRef, claims.UserID)
 	}
-	if err != nil {
+	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot update profile image")
 		return
 	}
@@ -325,6 +320,11 @@ func (s *server) getUserProfile(w http.ResponseWriter, r *http.Request) {
 		&result.AvatarSet, &result.CoverSet, &result.UpdatedAt, &result.AllowFriendRequests, &result.FriendCount)
 	if err != nil {
 		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	result.followProfileStats, err = s.followStats(r.Context(), result.ID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot load follows")
 		return
 	}
 	httpx.JSON(w, 200, result)

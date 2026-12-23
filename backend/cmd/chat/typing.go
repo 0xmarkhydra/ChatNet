@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -30,16 +32,61 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
 		return
 	}
-	// Rate-limit ephemeral typing events to at most 1 per user/conversation/second.
-	if s.redis != nil {
-		rateKey := fmt.Sprintf("chatnet:typing:%d:%d", id, claims.UserID)
-		allowed, err := s.redis.SetNX(r.Context(), rateKey, "1", typingRateWindow).Result()
-		if err == nil && !allowed {
-			w.WriteHeader(http.StatusNoContent)
+	if !s.allowDirectConversation(w, r, id, claims.UserID) {
+		return
+	}
+	activity := "typing"
+	var body struct {
+		Activity  json.RawMessage `json:"activity"`
+		ChannelID int64           `json:"channelId,omitempty"`
+	}
+	if r.Body != nil {
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		if err := decoder.Decode(&body); err != io.EOF {
+			if err != nil || decoder.Decode(new(any)) != io.EOF {
+				httpx.Error(w, http.StatusBadRequest, "invalid typing request")
+				return
+			}
+		}
+	}
+	if body.ChannelID < 0 {
+		httpx.Error(w, 400, "invalid channel")
+		return
+	}
+	if body.ChannelID > 0 && !s.groupChannelVisible(r.Context(), id, body.ChannelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
+	if body.Activity != nil {
+		activity = ""
+		if json.Unmarshal(body.Activity, &activity) != nil {
+			httpx.Error(w, http.StatusBadRequest, "invalid activity")
 			return
 		}
 	}
-	members := s.memberIDs(r.Context(), id)
+	switch activity {
+	case "typing", "recording", "uploading":
+	default:
+		httpx.Error(w, http.StatusBadRequest, "invalid activity")
+		return
+	}
+	// All activity types share the same rate budget. Fail closed if the
+	// ephemeral rate limiter is unavailable rather than broadcasting a flood.
+	if s.redis == nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "activity service unavailable")
+		return
+	}
+	rateKey := fmt.Sprintf("chatnet:typing:%d:%d", id, claims.UserID)
+	allowed, err := s.redis.SetNX(r.Context(), rateKey, "1", typingRateWindow).Result()
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "activity service unavailable")
+		return
+	}
+	if !allowed {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	members := s.channelRecipients(r.Context(), id, body.ChannelID, s.memberIDs(r.Context(), id))
 	recipients := make([]int64, 0, len(members))
 	for _, uid := range members {
 		if uid != claims.UserID {
@@ -56,6 +103,7 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 			ConversationID: id,
 			SenderID:       claims.UserID,
 			DisplayName:    name,
+			Activity:       activity, ChannelID: body.ChannelID,
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -1,0 +1,212 @@
+package main
+
+import (
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCallbackReminderIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal("repeat migration", err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var ids [3]int64
+	var tokens [3]string
+	for i := range ids {
+		name := fmt.Sprintf("callback_%d_%d", time.Now().UnixNano(), i)
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i], err = authx.Sign("callback-fixture", ids[i], name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var room int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','callback fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'member'),($1,$4,'member')", room, ids[0], ids[1], ids[2])
+	makeCall := func(creator int, declined bool) string {
+		t.Helper()
+		id, e := secureID("call_", 16)
+		if e != nil {
+			t.Fatal(e)
+		}
+		rn, e := secureID("cn_", 16)
+		if e != nil {
+			t.Fatal(e)
+		}
+		exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,ended_at) VALUES($1,$2,$3,'audio','cancelled',$4,NOW())", id, room, ids[creator], rn)
+		if creator == 0 {
+			exec("INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at) VALUES($1,$2,'host',NOW(),NOW(),NULL),($1,$3,'participant',NULL,NOW(),CASE WHEN $4 THEN NOW() ELSE NULL END)", id, ids[0], ids[1], declined)
+		}
+		return id
+	}
+	s := &server{db: db, redis: rdb}
+	mux := http.NewServeMux()
+	mux.Handle("PUT /api/calls/{id}/reminder", authx.Middleware("callback-fixture", http.HandlerFunc(s.putCallbackReminder)))
+	mux.Handle("DELETE /api/calls/{id}/reminder", authx.Middleware("callback-fixture", http.HandlerFunc(s.deleteCallbackReminder)))
+	call := func(actor int, method, id, body string, status int) time.Time {
+		t.Helper()
+		r := httptest.NewRequest(method, "/api/calls/"+id+"/reminder", strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("callback %s %d want %d: %s", method, w.Code, status, w.Body.String())
+		}
+		var v struct {
+			DueAt time.Time `json:"dueAt"`
+		}
+		if status == 200 {
+			if err = json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return v.DueAt
+	}
+	subs := make([]*redis.PubSub, 3)
+	channels := make([]<-chan *redis.Message, 3)
+	for i := range subs {
+		subs[i] = rdb.Subscribe(ctx, fmt.Sprintf("chatnet:user:%d", ids[i]))
+		defer subs[i].Close()
+		if _, err = subs[i].Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+		channels[i] = subs[i].Channel()
+	}
+	none := func(i int) {
+		t.Helper()
+		select {
+		case m := <-channels[i]:
+			t.Fatalf("unexpected event %s", m.Payload)
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	due := func(id string) {
+		exec("UPDATE call_callback_reminders SET due_at=NOW()-INTERVAL '1 minute' WHERE call_id=$1 AND user_id=$2", id, ids[1])
+	}
+	run := func() {
+		t.Helper()
+		processed, e := s.processCallbackReminder(ctx)
+		if e != nil || !processed {
+			t.Fatalf("worker %v %v", processed, e)
+		}
+	}
+	state := func(id string, notified, cancelled bool) {
+		t.Helper()
+		var n, c bool
+		if e := db.QueryRow(ctx, "SELECT notified_at IS NOT NULL,cancelled_at IS NOT NULL FROM call_callback_reminders WHERE call_id=$1 AND user_id=$2", id, ids[1]).Scan(&n, &c); e != nil || n != notified || c != cancelled {
+			t.Fatalf("state %v/%v want %v/%v: %v", n, c, notified, cancelled, e)
+		}
+	}
+	id := makeCall(0, false)
+	call(2, "PUT", id, "", 409)
+	call(0, "PUT", id, "", 409)
+	call(1, "PUT", id, `{"minutes":0}`, 400)
+	first := call(1, "PUT", id, "", 200)
+	if d := time.Until(first); d < 14*time.Minute || d > 16*time.Minute {
+		t.Fatal("default not 15 minutes")
+	}
+	second := call(1, "PUT", id, `{"minutes":5}`, 200)
+	if !second.Before(first) {
+		t.Fatal("reminder not rescheduled")
+	}
+	call(2, "DELETE", id, "", 200)
+	state(id, false, false)
+	due(id)
+	type result struct {
+		processed bool
+		err       error
+	}
+	done := make(chan result, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() { <-start; p, e := s.processCallbackReminder(ctx); done <- result{p, e} }()
+	}
+	close(start)
+	a, b := <-done, <-done
+	if a.err != nil || b.err != nil || a.processed == b.processed {
+		t.Fatalf("two workers %+v %+v", a, b)
+	}
+	state(id, true, false)
+	call(1, "DELETE", id, "", 409)
+	select {
+	case m := <-channels[1]:
+		var event callEvent
+		if e := json.Unmarshal([]byte(m.Payload), &event); e != nil || event.Type != "call.reminder" || event.CallID != id || event.ConversationID != room {
+			t.Fatal("bad event")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing event")
+	}
+	none(0)
+	none(1)
+	none(2)
+	cancelID := makeCall(0, true)
+	call(1, "PUT", cancelID, "", 200)
+	call(1, "DELETE", cancelID, "", 200)
+	call(1, "DELETE", cancelID, "", 200)
+	due(cancelID)
+	state(cancelID, false, true)
+	blocked := makeCall(0, true)
+	call(1, "PUT", blocked, "", 200)
+	due(blocked)
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[1])
+	run()
+	state(blocked, false, true)
+	none(1)
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[0], ids[1])
+	returned := makeCall(0, false)
+	call(1, "PUT", returned, "", 200)
+	due(returned)
+	makeCall(1, false)
+	run()
+	state(returned, false, true)
+	none(1)
+	left := makeCall(0, false)
+	call(1, "PUT", left, "", 200)
+	due(left)
+	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[1])
+	run()
+	state(left, false, true)
+	none(1)
+}

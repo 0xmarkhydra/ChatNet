@@ -85,7 +85,7 @@ func (s *server) bootstrapMLSConversation(w http.ResponseWriter, r *http.Request
 	defer tx.Rollback(r.Context())
 	var roomType string
 	if err = tx.QueryRow(r.Context(), `
-    SELECT type FROM conversations WHERE id=$1 FOR UPDATE
+    SELECT CASE WHEN saved_owner_id IS NOT NULL THEN 'saved' ELSE type END FROM conversations WHERE id=$1 FOR UPDATE
   `, conversationID).Scan(&roomType); err != nil || roomType != "direct" {
 		httpx.Error(w, http.StatusForbidden, "MLS pilot requires a direct conversation")
 		return

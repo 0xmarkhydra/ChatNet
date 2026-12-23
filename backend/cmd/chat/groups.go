@@ -21,6 +21,7 @@ type groupMember struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	Nickname    string `json:"nickname"`
 	Online      bool   `json:"online"`
 }
 
@@ -39,9 +40,11 @@ func (s *server) groupRole(ctx context.Context, conversationID, userID int64) (s
 
 func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]groupMember, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT u.id,u.username,u.display_name,u.show_online_status,cm.role
+		SELECT u.id,u.username,u.display_name,u.show_online_status,cm.role,
+  CASE WHEN c.type='group' THEN cm.nickname ELSE '' END
 		FROM conversation_members cm
 		JOIN users u ON u.id=cm.user_id
+		JOIN conversations c ON c.id=cm.conversation_id
 		WHERE cm.conversation_id=$1
 		ORDER BY
 		  CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
@@ -56,7 +59,7 @@ func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]grou
 	for rows.Next() {
 		var item groupMember
 		var showOnline bool
-		if err := rows.Scan(&item.ID, &item.Username, &item.DisplayName, &showOnline, &item.Role); err != nil {
+		if err := rows.Scan(&item.ID, &item.Username, &item.DisplayName, &showOnline, &item.Role, &item.Nickname); err != nil {
 			return nil, err
 		}
 		item.Online = showOnline && s.redis.Exists(ctx, presenceKey(item.ID)).Val() > 0
@@ -118,6 +121,11 @@ func (s *server) updateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	role, settings, err = groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, true)
+	if err != nil || !groupPermission(role, settings, "edit") {
+		httpx.Error(w, http.StatusForbidden, "group edit permission required")
+		return
+	}
 	var oldName string
 	if err := tx.QueryRow(r.Context(), `SELECT COALESCE(name,'') FROM conversations WHERE id=$1 AND type='group' FOR UPDATE`, conversationID).Scan(&oldName); err != nil {
 		httpx.Error(w, http.StatusNotFound, "group not found")
@@ -127,12 +135,7 @@ func (s *server) updateGroup(w http.ResponseWriter, r *http.Request) {
 		UPDATE conversations c
 		SET name=$1
 		WHERE c.id=$2 AND c.type='group'
-		  AND EXISTS (
-		    SELECT 1 FROM conversation_members cm
-		    WHERE cm.conversation_id=c.id AND cm.user_id=$3
-		      AND (cm.role='owner' OR (cm.role='admin' AND COALESCE((SELECT gs.admin_can_edit_info FROM group_settings gs WHERE gs.conversation_id=c.id),TRUE)))
-		  )
-	`, name, conversationID, claims.UserID)
+	`, name, conversationID)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.Error(w, http.StatusForbidden, "group edit permission required")
 		return

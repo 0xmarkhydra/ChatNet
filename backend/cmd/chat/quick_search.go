@@ -142,7 +142,7 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 COALESCE(NULLIF(BTRIM(other.display_name),''),other.username,''),
                 COALESCE(NULLIF(BTRIM(u.display_name),''),u.username),m.text,m.created_at,
         ` + fileID + `,` + fileName + `,` + fileKind + `
-            FROM messages m
+            FROM active_chat_messages m
             JOIN conversations c ON c.id=m.conversation_id
             JOIN conversation_members viewer ON viewer.conversation_id=c.id AND viewer.user_id=$1
             JOIN users u ON u.id=m.user_id
@@ -154,7 +154,7 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 LIMIT 1
             ) other ON c.type='direct'
         ` + attachmentJoin + `
-            WHERE m.deleted_at IS NULL AND (viewer.locked_at IS NULL OR $4::boolean) AND m.id>viewer.cleared_through_message_id AND ` + match + `
+            WHERE m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$1) AND (viewer.locked_at IS NULL OR $4::boolean) AND m.id>viewer.cleared_through_message_id AND ` + match + `
               AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))
               AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE

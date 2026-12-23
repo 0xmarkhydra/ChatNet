@@ -34,7 +34,7 @@ func (s *server) listStoryHighlights(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.highlight_title
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE u.username=$1 AND s.highlight_title IS NOT NULL AND `+storyNotBlockedSQL+`
+		WHERE u.username=$1 AND s.highlight_title IS NOT NULL AND `+storyViewerAllowedSQL+`
 		ORDER BY s.created_at DESC,s.id DESC LIMIT $3`, username, claims.UserID, storyHighlightLimit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story highlights")
@@ -52,7 +52,7 @@ func (s *server) listStoryHighlights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)

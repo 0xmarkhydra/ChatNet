@@ -183,6 +183,7 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		Text      string `json:"text"`
 		Target    string `json:"target"`
 		MessageID int64  `json:"messageId,omitempty"`
+		Automatic bool   `json:"automatic,omitempty"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -199,24 +200,42 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Automatic {
+		if body.MessageID <= 0 {
+			httpx.Error(w, 400, "messageId required for automatic translation")
+			return
+		}
+		if !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+			return
+		}
+	}
 	text := strings.TrimSpace(body.Text)
+	var expiresAt *time.Time
+	privateChannel := false
 	if body.MessageID > 0 {
 		var stored string
 		err := s.db.QueryRow(r.Context(), `
-			SELECT m.text, COALESCE(mt.translated_text,'')
-			FROM messages m
+			SELECT m.text, COALESCE(mt.translated_text,''),m.expires_at,EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private)
+			FROM active_chat_messages m
 			JOIN conversation_members cm
 			  ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			LEFT JOIN message_translations mt
 			  ON mt.message_id=m.id AND mt.target_language=$3
-			WHERE m.id=$1`,
+			WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)`,
 			body.MessageID, claims.UserID, target,
-		).Scan(&text, &stored)
+		).Scan(&text, &stored, &expiresAt, &privateChannel)
 		if err != nil {
 			httpx.Error(w, http.StatusNotFound, "message not found in your conversations")
 			return
 		}
+		if expiresAt != nil && !time.Now().Before(*expiresAt) {
+			httpx.Error(w, 404, "message expired")
+			return
+		}
 		if strings.TrimSpace(stored) != "" {
+			if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+				return
+			}
 			httpx.JSON(w, http.StatusOK, map[string]string{
 				"translatedText": stored,
 				"provider":       s.provider,
@@ -237,10 +256,16 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	key := s.cacheKey(text, target)
-	if s.redis != nil {
+	if s.redis != nil && expiresAt == nil && !privateChannel {
 		if cached, err := s.redis.Get(r.Context(), key).Result(); err == nil && cached != "" {
+			if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+				return
+			}
 			if body.MessageID > 0 {
-				_ = s.saveMessageTranslation(r.Context(), body.MessageID, target, cached)
+				if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, cached, claims.UserID); errors.Is(err, errMessageExpired) {
+					httpx.Error(w, 404, "message expired")
+					return
+				}
 			}
 			httpx.JSON(w, http.StatusOK, map[string]string{
 				"translatedText": cached,
@@ -252,6 +277,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+		return
+	}
 	translated, usedStyle, err := s.callAI(r, text, target)
 	if err != nil {
 		log.Printf("translate error provider=%s model=%s style=%s: %v", s.provider, s.model, s.apiStyle, err)
@@ -259,11 +287,26 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.redis != nil {
+	if expiresAt != nil && !time.Now().Before(*expiresAt) {
+		httpx.Error(w, 404, "message expired")
+		return
+	}
+	if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+		return
+	}
+	if s.redis != nil && expiresAt == nil && !privateChannel {
 		_ = s.redis.Set(r.Context(), key, translated, 24*time.Hour).Err()
 	}
 	if body.MessageID > 0 {
-		if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, translated); err != nil {
+		if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, translated, claims.UserID); err != nil {
+			if errors.Is(err, errMessageExpired) {
+				httpx.Error(w, 404, "message expired")
+				return
+			}
+			if expiresAt != nil || privateChannel {
+				httpx.Error(w, 503, "cannot verify message visibility")
+				return
+			}
 			log.Printf("save message translation failed message=%d target=%s: %v", body.MessageID, target, err)
 		}
 	}
@@ -277,18 +320,43 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *server) saveMessageTranslation(ctx context.Context, messageID int64, target, translated string) error {
-	_, err := s.db.Exec(ctx, `
+func (s *server) allowAutomaticTranslation(w http.ResponseWriter, r *http.Request, id, viewer int64, target string) bool {
+	var enabled bool
+	var selected, roomType string
+	err := s.db.QueryRow(r.Context(), `SELECT policy.effective_auto,policy.effective_target,policy.room_type FROM active_chat_messages m
+ JOIN LATERAL conversation_translation_policy(m.conversation_id,$2) policy ON TRUE
+ WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)`, id, viewer).Scan(&enabled, &selected, &roomType)
+	if err != nil {
+		httpx.Error(w, 404, "message not found")
+		return false
+	}
+	if roomType == "direct" && config.Env("CHATNET_E2EE_EXPERIMENTAL", "") == "1" && config.Env("CHATNET_E2EE_AUTO_DEFAULT", "") == "1" {
+		enabled = false
+	}
+	if !enabled || selected != target {
+		httpx.Error(w, 409, "automatic translation disabled or settings changed")
+		return false
+	}
+	return true
+}
+
+var errMessageExpired = errors.New("message expired or unavailable")
+
+func (s *server) saveMessageTranslation(ctx context.Context, messageID int64, target, translated string, viewer int64) error {
+	tag, err := s.db.Exec(ctx, `
 		INSERT INTO message_translations(
 			message_id,target_language,translated_text,provider,model,updated_at
 		)
-		VALUES($1,$2,$3,$4,$5,NOW())
+		SELECT $1,$2,$3,$4,$5,NOW() FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$6) FOR SHARE
 		ON CONFLICT(message_id,target_language) DO UPDATE SET
 			translated_text=EXCLUDED.translated_text,
 			provider=EXCLUDED.provider,
 			model=EXCLUDED.model,
 			updated_at=NOW()`,
-		messageID, target, translated, s.provider, s.model)
+		messageID, target, translated, s.provider, s.model, viewer)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errMessageExpired
+	}
 	return err
 }
 

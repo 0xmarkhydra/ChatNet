@@ -14,7 +14,7 @@ import (
 // All signals are computed for the authenticated viewer. Never join private
 // travel history, GPS pins or free text to the public place catalogue.
 // Bound work on very active destinations using the public_place_posts index.
-const placeAllowedSQL = `NOT EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences t ON t.topic_key=pt.topic_key
+const placeAllowedSQL = `p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM post_topics pt JOIN topic_preferences t ON t.topic_key=pt.topic_key
                      WHERE pt.post_id=p.id AND t.user_id=$2 AND t.preference='mute')
      AND NOT EXISTS (SELECT 1 FROM feed_reports f WHERE f.target_type='post' AND f.target_id=p.id
                      AND f.status IN ('pending','removed'))`

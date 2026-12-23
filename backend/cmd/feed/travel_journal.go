@@ -265,6 +265,7 @@ func (s *server) travelRecaps(w http.ResponseWriter, r *http.Request) {
 type travelMember struct {
 	Username string `json:"username"`
 	Accepted bool   `json:"accepted"`
+	CanEdit  bool   `json:"canEdit"`
 }
 type travelInvitation struct {
 	ID       string `json:"id"`
@@ -289,7 +290,7 @@ func (s *server) travelMembers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT u.username,m.accepted FROM travel_trip_members m JOIN users u ON u.id=m.member_id WHERE m.trip_id=$1 AND m.user_id=$2 AND `+travelNotBlocked+` ORDER BY u.username LIMIT 50`, id, c.UserID)
+	rows, err := s.db.Query(r.Context(), `SELECT u.username,m.accepted,m.can_edit_stages FROM travel_trip_members m JOIN users u ON u.id=m.member_id WHERE m.trip_id=$1 AND m.user_id=$2 AND `+travelNotBlocked+` ORDER BY u.username LIMIT 50`, id, c.UserID)
 	if err != nil {
 		travelWriteError(w, err)
 		return
@@ -298,7 +299,7 @@ func (s *server) travelMembers(w http.ResponseWriter, r *http.Request) {
 	items := []travelMember{}
 	for rows.Next() {
 		var m travelMember
-		if err = rows.Scan(&m.Username, &m.Accepted); err != nil {
+		if err = rows.Scan(&m.Username, &m.Accepted, &m.CanEdit); err != nil {
 			travelWriteError(w, err)
 			return
 		}
@@ -455,147 +456,5 @@ func (s *server) travelInvitationWrite(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, owner)
 	}
-	w.WriteHeader(204)
-}
-func (s *server) travelSharedStages(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	c, ok := authx.ClaimsFromContext(r.Context())
-	if !ok {
-		httpx.Error(w, 401, "authentication required")
-		return
-	}
-	if !s.allowFeedWrite(w, r, "travel-shared-stages", 60, time.Minute) {
-		return
-	}
-	id, ok := travelResourceID(w, r.PathValue("id"))
-	if !ok {
-		return
-	}
-	after, ok := travelPageCursor(w, r)
-	if !ok {
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	defer tx.Rollback(ctx)
-	var owner int64
-	err = tx.QueryRow(ctx, `SELECT m.user_id FROM travel_trip_members m JOIN users u ON u.id=m.user_id WHERE u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 AND m.accepted AND `+travelNotBlocked, strings.ToLower(r.PathValue("username")), c.UserID, id).Scan(&owner)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, 404, "trip unavailable")
-		return
-	}
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	rows, err := tx.Query(ctx, `SELECT i.id::text,i.day::text,i.note,i.place_id,CASE WHEN p.id IS NOT NULL AND `+feedAccessSQL+` THEN i.post_id END,COALESCE(l.name,''),i.photos,i.version
- FROM travel_trip_stages i LEFT JOIN places l ON l.id=i.place_id LEFT JOIN posts p ON p.id=i.post_id WHERE i.user_id=$1 AND i.trip_id=$3 AND ($4::uuid IS NULL OR i.id>$4) ORDER BY i.id LIMIT 51`, owner, c.UserID, id, after)
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	defer rows.Close()
-	items := []travelStage{}
-	for rows.Next() {
-		var i travelStage
-		if err = rows.Scan(&i.ID, &i.Day, &i.Note, &i.PlaceID, &i.PostID, &i.PlaceName, &i.Photos, &i.Version); err != nil {
-			travelWriteError(w, err)
-			return
-		}
-		for j := range i.Photos {
-			mediax.SignAttachment(s.storage, &i.Photos[j])
-		}
-		items = append(items, i)
-	}
-	if err = rows.Err(); err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	rows.Close()
-	if err = tx.Commit(ctx); err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	var next *string
-	if len(items) > 50 {
-		items = items[:50]
-		next = &items[49].ID
-	}
-	httpx.JSON(w, 200, map[string]any{"stages": items, "nextCursor": next})
-}
-
-// Invited editors may change note/date/place, not the owner's photos or post links.
-func (s *server) travelSharedStageWrite(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	c, ok := authx.ClaimsFromContext(r.Context())
-	if !ok {
-		httpx.Error(w, 401, "authentication required")
-		return
-	}
-	if !s.allowFeedWrite(w, r, "travel-shared-stage-write", 30, time.Minute) {
-		return
-	}
-	id, ok := travelResourceID(w, r.PathValue("id"))
-	if !ok {
-		return
-	}
-	item, ok := travelResourceID(w, r.PathValue("item"))
-	if !ok {
-		return
-	}
-	var b struct {
-		Day     string  `json:"day"`
-		Note    string  `json:"note"`
-		PlaceID *string `json:"placeId"`
-		Version int64   `json:"version"`
-	}
-	if !travelDecodeLimit(w, r, &b, 16384) {
-		return
-	}
-	b.Note = strings.TrimSpace(b.Note)
-	d, err := time.Parse("2006-01-02", b.Day)
-	if err != nil || d.Year() < 1900 || d.Year() > 2100 || b.Version < 1 || !utf8.ValidString(b.Note) || utf8.RuneCountInString(b.Note) > 2000 || strings.IndexByte(b.Note, 0) >= 0 || !validTravelReference(b.PlaceID, nil) {
-		httpx.Error(w, 400, "invalid stage")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	defer tx.Rollback(ctx)
-	var owner int64
-	err = tx.QueryRow(ctx, `SELECT m.user_id FROM travel_trip_members m JOIN users u ON u.id=m.user_id WHERE u.username=$1 AND m.member_id=$2 AND m.trip_id=$3 AND m.accepted AND `+travelNotBlocked+` FOR SHARE OF m`, strings.ToLower(r.PathValue("username")), c.UserID, id).Scan(&owner)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, 404, "trip unavailable")
-		return
-	}
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	tag, err := tx.Exec(ctx, `UPDATE travel_trip_stages i SET day=$4,note=$5,place_id=$6,version=i.version+1 FROM travel_trips t
- WHERE i.user_id=$1 AND i.trip_id=$2 AND i.id=$3 AND i.version=$7 AND t.user_id=i.user_id AND t.id=i.trip_id AND $4::date BETWEEN t.start_date AND t.end_date
- AND ($6::text IS NULL OR EXISTS(SELECT 1 FROM places WHERE id=$6))`, owner, id, item, b.Day, b.Note, b.PlaceID, b.Version)
-	if err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, 409, "stage changed or invalid date")
-		return
-	}
-	if err = tx.Commit(ctx); err != nil {
-		travelWriteError(w, err)
-		return
-	}
-	s.publishTravelStageUpdate(r.Context(), owner, id)
 	w.WriteHeader(204)
 }

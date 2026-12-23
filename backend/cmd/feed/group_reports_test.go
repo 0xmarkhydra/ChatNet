@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+func TestGroupReportModerationIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, e := pgxpool.New(ctx, dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	if e = database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if e = rdb.Ping(ctx).Err(); e != nil {
+		t.Fatal(e)
+	}
+	const secret = "group-moderation-fixture"
+	var ids [4]int64
+	var tokens [4]string
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for i := range ids {
+		name := fmt.Sprintf("gm_%d_%d", time.Now().UnixNano(), i)
+		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
+			t.Fatal(e)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i], e = authx.Sign(secret, ids[i], name, name)
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	var room int64
+	if e = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by,group_description,group_visibility,group_avatar_ref) VALUES('group','Original group',$1,'Original details','public','fixture-avatar') RETURNING id", ids[0]).Scan(&room); e != nil {
+		t.Fatal(e)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'admin')", room, ids[0], ids[1])
+	exec("INSERT INTO feed_moderators(user_id) VALUES($1),($2),($3)", ids[0], ids[1], ids[3])
+	s := &server{db: db, redis: rdb}
+	mux := http.NewServeMux()
+	for pattern, h := range map[string]http.HandlerFunc{"POST /api/feed/reports": s.reportFeed, "GET /api/feed/moderation/reports": s.listModerationReports, "PATCH /api/feed/moderation/reports/{id}": s.reviewModerationReport} {
+		mux.Handle(pattern, authx.Middleware(secret, h))
+	}
+	req := func(actor int, method, path, body string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("actor%d %s %s got%d want%d: %s", actor, method, path, w.Code, status, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	var result string
+	if e = db.QueryRow(ctx, "SELECT report_chat_group($1,$2,$3,$4)", ids[2], room, "Original reason", "Reporter details").Scan(&result); e != nil || result != "created" {
+		t.Fatal("report", result, e)
+	}
+	var reportID int64
+	if e = db.QueryRow(ctx, "SELECT id FROM feed_reports WHERE reporter_id=$1 AND target_id=$2 AND target_type='community'", ids[2], room).Scan(&reportID); e != nil {
+		t.Fatal(e)
+	}
+	exec("UPDATE conversations SET name='Changed group',group_description='Changed details',group_avatar_ref='new-avatar' WHERE id=$1", room)
+	req(2, "POST", "/api/feed/reports", fmt.Sprintf(`{"targetType":"community","targetId":%d,"reason":"Legacy retry"}`, room), 201)
+	queue := "/api/feed/moderation/reports"
+	review := fmt.Sprintf("%s/%d", queue, reportID)
+	for _, a := range []int{0, 1} {
+		if got := req(a, "GET", queue, "", 200); strings.Contains(got, "Original reason") {
+			t.Fatal("group admin saw report", got)
+		}
+		req(a, "PATCH", review, `{"decision":"dismiss"}`, 404)
+	}
+	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[1])
+	if got := req(1, "GET", queue, "", 200); strings.Contains(got, "Original reason") {
+		t.Fatal("former admin saw report", got)
+	}
+	req(1, "PATCH", review, `{"decision":"dismiss"}`, 404)
+	req(2, "GET", queue, "", 403)
+	var reports []moderationReport
+	raw := req(3, "GET", queue, "", 200)
+	if json.Unmarshal([]byte(raw), &reports) != nil {
+		t.Fatal(raw)
+	}
+	found := false
+	for _, v := range reports {
+		if v.ID == reportID {
+			found = true
+			if v.Reporter != "anonymous" || v.Reason != "Original reason" || v.GroupDetails != "Reporter details" || v.GroupSnapshot == nil || v.GroupSnapshot.Name != "Original group" || v.GroupSnapshot.Description != "Original details" || !v.GroupSnapshot.AvatarSet {
+				t.Fatalf("snapshot or anonymity not preserved %+v", v)
+			}
+		}
+	}
+	if !found || strings.Contains(raw, "fixture-avatar") || strings.Contains(raw, "adminIds") {
+		t.Fatal("snapshot missing or internal refs leaked", raw)
+	}
+	req(3, "PATCH", review, `{"decision":"remove"}`, 200)
+	var visibility string
+	if e = db.QueryRow(ctx, "SELECT group_visibility FROM conversations WHERE id=$1", room).Scan(&visibility); e != nil || visibility != "private" {
+		t.Fatal(visibility, e)
+	}
+	req(2, "POST", "/api/feed/reports", fmt.Sprintf(`{"targetType":"community","targetId":%d,"reason":"After delist"}`, room), 404)
+}
