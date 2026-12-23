@@ -120,8 +120,8 @@ func (s *server) saveSourceMessage(w http.ResponseWriter, r *http.Request) {
 	if !s.savedRoomUnlocked(w, r, tx, c.ID, claims.UserID, claims) {
 		return
 	}
-	var text string
-	err = tx.QueryRow(ctx, "SELECT m.text"+savedSourceAccessSQL+" FOR SHARE OF m", source, claims.UserID, false).Scan(&text)
+	var text, sourceKind string
+	err = tx.QueryRow(ctx, "SELECT m.text,m.kind"+savedSourceAccessSQL+" FOR SHARE OF m", source, claims.UserID, false).Scan(&text, &sourceKind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "message not found")
 		return
@@ -140,6 +140,9 @@ func (s *server) saveSourceMessage(w http.ResponseWriter, r *http.Request) {
 		kind = "note"
 		if hasFile {
 			kind = "file"
+		}
+		if sourceKind == "location" || sourceKind == "live_location" {
+			kind = "location"
 		}
 	}
 	var id int64

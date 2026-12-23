@@ -197,6 +197,9 @@ var savedMessagesSQL string
 //go:embed migrations/058_message_reports.sql
 var messageReportsSQL string
 
+//go:embed migrations/061_structured_messages.sql
+var structuredMessagesSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -399,6 +402,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, messageReportsSQL); err != nil {
 		return fmt.Errorf("apply message reports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, structuredMessagesSQL); err != nil {
+		return fmt.Errorf("apply structured messages migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

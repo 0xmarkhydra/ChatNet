@@ -31,6 +31,7 @@ import (
 )
 
 type message struct {
+	Kind                 string              `json:"kind,omitempty"`
 	SavedKind            string              `json:"savedKind,omitempty"`
 	SavedSourceID        *int64              `json:"savedSourceId,omitempty"`
 	ID                   int64               `json:"id"`
@@ -150,6 +151,8 @@ func main() {
 	s.registerTyping(mux)
 	go s.runScheduledMessages(ctx)
 	go s.runGroupReminders(ctx)
+	s.registerLocations(mux)
+	go s.runLiveLocations(ctx)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
 	})
@@ -1204,8 +1207,8 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,
- CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
  CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN m.saved_source_id END,
                (SELECT COALESCE(MIN(um.id),0) FROM messages um
                 JOIN conversations uc ON uc.id=um.conversation_id
@@ -1231,7 +1234,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
 		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
- AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
+ AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
@@ -1253,7 +1256,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 			&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 			&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
 			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
-			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.SavedKind, &m.SavedSourceID, &m.FirstUnreadMessageID,
+			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID, &m.FirstUnreadMessageID,
 		) == nil {
 			if m.Deleted {
 				m.Text = ""
@@ -1628,8 +1631,8 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		               (b.blocker_id=$2 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       m.created_at,
- CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
+		       m.created_at,m.kind,
+ CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
  CASE WHEN sc.saved_owner_id=$2 AND m.deleted_at IS NULL THEN m.saved_source_id END
 		FROM messages m
 		JOIN users u ON u.id=m.user_id
@@ -1641,7 +1644,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt, &m.SavedKind, &m.SavedSourceID,
+		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt, &m.Kind, &m.SavedKind, &m.SavedSourceID,
 	)
 	if err != nil {
 		return message{}, err
