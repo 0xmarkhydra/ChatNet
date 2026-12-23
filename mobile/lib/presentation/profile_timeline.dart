@@ -1,3 +1,6 @@
+import '../features/feed/presentation/widgets/post_extras_view.dart';
+import '../public_post_location.dart';
+import '../core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -460,11 +463,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                               AppIcon(LucideIcons.ellipsis, color: sovo.text2),
                             ],
                           ),
-                          if ((post['content']?.toString() ?? '')
-                              .isNotEmpty) ...[
+                          if (postContentWithoutLocation(post).isNotEmpty) ...[
                             const SizedBox(height: 12),
-                            Text(post['content'].toString()),
+                            Text(postContentWithoutLocation(post)),
                           ],
+                          PostExtrasView(content: post['content']),
                           if (objects(post['attachments']).isNotEmpty) ...[
                             const SizedBox(height: 8),
                             _postMedia(objects(post['attachments'])),
@@ -636,7 +639,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
 
   Widget _savedPostRow(Json post, ValueChanged<int> onOpenPost) {
     final id = (post['id'] as num).toInt();
-    final content = post['content']?.toString().trim() ?? '';
+    final content = postPreviewText(post['content']).trim();
     final author =
         post['authorDisplayName']?.toString() ??
         post['author']?.toString() ??

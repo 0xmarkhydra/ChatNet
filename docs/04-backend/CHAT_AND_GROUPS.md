@@ -1,11 +1,11 @@
 ---
 document_id: BE-CHAT-001
 title: Messaging, Conversations and Groups
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Messaging Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -77,6 +77,13 @@ The Chat service contains tests for categories, communities, contact metadata, c
 
 Test file presence does not imply execution for the current baseline. See [Test catalog](../07-quality/TEST_CATALOG.md).
 
+## Additional behavior at this baseline
+
+[Scheduled-message handlers](../../backend/cmd/chat/scheduled_messages_http.go) mount GET/POST for the conversation queue and PATCH/DELETE for individual scheduled items. The [worker](../../backend/cmd/chat/scheduled_messages_worker.go) and [migration](../../backend/internal/database/migrations/019_scheduled_messages.sql) are part of the server implementation. Time-based mutes, manual unread and saved quick replies are represented in [migration 023](../../backend/internal/database/migrations/023_chat_timed_mute.sql). [Redis presence leases](../../backend/cmd/chat/presence.go) are tied to connected Chat streams; [friend list visibility](../../backend/cmd/chat/friends.go) and block state constrain what peers see.
+
+Sources: [Chat routes and message handlers](../../backend/cmd/chat/main.go), [message pinning](../../backend/cmd/chat/pins.go), [shared schema](../../backend/internal/database/schema.sql).
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

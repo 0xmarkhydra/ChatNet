@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/config"
 	"chatnet/internal/httpx"
-	"chatnet/internal/mediax"
 )
 
 // This is a per-viewer app capability, NOT a raw S3 URL. Authorization is
@@ -29,18 +29,20 @@ func (s *server) mediaTicket(id, viewerID int64) string {
 func (s *server) channelAvatarTicket(id, viewerID int64) string {
 	return s.chatMediaTicket("chat-channel-avatar", "", id, viewerID) + "&kind=channel-avatar"
 }
+
+// chatMediaTicket signs a URL for one purpose, so a ticket for one kind of
+// media cannot open another.
 func (s *server) chatMediaTicket(purpose, path string, id, viewerID int64) string {
 	expiry := time.Now().UTC().Add(mediaTicketTTL).Unix()
-	payload := fmt.Sprintf("%s:%d:%d:%d", purpose, id, viewerID, expiry)
-	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
-	_, _ = mac.Write([]byte(payload))
+	signature := mediaTicketSignature(s.jwtSecret, purpose, id, viewerID, expiry)
 	origin := strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/")
-	return fmt.Sprintf("%s/api/media/chat/%s%d?viewer=%d&expires=%d&sig=%s", origin, path, id, viewerID, expiry, hex.EncodeToString(mac.Sum(nil)))
+	return fmt.Sprintf("%s/api/media/chat/%s%d?viewer=%d&expires=%d&sig=%s", origin, path, id, viewerID, expiry, hex.EncodeToString(signature))
 }
 
 func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
 	return s.verifyChatMediaTicket("chat-media", id, query)
 }
+
 func (s *server) verifyChatMediaTicket(purpose string, id int64, query url.Values) (int64, bool) {
 	one := func(name string) string {
 		values := query[name]
@@ -62,10 +64,19 @@ func (s *server) verifyChatMediaTicket(purpose string, id int64, query url.Value
 	if err != nil {
 		return 0, false
 	}
-	payload := fmt.Sprintf("%s:%d:%d:%d", purpose, id, viewer, expiry)
-	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
-	_, _ = mac.Write([]byte(payload))
-	return viewer, hmac.Equal(provided, mac.Sum(nil))
+	// Tickets signed before a JWT secret rotation stay valid until they expire.
+	for _, secret := range authx.VerificationSecrets(s.jwtSecret) {
+		if hmac.Equal(provided, mediaTicketSignature(secret, purpose, id, viewer, expiry)) {
+			return viewer, true
+		}
+	}
+	return 0, false
+}
+
+func mediaTicketSignature(secret, purpose string, id, viewerID, expiry int64) []byte {
+	mac := hmac.New(sha256.New, []byte("media-access-v1:"+secret))
+	_, _ = fmt.Fprintf(mac, "%s:%d:%d:%d", purpose, id, viewerID, expiry)
+	return mac.Sum(nil)
 }
 
 // Any denied, removed, recalled or blocked attachment fails closed.
@@ -167,15 +178,6 @@ func (s *server) signChatAttachments(message *message, viewerID int64) {
 		item.URL = ""
 		if item.ID > 0 {
 			item.URL = s.mediaTicket(item.ID, viewerID)
-		}
-	}
-}
-
-func (s *server) signChatAttachmentList(items []mediax.Attachment, viewerID int64) {
-	for i := range items {
-		items[i].URL = ""
-		if items[i].ID > 0 {
-			items[i].URL = s.mediaTicket(items[i].ID, viewerID)
 		}
 	}
 }

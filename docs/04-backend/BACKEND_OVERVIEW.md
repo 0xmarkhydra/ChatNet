@@ -1,11 +1,11 @@
 ---
 document_id: BE-OVW-001
 title: ChatNet Backend Overview
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -36,7 +36,7 @@ Bảng dịch vụ cho biết handler nằm ở đâu và mặc định chạy c
 | Gateway | 8080 | backend/cmd/gateway | Reverse proxy, health endpoint and SPA fallback |
 | Auth | 8081 | backend/cmd/auth | Registration, login, sessions and E2EE device/key-package endpoints |
 | Chat | 8082 | backend/cmd/chat | Messaging, conversations, profile, contacts, privacy, media, groups and SSE |
-| Feed | 8083 | backend/cmd/feed | Posts, comments, reactions, stories, moderation and marketplace |
+| Feed | 8083 | backend/cmd/feed | Posts, comments, reactions, stories, topics, Travel Passport, moderation and marketplace |
 | Translation | 8084 | backend/cmd/translate | Text and UI translation |
 | Call | 8085 | backend/cmd/call | Calls, LiveKit credentials, participant state and call translation |
 
@@ -85,6 +85,13 @@ The existence of tests and workflow definitions does not establish that they pas
 - Several security and cross-service policies need real provider/device acceptance.
 - Production SLOs, tracing, backup and restore objectives are not established by source inspection alone.
 
+## Source inventory
+
+The package table above covers every direct package under `backend/internal` at this commit. Feed also owns public topics, nearby posts, activity notifications and Travel Passport. Non-`main.go` registrations include [scheduled messages](../../backend/cmd/chat/scheduled_messages_http.go), [Travel Passport](../../backend/cmd/feed/travel_routes.go) and [Marketplace](../../backend/cmd/feed/marketplace.go); consult the [Gateway](../../backend/cmd/gateway/main.go) independently for reachability.
+
+Sources: [Go modules](../../backend/go.mod), [container launcher](../../backend-run.sh), [shared packages](../../backend/internal), [Feed entry point](../../backend/cmd/feed/main.go).
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

@@ -1,11 +1,11 @@
 ---
 document_id: BE-MEDIA-001
 title: ChatNet Media Storage and Access
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Backend and Security Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -72,6 +72,11 @@ The proposal explicitly prohibits production S3/R2 deletion based solely on elap
 - [Distributed media proposal](../proposals/distributed-media-storage/README.md)
 - [Data architecture](../02-architecture/DATA_ARCHITECTURE.md)
 
+## Authorization by operation
+
+[Chat route registration](../../backend/cmd/chat/main.go) applies cached session authentication to presign and relay. The [download handler](../../backend/cmd/chat/media_access.go) is mounted directly and verifies the signed viewer ticket itself, then queries current access; clients should not assume a Bearer header substitutes for the ticket. It sends private no-store, no-referrer and nosniff headers and validates the requested Range before opening storage. [Relay](../../backend/cmd/chat/media_upload_relay.go), [cleanup](../../backend/cmd/chat/media_cleanup.go), [media policy helpers](../../backend/internal/mediax/media.go), and [object store](../../backend/internal/objectstore/s3.go) define the rest of the path. The Flutter Web fallback to relay does not convert provider-issued links into revocable Chat download tickets.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

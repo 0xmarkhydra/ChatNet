@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-
+import 'package:soco/core/theme/sovo_font.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
@@ -6779,7 +6779,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             style: TextButton.styleFrom(
               foregroundColor: context.sovo.text2,
               textStyle: const TextStyle(
-                fontFamily: 'Be Vietnam Pro',
+                fontFamily: kSovoFontFamily,
                 fontSize: 12,
               ),
             ),

@@ -152,10 +152,25 @@ func fetchLinkPreview(ctx context.Context, target *url.URL) (*linkPreview, error
 
 func clippedPreviewText(text string, maxRunes int) string {
 	text = strings.Join(strings.Fields(text), " ")
-	if utf8.RuneCountInString(text) <= maxRunes {
+	if len(text) <= maxRunes {
 		return text
 	}
-	return string([]rune(text)[:maxRunes]) + "…"
+	if maxRunes < 0 {
+		// Preserve the original slice-bounds panic for an invalid limit.
+		return string([]rune(text)[:maxRunes])
+	}
+	for end := range text {
+		if maxRunes == 0 {
+			prefix := text[:end]
+			if !utf8.ValidString(prefix) {
+				// Rune conversion replaces each invalid byte when clipped.
+				prefix = string([]rune(prefix))
+			}
+			return prefix + "\u2026"
+		}
+		maxRunes--
+	}
+	return text
 }
 
 func parseLinkPreview(body io.Reader, pageURL *url.URL) linkPreview {

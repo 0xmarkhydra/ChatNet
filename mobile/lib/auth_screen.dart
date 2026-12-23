@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -20,11 +21,13 @@ class AuthScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.onAuthenticated,
     required this.onDemo,
+    this.reauthenticationRequired = false,
   });
 
   final Api api;
   final VoidCallback onAuthenticated;
   final VoidCallback onDemo;
+  final bool reauthenticationRequired;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -416,7 +419,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         side: BorderSide(color: switchMode ? context.sovo.line : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
-          fontFamily: 'Be Vietnam Pro',
+          fontFamily: kSovoFontFamily,
           fontSize:
               switchMode ||
                   MediaQuery.sizeOf(context).width < 360 ||
@@ -1018,7 +1021,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     foregroundColor: muted,
                     padding: EdgeInsets.zero,
                     textStyle: const TextStyle(
-                      fontFamily: 'Be Vietnam Pro',
+                      fontFamily: kSovoFontFamily,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1403,6 +1406,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               parent: ClampingScrollPhysics(),
                             ),
                             slivers: [
+                              if (widget.reauthenticationRequired)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      16,
+                                      20,
+                                      0,
+                                    ),
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      child: message(
+                                        tr('sessionRevoked'),
+                                        alert: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding: EdgeInsets.fromLTRB(

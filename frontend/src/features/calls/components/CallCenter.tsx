@@ -11,7 +11,7 @@ import UserAvatar from '../../../shared/ui/UserAvatar'
 import useSlidingPill from '../../../shared/ui/useSlidingPill'
 import { CallHeaderActions } from './CallManager'
 import { getCallHistory, type CallHistoryEntry, type CallRequest } from '../lib/calls'
-import { callOutcome, formatCallDate, formatDuration, latestCallDuration } from '../utils/call-history'
+import { callOutcome, createCallDateFormatter, formatDuration, latestCallDuration } from '../utils/call-history'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import '../styles/call-center.css'
@@ -213,6 +213,8 @@ export default function CallCenter({ request, userId, token, conversations, targ
     setQuery('')
     setSavingMessage('')
   }
+
+  const formatCallDate = createCallDateFormatter()
 
   return (
     <div className={'call-center' + (embedded ? ' is-embedded' : '') + (contactMode ? ' is-contact-panel' : '')}>

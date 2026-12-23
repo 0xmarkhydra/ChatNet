@@ -84,7 +84,7 @@ func TestPrivateChannelTranslationIntegration(t *testing.T) {
 		w.Write([]byte(`{"output_text":"fixture"}`))
 	}))
 	defer provider.Close()
-	s := &server{db: db, redis: rdb, apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}
+	s := &server{db: db, redis: rdb, ai: openAIProvider{apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}}
 	req := func(actor int, status int) string {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/api/translate", strings.NewReader(fmt.Sprintf(`{"messageId":%d,"target":"en"}`, msg))).WithContext(ctx)
@@ -110,7 +110,7 @@ func TestPrivateChannelTranslationIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM message_translations WHERE message_id=$1", msg).Scan(&count); e != nil || count != 0 {
 		t.Fatal("revoked translation persisted", count, e)
 	}
-	if exists, e := rdb.Exists(ctx, s.cacheKey(text, "en")).Result(); e != nil || exists != 0 {
+	if exists, e := rdb.Exists(ctx, s.ai.info().cacheKey(text, "en")).Result(); e != nil || exists != 0 {
 		t.Fatal("private translation cached globally", exists, e)
 	}
 }

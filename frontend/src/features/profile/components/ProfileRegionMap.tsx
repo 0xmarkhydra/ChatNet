@@ -66,7 +66,7 @@ function DestinationCard({mode, code, label, date, selected, onSelect}: {mode:Mo
   const theme=destinationTheme(mode,code)
   const Icon=theme.icon
   const artId=useId()
-  return <button type="button" aria-label={label} aria-pressed={selected} onClick={onSelect} className={cn('relative isolate box-border flex min-h-[86px] min-w-0 items-start gap-2 overflow-hidden rounded-ui-md border border-solid p-3 text-start cursor-pointer transition-[box-shadow,border-color,transform] hover:-translate-y-0.5 hover:shadow-ui-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transform-none',selected?'border-primary ring-1 ring-primary':'border-border-subtle')} style={{backgroundColor:theme.bg}}>
+  return <button type="button" aria-label={label} aria-pressed={selected} onClick={onSelect} className={cn('relative isolate box-border flex min-h-21.5 min-w-0 items-start gap-2 overflow-hidden rounded-ui-md border border-solid p-3 text-start cursor-pointer transition-[box-shadow,border-color,transform] hover:-translate-y-0.5 hover:shadow-ui-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transform-none',selected?'border-primary ring-1 ring-primary':'border-border-subtle')} style={{backgroundColor:theme.bg}}>
     <DestinationArt theme={theme} artId={artId}/>
     <span className="relative grid size-8 shrink-0 place-items-center rounded-ui-sm bg-white/65" style={{color:theme.ink}}><Icon size={18} strokeWidth={1.8} aria-hidden="true"/></span>
     <span className="relative grid min-w-0 flex-1 gap-1 pt-0.5">
@@ -142,7 +142,7 @@ export function regionCenter(path: string): [number, number] | null {
 type ExplorePoint = { code: string; label: string; date: string; center: [number, number] | null }
 export function MapSources({external}:{external:boolean}) {
   const t=useUiTranslation()
-  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 px-0.5 text-[10px] leading-4 text-muted-foreground">
+  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 px-0.5 text-ui-micro leading-4 text-muted-foreground">
     {external&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer" className="text-inherit no-underline hover:underline">OpenFreeMap</a>
     <span aria-hidden="true">·</span>
     <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer" className="text-inherit no-underline hover:underline">© OpenMapTiles</a>
@@ -207,7 +207,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
         if (!point.center) return []
         const button = document.createElement('button')
         button.type = 'button'
-        button.className = cn('grid place-items-center rounded-full border-2 border-solid border-white bg-primary text-primary-foreground shadow-ui-md cursor-pointer font-semibold', compact ? 'size-6 text-[9px]' : 'size-10',point.code===selected && 'ring-2 ring-primary/40')
+        button.className = 'text-primary-foreground ' + cn('grid place-items-center rounded-full border-2 border-solid border-white bg-primary shadow-ui-md cursor-pointer font-semibold', compact ? 'size-6 text-map-marker' : 'size-10',point.code===selected && 'ring-2 ring-primary/40')
         button.textContent = '●'
         button.title = point.label
         button.setAttribute('aria-label', point.label)
@@ -224,7 +224,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
     if (point?.center) mapRef.current?.easeTo({center:point.center, zoom: compact ? (mode === 'vietnam' ? 5.5 : 2.5) : (mode === 'vietnam' ? 7 : 4), duration:400})
   }, [ready, selected, pointKey, mode, compact])
   return <div className="grid min-w-0 content-start gap-1"><div className="relative min-w-0 overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-muted">
-    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (tall ? "h-[420px] lg:h-[540px]" : overview ? "aspect-[2.05] min-h-[260px] max-h-[410px]" : "h-[320px] sm:h-[390px]") : "h-[min(57dvh,540px)] min-h-[300px]")} />
+    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (tall ? "h-105 lg:h-135" : overview ? "aspect-[2.05] min-h-65 max-h-102.5" : "h-80 sm:h-97.5") : "h-[min(57dvh,540px)] min-h-75")} />
 
     {(!ready||failed)&&<div className="absolute inset-0 overflow-hidden">{fallback}</div>}{failed&&<div className="absolute bottom-11 start-3 z-10"><Button size="sm" variant="secondary" onClick={()=>setAttempt(v=>v+1)}>{t('common.retry')}</Button></div>}
     {toolbar}
@@ -255,16 +255,17 @@ export default function ProfileRegionMap({ data, catalog, layout }: { data: Trav
   const date = selectedDate && !Number.isNaN(selectedDate.getTime()) ? formatUiDate(selectedDate, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : null
   if (visits == null) return <p className="m-0 rounded-ui-lg bg-muted p-ui-4 text-ui-body text-muted-foreground">{t('profile.travelMapUnavailable')}</p>
 
-  const modes = <div className="inline-grid box-border grid-cols-2 items-stretch gap-0.5 rounded-full border border-solid border-border-subtle bg-card p-[3px] shadow-ui-sm" role="group" aria-label={t('profile.footprint')}>
-    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-3 py-0 text-[12px] font-semibold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
+  // Keep this font-size token outside cn, which would merge it with the text color.
+  const modes = <div className="inline-grid box-border grid-cols-2 items-stretch gap-0.5 rounded-full border border-solid border-border-subtle bg-card p-0.75 shadow-ui-sm" role="group" aria-label={t('profile.footprint')}>
+    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={'text-ui-caption ' + cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-3 py-0 font-semibold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
   </div>
   const box = (active === 'vietnam' ? boundaries.vietnamViewBox : '0 0 360 180').split(' ').map(Number)
   const [x, y, w, h] = box
   const view = [x + w / 2 - w / (2 * zoom), y + h / 2 - h / (2 * zoom), w / zoom, h / zoom].join(' ')
-  const map = (expanded: boolean, controls?: ReactNode, hideControls = false) => <div className="relative isolate h-full overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-[#dceef4]">
+  const map = (expanded: boolean, controls?: ReactNode, hideControls = false) => <div className="relative isolate h-full overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-map-water">
     <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,#eaf8f8,transparent_78%)]" aria-hidden="true" />
-    <svg role="img" aria-label={t('profile.footprint')} viewBox={view} className={cn('relative box-border block w-full px-8 py-14 sm:px-12', expanded ? 'h-[min(57dvh,540px)] min-h-[300px]' : layout==='overview' ? 'h-full min-h-[260px] py-8' : layout==='places' ? 'h-[420px] lg:h-[540px]' : active === 'vietnam' ? 'h-[390px] sm:h-[440px]' : 'h-[270px] sm:h-[360px]')}>
-      {boundaries[active].map(({ code, path }) => <path key={code} d={path} fillRule="evenodd" vectorEffect="non-scaling-stroke" data-geography-code={code} data-visited={visited.has(code) ? 'true' : 'false'} className={cn('stroke-card stroke-1', visited.has(code) ? 'cursor-pointer fill-[#168c79] hover:fill-[#0e7363]' : 'fill-[#c7dfbe] hover:fill-[#afd0a4]', selected === code && visited.has(code) && 'stroke-foreground stroke-2')} onClick={visited.has(code) ? () => setSelected(code) : undefined}>
+    <svg role="img" aria-label={t('profile.footprint')} viewBox={view} className={cn('relative box-border block w-full px-8 py-14 sm:px-12', expanded ? 'h-[min(57dvh,540px)] min-h-75' : layout==='overview' ? 'h-full min-h-65 py-8' : layout==='places' ? 'h-105 lg:h-135' : active === 'vietnam' ? 'h-97.5 sm:h-110' : 'h-67.5 sm:h-90')}>
+      {boundaries[active].map(({ code, path }) => <path key={code} d={path} fillRule="evenodd" vectorEffect="non-scaling-stroke" data-geography-code={code} data-visited={visited.has(code) ? 'true' : 'false'} className={cn('stroke-card stroke-1', visited.has(code) ? 'cursor-pointer fill-map-visited hover:fill-map-visited-hover' : 'fill-map-land hover:fill-map-land-hover', selected === code && visited.has(code) && 'stroke-foreground stroke-2')} onClick={visited.has(code) ? () => setSelected(code) : undefined}>
         <title>{label(code)}</title>
       </path>)}
     </svg>
@@ -277,11 +278,11 @@ export default function ProfileRegionMap({ data, catalog, layout }: { data: Trav
     <div className="absolute left-3 bottom-3 right-3">{legend}</div>
   </div>
   const legend = <div className="flex flex-wrap items-center gap-x-ui-4 gap-y-ui-2 text-ui-label text-muted-foreground">
-    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-[#168c79]" aria-hidden="true" />{t('profile.travelMapVisited')}</span>
-    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-[#c7dfbe]" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
+    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-map-visited" aria-hidden="true" />{t('profile.travelMapVisited')}</span>
+    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-map-land" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
   </div>
   const visitDetails = <>
-    {layout==='places'&&visits.length>0?<div className="grid content-start gap-3"><h3 className="m-0 text-ui-subtitle font-semibold">{t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} · {formatUiNumber(visits.length,locale)}</h3><div className="grid content-start gap-2 lg:max-h-[480px] lg:overflow-y-auto">{visits.map(item=>{const d=new Date(item.firstVisitedAt);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={Number.isNaN(d.getTime())?null:formatUiDate(d,locale,{dateStyle:'medium',timeZone:'UTC'})} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}</div></div>:layout!=='overview'&&visits.length > 0 && <DestinationTray mode={active} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>
+    {layout==='places'&&visits.length>0?<div className="grid content-start gap-3"><h3 className="m-0 text-ui-subtitle font-semibold">{t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} · {formatUiNumber(visits.length,locale)}</h3><div className="grid content-start gap-2 lg:max-h-120 lg:overflow-y-auto">{visits.map(item=>{const d=new Date(item.firstVisitedAt);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={Number.isNaN(d.getTime())?null:formatUiDate(d,locale,{dateStyle:'medium',timeZone:'UTC'})} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}</div></div>:layout!=='overview'&&visits.length > 0 && <DestinationTray mode={active} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>
       {visits.map(item => {const d=new Date(item.firstVisitedAt); const month=Number.isNaN(d.getTime())?null:new Intl.DateTimeFormat(locale,{month:'2-digit',year:'numeric',timeZone:'UTC'}).format(d);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={month} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}
     </DestinationTray>}
     {selectedVisit && <p role="status" className="m-0 rounded-ui-md bg-accent p-ui-3 text-ui-body"><strong>{label(selectedVisit.code)}</strong>{date && <> · {t('profile.travelFirstRecorded', { date })}</>}</p>}

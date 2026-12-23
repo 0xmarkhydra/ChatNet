@@ -165,6 +165,78 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 		assertCount("posts", "id", first, 1)
 	})
 
+	t.Run("destination normalization preserves receipt fingerprint", func(t *testing.T) {
+		const key = "normalized_post_0123456789abcdef"
+		location := testLocationJSON(5, time.Now())
+		body := fmt.Sprintf(`{"content":"  fixture caption  ","topic":" #Local   Walk ","publishLocation":%s}`, location)
+		first := create(srv.create, "/api/posts", key, body, "", http.StatusCreated)
+		var normalized post
+		if err := json.Unmarshal(first, &normalized); err != nil {
+			t.Fatal(err)
+		}
+		if normalized.Content != "fixture caption" || normalized.Visibility != "public" ||
+			normalized.Topic != "Local Walk" || normalized.TopicKey != "local walk" ||
+			len(normalized.Topics) != 1 || normalized.Topics[0] != "Local Walk" {
+			t.Fatalf("unexpected normalized post: %s", first)
+		}
+		reordered := fmt.Sprintf(`{"publishLocation":%s,"topic":" #Local   Walk ","content":"  fixture caption  "}`, location)
+		if id := getID(create(srv.create, "/api/posts", key, reordered, "", http.StatusCreated)); id != getID(first) {
+			t.Fatalf("reordered JSON replay returned a different post: %d", id)
+		}
+		trimmed := strings.Replace(body, "  fixture caption  ", "fixture caption", 1)
+		create(srv.create, "/api/posts", key, trimmed, "", http.StatusConflict)
+
+		emptyTopics := create(srv.create, "/api/posts", "",
+			`{"content":"topic omitted","visibility":"private","topic":"Ignored","topics":[]}`, "", http.StatusCreated)
+		var private post
+		if err := json.Unmarshal(emptyTopics, &private); err != nil {
+			t.Fatal(err)
+		}
+		if private.Visibility != "private" || private.Topic != "" || len(private.Topics) != 0 {
+			t.Fatalf("explicit empty topics unexpectedly used legacy topic: %s", emptyTopics)
+		}
+	})
+
+	t.Run("destination validation preserves error order", func(t *testing.T) {
+		for _, tc := range []struct{ body, want string }{
+			{`{"content":"valid","topics":["walk"],"communityId":0,"visibility":"bogus"}`, "invalid topics: maximum 5 topics, 80 characters each"},
+			{`{"content":"valid","topic":"walk","visibility":"private","background":"bogus"}`, "invalid post visibility or background"},
+			{`{"content":"valid","topic":"walk","visibility":"private"}`, "topic posts must be public"},
+			{`{"content":"valid","communityId":0}`, "invalid community id"},
+		} {
+			response := create(srv.create, "/api/posts", "", tc.body, "", http.StatusBadRequest)
+			var problem struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(response, &problem); err != nil || problem.Error != tc.want {
+				t.Fatalf("destination validation = %s (%v), want %q for %s", response, err, tc.want, tc.body)
+			}
+		}
+	})
+
+	t.Run("failed travel link rolls back post and receipt", func(t *testing.T) {
+		const key = "travel_rollback_0123456789abcdef"
+		const content = "recap rollback fixture"
+		create(srv.create, "/api/posts", key,
+			`{"content":"recap rollback fixture","visibility":"private","travelTripId":"10000000-0000-4000-8000-000000000001"}`,
+			"", http.StatusNotFound)
+		var posts, receipts int
+		if err := db.QueryRow(ctx, `SELECT
+			(SELECT COUNT(*) FROM posts WHERE user_id=$1 AND content=$2),
+			(SELECT COUNT(*) FROM feed_create_receipts WHERE user_id=$1 AND operation='post' AND idempotency_key=$3)`,
+			userID, content, key).Scan(&posts, &receipts); err != nil || posts != 0 || receipts != 0 {
+			t.Fatalf("rollback left state: posts=%d receipts=%d err=%v", posts, receipts, err)
+		}
+		retry := `{"content":"recap rollback fixture","visibility":"private"}`
+		id := getID(create(srv.create, "/api/posts", key, retry, "", http.StatusCreated))
+		var receiptID int64
+		if err := db.QueryRow(ctx, "SELECT resource_id FROM feed_create_receipts WHERE user_id=$1 AND operation='post' AND idempotency_key=$2",
+			userID, key).Scan(&receiptID); err != nil || receiptID != id {
+			t.Fatalf("committed retry receipt: resource_id=%d want=%d err=%v", receiptID, id, err)
+		}
+		assertCount("posts", "id", id, 1)
+	})
+
 	t.Run("concurrent HTTP post retries create one resource", func(t *testing.T) {
 		const key = "concurrent_post_0123456789abcdef"
 		const payload = `{"content":"concurrent idempotent POST","visibility":"private"}`

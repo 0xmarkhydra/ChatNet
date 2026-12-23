@@ -1023,7 +1023,7 @@ extension _TripListViews on _TravelListState {
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 36),
                                   textStyle: const TextStyle(
-                                    fontFamily: 'Be Vietnam Pro',
+                                    fontFamily: kSovoFontFamily,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -1065,7 +1065,7 @@ class _TripFooter extends StatelessWidget {
       minimumSize: const Size.fromHeight(48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       textStyle: const TextStyle(
-        fontFamily: 'Be Vietnam Pro',
+        fontFamily: kSovoFontFamily,
         fontSize: 15,
         fontWeight: FontWeight.w700,
       ),

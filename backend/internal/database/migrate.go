@@ -302,6 +302,9 @@ var socialEventNotificationsSQL string
 //go:embed migrations/097_market_product_reports.sql
 var marketProductReportsSQL string
 
+//go:embed migrations/098_account_security_history.sql
+var accountSecurityHistorySQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -607,6 +610,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, marketProductReportsSQL); err != nil {
 		return fmt.Errorf("migration 097 market product reports: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountSecurityHistorySQL); err != nil {
+		return fmt.Errorf("migration 098 account security history: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)

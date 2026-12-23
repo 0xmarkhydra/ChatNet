@@ -11,7 +11,10 @@ const formatUnread = count => count > 99 ? '99+' : count > 0 ? String(count) : '
 
 function createWindowLifecycle(getWindow, showWindow) {
   const file = join(app.getPath('userData'), 'settings', 'window.json')
-  const areas = () => [screen.getPrimaryDisplay(), ...screen.getAllDisplays().filter((d) => d.id !== screen.getPrimaryDisplay().id)].map((d) => d.workArea)
+  const areas = () => {
+    const primary = screen.getPrimaryDisplay()
+    return [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea)
+  }
   let state = readWindowState(file, areas())
   let tray
   let timer

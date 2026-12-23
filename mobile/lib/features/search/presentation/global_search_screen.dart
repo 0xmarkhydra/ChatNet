@@ -1,7 +1,9 @@
+import '../../../core/utils/post_extras.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
@@ -357,7 +359,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: const TextStyle(
-        fontFamily: 'Be Vietnam Pro',
+        fontFamily: kSovoFontFamily,
         fontSize: 12,
         fontWeight: FontWeight.w700,
       ),
@@ -429,7 +431,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       LucideIcons.newspaper,
       color: SovoTileColors.blue,
     ),
-    title: p.content.replaceAll('\n', ' '),
+    title: postPreviewText(p.content).replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
       Navigator.of(context).pop();

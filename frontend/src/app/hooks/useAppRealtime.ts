@@ -10,6 +10,7 @@ import { canMarkConversationRead } from '../../features/chat/utils/conversationR
 import { clearPendingSend, loadPendingSend } from '../../features/chat/lib/chatPersistence'
 import type { Message, MessageDraft } from '../../features/chat/types'
 import { parseRealtimeEvent } from './parseRealtimeEvent'
+import { dispatchFeedRealtimeUpdate } from '../../features/feed'
 import type { IncomingMessageSound } from '../../features/notifications/lib/incomingSound'
 import type { AppDataContext } from '../../shared/types/api'
 import type { Tab } from '../../shared/types/navigation'
@@ -242,10 +243,7 @@ export function useAppRealtime({
         }
         return
       }
-      if (update.type === 'feed.notification.updated') {
-        window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
-        return
-      }
+      if (dispatchFeedRealtimeUpdate(update.type, window)) return
       if (update.type === 'group.activity') {
         window.dispatchEvent(new CustomEvent('chatnet:group-activity', { detail: update.conversationId }))
         return

@@ -1,11 +1,11 @@
 ---
 document_id: MOB-ARC-001
 title: ChatNet Flutter Client
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Mobile Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -50,7 +50,7 @@ The API client reads compile-time values:
 
 The API URL must use HTTPS except for approved local development hosts. The client uses Flutter Secure Storage for the saved session and the HTTP package for requests.
 
-[README Flutter cũ](../../mobile/README.md) còn dùng `SocCO_API_BASE_URL`. Scope này không sửa file ngoài docs và README gốc. Cách chạy theo [api.dart](../../mobile/lib/api.dart) dùng `API_URL` và `WEB_URL`. Ví dụ khi backend local thực sự sẵn sàng trên cổng 8080: `flutter run -d chrome --dart-define=API_URL=http://localhost:8080`.
+[README Flutter cũ](../../mobile/README.md) còn dùng `SocCO_API_BASE_URL`. Scope này không sửa file ngoài `docs/`. Cách chạy theo [api.dart](../../mobile/lib/api.dart) dùng `API_URL` và `WEB_URL`. Ví dụ khi backend local thực sự sẵn sàng trên cổng 8080: `flutter run -d chrome --dart-define=API_URL=http://localhost:8080`.
 
 ## 4. Dependencies
 
@@ -75,8 +75,13 @@ The API define must match the current API_URL source contract. Platform-specific
 
 ## 7. Verification status
 
-The current source inventory includes mobile/test/widget_test.dart. No Flutter test or release build was executed as part of this documentation task.
+The current inventory includes [contacts and invitation behavior](../../mobile/test/contacts_screen_parity_test.dart), [message screen behavior](../../mobile/test/message_screen_parity_test.dart), and [Story reply handling](../../mobile/test/story_reply_reference_test.dart). No Flutter test or release build was executed as part of this documentation task.
+
+### Current feature evidence
+
+[Contacts and invitations](../../mobile/lib/contacts_screen.dart) show online friends and refresh friend presence; invitation actions update optimistically with per-person rollback. [Chat](../../mobile/lib/chat_screen.dart) implements message actions and renders Story reply references. [Story creation](../../mobile/lib/feed_story_create_sheet.dart) and media viewing are separate features from Web editor parity. No device or release acceptance is implied.
 
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

@@ -181,7 +181,11 @@ export default function ReactionParticipantsDialog({
           {error && <p className="reaction-users-message reaction-users-error" role="alert">{trUi(error)}</p>}
           {loading && <p className="reaction-users-message">{trUi("common.ui.reactionLoading")}</p>}
           {!loading && (hasMore || Boolean(error)) && (
-            <button type="button" className="reaction-users-more" onClick={() => void loadPage(users.length)}>
+            <button type="button" className="reaction-users-more" onClick={event => {
+              // Loading removes this button. Keep focus in the dialog if it was active.
+              if (document.activeElement === event.currentTarget) closeRef.current?.focus()
+              void loadPage(users.length)
+            }}>
               {error ? trUi("common.retry") : trUi("common.seeMore")}
             </button>
           )}

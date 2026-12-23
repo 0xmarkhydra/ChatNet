@@ -23,12 +23,12 @@ func TestGroupReminderOffsets(t *testing.T) {
 	future := time.Now().Add(48 * time.Hour)
 	for _, offset := range []int{-1, 0, 10, 30, 60, 1440, 1439} {
 		a := newGroupActivity{Kind: "reminder", ScheduledAt: &future, RemindBeforeMinutes: offset}
-		if validGroupActivity(&a) != slices.Contains([]int{0, 10, 30, 60, 1440}, offset) {
+		if validGroupActivity(&a, time.Now) != slices.Contains([]int{0, 10, 30, 60, 1440}, offset) {
 			t.Fatalf("offset %d", offset)
 		}
 	}
 	a := newGroupActivity{Kind: "note", Body: "note", RemindBeforeMinutes: 10}
-	if validGroupActivity(&a) {
+	if validGroupActivity(&a, time.Now) {
 		t.Fatal("offset allowed on note")
 	}
 }

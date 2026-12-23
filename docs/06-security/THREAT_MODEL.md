@@ -1,11 +1,11 @@
 ---
 document_id: SEC-THREAT-001
 title: ChatNet Threat Model
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Security Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: OWASP ASVS 5.0.0
 ---
 
@@ -91,6 +91,11 @@ P1:
 
 No independent penetration test, formal cryptographic review, production data-flow assessment, backup restore exercise or complete cross-service authorization audit was executed in this documentation task. These items remain open until evidence is attached.
 
+## Travel data review boundary
+
+Travel Passport adds location inference and audiences for trip data to the privacy review. The [summary](../../backend/cmd/feed/travel_passport.go) and [trips listing](../../backend/cmd/feed/travel_routes.go) enforce authenticated visibility and block checks; verify owner, non-owner, blocked, unshared and deleted-data cases separately. Treat any host/proxy retention of sensitive response or request metadata as a deployment question. The [privacy integration tests](../../backend/cmd/feed/travel_privacy_integration_test.go) are source evidence, not a test run in this update.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

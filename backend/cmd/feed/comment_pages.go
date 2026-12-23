@@ -167,6 +167,11 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot load comments")
 		return
 	}
+	finishCommentPage(&page, limit, root, engagement)
+	httpx.JSON(w, 200, page)
+}
+
+func finishCommentPage(page *commentPage, limit int, root int64, engagement bool) {
 	if len(page.Items) > limit {
 		page.Items = page.Items[:limit]
 		page.HasMore = true
@@ -179,7 +184,6 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	httpx.JSON(w, 200, page)
 }
 
 // Preview data is bounded independently of the total visible comment count.

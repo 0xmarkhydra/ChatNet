@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"chatnet/internal/mediax"
 )
 
 func TestChatMediaTicketsAreScopedAndExpire(t *testing.T) {
@@ -65,5 +67,29 @@ func TestOrphanCleanupRetention(t *testing.T) {
 	}
 	if eligibleChatOrphan(now.Add(time.Hour), now) {
 		t.Fatal("future timestamp accepted")
+	}
+}
+
+func TestSignChatAttachmentsClearsUnpersistedURLs(t *testing.T) {
+	t.Setenv("MEDIA_PUBLIC_ORIGIN", "https://media.example.invalid")
+	s := &server{jwtSecret: "test-only-media-signing-key"}
+	s.signChatAttachments(nil, 12)
+	m := &message{Attachments: []mediax.Attachment{
+		{URL: "placeholder"},
+		{ID: -1, URL: "placeholder"},
+		{ID: 48, URL: "placeholder"},
+	}}
+	s.signChatAttachments(m, 12)
+	for _, i := range []int{0, 1} {
+		if m.Attachments[i].URL != "" {
+			t.Fatalf("unpersisted attachment at index %d retained a URL", i)
+		}
+	}
+	got, err := url.Parse(m.Attachments[2].URL)
+	if err != nil || got.Host != "media.example.invalid" || got.Path != "/api/media/chat/48" {
+		t.Fatalf("expected a new ticket for the persisted attachment, got %q (%v)", m.Attachments[2].URL, err)
+	}
+	if viewer, ok := s.verifyMediaTicket(48, got.Query()); !ok || viewer != 12 {
+		t.Fatalf("ticket verified for viewer %d, success %t", viewer, ok)
 	}
 }

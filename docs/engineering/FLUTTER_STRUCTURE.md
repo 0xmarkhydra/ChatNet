@@ -127,3 +127,4 @@ Bảng này là gợi ý. Khi chuyển một file, kiểm tra lại import thự
 
 - Tài liệu viết ngày 2026-12-01 từ phân tích tĩnh `mobile/lib`. Chưa kiểm chứng bằng build.
 - Cấu trúc này là đích. Không coi là mô tả code hiện tại.
+- 2026-12-19: `chat_screen.dart` đã tách phần logic thành các mixin theo trách nhiệm trong `lib/features/chat/presentation/screens/chat_screen_*.dart` (khai báo `part`). Mọi mixin `on _ChatScreenBase`; `chat_screen_base.dart` liệt kê các thành viên dùng chung giữa các mixin. Phần dựng UI còn icon `Icons.*` và chuỗi chưa dịch vẫn nằm trong `chat_screen.dart`; chuyển chúng sau khi đã đổi sang `AppIcon` và i18n, để không tạo vi phạm mới.

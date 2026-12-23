@@ -244,29 +244,12 @@ func (s *server) toggleSave(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "post not found")
 		return
 	}
-	tx, err := s.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, 500, "cannot save")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	if err = lockSavedCollections(r.Context(), tx, c.UserID); err != nil {
-		httpx.Error(w, 503, "cannot update saved")
-		return
-	}
-	tag, err := tx.Exec(r.Context(), `DELETE FROM saved_posts WHERE post_id=$1 AND user_id=$2`, id, c.UserID)
-	if err != nil {
-		httpx.Error(w, 500, "cannot update saved")
-		return
-	}
-	if tag.RowsAffected() == 0 {
-		if _, err = tx.Exec(r.Context(), `INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, c.UserID); err != nil {
-			httpx.Error(w, 500, "cannot save")
+	if err := s.engagement().toggleSave(r.Context(), id, c.UserID); err != nil {
+		if errors.Is(err, errSavedLock) {
+			httpx.Error(w, 503, "cannot update saved")
 			return
 		}
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, 500, "cannot commit")
+		httpx.Error(w, 500, "cannot save")
 		return
 	}
 	s.respondPost(w, r, id, c.UserID, 200)
@@ -281,24 +264,7 @@ func (s *server) changeCommentLike(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	var visible bool
-	err := s.db.QueryRow(r.Context(), `
-		WITH visible_comment AS MATERIALIZED (
-			SELECT c.id FROM comments c JOIN posts p ON p.id=c.post_id
-			WHERE p.id=$1 AND c.id=$3 AND c.moderation_removed_at IS NULL AND `+feedAccessSQL+`
-			AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
-				(b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		), added AS (
-			INSERT INTO comment_likes (comment_id, user_id)
-			SELECT id,$2 FROM visible_comment WHERE $4::boolean
-			ON CONFLICT (comment_id, user_id) DO NOTHING
-			RETURNING 1
-		), removed AS (
-			DELETE FROM comment_likes l USING visible_comment c
-			WHERE l.comment_id=c.id AND l.user_id=$2 AND NOT $4::boolean
-			RETURNING 1
-		)
-		SELECT EXISTS (SELECT 1 FROM visible_comment)`, postID, claims.UserID, commentID, r.Method == http.MethodPut).Scan(&visible)
+	visible, err := s.engagement().setCommentLike(r.Context(), postID, commentID, claims.UserID, r.Method == http.MethodPut)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot update comment like")
 		return
@@ -332,16 +298,12 @@ func (s *server) editComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid comment")
 		return
 	}
-	tag, err := s.db.Exec(r.Context(), `UPDATE comments c SET content=$1,updated_at=NOW()
- WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2 AND c.moderation_removed_at IS NULL
- AND ($1 <> '' OR jsonb_array_length(c.attachments) > 0)
- AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, b.Content, c.UserID, id, cid)
+	edited, err := s.engagement().editComment(r.Context(), id, cid, c.UserID, b.Content)
 	if err != nil {
 		httpx.Error(w, 500, "cannot edit comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if !edited {
 		httpx.Error(w, 404, "comment not found")
 		return
 	}
@@ -357,14 +319,12 @@ func (s *server) deleteComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := authx.ClaimsFromContext(r.Context())
-	tag, err := s.db.Exec(r.Context(), `DELETE FROM comments c WHERE c.id=$1 AND c.post_id=$3 AND c.user_id=$2
- AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, cid, c.UserID, id)
+	deleted, err := s.engagement().deleteComment(r.Context(), id, cid, c.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot delete comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if !deleted {
 		httpx.Error(w, 404, "comment not found")
 		return
 	}
@@ -392,15 +352,12 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid report")
 		return
 	}
-	var allowed bool
-	var err error
-	switch b.TargetType {
-	case "product":
+	if b.TargetType == "product" {
 		s.reportMarketProduct(w, r, c.UserID, b.TargetID, b.Reason)
 		return
-	case "community":
-		var result string
-		err = s.db.QueryRow(r.Context(), "SELECT report_chat_group($1,$2,$3,'')", c.UserID, b.TargetID, b.Reason).Scan(&result)
+	}
+	if b.TargetType == "community" {
+		result, err := s.engagement().reportGroup(r.Context(), c.UserID, b.TargetID, b.Reason)
 		if err != nil {
 			httpx.Error(w, 503, "cannot report group")
 			return
@@ -414,14 +371,13 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 404, "content not found")
 		}
 		return
-	case "post":
+	}
+	var allowed bool
+	var err error
+	if b.TargetType == "post" {
 		allowed = s.canReadPost(r.Context(), b.TargetID, c.UserID)
-	case "comment":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND c.moderation_removed_at IS NULL AND `+feedAccessSQL+` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id)))`, b.TargetID, c.UserID).Scan(&allowed)
-	case "story":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stories st WHERE id=$1 AND moderation_removed_at IS NULL AND expires_at>NOW() AND story_viewer_allowed(st.user_id,$2))`, b.TargetID, c.UserID).Scan(&allowed)
-	case "place_review":
-		err = s.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM place_reviews v WHERE v.id=$1 AND "+placeReviewAccessSQL+")", b.TargetID, c.UserID).Scan(&allowed)
+	} else {
+		allowed, err = s.engagement().canReport(r.Context(), b.TargetType, b.TargetID, c.UserID)
 	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot check report")
@@ -431,8 +387,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "content not found")
 		return
 	}
-	_, err = s.db.Exec(r.Context(), `INSERT INTO feed_reports(reporter_id,target_type,target_id,reason) VALUES($1,$2,$3,$4) ON CONFLICT(reporter_id,target_type,target_id) DO UPDATE SET reason=EXCLUDED.reason,status='pending',created_at=NOW()`, c.UserID, b.TargetType, b.TargetID, b.Reason)
-	if err != nil {
+	if err := s.engagement().saveReport(r.Context(), c.UserID, b.TargetType, b.TargetID, b.Reason); err != nil {
 		httpx.Error(w, 500, "cannot save report")
 		return
 	}

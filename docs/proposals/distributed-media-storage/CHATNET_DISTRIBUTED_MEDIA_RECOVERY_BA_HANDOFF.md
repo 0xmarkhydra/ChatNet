@@ -1,4 +1,4 @@
-# CHATNET / SOCO — BA HANDOFF A–Z: Distributed Media Storage & Paid Re-access
+# CHATNET / SOVO — BA HANDOFF A–Z: Distributed Media Storage & Paid Re-access
 
 **Ngày lập:** 16/11/2026  
 **Phiên bản:** 1.0 — DRAFT FOR TEAM REVIEW  

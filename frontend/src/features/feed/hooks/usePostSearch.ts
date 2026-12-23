@@ -12,6 +12,8 @@ const foldVietnamese = (value: string) => value.toLocaleLowerCase('vi-VN')
 type SearchState = {
   key: string;
   posts: Post[];
+  // The transport cursor follows server pages, not locally edited results.
+  before: number | null;
   loading: boolean;
   loadingMore: boolean;
   hasMore: boolean;
@@ -21,6 +23,7 @@ type SearchState = {
 const emptyState: SearchState = {
   key: "",
   posts: [],
+  before: null,
   loading: false,
   loadingMore: false,
   hasMore: false,
@@ -106,6 +109,7 @@ export function usePostSearch({
         const result = {
           key,
           posts,
+          before: posts[posts.length - 1]?.id ?? null,
           loading: false,
           loadingMore: false,
           hasMore: posts.length === SEARCH_PAGE_SIZE,
@@ -147,7 +151,7 @@ export function usePostSearch({
       (current.error && !retryOnError)
     )
       return;
-    const before = current.posts[current.posts.length - 1]?.id;
+    const before = current.before;
     if (!before) return;
     pagingBusy.current = true;
     const abort = new AbortController();
@@ -166,6 +170,7 @@ export function usePostSearch({
       const append = (previous: SearchState): SearchState => {
         const existing = new Set(previous.posts.map(post => post.id));
         return { ...previous, posts: [...previous.posts, ...posts.filter(post => !existing.has(post.id))],
+          before: posts[posts.length - 1]?.id ?? null,
           hasMore: posts.length === SEARCH_PAGE_SIZE, loadingMore: false, error: "" };
       };
       setState(previous => previous.key === key ? append(previous) : previous);
@@ -226,7 +231,7 @@ export function usePostSearch({
     error: current.error,
     loadMore,
     retry: () => {
-      if (state.key === key && state.posts.length > 0 && state.error) void loadMore(true)
+      if (state.key === key && state.before !== null && state.error) void loadMore(true)
       else {
         setCache(previous => { const next = { ...previous }; delete next[key]; return next; });
         setRetryNumber(previous => previous + 1);

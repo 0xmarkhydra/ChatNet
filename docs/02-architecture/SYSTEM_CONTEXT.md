@@ -1,11 +1,11 @@
 ---
 document_id: ARC-CTX-001
 title: ChatNet System Context
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: System Architecture
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: ISO/IEC/IEEE 42010:2022
 ---
 
@@ -92,6 +92,11 @@ Distributed peer storage, paid media recovery, Point/Coin ledger operations and 
 - [Data architecture](DATA_ARCHITECTURE.md)
 - [Security overview](../06-security/SECURITY_OVERVIEW.md)
 
+## Baseline extension: travel and friend presence
+
+The authenticated browser or app communicates with ChatNet, not with a newly deployed travel service: the [Gateway](../../backend/cmd/gateway/main.go) routes Feed traffic and [Feed](../../backend/cmd/feed/travel_routes.go) owns Travel Passport and owner updates. [Chat presence notifications](../../backend/cmd/chat/presence.go) invalidate client contact state through the existing realtime boundary; consent and access checks remain backend responsibilities. Neither flow demonstrates deployment or external provider availability.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

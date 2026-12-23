@@ -20,10 +20,176 @@ import (
 	"chatnet/internal/mailer"
 	"chatnet/internal/objectstore"
 	"chatnet/internal/ratelimit"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 )
+
+func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var ids [2]int64
+	var trip [2]string
+	var refs [2]string
+	marks := [2]string{"owner-zero-fixture", "owner-one-fixture"}
+	for i := range ids {
+		name := fmt.Sprintf("expanded_export_%d_%d", time.Now().UnixNano(), i)
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name,bio) VALUES($1,$2,'!',$2,$3) RETURNING id", name+"@example.invalid", name, marks[i]).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		trip[i] = uuid.NewString()
+		exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,$3,$3,'2026-12-24','2026-12-27')", ids[i], trip[i], marks[i])
+		refs[i] = fmt.Sprintf("s3://fixture/chatnet/travel-document/%d/ticket.pdf", ids[i])
+	}
+	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE buyer_id=ANY($1::bigint[]) OR seller_id=ANY($1::bigint[])", ids[:])
+	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')", ids[0], ids[1])
+	for i, id := range ids {
+		var post, order int64
+		if err = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'private') RETURNING id", id, marks[i]).Scan(&post); err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO comments(user_id,post_id,content) VALUES($1,$2,$3)", id, post, marks[i])
+		exec("INSERT INTO stories(user_id,kind,text_content,text_background) VALUES($1,'text',$2,'berry')", id, marks[i])
+		exec("INSERT INTO travel_packing_items(trip_owner_id,trip_id,user_id,id,name,position) VALUES($1,$2::uuid,$3,$4::uuid,$5,0)", ids[0], trip[0], id, uuid.NewString(), marks[i])
+		exec(`INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,storage_ref,file_name,content_type,size_bytes)
+ VALUES($1,$2::uuid,$3::uuid,$4,'ticket',$5,'secret-booking-fixture',$6,$5||'.pdf','application/pdf',10)`, ids[0], trip[0], uuid.NewString(), id, marks[i], refs[i])
+		exec("INSERT INTO trusted_contacts(owner_id,contact_id,friend_low,friend_high,requested_safety,requested_location) VALUES($1,$2,$3,$4,TRUE,FALSE)", id, ids[1-i], ids[0], ids[1])
+		exec("INSERT INTO saved_places(user_id,place_id) VALUES($1,$2)", id, []string{"vn-01", "vn-04"}[i])
+		exec("INSERT INTO saved_custom_places(user_id,place_key,name,address,note,lat,lng) VALUES($1,$2,$2,$2,$2,10.5,20.5)", id, marks[i])
+		exec("INSERT INTO market_products(seller_id,title,description,price_amount,price_unit,stock,status) VALUES($1,$2::text,$2::text,100,'VND',3,'published')", id, marks[i])
+		if err = db.QueryRow(ctx, "INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,status) VALUES($1,$2,$3,100,'VND','received') RETURNING id", id, ids[1-i], marks[i]).Scan(&order); err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO market_order_reviews(order_id,rating,comment) VALUES($1,5,$2)", order, marks[i])
+		exec("INSERT INTO place_reviews(place_id,user_id,rating,comment) VALUES('vn-01',$1,5,$2)", id, marks[i])
+		var event int64
+		if err = db.QueryRow(ctx, "INSERT INTO social_events(creator_id,title,description,location,starts_at) VALUES($1,$2,$2,$2,NOW()+INTERVAL '1 day') RETURNING id", id, marks[i]).Scan(&event); err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", event, id)
+		exec("INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2)", id, ids[1-i])
+		exec("INSERT INTO translation_history(user_id,id,source_text,target_language,translated_text) VALUES($1,$2::uuid,$3,'en',$3)", id, uuid.NewString(), marks[i])
+		exec("INSERT INTO translation_history_settings(user_id,enabled) VALUES($1,TRUE)", id)
+		exec("INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint) VALUES($1,'login',$2,'fixture','192.0.2.0/24')", id, marks[i])
+		exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position,updated_by) VALUES($1,$2::uuid,$3::uuid,'2026-12-24',$4,'vn-01',0,$1)", id, trip[i], uuid.NewString(), marks[i])
+	}
+	// A shared trip stage last edited by the other account must not export that note or place.
+	exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position,updated_by) VALUES($1,$2::uuid,$3::uuid,'2026-12-25',$4,'vn-04',1,$5)", ids[0], trip[0], uuid.NewString(), marks[1]+"-private-stage", ids[1])
+	exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position,updated_at) VALUES($1,$2::uuid,$3::uuid,'2026-12-26',$4,'vn-04',2,NOW())", ids[0], trip[0], uuid.NewString(), marks[1]+"-deleted-editor-stage")
+	object := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for i, id := range ids {
+			if r.Method == "GET" && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/travel-document/%d/ticket.pdf", id)) {
+				w.Write([]byte(marks[i] + "-file"))
+				return
+			}
+		}
+		t.Error("unexpected object fetch", r.URL.Path)
+		w.WriteHeader(404)
+	}))
+	defer object.Close()
+	for key, val := range map[string]string{"S3_ENDPOINT": object.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
+		t.Setenv(key, val)
+	}
+	store := objectstore.NewFromEnv()
+	s := &server{db: db, redis: rdb}
+	for i, id := range ids {
+		var exportID int64
+		if err = db.QueryRow(ctx, "INSERT INTO account_data_exports(user_id) VALUES($1) RETURNING id", id).Scan(&exportID); err != nil {
+			t.Fatal(err)
+		}
+		if ok, e := s.processOneDataExport(ctx, store); e != nil || !ok {
+			t.Fatal("export", ok, e)
+		}
+		rows, e := db.Query(ctx, "SELECT content FROM account_data_export_chunks WHERE export_id=$1 ORDER BY part", exportID)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var raw []byte
+		for rows.Next() {
+			var chunk []byte
+			if e = rows.Scan(&chunk); e != nil {
+				rows.Close()
+				t.Fatal(e)
+			}
+			raw = append(raw, chunk...)
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			t.Fatal(e)
+		}
+		z, e := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+		if e != nil {
+			t.Fatal(e)
+		}
+		seen := map[string]bool{}
+		for _, f := range z.File {
+			reader, e := f.Open()
+			if e != nil {
+				t.Fatal(e)
+			}
+			b, e := io.ReadAll(reader)
+			reader.Close()
+			if e != nil {
+				t.Fatal(e)
+			}
+			seen[f.Name] = true
+			if bytes.Contains(b, []byte(marks[1-i])) || bytes.Contains(b, []byte("secret-booking-fixture")) || bytes.Contains(b, []byte("s3://")) {
+				t.Fatalf("foreign or secret data in %s", f.Name)
+			}
+			switch f.Name {
+			case "comments.json", "stories.json", "trip_packing.json", "trip_documents.json", "saved_custom_places.json", "market_products.json", "market_reviews.json", "place_reviews.json", "events.json", "translation_history.json", "security_history.json", "trip_stages.json":
+				if !bytes.Contains(b, []byte(marks[i])) {
+					t.Fatalf("own data absent in %s", f.Name)
+				}
+			case "trusted_contacts.json", "saved_places.json", "event_rsvps.json", "follows.json", "translation_history_settings.json":
+				var v []map[string]any
+				if e = json.Unmarshal(b, &v); e != nil || len(v) == 0 {
+					t.Fatal("own section empty", f.Name, e)
+				}
+			}
+			if f.Name == "trip_stages.json" && i == 0 && bytes.Contains(b, []byte("vn-04")) {
+				t.Fatal("foreign stage location leaked")
+			}
+			if strings.HasPrefix(f.Name, "files/") && !bytes.Equal(b, []byte(marks[i]+"-file")) {
+				t.Fatal("foreign or wrong packed file")
+			}
+		}
+		for _, q := range exportJSONQueries {
+			if !seen[q.name+".json"] {
+				t.Fatal("missing section", q.name)
+			}
+		}
+		if !seen["files/00000001"] || seen["files/00000002"] {
+			t.Fatal("incorrect packed document count", seen)
+		}
+	}
+}
 
 func TestAccountDataExportIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")

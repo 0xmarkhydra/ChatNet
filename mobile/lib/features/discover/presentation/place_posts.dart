@@ -1,3 +1,4 @@
+import '../../../core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
@@ -218,7 +219,7 @@ class _PlacePostsState extends State<PlacePosts> {
                         ],
                       ),
                       Text(
-                        p['content'].toString(),
+                        postPreviewText(p['content']),
                         maxLines: 4,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

@@ -43,10 +43,7 @@ func (s *server) issueSession(ctx context.Context, tx pgx.Tx, u user, agent stri
 	if err != nil {
 		return nil, err
 	}
-	var sessionID string
-	err = tx.QueryRow(ctx, `WITH expired AS (DELETE FROM auth_sessions WHERE expires_at<=NOW())
- INSERT INTO auth_sessions(token_hash,user_id,expires_at,user_agent)
- VALUES($1,$2,$3,LEFT($4,180)) RETURNING session_id::text`, sessionHash(refresh), u.ID, time.Now().Add(sessionTTL), agent).Scan(&sessionID)
+	sessionID, err := postgresAuthStore{db: tx}.create(ctx, u.ID, sessionHash(refresh), time.Now().Add(sessionTTL), agent)
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +91,20 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u user, st
 		httpx.JSON(w, 200, map[string]any{"twoFactorRequired": true, "ticket": ticket, "expiresInSeconds": int(twoFactorTTL.Seconds())})
 		return
 	}
+	eventID, newDevice, err := recordSecurityLogin(r.Context(), tx, u.ID, "login", s.requestSecurityInfo(r))
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
 	result, err := s.issueSession(r.Context(), tx, u, r.UserAgent())
 	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 503, "cannot save session")
 		return
 	}
 	httpx.JSON(w, status, result)
+	if newDevice {
+		go s.notifyNewSecurityDevice(u, eventID)
+	}
 }
 
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
@@ -107,27 +112,13 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var u user
-	var sessionID string
 	if refresh == "" {
 		// Do not mint new refresh credentials from a long-lived access token:
 		// otherwise logging out would be reversible while that JWT is valid.
 		httpx.Error(w, http.StatusUnauthorized, "session expired; please sign in again")
 		return
 	}
-	// Fixed-expiry refresh tokens support concurrent tabs/retries. Each valid
-	// refresh updates the last-seen timestamp without prolonging its 90-day TTL.
-	err := s.db.QueryRow(r.Context(), `
-		WITH current_session AS (
-			UPDATE auth_sessions
-			SET last_seen_at=NOW()
-			WHERE token_hash=$1 AND expires_at>NOW()
-			RETURNING user_id,session_id
-		)
-		SELECT u.id,u.email,u.username,u.display_name,u.created_at,s.session_id::text
-		FROM current_session s JOIN users u ON u.id=s.user_id
-	`, sessionHash(refresh)).
-		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.CreatedAt, &sessionID)
+	u, sessionID, err := s.sessions().refresh(r.Context(), sessionHash(refresh))
 	if err != nil {
 		sessionError(w, err)
 		return
@@ -154,9 +145,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if refresh != "" {
-		var userID int64
-		var sessionID string
-		err := s.db.QueryRow(r.Context(), "DELETE FROM auth_sessions WHERE token_hash=$1 RETURNING user_id,session_id::text", sessionHash(refresh)).Scan(&userID, &sessionID)
+		userID, sessionID, err := s.sessions().revokeByToken(r.Context(), sessionHash(refresh))
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, http.StatusServiceUnavailable, "cannot revoke session")
 			return

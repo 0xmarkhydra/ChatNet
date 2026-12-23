@@ -136,3 +136,7 @@ func (s *server) changePostReaction(w http.ResponseWriter, r *http.Request, emoj
 	}
 	s.respondPost(w, r, id, claims.UserID, http.StatusOK)
 }
+
+func (s *server) like(w http.ResponseWriter, r *http.Request) {
+	s.changePostReaction(w, r, "👍")
+}

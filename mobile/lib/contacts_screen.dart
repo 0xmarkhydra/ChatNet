@@ -2,6 +2,7 @@ import 'package:soco/core/theme/sovo_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/widgets/mobile_page_header.dart';
 import 'core/widgets/sky_app_bar.dart';
@@ -2443,7 +2444,7 @@ ButtonStyle _contactActionStyle(
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
   textStyle: const TextStyle(
-    fontFamily: 'Be Vietnam Pro',
+    fontFamily: kSovoFontFamily,
     fontSize: 12,
     fontWeight: FontWeight.w700,
   ),
