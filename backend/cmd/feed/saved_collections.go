@@ -60,7 +60,7 @@ func collectionName(w http.ResponseWriter, r *http.Request) (string, bool) {
 }
 
 const collectionCountSQL = `(SELECT count(*) FROM saved_collection_items i JOIN posts p ON p.id=i.post_id
- WHERE i.collection_id=c.id AND i.user_id=c.user_id AND ` + feedAccessSQL + `)`
+ WHERE i.collection_id=c.id AND i.user_id=c.user_id AND p.archived_at IS NULL AND ` + feedAccessSQL + `)`
 
 func (s *server) listSavedCollections(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -196,7 +196,7 @@ func (s *server) changeSavedCollectionPost(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if r.Method == http.MethodPut {
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM posts p WHERE p.id=$1 AND `+feedAccessSQL+`)`, post, claims.UserID).Scan(&exists); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM posts p WHERE p.id=$1 AND p.archived_at IS NULL AND `+feedAccessSQL+`)`, post, claims.UserID).Scan(&exists); err != nil {
 			httpx.Error(w, 503, "cannot update collection")
 			return
 		}
