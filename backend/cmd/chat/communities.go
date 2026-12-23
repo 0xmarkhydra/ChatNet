@@ -280,9 +280,10 @@ func (s *server) joinPublicCommunity(w http.ResponseWriter, r *http.Request) {
 }
 
 type groupNotificationPreferences struct {
-	MessageNotifications bool `json:"messageNotifications"`
-	MentionNotifications bool `json:"mentionNotifications"`
-	MuteMinutes          int  `json:"muteMinutes,omitempty"`
+	MessageNotifications bool       `json:"messageNotifications"`
+	MentionNotifications bool       `json:"mentionNotifications"`
+	MuteMinutes          int        `json:"muteMinutes,omitempty"`
+	MutedUntil           *time.Time `json:"mutedUntil,omitempty"`
 }
 
 func (s *server) getGroupNotificationPreferences(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +298,7 @@ func (s *server) getGroupNotificationPreferences(w http.ResponseWriter, r *http.
 		return
 	}
 	v := groupNotificationPreferences{MessageNotifications: true, MentionNotifications: true}
-	err := s.db.QueryRow(r.Context(), `SELECT message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications FROM group_notification_preferences WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID).Scan(&v.MessageNotifications, &v.MentionNotifications)
+	err := s.db.QueryRow(r.Context(), `SELECT message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications,CASE WHEN muted_until>NOW() THEN muted_until END FROM group_notification_preferences WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID).Scan(&v.MessageNotifications, &v.MentionNotifications, &v.MutedUntil)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 500, "cannot load preferences")
 		return
@@ -322,21 +323,19 @@ func (s *server) putGroupNotificationPreferences(w http.ResponseWriter, r *http.
 	if v.MuteMinutes > 0 {
 		v.MessageNotifications = true
 	}
-	tag, err := s.db.Exec(r.Context(), `INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications,muted_until)
+	err := s.db.QueryRow(r.Context(), `INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications,muted_until)
   SELECT cm.conversation_id,cm.user_id,$3,$4,CASE WHEN $5::int>0 THEN NOW()+make_interval(mins=>$5::int) ELSE NULL END FROM conversation_members cm
   WHERE cm.conversation_id=$1 AND cm.user_id=$2
   ON CONFLICT(conversation_id,user_id) DO UPDATE SET message_notifications=EXCLUDED.message_notifications,
-  mention_notifications=EXCLUDED.mention_notifications,muted_until=EXCLUDED.muted_until,updated_at=NOW()`, id, claims.UserID, v.MessageNotifications, v.MentionNotifications, v.MuteMinutes)
-	if err != nil {
-		httpx.Error(w, 500, "cannot save preferences")
-		return
-	}
-	if tag.RowsAffected() == 0 {
+  mention_notifications=EXCLUDED.mention_notifications,muted_until=EXCLUDED.muted_until,updated_at=NOW()
+ RETURNING message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications,CASE WHEN muted_until>NOW() THEN muted_until END`, id, claims.UserID, v.MessageNotifications, v.MentionNotifications, v.MuteMinutes).Scan(&v.MessageNotifications, &v.MentionNotifications, &v.MutedUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
-	if v.MuteMinutes > 0 {
-		v.MessageNotifications = false
+	if err != nil {
+		httpx.Error(w, 500, "cannot save preferences")
+		return
 	}
 	s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{Type: "conversation.updated", ConversationID: id})
 	httpx.JSON(w, 200, v)

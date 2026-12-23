@@ -183,6 +183,7 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		Text      string `json:"text"`
 		Target    string `json:"target"`
 		MessageID int64  `json:"messageId,omitempty"`
+		Automatic bool   `json:"automatic,omitempty"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -199,6 +200,15 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Automatic {
+		if body.MessageID <= 0 {
+			httpx.Error(w, 400, "messageId required for automatic translation")
+			return
+		}
+		if !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+			return
+		}
+	}
 	text := strings.TrimSpace(body.Text)
 	var expiresAt *time.Time
 	privateChannel := false
@@ -223,6 +233,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.TrimSpace(stored) != "" {
+			if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+				return
+			}
 			httpx.JSON(w, http.StatusOK, map[string]string{
 				"translatedText": stored,
 				"provider":       s.provider,
@@ -245,6 +258,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 	key := s.cacheKey(text, target)
 	if s.redis != nil && expiresAt == nil && !privateChannel {
 		if cached, err := s.redis.Get(r.Context(), key).Result(); err == nil && cached != "" {
+			if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+				return
+			}
 			if body.MessageID > 0 {
 				if err := s.saveMessageTranslation(r.Context(), body.MessageID, target, cached, claims.UserID); errors.Is(err, errMessageExpired) {
 					httpx.Error(w, 404, "message expired")
@@ -261,6 +277,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
+		return
+	}
 	translated, usedStyle, err := s.callAI(r, text, target)
 	if err != nil {
 		log.Printf("translate error provider=%s model=%s style=%s: %v", s.provider, s.model, s.apiStyle, err)
@@ -270,6 +289,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 
 	if expiresAt != nil && !time.Now().Before(*expiresAt) {
 		httpx.Error(w, 404, "message expired")
+		return
+	}
+	if body.Automatic && !s.allowAutomaticTranslation(w, r, body.MessageID, claims.UserID, target) {
 		return
 	}
 	if s.redis != nil && expiresAt == nil && !privateChannel {
@@ -296,6 +318,26 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		"apiStyle":       usedStyle,
 		"cache":          "miss",
 	})
+}
+
+func (s *server) allowAutomaticTranslation(w http.ResponseWriter, r *http.Request, id, viewer int64, target string) bool {
+	var enabled bool
+	var selected, roomType string
+	err := s.db.QueryRow(r.Context(), `SELECT policy.effective_auto,policy.effective_target,policy.room_type FROM active_chat_messages m
+ JOIN LATERAL conversation_translation_policy(m.conversation_id,$2) policy ON TRUE
+ WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)`, id, viewer).Scan(&enabled, &selected, &roomType)
+	if err != nil {
+		httpx.Error(w, 404, "message not found")
+		return false
+	}
+	if roomType == "direct" && config.Env("CHATNET_E2EE_EXPERIMENTAL", "") == "1" && config.Env("CHATNET_E2EE_AUTO_DEFAULT", "") == "1" {
+		enabled = false
+	}
+	if !enabled || selected != target {
+		httpx.Error(w, 409, "automatic translation disabled or settings changed")
+		return false
+	}
+	return true
 }
 
 var errMessageExpired = errors.New("message expired or unavailable")
