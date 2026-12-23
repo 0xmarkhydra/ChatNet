@@ -1,7 +1,16 @@
 package onesignalx
 
 import (
+	"chatnet/internal/database"
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
+	"net/http"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +85,98 @@ func TestPrivateNotificationRemovesPreview(t *testing.T) {
 	}
 	if len(n.Data) != 5 || n.Title != "synthetic group" {
 		t.Fatal("original notification mutated")
+	}
+}
+
+type capturePushTransport func(*http.Request) (*http.Response, error)
+
+func (f capturePushTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestLockedConversationPushIntegration(t *testing.T) {
+	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var users [4]int64
+	var subscriptions [4]string
+	for i := range users {
+		name := fmt.Sprintf("push_fixture_%d_%d", time.Now().UnixNano(), i)
+		if err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.invalid", name).Scan(&users[i]); err != nil {
+			t.Fatal(err)
+		}
+		id := users[i]
+		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+		subscriptions[i] = fmt.Sprintf("00000000-0000-4000-8000-%012x", id)
+		if _, err = db.Exec(ctx, "INSERT INTO push_subscriptions(subscription_id,user_id) VALUES($1,$2)", subscriptions[i], id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var room int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','fixture',$1) RETURNING id", users[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room) })
+	for i, id := range users {
+		if _, err = db.Exec(ctx, `INSERT INTO conversation_members(conversation_id,user_id,role,locked_at) VALUES($1,$2,'member',CASE WHEN $3::boolean THEN NOW() ELSE NULL END)`, room, id, i == 0 || i == 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := DefaultPreferences()
+	p.ShowPreview = false
+	if err = SavePreferences(ctx, db, users[2], p); err != nil {
+		t.Fatal(err)
+	}
+	p.GroupMessages = false
+	if err = SavePreferences(ctx, db, users[3], p); err != nil {
+		t.Fatal(err)
+	}
+	type payload struct {
+		IDs                []string `json:"include_subscription_ids"`
+		Headings, Contents map[string]string
+		URL                string
+		Data               map[string]any
+	}
+	got := map[string]payload{}
+	c := New("fixture", "fixture")
+	c.http = &http.Client{Transport: capturePushTransport(func(r *http.Request) (*http.Response, error) {
+		var p payload
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			return nil, err
+		}
+		for _, id := range p.IDs {
+			got[id] = p
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: make(http.Header)}, nil
+	})}
+	n := Notification{Title: "private group", Body: "private sender: content", URL: "https://example.invalid/?conversation=123", Data: map[string]any{"type": "message", "conversationId": room, "messageId": int64(1), "senderName": "private sender"}}
+	for _, body := range []string{n.Body, "Scheduled message preview"} {
+		n.Body = body
+		clear(got)
+		if err = c.SendForUsers(ctx, db, users[:], GroupMessages, n); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 3 {
+			t.Fatalf("push recipients=%d", len(got))
+		}
+		for _, i := range []int{0, 2} {
+			v, ok := got[subscriptions[i]]
+			if !ok || v.Headings["en"] != "ChatNet" || v.Contents["en"] != "Bạn có tin nhắn mới" || v.URL != "" || len(v.Data) != 0 {
+				t.Fatalf("locked push leaked or missing, actor=%d", i)
+			}
+		}
+		v, ok := got[subscriptions[1]]
+		if !ok || v.Headings["en"] != n.Title || v.Contents["en"] != n.Body || v.URL != n.URL {
+			t.Fatal("open chat preview changed")
+		}
 	}
 }

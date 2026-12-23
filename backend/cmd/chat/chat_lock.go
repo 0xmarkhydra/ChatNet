@@ -16,6 +16,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/ratelimit"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -110,16 +111,90 @@ func (s *server) registerChatLock(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/conversations/{id}/lock", wrap(s.setConversationLock))
 }
 
-func (s *server) verifyAccountPassword(ctx context.Context, userID int64, password string) (bool, error) {
+// Password recovery has a separate account limit so a locked PIN can still be reset.
+func (s *server) chatLockPasswordStatus(ctx context.Context, userID int64, passwordHash, password string) int {
 	if password == "" {
-		return false, nil
+		return http.StatusForbidden
 	}
-	var passwordHash string
-	err := s.db.QueryRow(ctx, `SELECT password_hash FROM users WHERE id=$1`, userID).Scan(&passwordHash)
+	if s.redis == nil {
+		return http.StatusServiceUnavailable
+	}
+	allowed, _, err := (ratelimit.Limiter{Redis: s.redis}).Allow(ctx, "chat-lock-password", strconv.FormatInt(userID, 10), 5, 10*time.Minute)
 	if err != nil {
-		return false, err
+		return http.StatusServiceUnavailable
 	}
-	return bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password)) == nil, nil
+	if !allowed {
+		return http.StatusTooManyRequests
+	}
+	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password)) != nil {
+		return http.StatusForbidden
+	}
+	return http.StatusOK
+}
+
+// All PIN verification paths use this row lock and persist the same attempt counter.
+// Callers must commit even on incorrect PINs, before returning the response.
+func (s *server) checkChatLockPIN(ctx context.Context, tx pgx.Tx, userID int64, pin string) (int, int, error) {
+	var pinHash string
+	var failed int
+	var lockedUntil *time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT pin_hash,failed_attempts,locked_until FROM user_chat_locks WHERE user_id=$1 FOR UPDATE
+	`, userID).Scan(&pinHash, &failed, &lockedUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusNotFound, 0, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	now := time.Now()
+	if lockedUntil != nil && now.Before(*lockedUntil) {
+		return http.StatusTooManyRequests, max(1, int(lockedUntil.Sub(now).Seconds())), nil
+	}
+	if !validChatLockPIN.MatchString(pin) || !verifyChatLockPIN(s.chatLockPepper(), userID, pin, pinHash) {
+		failed++
+		var nextUntil *time.Time
+		backoff := chatLockBackoffDuration(failed)
+		if backoff > 0 {
+			u := now.Add(backoff)
+			nextUntil = &u
+		}
+		_, err := tx.Exec(ctx, `UPDATE user_chat_locks SET failed_attempts=$2,locked_until=$3,updated_at=NOW() WHERE user_id=$1`, userID, failed, nextUntil)
+		if err != nil {
+			return 0, 0, err
+		}
+		if nextUntil != nil {
+			return http.StatusTooManyRequests, int(backoff.Seconds()), nil
+		}
+		return http.StatusForbidden, 0, nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE user_chat_locks SET failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE user_id=$1`, userID)
+	return http.StatusOK, 0, err
+}
+
+func respondChatLockPINFailure(w http.ResponseWriter, status, retryAfter int) {
+	if status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		httpx.JSON(w, status, map[string]any{"error": "too many failed pin attempts", "retryAfter": retryAfter})
+		return
+	}
+	if status == http.StatusNotFound {
+		httpx.Error(w, status, "chat lock is not enabled")
+		return
+	}
+	httpx.Error(w, status, "invalid pin")
+}
+
+func respondChatLockPasswordFailure(w http.ResponseWriter, status int) {
+	switch status {
+	case http.StatusTooManyRequests:
+		w.Header().Set("Retry-After", "600")
+		httpx.Error(w, status, "too many password attempts")
+	case http.StatusServiceUnavailable:
+		httpx.Error(w, status, "password verification unavailable")
+	default:
+		httpx.Error(w, status, "invalid account password")
+	}
 }
 
 func (s *server) getChatLockStatus(w http.ResponseWriter, r *http.Request) {
@@ -172,39 +247,62 @@ func (s *server) setChatLockPIN(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "pin must be 6 digits")
 		return
 	}
-	var existingHash string
-	err := s.db.QueryRow(r.Context(), `SELECT pin_hash FROM user_chat_locks WHERE user_id=$1`, claims.UserID).Scan(&existingHash)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
 		return
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		ok, pwErr := s.verifyAccountPassword(r.Context(), claims.UserID, input.Password)
-		if pwErr != nil || !ok {
-			httpx.Error(w, http.StatusForbidden, "invalid account password")
+	defer tx.Rollback(r.Context())
+	// Lock the account even before a PIN row exists; serialize setup/recovery.
+	var passwordHash string
+	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
+		return
+	}
+	var enabled bool
+	if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM user_chat_locks WHERE user_id=$1)`, claims.UserID).Scan(&enabled); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
+		return
+	}
+	status, retryAfter := http.StatusForbidden, 0
+	if enabled && (input.CurrentPIN != "" || input.Password == "") {
+		status, retryAfter, err = s.checkChatLockPIN(r.Context(), tx, claims.UserID, input.CurrentPIN)
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot verify chat lock pin")
 			return
 		}
-	} else {
-		if !verifyChatLockPIN(s.chatLockPepper(), claims.UserID, input.CurrentPIN, existingHash) {
-			ok, pwErr := s.verifyAccountPassword(r.Context(), claims.UserID, input.Password)
-			if pwErr != nil || !ok {
-				httpx.Error(w, http.StatusForbidden, "invalid current pin or password")
+	}
+	if status != http.StatusOK && (input.Password != "" || !enabled) {
+		status = s.chatLockPasswordStatus(r.Context(), claims.UserID, passwordHash, input.Password)
+		if status != http.StatusOK {
+			if tx.Commit(r.Context()) != nil {
+				httpx.Error(w, http.StatusServiceUnavailable, "cannot save chat lock state")
 				return
 			}
+			respondChatLockPasswordFailure(w, status)
+			return
 		}
+	}
+	if status != http.StatusOK {
+		if tx.Commit(r.Context()) != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot save chat lock state")
+			return
+		}
+		respondChatLockPINFailure(w, status, retryAfter)
+		return
 	}
 	newHash, err := hashChatLockPIN(s.chatLockPepper(), claims.UserID, input.PIN)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot store pin")
 		return
 	}
-	_, err = s.db.Exec(r.Context(), `
+	_, err = tx.Exec(r.Context(), `
 		INSERT INTO user_chat_locks (user_id, pin_hash, failed_attempts, locked_until, updated_at)
 		VALUES ($1, $2, 0, NULL, NOW())
 		ON CONFLICT (user_id) DO UPDATE
 		SET pin_hash = EXCLUDED.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = NOW()
 	`, claims.UserID, newHash)
-	if err != nil {
+	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot save chat lock pin")
 		return
 	}
@@ -223,17 +321,21 @@ func (s *server) deleteChatLockPIN(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	ok, err := s.verifyAccountPassword(r.Context(), claims.UserID, input.Password)
-	if err != nil || !ok {
-		httpx.Error(w, http.StatusForbidden, "invalid account password")
-		return
-	}
 	tx, err := s.db.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot disable chat lock")
 		return
 	}
 	defer tx.Rollback(r.Context())
+	var passwordHash string
+	if err := tx.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id=$1 FOR UPDATE`, claims.UserID).Scan(&passwordHash); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
+		return
+	}
+	if status := s.chatLockPasswordStatus(r.Context(), claims.UserID, passwordHash, input.Password); status != http.StatusOK {
+		respondChatLockPasswordFailure(w, status)
+		return
+	}
 	if _, err = tx.Exec(r.Context(), `DELETE FROM user_chat_locks WHERE user_id=$1`, claims.UserID); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot disable chat lock")
 		return
@@ -261,57 +363,22 @@ func (s *server) unlockChatLock(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "pin must be 6 digits")
 		return
 	}
-	var pinHash string
-	var failed int
-	var lockedUntil *time.Time
-	err := s.db.QueryRow(r.Context(), `
-		SELECT pin_hash, failed_attempts, locked_until FROM user_chat_locks WHERE user_id=$1
-	`, claims.UserID).Scan(&pinHash, &failed, &lockedUntil)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, http.StatusNotFound, "chat lock is not enabled")
-		return
-	}
+	tx, err := s.db.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot read chat lock state")
 		return
 	}
-	now := time.Now()
-	if lockedUntil != nil && now.Before(*lockedUntil) {
-		retryAfter := int(lockedUntil.Sub(now).Seconds())
-		if retryAfter < 1 {
-			retryAfter = 1
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-		httpx.JSON(w, http.StatusTooManyRequests, map[string]any{
-			"error":      "too many failed pin attempts",
-			"retryAfter": retryAfter,
-		})
+	defer tx.Rollback(r.Context())
+	status, retryAfter, err := s.checkChatLockPIN(r.Context(), tx, claims.UserID, input.PIN)
+	if err != nil || tx.Commit(r.Context()) != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot save chat lock state")
 		return
 	}
-	if !verifyChatLockPIN(s.chatLockPepper(), claims.UserID, input.PIN, pinHash) {
-		nextFailed := failed + 1
-		var nextUntil *time.Time
-		if backoff := chatLockBackoffDuration(nextFailed); backoff > 0 {
-			u := now.Add(backoff)
-			nextUntil = &u
-		}
-		_, _ = s.db.Exec(r.Context(), `
-			UPDATE user_chat_locks SET failed_attempts=$2, locked_until=$3, updated_at=NOW() WHERE user_id=$1
-		`, claims.UserID, nextFailed, nextUntil)
-		if nextUntil != nil {
-			retryAfter := int(nextUntil.Sub(now).Seconds())
-			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-			httpx.JSON(w, http.StatusTooManyRequests, map[string]any{
-				"error":      "too many failed pin attempts",
-				"retryAfter": retryAfter,
-			})
-			return
-		}
-		httpx.Error(w, http.StatusForbidden, "invalid pin")
+	if status != http.StatusOK {
+		respondChatLockPINFailure(w, status, retryAfter)
 		return
 	}
-	_, _ = s.db.Exec(r.Context(), `UPDATE user_chat_locks SET failed_attempts=0, locked_until=NULL, updated_at=NOW() WHERE user_id=$1`, claims.UserID)
-	exp := now.Add(chatLockUnlockTTL).UTC()
+	exp := time.Now().Add(chatLockUnlockTTL).UTC()
 	if s.redis != nil && claims.SessionID != "" {
 		_ = s.redis.Set(r.Context(), chatLockSessionKey(claims.UserID, claims.SessionID), "1", chatLockUnlockTTL).Err()
 	}
