@@ -1,3 +1,4 @@
+import 'package:soco/localization.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -43,10 +44,14 @@ class _ConversationPhotoEditor extends StatefulWidget {
 }
 
 class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   Uint8List? bytes;
   String filename = '', mime = '', error = '';
   bool remove = false, busy = false;
-  String get label => widget.channelId == 0 ? 'ảnh nhóm' : 'ảnh kênh';
+  String get label =>
+      widget.channelId == 0 ? _t('ui.groupPhoto') : _t('ui.channelPhoto');
   String get path =>
       '/api/conversations/${widget.groupId}${widget.channelId == 0 ? '' : '/channels/${widget.channelId}'}/avatar';
 
@@ -55,7 +60,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
       final file = await FilePicker.pickFile(type: FileType.image);
       if (file == null || !mounted) return;
       if ((await file.length() ?? 0) > 12 * 1024 * 1024) {
-        throw const ApiError('Ảnh vượt quá giới hạn 12 MB.');
+        throw ApiError(_t('ui.thePhotoIsLargerThan12'));
       }
       final data = await file.readAsBytes();
       final type = lookupMimeType(file.name, headerBytes: data) ?? '';
@@ -69,9 +74,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
             'image/heic',
             'image/heif',
           ].contains(type)) {
-        throw const ApiError(
-          'Chỉ chọn ảnh JPG, PNG, WebP, GIF, HEIC tối đa 12 MB.',
-        );
+        throw ApiError(_t('ui.chooseAJpgPngWebpGif'));
       }
       if (!mounted) return;
       setState(() {
@@ -102,16 +105,16 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
     try {
       final permission = object(await widget.api.request('GET', path));
       if (permission['canUpdateAvatar'] != true) {
-        throw ApiError('Không có quyền đổi $label.');
+        throw ApiError(_t('ui.noRightPhoto').replaceFirst('{label}', label));
       }
       if (generation != widget.api.generation) {
-        throw const ApiError('Phiên đăng nhập đã thay đổi.');
+        throw ApiError(_t('ui.yourSessionHasChanged'));
       }
       final attachment = remove
           ? null
           : await widget.api.upload('profile', filename, mime, bytes!);
       if (generation != widget.api.generation) {
-        throw const ApiError('Phiên đăng nhập đã thay đổi.');
+        throw ApiError(_t('ui.yourSessionHasChanged'));
       }
       final result = object(
         await widget.api.request('PUT', path, {'attachment': attachment}),
@@ -119,7 +122,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
       if (result['conversationId'] != widget.groupId ||
           (widget.channelId != 0 && result['channelId'] != widget.channelId) ||
           result['avatarSet'] is! bool) {
-        throw const ApiError('Phản hồi lưu ảnh không hợp lệ.');
+        throw ApiError(_t('ui.theServerSentAnInvalidReply'));
       }
       if (mounted && generation == widget.api.generation) {
         Navigator.pop(context, result);
@@ -135,7 +138,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: AlertDialog(
-      title: Text('Đổi $label'),
+      title: Text(_t('ui.changePhoto').replaceFirst('{label}', label)),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -170,15 +173,16 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
             TextButton.icon(
               onPressed: busy ? null : choose,
               icon: const Icon(Icons.add_photo_alternate_outlined),
-              label: Text(bytes == null ? 'Chọn ảnh' : 'Chọn ảnh khác'),
+              label: Text(
+                bytes == null
+                    ? _t('ui.choosePhoto')
+                    : _t('ui.chooseAnotherPhoto'),
+              ),
             ),
-            const Text(
-              'JPG, PNG, WebP, GIF, HEIC · tối đa 12 MB',
-              textAlign: TextAlign.center,
-            ),
+            Text(_t('ui.jpgPngWebpGifHeicUp'), textAlign: TextAlign.center),
             if (bytes != null)
               Text(filename, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (remove) const Text('Ảnh sẽ được gỡ sau khi bạn nhấn Lưu.'),
+            if (remove) Text(_t('ui.thePhotoIsRemovedAfterYou')),
             if (widget.avatarUrl.isNotEmpty && !remove)
               TextButton.icon(
                 onPressed: busy
@@ -189,7 +193,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
                         error = '';
                       }),
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Gỡ ảnh'),
+                label: Text(_t('ui.removePhoto')),
               ),
             if (bytes != null || remove)
               TextButton(
@@ -200,7 +204,7 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
                         remove = false;
                         error = '';
                       }),
-                child: const Text('Hoàn tác'),
+                child: Text(_t('ui.undo')),
               ),
             if (error.isNotEmpty)
               Text(
@@ -213,11 +217,11 @@ class _ConversationPhotoEditorState extends State<_ConversationPhotoEditor> {
       actions: [
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Hủy'),
+          child: Text(_t('common.cancel')),
         ),
         FilledButton(
           onPressed: busy || (!remove && bytes == null) ? null : save,
-          child: Text(busy ? 'Đang lưu...' : 'Lưu ảnh'),
+          child: Text(busy ? _t('calls.settings.saving') : _t('ui.savePhoto')),
         ),
       ],
     ),

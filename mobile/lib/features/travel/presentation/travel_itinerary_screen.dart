@@ -389,7 +389,7 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
                       child: Text(
                         entry.place,
                         style: TextStyle(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: colors.onSurface,
                         ),
                       ),

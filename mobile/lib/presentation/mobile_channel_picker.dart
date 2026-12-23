@@ -170,7 +170,7 @@ class MobileChannelPicker extends StatelessWidget {
                 style: TextStyle(
                   fontSize: SocoTokens.caption,
                   letterSpacing: .6,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: mutedColor,
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/api.dart';
+import 'package:soco/call_history_screen.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -509,7 +510,7 @@ void main() {
 
     final closeSearch = find.descendant(
       of: find.byKey(const ValueKey('conversation-header')),
-      matching: find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+      matching: find.widgetWithIcon(IconButton, LucideIcons.arrowLeft),
     );
     await tester.tap(closeSearch);
     await tester.pumpAndSettle();
@@ -1198,7 +1199,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuộc gọi'));
     await tester.pumpAndSettle();
-    expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
+    expect(find.byType(CallHistoryScreen), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsWidgets);
     await tester.tap(find.text('Linh Nguyễn').last);
     await tester.pumpAndSettle();

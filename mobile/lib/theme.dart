@@ -57,6 +57,7 @@ ThemeData buildSocoTheme({
       tertiary: socoOrange,
       surface: Colors.white,
       outline: socoLine,
+      outlineVariant: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
     fontFamily: 'Be Vietnam Pro',
@@ -128,7 +129,7 @@ ThemeData buildSocoTheme({
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: accent.primary,
-        backgroundColor: accent.softLight,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size.square(44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),

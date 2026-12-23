@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/core/theme/sovo_colors.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -336,13 +336,13 @@ void main() {
       final ink = text.style!.color!;
       expect(
         (tester.widget<Container>(shell).decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : const Color(0xFFFAFCFF),
+        dark ? SocoDarkColors.surface : SovoColors.light.surface,
       );
       expect(
         background,
-        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF5F8FD),
+        dark ? SocoDarkColors.surfaceSoft : SovoColors.light.surface2,
       );
-      expect(ink, dark ? SocoDarkColors.muted : const Color(0xFF8193AE));
+      expect(ink, dark ? SocoDarkColors.muted : SovoColors.light.text2);
       if (dark) {
         final contrast =
             (ink.computeLuminance() + .05) /

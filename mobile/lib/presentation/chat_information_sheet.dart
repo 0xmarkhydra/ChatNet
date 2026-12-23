@@ -79,8 +79,10 @@ Future<ChatInfoAction?> showChatInformationSheet(
       final group = conversation['type'] == 'group';
       final channel = group && channelId != 0;
       final name = channel
-          ? (selectedChannel?['name']?.toString() ?? 'Kênh hội thoại')
-          : (conversation['name']?.toString() ?? 'Cuộc trò chuyện');
+          ? (selectedChannel?['name']?.toString() ??
+                tr(context, 'ui.chatChannel'))
+          : (conversation['name']?.toString() ??
+                tr(context, 'callUi.conversation'));
       String label(String key, String fallback) =>
           _infoText(sheetContext, key, fallback);
       final title = channel
@@ -89,15 +91,21 @@ Future<ChatInfoAction?> showChatInformationSheet(
           ? label('chat.groupInfo', 'Thông tin nhóm')
           : label('chat.conversationInfo', 'Thông tin hội thoại');
       final secondary = channel
-          ? 'Kênh của nhóm ${conversation['name'] ?? ''}'
+          ? tr(
+              context,
+              'ui.channelOf',
+            ).replaceFirst('{name}', '${conversation['name'] ?? ''}')
           : group
-          ? '${conversation['memberCount'] ?? 0} thành viên'
+          ? tr(
+              context,
+              'feedx.members',
+            ).replaceFirst('{n}', '${conversation['memberCount'] ?? 0}')
           : conversation['blockedByOther'] == true
           ? label('chat.blockedBy', 'Bạn đã bị chặn')
           : conversation['blockedByMe'] == true
           ? label('chat.blockedUser', 'Đã chặn người dùng')
           : conversation['online'] == true
-          ? '● Đang hoạt động'
+          ? tr(context, 'ui.activeNow')
           : label('app.privateChat', 'Chat riêng');
       void choose(ChatInfoAction action) => Navigator.pop(sheetContext, action);
 
@@ -296,11 +304,17 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                         tooltip: channel
                                             ? label(
                                                 'chat.changeChannelPhoto',
-                                                'Đổi ảnh kênh',
+                                                tr(
+                                                  context,
+                                                  'ui.changeChannelPhoto',
+                                                ),
                                               )
                                             : label(
                                                 'chat.changeGroupPhoto',
-                                                'Đổi ảnh nhóm',
+                                                tr(
+                                                  context,
+                                                  'ui.changeGroupPhoto',
+                                                ),
                                               ),
                                         onPressed: () =>
                                             choose(ChatInfoAction.editPhoto),
@@ -414,12 +428,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               option(
                                 ChatInfoAction.viewProfile,
                                 LucideIcons.user,
-                                'Xem trang cá nhân',
+                                tr(context, 'friend.viewProfile'),
                               ),
                             option(
                               ChatInfoAction.search,
                               LucideIcons.search,
-                              'Tìm tin nhắn',
+                              tr(context, 'ui.searchMessages'),
                             ),
                             option(
                               ChatInfoAction.translation,
@@ -469,62 +483,61 @@ Future<ChatInfoAction?> showChatInformationSheet(
                             ),
                             onTap: () => Navigator.of(sheetContext).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => ConversationDetailsScreen(
-                                  conversation: conversation,
-                                  content: const [
-                                    DetailsEntry(
-                                      'Tin nhắn đã ghim',
-                                      '',
-                                      icon: LucideIcons.pin,
-                                    ),
-                                    DetailsEntry(
-                                      'Ảnh, Video, File & Link',
-                                      '',
-                                      icon: LucideIcons.images,
-                                    ),
-                                    DetailsEntry(
-                                      'Tin nhắn đang hẹn giờ',
-                                      '',
-                                      icon: LucideIcons.clock,
-                                    ),
-                                    DetailsEntry(
-                                      'Trả lời nhanh (/)',
-                                      '',
-                                      icon: LucideIcons.zap,
-                                    ),
-                                  ],
-                                  personal: const [
-                                    DetailsEntry(
-                                      'Hình nền cuộc trò chuyện',
-                                      'Mặc định',
-                                      icon: LucideIcons.palette,
-                                    ),
-                                    DetailsEntry(
-                                      'Tự động dịch',
-                                      'Anh → Việt',
-                                      icon: LucideIcons.languages,
-                                    ),
-                                    DetailsEntry(
-                                      'Mã hóa đầu cuối E2EE (MLS)',
-                                      'Pilot',
-                                      icon: LucideIcons.lock,
-                                    ),
-                                  ],
-                                  admin: group
-                                      ? const [
-                                          DetailsEntry(
-                                            'Chủ đề nhóm (Topics)',
-                                            '',
-                                            icon: LucideIcons.hash,
+                                builder: (detailsContext) =>
+                                    ConversationDetailsScreen(
+                                      conversation: conversation,
+                                      content: [
+                                        DetailsEntry(
+                                          tr(
+                                            context,
+                                            'ui.photosVideosFilesAndLinks',
                                           ),
+                                          '',
+                                          icon: LucideIcons.images,
+                                          onTap: () {
+                                            Navigator.pop(detailsContext);
+                                            choose(ChatInfoAction.shared);
+                                          },
+                                        ),
+                                      ],
+                                      personal: [
+                                        DetailsEntry(
+                                          tr(context, 'ui.chatWallpaper'),
+                                          '',
+                                          icon: LucideIcons.palette,
+                                          onTap: () {
+                                            Navigator.pop(detailsContext);
+                                            choose(ChatInfoAction.wallpaper);
+                                          },
+                                        ),
+                                        DetailsEntry(
+                                          tr(context, 'security.autoTranslate'),
+                                          '',
+                                          icon: LucideIcons.languages,
+                                          onTap: () {
+                                            Navigator.pop(detailsContext);
+                                            choose(ChatInfoAction.translation);
+                                          },
+                                        ),
+                                      ],
+                                      admin: [
+                                        if (group)
                                           DetailsEntry(
-                                            'Thành viên & Link mời',
+                                            tr(
+                                              context,
+                                              'ui.membersAndInviteLinks',
+                                            ),
                                             '',
                                             icon: LucideIcons.users,
+                                            onTap: () {
+                                              Navigator.pop(detailsContext);
+                                              choose(
+                                                ChatInfoAction.manageGroup,
+                                              );
+                                            },
                                           ),
-                                        ]
-                                      : const [],
-                                ),
+                                      ],
+                                    ),
                               ),
                             ),
                           ),
@@ -533,7 +546,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                             LucideIcons.palette,
                             label(
                               'chat.wallpaperTitle',
-                              'Đổi hình nền hội thoại',
+                              tr(context, 'chat.wallpaperTitle'),
                             ),
                           ),
                         ]),
@@ -565,8 +578,11 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                     ? LucideIcons.bell
                                     : LucideIcons.bellOff,
                                 conversation['muted'] == true
-                                    ? 'Bật thông báo hội thoại'
-                                    : 'Tắt thông báo hội thoại',
+                                    ? tr(context, 'ui.turnOnChatNotifications')
+                                    : tr(
+                                        context,
+                                        'ui.turnOffChatNotifications',
+                                      ),
                               ),
                             ],
                           ),
@@ -624,24 +640,30 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                     ? LucideIcons.bell
                                     : LucideIcons.bellOff,
                                 selectedChannel?['muted'] == true
-                                    ? 'Bật thông báo kênh'
-                                    : 'Tắt thông báo kênh',
+                                    ? tr(
+                                        context,
+                                        'ui.turnOnChannelNotifications',
+                                      )
+                                    : tr(
+                                        context,
+                                        'ui.turnOffChannelNotifications',
+                                      ),
                               ),
                               if (canManageChannel) ...[
                                 option(
                                   ChatInfoAction.renameChannel,
                                   LucideIcons.pencil,
-                                  'Đổi tên kênh',
+                                  tr(context, 'ui.renameChannel'),
                                 ),
                                 option(
                                   ChatInfoAction.editChannelTopic,
                                   LucideIcons.text,
-                                  'Sửa chủ đề kênh',
+                                  tr(context, 'ui.editChannelTopic'),
                                 ),
                                 option(
                                   ChatInfoAction.deleteChannel,
                                   LucideIcons.trash2,
-                                  'Xóa kênh',
+                                  tr(context, 'ui.deleteChannel2'),
                                   danger: true,
                                 ),
                               ],
@@ -676,28 +698,28 @@ Future<ChatInfoAction?> showChatInformationSheet(
                           decoration: BoxDecoration(
                             color: dark
                                 ? scheme.surfaceContainerHigh
-                                : const Color(0xFFEFF3FF),
+                                : context.sovo.primarySoft,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.verified_user_outlined,
+                              AppIcon(
+                                LucideIcons.shieldCheck,
                                 size: 19,
                                 color: dark
                                     ? scheme.secondary
-                                    : const Color(0xFF5576CF),
+                                    : context.sovo.accent,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Nội dung được hiển thị theo quyền truy cập hội thoại của bạn.',
+                                  tr(context, 'ui.youOnlySeeWhatYourAccess'),
                                   style: TextStyle(
                                     color: dark
                                         ? scheme.onSurfaceVariant
-                                        : const Color(0xFF607499),
-                                    fontSize: 11,
+                                        : context.sovo.text2,
+                                    fontSize: 12,
                                     height: 1.6,
                                   ),
                                 ),
@@ -735,6 +757,9 @@ class _SharedMediaPreview extends StatefulWidget {
 }
 
 class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   late Future<List<Json>> _items = _load();
 
   Future<List<Json>> _load() async {
@@ -763,9 +788,9 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
       key: const ValueKey('chat-info-shared-preview'),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: dark ? scheme.surface : const Color(0xFFFAFCFF),
+        color: dark ? scheme.surface : context.sovo.surface,
         border: Border.all(
-          color: dark ? scheme.outlineVariant : const Color(0xFFE7ECF5),
+          color: dark ? scheme.outlineVariant : context.sovo.line,
         ),
         borderRadius: BorderRadius.circular(15),
       ),
@@ -798,27 +823,25 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                     decoration: BoxDecoration(
                       color: dark
                           ? scheme.surfaceContainerHigh
-                          : const Color(0xFFF5F8FD),
+                          : context.sovo.surface2,
                       border: Border.all(
-                        color: dark
-                            ? scheme.outlineVariant
-                            : const Color(0xFFD5E0F1),
+                        color: dark ? scheme.outlineVariant : context.sovo.line,
                       ),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       snapshot.connectionState != ConnectionState.done
-                          ? 'Đang tải phương tiện...'
+                          ? _t('ui.loadingMedia')
                           : snapshot.hasError
-                          ? 'Không tải được ảnh xem trước. Nhấn để thử lại.'
-                          : 'Chưa có ảnh hoặc video được chia sẻ',
+                          ? _t('ui.couldNotLoadThePreviewsTap')
+                          : _t('ui.noSharedPhotosOrVideosYet'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         height: 1.5,
                         color: dark
                             ? scheme.onSurfaceVariant
-                            : const Color(0xFF8193AE),
+                            : context.sovo.text2,
                       ),
                     ),
                   ),
@@ -847,14 +870,14 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                           ColoredBox(
                             color: dark
                                 ? scheme.surfaceContainerHigh
-                                : const Color(0xFFE6EDF7),
+                                : context.sovo.surface2,
                           ),
                           if (item['kind'] == 'image')
                             Image.network(
                               item['url'].toString(),
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Icon(
-                                Icons.broken_image_outlined,
+                              errorBuilder: (_, _, _) => AppIcon(
+                                LucideIcons.imageOff,
                                 color: dark
                                     ? scheme.onSurfaceVariant
                                     : socoMuted,
@@ -862,8 +885,8 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                             )
                           else
                             Center(
-                              child: Icon(
-                                Icons.movie_outlined,
+                              child: AppIcon(
+                                LucideIcons.film,
                                 color: dark
                                     ? scheme.onSurfaceVariant
                                     : socoMuted,
@@ -879,7 +902,7 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 21,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -903,13 +926,13 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                   decoration: BoxDecoration(
                     color: dark
                         ? scheme.surfaceContainerHigh
-                        : const Color(0xFFE7EEFC),
+                        : context.sovo.primarySoft,
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Icon(
-                    Icons.collections_outlined,
+                  child: AppIcon(
+                    LucideIcons.images,
                     size: 18,
-                    color: dark ? scheme.secondary : const Color(0xFF497BD1),
+                    color: dark ? scheme.secondary : context.sovo.accent,
                   ),
                 ),
                 const SizedBox(width: 9),
@@ -919,16 +942,14 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: dark ? scheme.onSurface : const Color(0xFF344766),
+                      color: dark ? scheme.onSurface : context.sovo.text,
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
+                AppIcon(
+                  LucideIcons.chevronRight,
                   size: 18,
-                  color: dark
-                      ? scheme.onSurfaceVariant
-                      : const Color(0xFF92A2BD),
+                  color: dark ? scheme.onSurfaceVariant : context.sovo.text2,
                 ),
               ],
             ),
@@ -947,13 +968,13 @@ class ChatSheetHeader extends StatelessWidget {
     required this.onClose,
     this.action,
     this.closeKey,
-    this.closeLabel = 'Đóng',
+    this.closeLabel,
   });
   final String title;
   final VoidCallback onClose;
   final Widget? action;
   final Key? closeKey;
-  final String closeLabel;
+  final String? closeLabel;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
@@ -964,7 +985,7 @@ class ChatSheetHeader extends StatelessWidget {
             title,
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: Theme.of(context).brightness == Brightness.dark
                   ? Theme.of(context).colorScheme.onSurface
                   : socoNavy,
@@ -974,9 +995,9 @@ class ChatSheetHeader extends StatelessWidget {
         ?action,
         IconButton(
           key: closeKey,
-          tooltip: closeLabel,
+          tooltip: closeLabel ?? tr(context, 'common.close'),
           onPressed: onClose,
-          icon: const Icon(Icons.close_rounded),
+          icon: const AppIcon(LucideIcons.x),
         ),
       ],
     ),

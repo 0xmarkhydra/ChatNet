@@ -137,6 +137,9 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// Empty once disposed, so async callbacks can use it safely.
+  String _t(String key) => mounted ? tr(context, key) : '';
+
   final messageController = TextEditingController();
   final messageFocus = FocusNode();
   List<MentionCandidate> mentionMembers = [];
@@ -222,7 +225,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       await localChat.persist();
     } catch (_) {
-      if (mounted) _show('Không lưu được bản nháp trên thiết bị.');
+      if (mounted) _show(_t('ui.couldNotSaveTheDraftOn'));
     }
   }
 
@@ -251,7 +254,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       await state.restore();
     } catch (_) {
-      if (mounted) _show('Không khôi phục được bản nháp hoặc hàng đợi.');
+      if (mounted) _show(_t('ui.couldNotRestoreDraftsOrThe'));
       return;
     }
     if (!mounted || !identical(state, localChat) || !state.current) return;
@@ -760,7 +763,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ]..sort(compareConversationRows);
       });
     } catch (error) {
-      _show('Không tải thêm được hội thoại: $error');
+      _show('${_t('ui.couldNotLoadMoreChats')}: $error');
     } finally {
       conversationLoadingMore = false;
       if (mounted) setState(() {});
@@ -1389,8 +1392,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               const SizedBox(height: 14),
               ListTile(
-                leading: const Icon(Icons.chat_bubble_outline_rounded),
-                title: const Text('Nhắn tin'),
+                leading: const AppIcon(LucideIcons.messageCircle),
+                title: Text(_t('friend.message')),
                 onTap: () async {
                   Navigator.pop(sheet);
                   try {
@@ -1448,7 +1451,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted || active?['id'] != conversation['id']) return;
       setState(() {
         friendLoading = false;
-        friendError = 'Chưa tải được trạng thái kết bạn.';
+        friendError = _t('ui.couldNotLoadTheFriendStatus');
       });
     }
   }
@@ -1577,7 +1580,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           if (mounted &&
               request == railNavigationGeneration &&
               epoch == widget.api.generation) {
-            _show('Không xác định được danh sách kênh: $error');
+            _show('${_t('ui.couldNotReadTheChannelList')}: $error');
           }
           return;
         }
@@ -1715,7 +1718,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         return;
       }
       setState(() => channelsLoading = false);
-      _show('Không tải được danh sách kênh: $error');
+      _show('${_t('ui.couldNotLoadTheChannels')}: $error');
     }
   }
 
@@ -1893,7 +1896,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
         );
         if (current['mentionNotifications'] is! bool) {
-          throw const ApiError('Không đọc được cấu hình @Tag của nhóm.');
+          throw ApiError(_t('ui.couldNotReadTheGroupS'));
         }
         // Muting normal messages does NOT mute explicit @mentions.
         mentionNotifications = current['mentionNotifications'] == true;
@@ -1907,12 +1910,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             }),
       );
       if (result['messageNotifications'] is! bool) {
-        throw const ApiError('Backend chưa hỗ trợ cấu hình thông báo.');
+        throw ApiError(_t('ui.theServerDoesNotSupportNotification'));
       }
       if (muteMinutes != null && result['messageNotifications'] == true) {
-        throw const ApiError(
-          'Backend chưa hỗ trợ tắt thông báo theo thời hạn.',
-        );
+        throw ApiError(_t('ui.theServerDoesNotSupportTimed'));
       }
       final muted = (group || muteMinutes != null)
           ? result['messageNotifications'] != true
@@ -1928,10 +1929,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (active?['id'] == id) active!['muted'] = muted;
       });
       _show(
-        muted ? 'Đã tắt thông báo hội thoại.' : 'Đã bật thông báo hội thoại.',
+        muted
+            ? _t('ui.chatNotificationsAreOff')
+            : _t('ui.chatNotificationsAreOn'),
       );
     } catch (error) {
-      _show('Không cập nhật được thông báo: $error');
+      _show('${_t('ui.couldNotUpdateNotifications')}: $error');
     } finally {
       if (mounted) setState(() => notificationBusy = false);
     }
@@ -1996,9 +1999,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
       });
       if (_railCategoryId != null) unawaited(_loadFolderPage());
-      _show('Đã cập nhật thư mục hội thoại.');
+      _show(_t('ui.chatFoldersUpdated'));
     } catch (error) {
-      if (mounted) _show('Không cập nhật được thư mục: $error');
+      if (mounted) _show('${_t('ui.couldNotUpdateTheFolder')}: $error');
     }
   }
 
@@ -2020,7 +2023,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
       await _refresh();
     } catch (error) {
-      if (mounted) _show('Không cập nhật được trạng thái đọc: $error');
+      if (mounted) _show('${_t('ui.couldNotUpdateTheReadStatus')}: $error');
     }
   }
 
@@ -2084,6 +2087,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted || created != true) return;
     }
     await _chatLockStore.toggleRoomLock(id, !locked);
+  }
+
+  List<Json> _selectedMessages() => messages
+      .where(
+        (m) =>
+            m['deleted'] != true &&
+            _selectedMessageIds.contains((m['id'] as num?)?.toInt()),
+      )
+      .toList();
+
+  Future<void> _recallSelectedMessages() async {
+    final picked = _selectedMessages();
+    if (picked.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          _t('chat.recallMany').replaceFirst('{n}', '${picked.length}'),
+        ),
+        content: Text(_t('chat.recallManyHint')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_t('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(_t('chat.actions.recall')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _selectedMessageIds.clear());
+    for (final message in picked) {
+      await _recall(message);
+    }
   }
 
   Future<void> _copySelectedMessages() async {
@@ -2413,7 +2453,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     if (localChat.outbox.length >= 100) {
-      _show('Hàng đợi đã đầy. Thử gửi lại tin nhắn đang chờ.');
+      _show(_t('ui.theQueueIsFullTryResending'));
       return;
     }
     final room = active!;
@@ -2466,7 +2506,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         unawaited(state.persist().catchError((Object _) {}));
       }
       if (mounted && identical(state, localChat) && state.current) {
-        _show('Không lưu được hàng đợi. Tin nhắn chưa được gửi.');
+        _show(_t('ui.couldNotSaveTheQueueThe'));
       }
       return;
     }
@@ -2521,7 +2561,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       'zh' => ('发送中', '已发送', '已读', '发送失败'),
       'ja' => ('送信中', '送信済み', '既読', '送信失敗'),
       'ko' => ('전송 중', '전송됨', '읽음', '전송 실패'),
-      _ => ('Đang gửi', 'Đã gửi', 'Đã xem', 'Không gửi được'),
+      _ => ('Đang gửi', _t('ui.sent'), 'Đã xem', 'Không gửi được'),
     };
     return switch (state) {
       'failed' => labels.$4,
@@ -2536,7 +2576,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await localChat.retry(row);
       await _drainOutbox();
     } catch (_) {
-      if (mounted) _show('Không lưu được yêu cầu gửi lại.');
+      if (mounted) _show(_t('ui.couldNotSaveTheResendRequest'));
     }
   }
 
@@ -2546,7 +2586,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (roomId == null || uploading) return;
     final remaining = 10 - pendingAttachments.length;
     if (remaining <= 0) {
-      _show('Một tin nhắn có tối đa 10 tệp đính kèm.');
+      _show(_t('ui.aMessageCanHaveUpTo'));
       return;
     }
     final files = await FilePicker.pickFiles(
@@ -2859,7 +2899,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Sửa tin nhắn'),
+        title: Text(_t('ui.editMessage')),
         content: TextFormField(
           initialValue: originalText,
           onChanged: (value) => draft = value,
@@ -2871,11 +2911,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, draft.trim()),
-            child: const Text('Lưu'),
+            child: Text(_t('friend.save')),
           ),
         ],
       ),
@@ -2966,7 +3006,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  Future<void> _forwardMessage(Json message) async {
+  Future<void> _forwardMessage(
+    Json message, {
+    List<Json> rest = const [],
+  }) async {
     var searchQuery = '';
     var busy = false;
     var failure = '';
@@ -2996,31 +3039,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               failure = '';
             });
             try {
-              final attachments = <Json>[];
-              for (final item in objects(message['attachments'])) {
-                final bytes = await widget.api.downloadForForward(item);
-                final name = item['name']?.toString() ?? 'attachment';
-                final type =
-                    item['contentType']?.toString() ??
-                    lookupMimeType(name, headerBytes: bytes) ??
-                    'application/octet-stream';
-                attachments.add(
-                  await widget.api.upload('chat', name, type, bytes),
+              for (final item in [message, ...rest]) {
+                final attachments = <Json>[];
+                for (final file in objects(item['attachments'])) {
+                  final bytes = await widget.api.downloadForForward(file);
+                  final name = file['name']?.toString() ?? 'attachment';
+                  final type =
+                      file['contentType']?.toString() ??
+                      lookupMimeType(name, headerBytes: bytes) ??
+                      'application/octet-stream';
+                  attachments.add(
+                    await widget.api.upload('chat', name, type, bytes),
+                  );
+                }
+                await widget.api.request(
+                  'POST',
+                  '/api/conversations/${destination['id']}/messages',
+                  {
+                    'clientId': DateTime.now().microsecondsSinceEpoch
+                        .toString(),
+                    'text': item['text']?.toString() ?? '',
+                    'forwarded': true,
+                    'attachments': attachments,
+                  },
                 );
               }
-              await widget.api.request(
-                'POST',
-                '/api/conversations/${destination['id']}/messages',
-                {
-                  'clientId': DateTime.now().microsecondsSinceEpoch.toString(),
-                  'text': message['text']?.toString() ?? '',
-                  'forwarded': true,
-                  'attachments': attachments,
-                },
-              );
               if (!sheetContext.mounted) return;
               Navigator.pop(sheetContext);
-              _show('Đã chuyển tiếp đến ${destination['name']}.');
+              _show(
+                _t(
+                  'ui.forwardedTo',
+                ).replaceFirst('{name}', '${destination['name']}'),
+              );
               unawaited(_refresh());
             } catch (error) {
               if (sheetContext.mounted) {
@@ -3049,14 +3099,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   .7,
               child: Column(
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 18, vertical: 7),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Chuyển tiếp tin nhắn',
+                        _t('ui.forwardMessage'),
                         style: TextStyle(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: socoNavy,
                           fontSize: 18,
                         ),
@@ -3068,7 +3118,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     child: Text(
                       message['text']?.toString().isNotEmpty == true
                           ? message['text'].toString()
-                          : 'Tin nhắn có tệp đính kèm',
+                          : _t('chat.pins.attachment'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: socoMuted),
@@ -3080,9 +3130,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       autofocus: true,
                       onChanged: (value) =>
                           refreshSheet(() => searchQuery = value),
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search_rounded),
-                        hintText: 'Tìm cá nhân hoặc nhóm',
+                      decoration: InputDecoration(
+                        prefixIcon: AppIcon(LucideIcons.search),
+                        hintText: _t('ui.searchPeopleOrGroups'),
                       ),
                     ),
                   ),
@@ -3116,10 +3166,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(
-                            room['type'] == 'group' ? 'Nhóm' : 'Cá nhân',
+                            room['type'] == 'group'
+                                ? _t('callHistory.group')
+                                : _t('ui.direct'),
                           ),
-                          trailing: const Icon(
-                            Icons.arrow_forward_rounded,
+                          trailing: const AppIcon(
+                            LucideIcons.arrowRight,
                             color: socoBlue,
                           ),
                           onTap: () => send(room),
@@ -3498,7 +3550,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
     } catch (_) {
       if (mounted && generation == messageLoadGeneration) {
-        _show('Không tải được tin nhắn cũ.');
+        _show(_t('ui.couldNotLoadOlderMessages'));
       }
     } finally {
       if (mounted && generation == messageLoadGeneration) {
@@ -3545,7 +3597,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
     } catch (_) {
       if (mounted && generation == messageLoadGeneration) {
-        _show('Không tải được tin nhắn ở giữa');
+        _show(_t('ui.couldNotLoadTheMessagesIn'));
       }
     } finally {
       if (mounted && generation == messageLoadGeneration) {
@@ -3682,7 +3734,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
     } catch (error) {
       if (mounted && revision == _folderPageRevision) {
-        setState(() => _folderError = 'Không tải được thư mục: $error');
+        setState(
+          () => _folderError = '${_t('ui.couldNotLoadFolders')}: $error',
+        );
       }
     } finally {
       if (mounted && revision == _folderPageRevision) {
@@ -3722,11 +3776,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? -1
         : await showChatChoiceSheet<int>(
             context,
-            title: 'Thư mục hội thoại',
+            title: _t('folders.title'),
             options: [
-              const ChatSheetChoice(
+              ChatSheetChoice(
                 value: -1,
-                label: 'Tạo thư mục',
+                label: _t('ui.createFolder'),
                 leading: SovoIconTile(
                   LucideIcons.plus,
                   color: Color(0xFF2563EB),
@@ -3751,23 +3805,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(category == null ? 'Tạo thư mục' : 'Sửa thư mục'),
+        title: Text(
+          category == null ? _t('ui.createFolder') : _t('ui.editFolder'),
+        ),
         content: TextFormField(
           initialValue: name,
           onChanged: (value) => name = value,
           maxLength: 40,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Tên thư mục'),
+          decoration: InputDecoration(labelText: _t('ui.folderName')),
         ),
         actions: [
           if (category != null)
             TextButton(
               onPressed: () => Navigator.pop(context, 'delete'),
-              child: const Text('Xóa'),
+              child: Text(_t('ui.delete')),
             ),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           TextButton(
             onPressed: () {
@@ -3775,7 +3831,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 Navigator.pop(context, 'save');
               }
             },
-            child: const Text('Lưu'),
+            child: Text(_t('friend.save')),
           ),
         ],
       ),
@@ -3787,16 +3843,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Xóa thư mục?'),
-            content: const Text('Các hội thoại vẫn được giữ lại.'),
+            title: Text(_t('ui.deleteFolder')),
+            content: Text(_t('ui.theChatsAreKept')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Hủy'),
+                child: Text(_t('common.cancel')),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Xóa'),
+                child: Text(_t('ui.delete')),
               ),
             ],
           ),
@@ -3817,7 +3873,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       await _refreshFolderInbox();
     } catch (error) {
-      if (mounted) _show('Không cập nhật được thư mục: $error');
+      if (mounted) _show('${_t('ui.couldNotUpdateTheFolder')}: $error');
     }
   }
 
@@ -3828,8 +3884,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           category: null,
           name: tr(context, 'inbox.all'),
         ),
-        (filter: ChatListFilter.unread, category: null, name: 'Chưa đọc'),
-        (filter: ChatListFilter.groups, category: null, name: 'Nhóm'),
+        (
+          filter: ChatListFilter.unread,
+          category: null,
+          name: _t('noti.unread'),
+        ),
+        (
+          filter: ChatListFilter.groups,
+          category: null,
+          name: _t('callHistory.group'),
+        ),
         for (final category in _folderCategories)
           (
             filter: ChatListFilter.all,
@@ -3969,24 +4033,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final route = DialogRoute<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(name ? 'Đổi tên kênh' : 'Sửa chủ đề kênh'),
+        title: Text(name ? _t('ui.renameChannel') : _t('ui.editChannelTopic')),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: name ? 80 : 500,
           decoration: InputDecoration(
-            labelText: name ? 'Tên kênh' : 'Chủ đề kênh',
+            labelText: name ? _t('ui.channelName') : _t('ui.channelTopic'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Lưu'),
+            child: Text(_t('friend.save')),
           ),
         ],
       ),
@@ -4006,9 +4070,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             'description': name ? channel['description'] ?? '' : value,
           });
       await _reloadGroupChannels(roomId);
-      _show(name ? 'Đã đổi tên kênh.' : 'Đã sửa chủ đề kênh.');
+      _show(name ? _t('ui.channelRenamed') : _t('ui.channelTopicUpdated'));
     } catch (error) {
-      _show('Không cập nhật được kênh: $error');
+      _show('${_t('ui.couldNotUpdateTheChannel')}: $error');
     }
   }
 
@@ -4024,7 +4088,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       );
       if (current['muted'] is! bool) {
-        throw const ApiError('Không đọc được trạng thái thông báo kênh.');
+        throw ApiError(_t('ui.couldNotReadTheChannelNotification'));
       }
       final muted = current['muted'] != true;
       await widget.api.request(
@@ -4033,9 +4097,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         {'muted': muted},
       );
       await _reloadGroupChannels(roomId);
-      _show(muted ? 'Đã tắt thông báo kênh.' : 'Đã bật thông báo kênh.');
+      _show(
+        muted
+            ? _t('ui.channelNotificationsAreOff')
+            : _t('ui.channelNotificationsAreOn'),
+      );
     } catch (error) {
-      _show('Không cập nhật được thông báo kênh: $error');
+      _show('${_t('ui.couldNotUpdateChannelNotifications')}: $error');
     }
   }
 
@@ -4046,18 +4114,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xóa kênh?'),
+        title: Text(_t('ui.deleteChannel')),
         content: Text(
-          'Xóa kênh "${channel['name']}"? Thành viên sẽ không còn thấy kênh này.',
+          _t(
+            'ui.deleteChannelMembersWillNoLonger',
+          ).replaceFirst('{name}', '${channel['name']}'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Xóa kênh', style: TextStyle(color: Colors.red)),
+            child: Text(
+              _t('ui.deleteChannel2'),
+              style: TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -4073,9 +4146,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _closeConversation();
       setState(() => selectedChannelId = 0);
       await _reloadGroupChannels(roomId);
-      _show('Đã xóa kênh.');
+      _show(_t('ui.channelDeleted'));
     } catch (error) {
-      _show('Không xóa được kênh: $error');
+      _show('${_t('ui.couldNotDeleteTheChannel')}: $error');
     }
   }
 
@@ -4287,7 +4360,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final details = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Tạo kênh hội thoại'),
+        title: Text(_t('ui.createAChannel')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4296,20 +4369,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onChanged: (value) => name = value,
               autofocus: true,
               maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Tên kênh'),
+              decoration: InputDecoration(labelText: _t('ui.channelName')),
             ),
             TextField(
               key: const ValueKey('channel-create-topic'),
               onChanged: (value) => topic = value,
               maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
+              decoration: InputDecoration(labelText: _t('ui.channelTopic')),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -4319,7 +4392,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 'description': topic.trim(),
               });
             },
-            child: const Text('Tạo kênh'),
+            child: Text(_t('ui.createChannel')),
           ),
         ],
       ),
@@ -4344,9 +4417,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           'hasTopics': true,
         }, channelId: id);
       }
-      _show('Đã tạo kênh hội thoại.');
+      _show(_t('ui.channelCreated'));
     } catch (error) {
-      _show('Không tạo được kênh: $error');
+      _show('${_t('ui.couldNotCreateTheChannel')}: $error');
     }
   }
 
@@ -4356,20 +4429,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xóa lịch sử trò chuyện?'),
-        content: const Text(
-          'Toàn bộ tin nhắn trong lịch sử của bạn sẽ bị xóa. '
-          'Thao tác này không thể hoàn tác.',
-        ),
+        title: Text(_t('ui.clearChatHistory')),
+        content: Text(_t('ui.allMessagesInYourHistoryWill')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Hủy'),
+            child: Text(_t('common.cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'Xóa lịch sử',
+            child: Text(
+              _t('peek.clearHistory'),
               style: TextStyle(color: Colors.red),
             ),
           ),
@@ -4390,9 +4460,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         });
       }
       await _refresh();
-      _show('Đã xóa lịch sử trò chuyện.');
+      _show(_t('ui.chatHistoryCleared'));
     } catch (error) {
-      _show('Không xóa được lịch sử trò chuyện: $error');
+      _show('${_t('ui.couldNotClearTheChatHistory')}: $error');
     }
   }
 
@@ -4406,7 +4476,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final matches = contacts.where((item) => item['id'] == id);
       if (!mounted) return;
       if (matches.isEmpty) {
-        _show('Chỉ có thể đặt tên gợi nhớ cho bạn bè.');
+        _show(_t('ui.nicknamesAreOnlyForFriends'));
         return;
       }
       final contact = matches.first;
@@ -4435,9 +4505,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           active!['name'] = displayName;
         }
       });
-      _show('Đã cập nhật tên gợi nhớ.');
+      _show(_t('ui.nicknameUpdated'));
     } catch (error) {
-      if (mounted) _show('Không lưu được tên gợi nhớ: $error');
+      if (mounted) _show('${_t('ui.couldNotSaveTheNickname')}: $error');
     }
   }
 
@@ -4471,7 +4541,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               child: Column(
                 children: [
                   ChatSheetHeader(
-                    title: board ? 'Bảng tin nhóm' : 'Nhóm chung',
+                    title: board
+                        ? _t('ui.groupBoard')
+                        : _t('friend.mutualGroups'),
                     onClose: () => Navigator.pop(ctx),
                   ),
                   if (board)
@@ -4481,10 +4553,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       child: Row(
                         children: [
                           for (final item in {
-                            'all': 'Tất cả',
-                            'poll': 'Bình chọn',
-                            'note': 'Ghi chú',
-                            'reminder': 'Nhắc hẹn',
+                            'all': _t('noti.all'),
+                            'poll': _t('chat.composerMenu.poll'),
+                            'note': _t('profile.noteTitle'),
+                            'reminder': _t('chat.composerMenu.reminder'),
                           }.entries)
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
@@ -4508,14 +4580,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             .isEmpty
                         ? EmptyState(
                             icon: board
-                                ? Icons.assignment_outlined
-                                : Icons.groups_outlined,
+                                ? LucideIcons.clipboardList
+                                : LucideIcons.users,
                             title: board
-                                ? 'Chưa có hoạt động'
-                                : 'Không có nhóm chung',
+                                ? _t('activity.empty')
+                                : _t('ui.noGroupsInCommon'),
                             description: board
-                                ? 'Các bình chọn, ghi chú và nhắc hẹn sẽ hiển thị tại đây.'
-                                : 'Những nhóm cả hai cùng tham gia sẽ hiển thị tại đây.',
+                                ? _t('ui.pollsNotesAndRemindersShowUp')
+                                : _t('ui.groupsYouAreBothInShow'),
                           )
                         : ListView(
                             children: [
@@ -4526,9 +4598,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 ListTile(
                                   leading: board
                                       ? Icon(switch (item['kind']) {
-                                          'poll' => Icons.poll_outlined,
-                                          'reminder' => Icons.event_outlined,
-                                          _ => Icons.description_outlined,
+                                          'poll' => LucideIcons.chartColumn,
+                                          'reminder' => LucideIcons.calendar,
+                                          _ => LucideIcons.fileText,
                                         }, color: socoBlue)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
@@ -4543,10 +4615,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   subtitle: Text(
                                     board
                                         ? (item['body']?.toString() ?? '')
-                                        : '${item['memberCount']} thành viên',
+                                        : _t('feedx.members').replaceFirst(
+                                            '{n}',
+                                            '${item['memberCount']}',
+                                          ),
                                   ),
                                   trailing: board && item['pinnedAt'] != null
-                                      ? const Icon(Icons.push_pin_outlined)
+                                      ? const AppIcon(LucideIcons.pin)
                                       : null,
                                 ),
                             ],
@@ -4559,7 +4634,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       );
     } catch (error) {
-      if (mounted) _show('Không tải được dữ liệu: $error');
+      if (mounted) _show('${_t('ui.couldNotLoadTheData')}: $error');
     }
   }
 
@@ -4662,7 +4737,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             .toList();
       }
     });
-    _show(channelId == 0 ? 'Đã cập nhật ảnh nhóm.' : 'Đã cập nhật ảnh kênh.');
+    _show(
+      channelId == 0
+          ? _t('ui.groupPhotoUpdated')
+          : _t('ui.channelPhotoUpdated'),
+    );
   }
 
   /// Short "more" sheet of a direct chat. The full settings open from the title.
@@ -5026,11 +5105,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               const VerticalDivider(width: 1),
               Expanded(
                 child: active == null
-                    ? const EmptyState(
-                        icon: Icons.forum_outlined,
-                        title: 'Kết nối không biên giới',
-                        description:
-                            'Chọn một cuộc trò chuyện để bắt đầu nhắn tin và dịch AI tự động.',
+                    ? EmptyState(
+                        icon: LucideIcons.messagesSquare,
+                        title: _t('ui.connectWithoutBorders'),
+                        description: _t('ui.pickAChatToStartMessaging'),
                       )
                     : _conversationPane(),
               ),
@@ -5199,12 +5277,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ? const SocoInboxSkeletonList()
                     : error.isNotEmpty && conversations.isEmpty
                     ? EmptyState(
-                        icon: Icons.cloud_off_outlined,
-                        title: 'Không tải được hội thoại',
+                        icon: LucideIcons.cloudOff,
+                        title: _t('ui.couldNotLoadChats'),
                         description: error,
                         action: FilledButton(
                           onPressed: _refresh,
-                          child: const Text('Thử lại'),
+                          child: Text(_t('ui.retry')),
                         ),
                       )
                     : GestureDetector(
@@ -5239,12 +5317,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 : null,
                             itemBuilder: (context, index) {
                               if (visible.isEmpty && index == 0) {
-                                return const Padding(
+                                return Padding(
                                   padding: EdgeInsets.only(top: 100),
                                   child: EmptyState(
-                                    icon: Icons.forum_outlined,
-                                    title: 'Không có hội thoại',
-                                    description: 'Thử tìm kiếm theo tên.',
+                                    icon: LucideIcons.messagesSquare,
+                                    title: _t('ui.noChats'),
+                                    description: _t('ui.trySearchingByName'),
                                   ),
                                 );
                               }
@@ -5256,12 +5334,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       width: 72,
                                       height: 48,
                                       child: IconButton(
-                                        tooltip: 'Tải thêm hội thoại',
+                                        tooltip: _t('ui.loadMoreChats'),
                                         onPressed: conversationLoadingMore
                                             ? null
                                             : _loadMoreConversations,
-                                        icon: const Icon(
-                                          Icons.more_horiz_rounded,
+                                        icon: const AppIcon(
+                                          LucideIcons.ellipsis,
                                         ),
                                       ),
                                     ),
@@ -5281,8 +5359,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       (folderFiltered
                                               ? _folderLoading
                                               : conversationLoadingMore)
-                                          ? 'Đang tải thêm…'
-                                          : 'Tải thêm hội thoại',
+                                          ? _t('ui.loadingMore')
+                                          : _t('ui.loadMoreChats'),
                                     ),
                                   ),
                                 );
@@ -5523,8 +5601,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   if (hasTopics) ...[
                                                     Row(
                                                       children: [
-                                                        Icon(
-                                                          Icons.tag_rounded,
+                                                        AppIcon(
+                                                          LucideIcons.hash,
                                                           size: 15,
                                                           color: mutedColor,
                                                         ),
@@ -5667,10 +5745,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: Column(
         children: [
           SectionHeading(
-            eyebrow: 'TIN NHẮN',
-            title: 'Trò chuyện',
-            description:
-                '${conversations.length} cuộc trò chuyện · Kết nối không biên giới',
+            eyebrow: _t('ui.messages'),
+            title: _t('feedx.chat'),
+            description: _t(
+              'ui.chatsConnectWithoutBorders',
+            ).replaceFirst('{n}', '${conversations.length}'),
             action: TextButton.icon(
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
@@ -5685,9 +5764,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
               ),
               iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_outward_rounded, size: 15),
-              label: const Text(
-                'Kết nối',
+              icon: const AppIcon(LucideIcons.arrowUpRight, size: 15),
+              label: Text(
+                _t('ui.connect'),
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
@@ -5697,21 +5776,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           else if (error.isNotEmpty && conversations.isEmpty)
             Expanded(
               child: EmptyState(
-                icon: Icons.cloud_off_outlined,
-                title: 'Chưa kết nối được',
+                icon: LucideIcons.cloudOff,
+                title: _t('ui.notConnected'),
                 description: error,
                 action: FilledButton(
                   onPressed: _refresh,
-                  child: const Text('Thử lại'),
+                  child: Text(_t('ui.retry')),
                 ),
               ),
             )
           else if (filtered.isEmpty)
-            const Expanded(
+            Expanded(
               child: EmptyState(
-                icon: Icons.search_off_rounded,
-                title: 'Không tìm thấy cuộc trò chuyện',
-                description: 'Thử tìm bằng tên hoặc nội dung khác.',
+                icon: LucideIcons.searchX,
+                title: _t('ui.noChatFound'),
+                description: _t('ui.tryAnotherNameOrText'),
               ),
             )
           else
@@ -5826,8 +5905,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                         ? '${sender.isNotEmpty ? '$sender: ' : ''}${conversationMessagePreview(room['lastMessage'].toString())}'
                                                         : room['type'] ==
                                                               'group'
-                                                        ? '${room['memberCount']} thành viên'
-                                                        : 'Bắt đầu trò chuyện',
+                                                        ? _t(
+                                                            'feedx.members',
+                                                          ).replaceFirst(
+                                                            '{n}',
+                                                            '${room['memberCount']}',
+                                                          )
+                                                        : _t(
+                                                            'contacts.startChat',
+                                                          ),
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
@@ -5958,7 +6044,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!mounted || generation != searchGeneration) return;
         setState(() {
           searchLoading = false;
-          searchError = 'Không thể tìm tin nhắn: $error';
+          searchError = '${_t('ui.couldNotLoadMoreResults')}: $error';
         });
       }
     });
@@ -6002,7 +6088,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
     } catch (error) {
       if (mounted && generation == searchGeneration) {
-        setState(() => searchError = 'Không tải được kết quả tiếp: $error');
+        setState(
+          () => searchError = '${_t('ui.couldNotLoadMoreResults')}: $error',
+        );
       }
     } finally {
       if (mounted && generation == searchGeneration) {
@@ -6153,7 +6241,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     setState(() => searchDates = null);
                     _scheduleMessageSearch();
                   },
-                  icon: const Icon(Icons.close_rounded, size: 16),
+                  icon: const AppIcon(LucideIcons.x, size: 16),
                   visualDensity: VisualDensity.compact,
                 ),
             ],
@@ -6186,7 +6274,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           if (searchHasMore)
             TextButton.icon(
               onPressed: searchLoading ? null : _loadMoreMessageSearch,
-              icon: const Icon(Icons.expand_more_rounded, size: 17),
+              icon: const AppIcon(LucideIcons.chevronDown, size: 17),
               label: Text(tr(context, 'chat.find.loadMore')),
             ),
         ],
@@ -6218,14 +6306,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? (room['hasTopics'] == true
               ? tr(context, 'inbox.general')
               : room['name']?.toString() ?? '')
-        : selectedChannel?['name']?.toString() ?? 'Kênh';
+        : selectedChannel?['name']?.toString() ?? _t('ui.channel');
     final channelTopic =
         selectedChannel?['description']?.toString().trim() ?? '';
     final groupSubtitle = selectedChannelId == 0
-        ? '${room['memberCount'] ?? 0} thành viên'
+        ? _t('feedx.members').replaceFirst('{n}', '${room['memberCount'] ?? 0}')
         : channelTopic.isNotEmpty
         ? channelTopic
-        : 'Thuộc nhóm ${room['name'] ?? ''}';
+        : _t('ui.inGroup').replaceFirst('{name}', '${room['name'] ?? ''}');
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
@@ -6281,7 +6369,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           children: [
                             if (compact) ...[
                               IconButton(
-                                tooltip: 'Quay lại',
+                                tooltip: _t('ui.back'),
                                 onPressed: _closeConversation,
                                 icon: const AppIcon(LucideIcons.chevronLeft),
                               ),
@@ -6290,9 +6378,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               child: Tooltip(
                                 message: room['type'] == 'group'
                                     ? selectedChannelId == 0
-                                          ? 'Thông tin nhóm'
-                                          : 'Thông tin kênh'
-                                    : 'Thông tin hội thoại',
+                                          ? _t('ui.groupInfo')
+                                          : _t('ui.channelInfo')
+                                    : _t('chat.options.info'),
                                 child: InkWell(
                                   key: const ValueKey('chat-more-actions'),
                                   borderRadius: BorderRadius.circular(
@@ -6369,9 +6457,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   ? groupSubtitle
                                                   : room['online'] == true
                                                   ? (compact
-                                                        ? 'Đang hoạt động'
-                                                        : '● Đang hoạt động')
-                                                  : 'Chat riêng',
+                                                        ? _t('newChat.online')
+                                                        : _t('ui.activeNow'))
+                                                  : _t('ui.privateChat'),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: Theme.of(context)
@@ -6401,7 +6489,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               ),
                             ),
                             _chatAction(
-                              tooltip: 'Gọi thoại',
+                              tooltip: _t('friend.call'),
                               compact: compact,
                               veryNarrow: veryNarrow,
                               onPressed: () => showCallSurface(
@@ -6414,7 +6502,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             ),
                             SizedBox(width: actionGap),
                             _chatAction(
-                              tooltip: 'Gọi video',
+                              tooltip: _t('callHistory.video'),
                               compact: compact,
                               veryNarrow: veryNarrow,
                               onPressed: () => showCallSurface(
@@ -6431,7 +6519,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               _chatAction(
                                 key: const ValueKey('chat-options-action'),
                                 tooltip: room['type'] == 'group'
-                                    ? 'Cài đặt nhóm'
+                                    ? _t('ui.groupSettings')
                                     : tr(context, 'chat.options.title'),
                                 compact: compact,
                                 veryNarrow: veryNarrow,
@@ -6445,8 +6533,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             if (!compact) ...[
                               _chatAction(
                                 tooltip: searchingMessages
-                                    ? 'Đóng tìm kiếm'
-                                    : 'Tìm tin nhắn',
+                                    ? _t('ui.closeSearch')
+                                    : _t('ui.searchMessages'),
                                 compact: compact,
                                 veryNarrow: veryNarrow,
                                 onPressed: () {
@@ -6514,9 +6602,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      '${pinnedActivities.length} hoạt động đã ghim',
+                      _t(
+                        'ui.pinnedActivities',
+                      ).replaceFirst('{n}', '${pinnedActivities.length}'),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const AppIcon(LucideIcons.chevronRight),
                     onTap: () => showGroupActivities(
                       context,
                       api: widget.api,
@@ -6541,14 +6631,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   ),
                                   child: EmptyState(
                                     icon: searchingMessages
-                                        ? Icons.search_off_rounded
-                                        : Icons.waving_hand_outlined,
+                                        ? LucideIcons.searchX
+                                        : LucideIcons.hand,
                                     title: searchingMessages
-                                        ? 'Không tìm thấy tin nhắn'
-                                        : 'Bắt đầu trò chuyện',
+                                        ? _t('ui.noMessagesFound')
+                                        : _t('contacts.startChat'),
                                     description: searchingMessages
-                                        ? 'Thử thay đổi từ khóa hoặc bộ lọc.'
-                                        : 'Gửi tin nhắn đầu tiên ngay bây giờ.',
+                                        ? _t('ui.tryAnotherKeywordOrFilter')
+                                        : _t('ui.sendTheFirstMessageNow'),
                                   ),
                                 ),
                               ),
@@ -6588,16 +6678,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   onCancel: () => setState(() => _selectedMessageIds.clear()),
                   onCopy: _copySelectedMessages,
                   onForward: () {
-                    final first = messages.firstWhere(
-                      (m) => _selectedMessageIds.contains(
-                        (m['id'] as num?)?.toInt(),
-                      ),
-                      orElse: () => <String, dynamic>{},
-                    );
+                    final picked = _selectedMessages();
                     setState(() => _selectedMessageIds.clear());
-                    if (first.isNotEmpty) _forwardMessage(first);
+                    if (picked.isEmpty) return;
+                    unawaited(
+                      _forwardMessage(
+                        picked.first,
+                        rest: picked.skip(1).toList(),
+                      ),
+                    );
                   },
-                  onDelete: () => setState(() => _selectedMessageIds.clear()),
+                  onRecall:
+                      _selectedMessages().every(
+                        (m) => m['senderId'] == widget.api.user['id'],
+                      )
+                      ? _recallSelectedMessages
+                      : null,
                 )
               else
                 _composer(availableHeight: constraints.maxHeight),
@@ -6611,7 +6707,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _olderControl() => hasOlderMessages && !searchingMessages
       ? TextButton(
           onPressed: olderLoading ? null : _loadOlderMessages,
-          child: Text(olderLoading ? 'Đang tải…' : 'Tải thêm tin nhắn cũ'),
+          child: Text(
+            olderLoading ? _t('ui.loading') : _t('ui.loadOlderMessages'),
+          ),
         )
       : const SizedBox.shrink();
 
@@ -6704,14 +6802,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final activity = byId[event['activityId']]!;
       final label = activityLabel(activity['kind']?.toString() ?? '');
       final verb = event['kind'] == 'created'
-          ? 'đã tạo'
+          ? _t('ui.created')
           : event['kind'] == 'voted'
-          ? 'đã bình chọn trong'
-          : 'đã thay đổi bình chọn trong';
+          ? _t('ui.votedIn')
+          : _t('ui.changedTheirVoteIn');
       return Center(
         child: TextButton.icon(
           key: ValueKey('group-event-${event['id']}'),
-          icon: const Icon(Icons.assignment_outlined, size: 17),
+          icon: const AppIcon(LucideIcons.clipboardList, size: 17),
           label: Text(
             '${event['actorName'] ?? ''} $verb $label · ${activity['body'] ?? ''}',
             maxLines: 2,
@@ -6765,12 +6863,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       )?.toLocal();
       if (date == null || DateUtils.isSameDay(date, prior)) return null;
       final now = DateTime.now();
-      if (DateUtils.isSameDay(now, date)) return 'Hôm nay';
+      if (DateUtils.isSameDay(now, date)) return _t('noti.today');
       if (DateUtils.isSameDay(
         DateTime(now.year, now.month, now.day - 1),
         date,
       )) {
-        return 'Hôm qua';
+        return _t('ui.yesterday');
       }
       return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
     }
@@ -6840,7 +6938,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           if (message['id'] == messageGapBefore && !searchingMessages)
             TextButton(
               onPressed: gapLoading ? null : _loadMessageGap,
-              child: Text(gapLoading ? 'Đang tải…' : 'Tải tin nhắn ở giữa'),
+              child: Text(
+                gapLoading
+                    ? _t('ui.loading')
+                    : _t('ui.loadTheMessagesInBetween'),
+              ),
             ),
           if (day != null) _dayDivider(day),
           if (longGap)
@@ -6856,7 +6958,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
-                      'Tin nhắn chưa đọc',
+                      _t('ui.unreadMessages'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -6987,10 +7089,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       shape: const CircleBorder(),
                       elevation: 3,
                       child: IconButton(
-                        tooltip: 'Đến tin nhắn mới nhất',
+                        tooltip: _t('ui.goToTheLatestMessage'),
                         color: _tone(socoBlue, (c) => c.accent),
                         onPressed: () => unawaited(_scrollToBottom()),
-                        icon: const Icon(Icons.arrow_downward_rounded),
+                        icon: const AppIcon(LucideIcons.arrowDown),
                       ),
                     ),
                   )
@@ -7063,7 +7165,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  Widget _dayDivider([String label = 'Cuộc trò chuyện']) {
+  Widget _dayDivider(String label) {
     return Center(
       child: Container(
         key: ValueKey('conversation-day-divider-$label'),
@@ -7099,12 +7201,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final status = friendError.isNotEmpty
         ? friendError
         : friendLoading
-        ? 'Đang tải trạng thái kết bạn...'
+        ? _t('ui.loadingFriendStatus')
         : switch (relationship) {
-            'accepted' => 'Hai bạn đã là bạn bè',
-            'incoming' => 'Bạn nhận được lời mời kết bạn',
-            'outgoing' => 'Đã gửi lời mời kết bạn',
-            _ => 'Hai bạn chưa kết bạn',
+            'accepted' => _t('ui.youAreFriends'),
+            'incoming' => _t('ui.youHaveAFriendRequest'),
+            'outgoing' => _t('ui.friendRequestSent'),
+            _ => _t('ui.youAreNotFriendsYet'),
           };
     return Container(
       width: double.infinity,
@@ -7120,10 +7222,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Icon(
+          AppIcon(
             relationship == 'accepted'
-                ? Icons.how_to_reg_rounded
-                : Icons.person_add_alt_1_rounded,
+                ? LucideIcons.userCheck
+                : LucideIcons.userPlus,
             size: 17,
             color: _tone(socoBlue, (c) => c.accent),
           ),
@@ -7140,25 +7242,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onPressed: friendActionBusy || active == null
                   ? null
                   : () => _refreshFriendConnection(active!),
-              child: const Text('Thử lại'),
+              child: Text(_t('ui.retry')),
             )
           else if (!friendLoading && relationship != 'accepted')
             FilledButton.icon(
               onPressed: friendActionBusy ? null : _friendAction,
-              icon: Icon(
+              icon: AppIcon(
                 relationship == 'outgoing'
-                    ? Icons.close_rounded
+                    ? LucideIcons.x
                     : relationship == 'incoming'
-                    ? Icons.check_rounded
-                    : Icons.person_add_alt_1_rounded,
+                    ? LucideIcons.check
+                    : LucideIcons.userPlus,
                 size: 17,
               ),
               label: Text(
                 relationship == 'outgoing'
-                    ? 'Hủy lời mời'
+                    ? _t('explore.friendCancel')
                     : relationship == 'incoming'
-                    ? 'Chấp nhận'
-                    : 'Kết bạn',
+                    ? _t('noti.accept')
+                    : _t('map.addFriend'),
               ),
             ),
           if (!friendLoading && relationship == 'incoming')
@@ -7166,7 +7268,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onPressed: friendActionBusy
                   ? null
                   : () => _friendAction(decline: true),
-              child: const Text('Từ chối'),
+              child: Text(_t('noti.decline')),
             ),
         ],
       ),
@@ -7287,7 +7389,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                   Text(
                     switch (message['replyToText']?.toString()) {
-                      null => 'Tin nhắn đã thu hồi',
+                      null => _t('ui.messageRecalled'),
                       '' => tr(context, 'chat.pins.attachment'),
                       final text => text,
                     },
@@ -7414,8 +7516,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           !shownAsAvatars &&
           (pending != null || !joinsNext))
         delivery,
-      if (message['editedAt'] != null) 'Đã sửa',
-      if (showsTranslation) 'Đã dịch bằng AI',
+      if (message['editedAt'] != null) _t('ui.edited'),
+      if (showsTranslation) _t('ui.translatedByAi'),
     ].join(' · ');
     final sentAt = pending == null && !joinsNext
         ? DateTime.tryParse(message['createdAt']?.toString() ?? '')?.toLocal()
@@ -7433,8 +7535,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Padding(
             padding: EdgeInsets.only(bottom: 5, left: 5),
             child: Text(
-              'Đã chuyển tiếp 1 tin nhắn',
-              style: TextStyle(color: _mutedText, fontSize: 11),
+              _t('ui.forwarded1Message'),
+              style: TextStyle(color: _mutedText, fontSize: 12),
             ),
           ),
         if (!mine && active?['type'] == 'group' && !joinsPrevious)
@@ -7494,9 +7596,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           errorBuilder: (_, _, _) => const SizedBox(
                             width: 160,
                             height: 150,
-                            child: Center(
-                              child: Icon(Icons.broken_image_outlined),
-                            ),
+                            child: Center(child: AppIcon(LucideIcons.imageOff)),
                           ),
                         ),
                       )
@@ -7567,7 +7667,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   ),
                                 ChatMentionText(
                                   text: deleted
-                                      ? 'Tin nhắn đã được thu hồi'
+                                      ? _t('ui.thisMessageWasRecalled')
                                       : showsTranslation
                                       ? translated
                                       : message['text']?.toString() ?? '',
@@ -7837,7 +7937,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     errorBuilder: (_, _, _) => const SizedBox(
                       width: 210,
                       height: 150,
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
+                      child: Center(child: AppIcon(LucideIcons.imageOff)),
                     ),
                   ),
                 ),
@@ -7847,13 +7947,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 onPressed: () => openAttachment(context, item),
                 avatar: Icon(
                   item['kind'] == 'video'
-                      ? Icons.videocam_outlined
+                      ? LucideIcons.video
                       : item['kind'] == 'audio'
-                      ? Icons.graphic_eq_rounded
-                      : Icons.description_outlined,
+                      ? LucideIcons.audioLines
+                      : LucideIcons.fileText,
                   size: 18,
                 ),
-                label: Text(item['name']?.toString() ?? 'Tệp'),
+                label: Text(
+                  item['name']?.toString() ?? _t('chat.composerMenu.file'),
+                ),
               ),
         ],
       ),
@@ -7900,7 +8002,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               final result = await showDialog<Json>(
                 context: ctx,
                 builder: (dialogContext) => AlertDialog(
-                  title: const Text('Tin nhắn nhanh'),
+                  title: Text(_t('ui.quickReplies')),
                   content: Form(
                     key: formKey,
                     child: SingleChildScrollView(
@@ -7911,26 +8013,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             initialValue: shortcut,
                             maxLength: 32,
                             enabled: existing == null,
-                            decoration: const InputDecoration(
-                              labelText: 'Từ khóa (vd: camon)',
+                            decoration: InputDecoration(
+                              labelText: _t('ui.shortcutEGThanks'),
                             ),
                             validator: (value) =>
                                 RegExp(
                                   r'^[a-z0-9_-]{1,32}$',
                                 ).hasMatch(value ?? '')
                                 ? null
-                                : 'Chỉ dùng a-z, 0-9, _ và -',
+                                : _t('ui.useOnlyAZ09'),
                             onChanged: (value) => shortcut = value.trim(),
                           ),
                           TextFormField(
                             initialValue: body,
                             maxLength: 4000,
                             maxLines: 3,
-                            decoration: const InputDecoration(
-                              labelText: 'Nội dung',
+                            decoration: InputDecoration(
+                              labelText: _t('activity.body'),
                             ),
                             validator: (value) => (value ?? '').trim().isEmpty
-                                ? 'Nhập nội dung'
+                                ? _t('ui.enterTheText')
                                 : null,
                             onChanged: (value) => body = value,
                           ),
@@ -7941,7 +8043,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Hủy'),
+                      child: Text(_t('common.cancel')),
                     ),
                     FilledButton(
                       onPressed: () {
@@ -7952,7 +8054,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           });
                         }
                       },
-                      child: const Text('Lưu'),
+                      child: Text(_t('friend.save')),
                     ),
                   ],
                 ),
@@ -7969,7 +8071,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 );
                 if (ctx.mounted) update(() => items = fresh);
               } catch (error) {
-                if (mounted) _show('Không lưu được tin nhắn nhanh: $error');
+                if (mounted)
+                  _show('${_t('ui.couldNotSaveTheQuickReply')}: $error');
               }
             }
 
@@ -7987,7 +8090,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   );
                 }
               } catch (error) {
-                if (mounted) _show('Không xóa được tin nhắn nhanh: $error');
+                if (mounted)
+                  _show('${_t('ui.couldNotDeleteTheQuickReply')}: $error');
               }
             }
 
@@ -8006,21 +8110,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 child: Column(
                   children: [
                     ChatSheetHeader(
-                      title: 'Tin nhắn nhanh',
+                      title: _t('ui.quickReplies'),
                       onClose: () => Navigator.pop(sheetContext),
                       action: IconButton(
-                        icon: const Icon(Icons.add),
-                        tooltip: 'Tạo mẫu',
+                        icon: const AppIcon(LucideIcons.plus),
+                        tooltip: _t('ui.createTemplate'),
                         onPressed: () => edit(null),
                       ),
                     ),
                     Expanded(
                       child: visible.isEmpty
-                          ? const EmptyState(
-                              icon: Icons.flash_on_outlined,
-                              title: 'Chưa có mẫu phù hợp',
-                              description:
-                                  'Tạo mẫu để chèn nội dung nhanh bằng /từ khóa.',
+                          ? EmptyState(
+                              icon: LucideIcons.zap,
+                              title: _t('ui.noMatchingTemplate'),
+                              description: _t('ui.createATemplateToInsertText'),
                             )
                           : ListView(
                               children: [
@@ -8045,14 +8148,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 icon: const AppIcon(
                                                   LucideIcons.pencil,
                                                 ),
-                                                tooltip: 'Sửa mẫu',
+                                                tooltip: _t('ui.editTemplate'),
                                                 onPressed: () => edit(item),
                                               ),
                                               IconButton(
-                                                icon: const Icon(
-                                                  Icons.delete_outline,
+                                                icon: const AppIcon(
+                                                  LucideIcons.trash2,
                                                 ),
-                                                tooltip: 'Xóa mẫu',
+                                                tooltip: _t(
+                                                  'ui.deleteTemplate',
+                                                ),
                                                 onPressed: () => remove(item),
                                               ),
                                             ],
@@ -8090,7 +8195,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
       }
     } catch (error) {
-      if (mounted) _show('Không tải được tin nhắn nhanh: $error');
+      if (mounted) _show('${_t('ui.couldNotLoadQuickReplies')}: $error');
     }
   }
 
@@ -8304,7 +8409,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     'zh' => '消息',
     'ja' => 'メッセージ',
     'ko' => '메시지',
-    _ => 'Nhắn tin',
+    _ => _t('friend.message'),
   };
 
   String _emojiTooltip() => switch (_composerLocale()) {
@@ -8431,7 +8536,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               onPressed: () =>
                   _showQuickReplies(query: messageController.text.substring(1)),
               icon: const AppIcon(LucideIcons.zap),
-              label: const Text('Chọn tin nhắn nhanh'),
+              label: Text(_t('ui.chooseAQuickReply')),
             ),
           if (_mentionCandidates.isNotEmpty)
             ComposerMentionSuggestions(
