@@ -139,7 +139,7 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 	}
 	var published int64
 	err := s.db.QueryRow(r.Context(), `UPDATE market_products SET status='published',updated_at=NOW()
- WHERE id=$1 AND seller_id=$2 AND status IN ('draft','archived') RETURNING id`, id, marketUser(r)).Scan(&published)
+ WHERE id=$1 AND seller_id=$2 AND moderation_removed_at IS NULL AND status IN ('draft','archived') RETURNING id`, id, marketUser(r)).Scan(&published)
 	if err == pgx.ErrNoRows {
 		httpx.Error(w, 404, "draft not found")
 		return
@@ -153,7 +153,7 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	rows, e := s.db.Query(r.Context(), `SELECT `+marketProductColumns+`,c.quantity FROM market_products p JOIN users u ON u.id=p.seller_id
- JOIN market_cart_items c ON c.product_id=p.id WHERE c.buyer_id=$2 AND `+marketNotBlockedSQL+` ORDER BY c.updated_at DESC LIMIT $1`, 200, marketUser(r))
+ JOIN market_cart_items c ON c.product_id=p.id WHERE c.buyer_id=$2 AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` ORDER BY c.updated_at DESC LIMIT $1`, 200, marketUser(r))
 	if e != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
@@ -195,7 +195,7 @@ func (s *server) marketPutCart(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := s.db.Exec(r.Context(), `INSERT INTO market_cart_items(buyer_id,product_id,quantity)
  SELECT $1,p.id,$3 FROM market_products p WHERE p.id=$2 AND p.seller_id<>$1
- AND p.status='published' AND p.stock >= $3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
+ AND p.status='published' AND p.moderation_removed_at IS NULL AND p.stock >= $3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
  ON CONFLICT(buyer_id,product_id) DO UPDATE SET quantity=EXCLUDED.quantity,updated_at=NOW()`,
 		marketUser(r), id, b.Quantity)
 	if err != nil {
@@ -302,7 +302,7 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity
  FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
- WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
+ WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published' AND p.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
  ORDER BY p.id FOR UPDATE OF p`, buyer, b.SellerID)
 	if err != nil {
 		httpx.Error(w, 503, "checkout unavailable")

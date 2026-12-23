@@ -30,20 +30,21 @@ type moderationGroupSnapshot struct {
 	AvatarURL   string `json:"avatarUrl,omitempty"`
 }
 type moderationReport struct {
-	GroupSnapshot       *moderationGroupSnapshot `json:"groupSnapshot,omitempty"`
-	GroupDetails        string                   `json:"groupDetails,omitempty"`
-	Encrypted           bool                     `json:"encrypted,omitempty"`
-	Snapshot            *string                  `json:"snapshot,omitempty"`
-	SnapshotAttachments json.RawMessage          `json:"snapshotAttachments,omitempty"`
-	ID                  int64                    `json:"id"`
-	TargetType          string                   `json:"targetType"`
-	TargetID            int64                    `json:"targetId"`
-	Reporter            string                   `json:"reporter"`
-	Reason              string                   `json:"reason"`
-	Preview             string                   `json:"preview"`
-	Status              string                   `json:"status"`
-	CreatedAt           time.Time                `json:"createdAt"`
-	ReviewedAt          *time.Time               `json:"reviewedAt,omitempty"`
+	ProductSnapshot     *moderationProductSnapshot `json:"productSnapshot,omitempty"`
+	GroupSnapshot       *moderationGroupSnapshot   `json:"groupSnapshot,omitempty"`
+	GroupDetails        string                     `json:"groupDetails,omitempty"`
+	Encrypted           bool                       `json:"encrypted,omitempty"`
+	Snapshot            *string                    `json:"snapshot,omitempty"`
+	SnapshotAttachments json.RawMessage            `json:"snapshotAttachments,omitempty"`
+	ID                  int64                      `json:"id"`
+	TargetType          string                     `json:"targetType"`
+	TargetID            int64                      `json:"targetId"`
+	Reporter            string                     `json:"reporter"`
+	Reason              string                     `json:"reason"`
+	Preview             string                     `json:"preview"`
+	Status              string                     `json:"status"`
+	CreatedAt           time.Time                  `json:"createdAt"`
+	ReviewedAt          *time.Time                 `json:"reviewedAt,omitempty"`
 }
 
 func (s *server) getModerationMe(w http.ResponseWriter, r *http.Request) {
@@ -103,12 +104,15 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
                END,'[Nội dung không còn tồn tại]'),
-               fr.status,fr.created_at,fr.reviewed_at,FALSE AS encrypted,NULL::text AS snapshot,NULL::jsonb AS snapshot_attachments,fr.group_snapshot,fr.group_report_details
+               fr.status,fr.created_at,fr.reviewed_at,FALSE AS encrypted,NULL::text AS snapshot,NULL::jsonb AS snapshot_attachments,fr.group_snapshot,fr.group_report_details,NULL::jsonb AS product_snapshot,NULL::bigint AS reported_seller_id
         FROM feed_reports fr JOIN users u ON u.id=fr.reporter_id
         WHERE fr.status=$1 AND ($2::bigint=0 OR fr.id<$2) AND (fr.target_type<>'community' OR group_report_reviewer_allowed(fr.target_id,fr.group_snapshot,$4))
         UNION ALL
-        SELECT mr.id,'message',mr.target_id,'anonymous',mr.reason,LEFT(mr.snapshot,500),mr.status,mr.created_at,mr.reviewed_at,mr.encrypted,mr.snapshot,mr.snapshot_attachments,NULL::jsonb,''::text
+        SELECT mr.id,'message',mr.target_id,'anonymous',mr.reason,LEFT(mr.snapshot,500),mr.status,mr.created_at,mr.reviewed_at,mr.encrypted,mr.snapshot,mr.snapshot_attachments,NULL::jsonb,''::text,NULL::jsonb,NULL::bigint
         FROM message_reports mr WHERE mr.status=$1 AND ($2::bigint=0 OR mr.id<$2) AND mr.reported_user_id IS DISTINCT FROM $4::bigint
+        UNION ALL
+        SELECT pr.id,'product',pr.target_id,'anonymous',pr.reason,LEFT(CONCAT_WS(' - ',pr.product_snapshot->>'title',pr.product_snapshot->>'description'),500),pr.status,pr.created_at,pr.reviewed_at,FALSE,NULL::text,NULL::jsonb,NULL::jsonb,''::text,pr.product_snapshot,pr.reported_seller_id
+        FROM market_product_reports pr WHERE pr.status=$1 AND ($2::bigint=0 OR pr.id<$2) AND pr.reported_seller_id IS DISTINCT FROM $4::bigint
         ) queue ORDER BY id DESC LIMIT $3
     `, status, before, limit, claims.UserID)
 	if err != nil {
@@ -119,9 +123,10 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	items := []moderationReport{}
 	for rows.Next() {
 		var item moderationReport
-		var groupSnapshot []byte
+		var groupSnapshot, productSnapshot []byte
+		var sellerID *int64
 		if err := rows.Scan(&item.ID, &item.TargetType, &item.TargetID, &item.Reporter,
-			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt, &item.Encrypted, &item.Snapshot, &item.SnapshotAttachments, &groupSnapshot, &item.GroupDetails); err != nil {
+			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt, &item.Encrypted, &item.Snapshot, &item.SnapshotAttachments, &groupSnapshot, &item.GroupDetails, &productSnapshot, &sellerID); err != nil {
 			httpx.Error(w, 500, "cannot read moderation reports")
 			return
 		}
@@ -140,6 +145,20 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 				v.AvatarURL, _ = s.storage.SignedGetURL(raw.AvatarRef, time.Hour)
 			}
 			item.GroupSnapshot = v
+		}
+		if len(productSnapshot) > 0 {
+			var v moderationProductSnapshot
+			if json.Unmarshal(productSnapshot, &v) != nil {
+				httpx.Error(w, 500, "cannot read product snapshot")
+				return
+			}
+			p := marketProduct{Images: v.Images}
+			if sellerID != nil {
+				p.SellerID = *sellerID
+			}
+			s.marketProductMedia(&p, true)
+			v.Images = p.Images
+			item.ProductSnapshot = &v
 		}
 		items = append(items, item)
 	}
@@ -201,6 +220,9 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		"SELECT target_type,target_id,status FROM feed_reports WHERE id=$1", id,
 	).Scan(&targetType, &targetID, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if s.reviewMarketProductReport(w, r, tx, id, claims.UserID, body.Decision, body.Reason) {
+			return
+		}
 		s.reviewChatMessageReport(w, r, tx, id, claims.UserID, body.Decision)
 		return
 	}

@@ -119,6 +119,10 @@ var accountDeletionFKInventory = map[string]string{
 	"user_reports.reported_id":               "c",
 	"user_reports.reporter_id":               "c",
 	"user_two_factor.user_id":                "c",
+
+	"market_product_reports.reporter_id":        "c",
+	"market_product_reports.reported_seller_id": "n",
+	"market_product_reports.reviewed_by":        "n",
 }
 
 func TestAccountDeletionDraftIntegration(t *testing.T) {

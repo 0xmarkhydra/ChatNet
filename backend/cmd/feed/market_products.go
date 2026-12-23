@@ -19,7 +19,7 @@ import (
 const maxMarketImages = 10
 const marketNotBlockedSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$2))`
-const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,p.status,
+const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END,
  p.category,p.item_condition,p.city,p.district,p.images,p.created_at::text,u.username,u.display_name,COALESCE(u.avatar_ref,'')<>''
 `
 const marketProductSelect = `SELECT ` + marketProductColumns + ` FROM market_products p JOIN users u ON u.id=p.seller_id`
@@ -185,7 +185,7 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 		httpx.Error(w, 400, "invalid product filters")
 		return
 	}
-	rows, e := s.db.Query(r.Context(), marketProductSelect+` WHERE p.id<$1 AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published'))
+	rows, e := s.db.Query(r.Context(), marketProductSelect+` WHERE p.id<$1 AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published' AND p.moderation_removed_at IS NULL))
  AND `+marketNotBlockedSQL+` AND ($5='' OR p.category=$5)
  AND ($6='' OR strpos(`+searchx.FoldSQL("concat_ws(' ',p.title,p.description,p.city,p.district)")+`,`+searchx.FoldSQL("$6")+`)>0)
  ORDER BY p.id DESC LIMIT $4`, before, marketUser(r), mine, limit, category, q)
@@ -217,7 +217,7 @@ func (s *server) marketProductDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid id")
 		return
 	}
-	p, e := scanMarketProduct(s.db.QueryRow(r.Context(), marketProductSelect+" WHERE p.id=$1 AND (p.seller_id=$2 OR p.status='published') AND "+marketNotBlockedSQL, id, marketUser(r)))
+	p, e := scanMarketProduct(s.db.QueryRow(r.Context(), marketProductSelect+" WHERE p.id=$1 AND (p.seller_id=$2 OR (p.status='published' AND p.moderation_removed_at IS NULL)) AND "+marketNotBlockedSQL, id, marketUser(r)))
 	if errors.Is(e, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "product not found")
 		return
@@ -283,7 +283,7 @@ func (s *server) marketEditProduct(w http.ResponseWriter, r *http.Request) {
 	tag, e := s.db.Exec(r.Context(), `UPDATE market_products SET title=COALESCE($3,title),description=COALESCE($4,description),
  price_amount=COALESCE($5,price_amount),price_unit=COALESCE($6,price_unit),stock=COALESCE($7,stock),
  category=COALESCE($8,category),item_condition=COALESCE($9,item_condition),city=COALESCE($10,city),district=COALESCE($11,district),
- images=COALESCE($12::jsonb,images),updated_at=NOW() WHERE id=$1 AND seller_id=$2`,
+ images=COALESCE($12::jsonb,images),updated_at=NOW() WHERE id=$1 AND seller_id=$2 AND moderation_removed_at IS NULL`,
 		id, marketUser(r), b.Title, b.Description, b.PriceAmount, b.PriceUnit, b.Stock, b.Category, b.Condition, b.City, b.District, images)
 	if e != nil {
 		httpx.Error(w, 503, "unable to update product")
@@ -303,7 +303,7 @@ func (s *server) marketUnpublish(w http.ResponseWriter, r *http.Request) {
 	}
 	var changed int64
 	e := s.db.QueryRow(r.Context(), `UPDATE market_products SET status='archived',updated_at=NOW()
- WHERE id=$1 AND seller_id=$2 AND status IN ('published','archived') RETURNING id`, id, marketUser(r)).Scan(&changed)
+ WHERE id=$1 AND seller_id=$2 AND moderation_removed_at IS NULL AND status IN ('published','archived') RETURNING id`, id, marketUser(r)).Scan(&changed)
 	if errors.Is(e, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "product not found")
 		return
