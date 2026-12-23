@@ -396,12 +396,21 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch b.TargetType {
 	case "community":
-		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM conversations g
-			WHERE g.id=$1 AND g.type='group' AND (
-				EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=g.id AND m.user_id=$2)
-				OR (g.group_visibility='public' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-					(b.blocker_id=$2 AND b.blocked_id=g.created_by) OR (b.blocked_id=$2 AND b.blocker_id=g.created_by)))
-			))`, b.TargetID, c.UserID).Scan(&allowed)
+		var result string
+		err = s.db.QueryRow(r.Context(), "SELECT report_chat_group($1,$2,$3,'')", c.UserID, b.TargetID, b.Reason).Scan(&result)
+		if err != nil {
+			httpx.Error(w, 503, "cannot report group")
+			return
+		}
+		switch result {
+		case "created", "duplicate":
+			httpx.JSON(w, 201, map[string]string{"status": "received"})
+		case "limited":
+			httpx.Error(w, 429, "daily group report limit reached")
+		default:
+			httpx.Error(w, 404, "content not found")
+		}
+		return
 	case "post":
 		allowed = s.canReadPost(r.Context(), b.TargetID, c.UserID)
 	case "comment":

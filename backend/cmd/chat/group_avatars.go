@@ -194,6 +194,7 @@ func (s *server) cleanupFailedGroupAvatar(owner int64, ref string) {
  SELECT avatar_ref FROM users UNION ALL SELECT cover_ref FROM users
  UNION ALL SELECT group_avatar_ref FROM conversations
  UNION ALL SELECT avatar_ref FROM group_channels
+ UNION ALL SELECT group_snapshot->>'avatarRef' FROM feed_reports WHERE target_type='community'
  UNION ALL SELECT storage_ref FROM message_attachments
  UNION ALL SELECT storage_ref FROM post_attachments
  UNION ALL SELECT storage_ref FROM stories)

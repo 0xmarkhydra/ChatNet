@@ -23,19 +23,27 @@ func (s *server) isFeedModerator(r *http.Request, userID int64) (bool, error) {
 	return allowed, err
 }
 
+type moderationGroupSnapshot struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	AvatarSet   bool   `json:"avatarSet"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
 type moderationReport struct {
-	Encrypted           bool            `json:"encrypted,omitempty"`
-	Snapshot            *string         `json:"snapshot,omitempty"`
-	SnapshotAttachments json.RawMessage `json:"snapshotAttachments,omitempty"`
-	ID                  int64           `json:"id"`
-	TargetType          string          `json:"targetType"`
-	TargetID            int64           `json:"targetId"`
-	Reporter            string          `json:"reporter"`
-	Reason              string          `json:"reason"`
-	Preview             string          `json:"preview"`
-	Status              string          `json:"status"`
-	CreatedAt           time.Time       `json:"createdAt"`
-	ReviewedAt          *time.Time      `json:"reviewedAt,omitempty"`
+	GroupSnapshot       *moderationGroupSnapshot `json:"groupSnapshot,omitempty"`
+	GroupDetails        string                   `json:"groupDetails,omitempty"`
+	Encrypted           bool                     `json:"encrypted,omitempty"`
+	Snapshot            *string                  `json:"snapshot,omitempty"`
+	SnapshotAttachments json.RawMessage          `json:"snapshotAttachments,omitempty"`
+	ID                  int64                    `json:"id"`
+	TargetType          string                   `json:"targetType"`
+	TargetID            int64                    `json:"targetId"`
+	Reporter            string                   `json:"reporter"`
+	Reason              string                   `json:"reason"`
+	Preview             string                   `json:"preview"`
+	Status              string                   `json:"status"`
+	CreatedAt           time.Time                `json:"createdAt"`
+	ReviewedAt          *time.Time               `json:"reviewedAt,omitempty"`
 }
 
 func (s *server) getModerationMe(w http.ResponseWriter, r *http.Request) {
@@ -87,19 +95,19 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.db.Query(r.Context(), `
         SELECT * FROM (
-        SELECT fr.id,fr.target_type::text,fr.target_id,u.username,fr.reason,
+        SELECT fr.id,fr.target_type::text,fr.target_id,CASE WHEN fr.target_type='community' THEN 'anonymous' ELSE u.username END,fr.reason,
                COALESCE(CASE fr.target_type
-                 WHEN 'community' THEN (SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group')
+                 WHEN 'community' THEN COALESCE(CASE WHEN fr.group_snapshot IS NOT NULL THEN LEFT(CONCAT_WS(' - ',fr.group_snapshot->>'name',fr.group_snapshot->>'description'),500) END,(SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group'))
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
                  WHEN 'place_review' THEN (SELECT LEFT(v.comment,500) FROM place_reviews v WHERE v.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
                END,'[Nội dung không còn tồn tại]'),
-               fr.status,fr.created_at,fr.reviewed_at,FALSE AS encrypted,NULL::text AS snapshot,NULL::jsonb AS snapshot_attachments
+               fr.status,fr.created_at,fr.reviewed_at,FALSE AS encrypted,NULL::text AS snapshot,NULL::jsonb AS snapshot_attachments,fr.group_snapshot,fr.group_report_details
         FROM feed_reports fr JOIN users u ON u.id=fr.reporter_id
-        WHERE fr.status=$1 AND ($2::bigint=0 OR fr.id<$2)
+        WHERE fr.status=$1 AND ($2::bigint=0 OR fr.id<$2) AND (fr.target_type<>'community' OR group_report_reviewer_allowed(fr.target_id,fr.group_snapshot,$4))
         UNION ALL
-        SELECT mr.id,'message',mr.target_id,'anonymous',mr.reason,LEFT(mr.snapshot,500),mr.status,mr.created_at,mr.reviewed_at,mr.encrypted,mr.snapshot,mr.snapshot_attachments
+        SELECT mr.id,'message',mr.target_id,'anonymous',mr.reason,LEFT(mr.snapshot,500),mr.status,mr.created_at,mr.reviewed_at,mr.encrypted,mr.snapshot,mr.snapshot_attachments,NULL::jsonb,''::text
         FROM message_reports mr WHERE mr.status=$1 AND ($2::bigint=0 OR mr.id<$2) AND mr.reported_user_id IS DISTINCT FROM $4::bigint
         ) queue ORDER BY id DESC LIMIT $3
     `, status, before, limit, claims.UserID)
@@ -111,10 +119,27 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	items := []moderationReport{}
 	for rows.Next() {
 		var item moderationReport
+		var groupSnapshot []byte
 		if err := rows.Scan(&item.ID, &item.TargetType, &item.TargetID, &item.Reporter,
-			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt, &item.Encrypted, &item.Snapshot, &item.SnapshotAttachments); err != nil {
+			&item.Reason, &item.Preview, &item.Status, &item.CreatedAt, &item.ReviewedAt, &item.Encrypted, &item.Snapshot, &item.SnapshotAttachments, &groupSnapshot, &item.GroupDetails); err != nil {
 			httpx.Error(w, 500, "cannot read moderation reports")
 			return
+		}
+		if len(groupSnapshot) > 0 {
+			var raw struct {
+				Name        string
+				Description string
+				AvatarRef   string
+			}
+			if json.Unmarshal(groupSnapshot, &raw) != nil {
+				httpx.Error(w, 500, "cannot read group snapshot")
+				return
+			}
+			v := &moderationGroupSnapshot{Name: raw.Name, Description: raw.Description, AvatarSet: raw.AvatarRef != ""}
+			if v.AvatarSet && s.storage != nil && s.storage.Configured() {
+				v.AvatarURL, _ = s.storage.SignedGetURL(raw.AvatarRef, time.Hour)
+			}
+			item.GroupSnapshot = v
 		}
 		items = append(items, item)
 	}
@@ -173,6 +198,13 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		httpx.Error(w, 503, "cannot load report")
 		return
+	}
+	if targetType == "community" {
+		var allowed bool
+		if e := tx.QueryRow(r.Context(), "SELECT group_report_reviewer_allowed(target_id,group_snapshot,$2) FROM feed_reports WHERE id=$1", id, claims.UserID).Scan(&allowed); e != nil || !allowed {
+			httpx.Error(w, 404, "report not found")
+			return
+		}
 	}
 	if status != "pending" {
 		httpx.Error(w, 409, "report already reviewed")
