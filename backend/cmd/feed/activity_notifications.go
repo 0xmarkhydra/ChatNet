@@ -86,7 +86,11 @@ func (s *server) updateNotificationState(w http.ResponseWriter, r *http.Request,
         UPDATE user_follow_notifications n SET %s
         WHERE n.user_id=$2 AND ($1=0 OR n.id=$1) AND n.dismissed_at IS NULL
           AND `+followNotificationVisibilitySQL+` RETURNING n.id
-    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)`, change, change, change)
+    ), safety AS (
+        UPDATE safety_alert_recipients r SET %s
+        WHERE r.user_id=$2 AND ($1=0 OR r.id=$1) AND r.dismissed_at IS NULL
+          AND EXISTS(SELECT 1 FROM visible_safety_alert_recipients v WHERE v.id=r.id) RETURNING r.id
+    ) SELECT (SELECT count(*) FROM legacy)+(SELECT count(*) FROM activity)+(SELECT count(*) FROM follows)+(SELECT count(*) FROM safety)`, change, change, change, change)
 	var count int64
 	if err := s.db.QueryRow(r.Context(), query, id, claims.UserID).Scan(&count); err != nil {
 		httpx.Error(w, 500, "cannot update notification")

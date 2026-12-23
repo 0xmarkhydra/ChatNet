@@ -131,6 +131,7 @@ type postMention struct {
 	ConversationID    int64      `json:"conversationId,omitempty"`
 	ActivityID        int64      `json:"activityId,omitempty"`
 	CommentID         int64      `json:"commentId,omitempty"`
+	SafetyAlertID     int64      `json:"safetyAlertId,omitempty"`
 	Author            string     `json:"author"`
 	AuthorDisplayName string     `json:"authorDisplayName"`
 	CreatedAt         time.Time  `json:"createdAt"`
@@ -154,10 +155,14 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
         SELECT n.id, 0::bigint, u.username, u.display_name, n.created_at, n.read_at, 'follow'
         FROM user_follow_notifications n JOIN users u ON u.id=n.actor_id
         WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+followNotificationVisibilitySQL+`
+        UNION ALL
+        SELECT r.id,0::bigint,u.username,u.display_name,a.created_at,r.read_at,CASE WHEN a.kind='help' THEN 'safety_help' ELSE 'safety_safe' END
+        FROM safety_alert_recipients r JOIN visible_safety_alert_recipients sr ON sr.id=r.id JOIN safety_alerts a ON a.id=r.alert_id JOIN users u ON u.id=a.sender_id
+        WHERE r.user_id=$1 AND r.dismissed_at IS NULL
         )
         SELECT v.id, v.post_id, v.username, v.display_name, v.created_at, v.read_at, v.kind,
-          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0)
-        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id
+          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0), COALESCE(sr.alert_id,0)
+        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id LEFT JOIN safety_alert_recipients sr ON sr.id=v.id
         WHERE v.read_at IS NULL OR v.id IN (SELECT id FROM visible ORDER BY id DESC LIMIT 50)
         ORDER BY v.id DESC
     `, claims.UserID, claims.UserID)
@@ -171,7 +176,7 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 		var item postMention
 		if err := rows.Scan(&item.ID, &item.PostID, &item.Author,
 			&item.AuthorDisplayName, &item.CreatedAt, &item.ReadAt, &item.Kind,
-			&item.ConversationID, &item.ActivityID, &item.CommentID); err != nil {
+			&item.ConversationID, &item.ActivityID, &item.CommentID, &item.SafetyAlertID); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot read post mention")
 			return
 		}
