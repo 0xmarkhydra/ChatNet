@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newFindings } from './mobile-policy-check.mjs';
+import { newFindings, newFindingsForChange } from './mobile-policy-check.mjs';
 
 const ui = 'mobile/lib/features/feed/presentation/widgets/player.dart';
 const rules = (file, before, after) => newFindings(file, before, after).map(x => x.rule);
@@ -45,6 +45,36 @@ test('colours and font sizes come from Sovo tokens', () => {
   assert.deepEqual(rules(ui, legacy, legacy + ' Colors.white'), ['raw-color']);
   const theme = 'mobile/lib/core/theme/sovo_colors.dart';
   assert.deepEqual(rules(theme, '', 'static const bg = Color(0xFFF4F6FB); fontSize: 14'), []);
+});
+test('code moved between changed files is not new debt', () => {
+  const screen = 'mobile/lib/chat_screen.dart';
+  const part = 'mobile/lib/features/chat/presentation/chat_screen/chat_screen_bubble.dart';
+  const legacy = "Icon(Icons.send) Colors.white Text('Gửi')";
+  const moved = newFindingsForChange([
+    {file: screen, before: legacy + ' keep', after: 'keep'},
+    {file: part, before: null, after: legacy},
+  ]);
+  assert.deepEqual(moved.flatMap(x => x.added.map(y => y.rule)), []);
+  const reformatted = newFindingsForChange([
+    {file: screen, before: 'Icon(Icons.send)', after: ''},
+    {file: part, before: null, after: 'Icon(\n  Icons.send)'},
+  ]);
+  assert.deepEqual(reformatted.flatMap(x => x.added.map(y => y.rule)), []);
+  const grown = newFindingsForChange([
+    {file: screen, before: legacy, after: ''},
+    {file: part, before: null, after: legacy + ' Colors.white'},
+  ]);
+  assert.deepEqual(grown.flatMap(x => x.added.map(y => y.rule)), ['raw-color']);
+  const deleted = newFindingsForChange([
+    {file: screen, before: 'Colors.white', after: null},
+    {file: part, before: null, after: 'Colors.white'},
+  ]);
+  assert.deepEqual(deleted.flatMap(x => x.added.map(y => y.rule)), []);
+  const misplaced = newFindingsForChange([
+    {file: screen, before: 'x', after: ''},
+    {file: 'mobile/lib/new_screen.dart', before: null, after: 'x'},
+  ]);
+  assert.deepEqual(misplaced.flatMap(x => x.added.map(y => y.rule)), ['new-file-structure']);
 });
 test('reuse stickers, i18n and no lint bypass', () => {
   assert.deepEqual(rules(ui, '', "final host = 'api.giphy.com';"), ['sticker-provider']);
