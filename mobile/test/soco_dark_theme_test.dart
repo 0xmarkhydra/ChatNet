@@ -20,10 +20,10 @@ void main() {
 
     expect(dark.brightness, Brightness.dark);
     expect(light.brightness, Brightness.light);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF080D1A));
-    expect(dark.colorScheme.surface, const Color(0xFF121B30));
-    expect(dark.colorScheme.surfaceContainer, const Color(0xFF192644));
-    expect(dark.colorScheme.outlineVariant, const Color(0xFF23314E));
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF111827));
+    expect(dark.colorScheme.surface, const Color(0xFF1C2538));
+    expect(dark.colorScheme.surfaceContainer, const Color(0xFF26314A));
+    expect(dark.colorScheme.outlineVariant, const Color(0xFF33415E));
     expect(dark.colorScheme.onSurface, const Color(0xFFF4F7FC));
     expect(dark.colorScheme.onSurfaceVariant, const Color(0xFFA1B2CA));
     expect(dark.colorScheme.secondary, const Color(0xFF60A5FA));
@@ -111,7 +111,7 @@ void main() {
       find.byKey(const ValueKey('nav-capsule')),
     );
     final decoration = capsule.decoration as BoxDecoration;
-    expect(decoration.color, const Color(0xDB0F172A));
+    expect(decoration.color, const Color(0xDB1C2538));
     expect(
       find.byWidgetPredicate(
         (widget) =>

@@ -274,7 +274,9 @@ class PublicPostLocationLink extends StatelessWidget {
               child: Semantics(
                 link: true,
                 child: Material(
-                  color: Colors.grey.shade100,
+                  color: theme.brightness == Brightness.dark
+                      ? theme.colorScheme.surfaceContainer
+                      : Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(6),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
@@ -295,7 +297,9 @@ class PublicPostLocationLink extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
+                          color: theme.brightness == Brightness.dark
+                              ? theme.colorScheme.onSurfaceVariant
+                              : Colors.grey.shade700,
                           fontWeight: FontWeight.w500,
                           height: 1.3,
                         ),

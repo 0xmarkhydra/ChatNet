@@ -5,15 +5,15 @@ import 'soco_tokens.dart';
 
 /// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
 abstract final class SocoDarkColors {
-  static const canvas = Color(0xFF080D1A);
-  static const surface = Color(0xFF121B30);
-  static const surfaceSoft = Color(0xFF192644);
-  static const surfaceMuted = Color(0xFF162139);
+  static const canvas = Color(0xFF111827);
+  static const surface = Color(0xFF1C2538);
+  static const surfaceSoft = Color(0xFF26314A);
+  static const surfaceMuted = Color(0xFF212B41);
   static const accentSoft = Color(0x701E3A8A);
   static const violet = Color(0xFFA78BFA);
   static const skeletonBase = surfaceSoft;
   static const skeletonHighlight = line;
-  static const line = Color(0xFF23314E);
+  static const line = Color(0xFF33415E);
   static const ink = Color(0xFFF4F7FC);
   static const muted = Color(0xFFA1B2CA);
   static const accentText = Color(0xFF60A5FA);
@@ -23,7 +23,7 @@ abstract final class SocoDarkColors {
   static const greenText = Color(0xFF2DD4BF);
   static const emeraldText = Color(0xFF4ADE80);
   static const orangeText = Color(0xFFFBBF24);
-  static const navSurface = Color(0xDB0F172A);
+  static const navSurface = Color(0xDB1C2538);
   static const navMuted = Color(0xFF94A3B8);
 }
 
