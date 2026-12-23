@@ -452,6 +452,132 @@
         "x-chatnet-source": "backend/cmd/auth/main.go"
       }
     },
+    "/api/auth/security/history": {
+      "get": {
+        "operationId": "auth_get_api_auth_security_history",
+        "tags": [
+          "auth"
+        ],
+        "summary": "List own security history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only the authenticated account's last 90 days of security events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "events",
+                    "nextBefore"
+                  ],
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "browser",
+                          "deviceType",
+                          "networkHint",
+                          "newDevice",
+                          "attempts",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "login",
+                              "login_failed",
+                              "password_changed",
+                              "two_factor_enabled",
+                              "two_factor_disabled",
+                              "qr_login",
+                              "other_session_revoked"
+                            ]
+                          },
+                          "browser": {
+                            "type": "string"
+                          },
+                          "deviceType": {
+                            "type": "string"
+                          },
+                          "networkHint": {
+                            "type": "string",
+                            "description": "Masked IPv4 /24 or IPv6 /48, or empty."
+                          },
+                          "newDevice": {
+                            "type": "boolean"
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextBefore": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "503": {
+            "description": "Security history unavailable."
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/auth/security_history.go#securityHistory"
+      }
+    },
     "/api/auth/me": {
       "get": {
         "operationId": "auth_get_api_auth_me",

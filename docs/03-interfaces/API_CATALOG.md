@@ -77,6 +77,7 @@ Source: backend/cmd/auth/main.go
 | POST | /api/auth/sessions/list | List managed sessions |
 | POST | /api/auth/sessions/revoke | Revoke a session |
 | POST | /api/auth/sessions/revoke-others | Revoke other sessions |
+| GET | /api/auth/security/history | List own security history (90 days, cursor) |
 | GET | /api/auth/me | Current user |
 | GET | /api/auth/session/status | Current session status |
 | POST | /api/auth/e2ee/challenge | Create E2EE challenge |

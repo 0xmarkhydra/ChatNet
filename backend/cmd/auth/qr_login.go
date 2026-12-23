@@ -387,6 +387,12 @@ func (s *server) qrPoll(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	_, device := qrClientInfo(result[3], clientIP(r, s.trustedProxies))
+	eventID, newDevice, e := recordSecurityLogin(ctx, tx, u.ID, "qr_login", device)
+	if e != nil {
+		qrUnavailable(w)
+		return
+	}
 	session, e := s.issueSession(ctx, tx, u, result[3])
 	if e != nil || tx.Commit(ctx) != nil {
 		qrUnavailable(w)
@@ -394,4 +400,7 @@ func (s *server) qrPoll(w http.ResponseWriter, r *http.Request) {
 	}
 	session["status"] = "approved"
 	httpx.JSON(w, 200, session)
+	if newDevice {
+		go s.notifyNewSecurityDevice(u, eventID)
+	}
 }

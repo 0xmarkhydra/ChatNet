@@ -150,9 +150,14 @@ func TestTwoFactorIntegration(t *testing.T) {
 		cleanupIDs = append(cleanupIDs, u.ID)
 		return u, fmt.Sprintf(`{"email":%q,"password":"synthetic-pass"}`, u.Email)
 	}
+	// Use one fresh documentation-range client IP per integration run,
+	// instead of sharing the default httptest address rate bucket.
+	stamp := uint64(time.Now().UnixNano())
+	fixtureIP := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", (stamp>>48)&0xffff, (stamp>>32)&0xffff, (stamp>>16)&0xffff, stamp&0xffff)
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.RemoteAddr = fixtureIP
 		if access != "" {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
@@ -289,7 +294,9 @@ func TestTwoFactorIntegration(t *testing.T) {
 		go func(token string) {
 			defer wg.Done()
 			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest("POST", base+"/verify", strings.NewReader(verifyBody(token, enabledReply.Recovery[0]))))
+			r := httptest.NewRequest("POST", base+"/verify", strings.NewReader(verifyBody(token, enabledReply.Recovery[0])))
+			r.RemoteAddr = fixtureIP
+			mux.ServeHTTP(w, r)
 			results <- w.Code
 		}(token)
 	}
@@ -342,5 +349,15 @@ func TestTwoFactorIntegration(t *testing.T) {
 	var attempts int
 	if err := db.QueryRow(ctx, "SELECT attempts FROM two_factor_login_tickets WHERE token_hash=$1 AND user_id=$2", twoFactorHash("ticket", t2), v.ID).Scan(&attempts); err != nil || attempts != 4 {
 		t.Fatal("account limiter did not stop additional attempts")
+	}
+	for _, kind := range []string{"two_factor_enabled", "two_factor_disabled"} {
+		var n int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind=$2", u.ID, kind).Scan(&n); err != nil || n != 1 {
+			t.Fatal("2FA security event", kind, n, err)
+		}
+	}
+	var failedAttempts int
+	if err := db.QueryRow(ctx, "SELECT COALESCE(sum(attempts),0) FROM account_security_events WHERE user_id=$1 AND kind='login_failed'", v.ID).Scan(&failedAttempts); err != nil || failedAttempts != 9 {
+		t.Fatal("failed second factors", failedAttempts, err)
 	}
 }

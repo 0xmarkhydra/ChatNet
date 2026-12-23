@@ -94,12 +94,20 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u user, st
 		httpx.JSON(w, 200, map[string]any{"twoFactorRequired": true, "ticket": ticket, "expiresInSeconds": int(twoFactorTTL.Seconds())})
 		return
 	}
+	eventID, newDevice, err := recordSecurityLogin(r.Context(), tx, u.ID, "login", s.requestSecurityInfo(r))
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
 	result, err := s.issueSession(r.Context(), tx, u, r.UserAgent())
 	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 503, "cannot save session")
 		return
 	}
 	httpx.JSON(w, status, result)
+	if newDevice {
+		go s.notifyNewSecurityDevice(u, eventID)
+	}
 }
 
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {

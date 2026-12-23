@@ -172,6 +172,9 @@ func (s *server) twoFactorChange(w http.ResponseWriter, r *http.Request, action 
 		if _, err = tx.Exec(r.Context(), "DELETE FROM user_two_factor WHERE user_id=$1", claims.UserID); err == nil {
 			_, err = tx.Exec(r.Context(), "DELETE FROM two_factor_login_tickets WHERE user_id=$1", claims.UserID)
 		}
+		if err == nil {
+			err = recordSecurityAction(r.Context(), tx, claims.UserID, "two_factor_disabled", s.requestSecurityInfo(r))
+		}
 		if err != nil || tx.Commit(r.Context()) != nil {
 			httpx.Error(w, 503, "two-factor operation unavailable")
 			return
@@ -185,6 +188,9 @@ func (s *server) twoFactorChange(w http.ResponseWriter, r *http.Request, action 
 		return
 	}
 	_, err = tx.Exec(r.Context(), `UPDATE user_two_factor SET enabled=TRUE,recovery_hashes=$2 WHERE user_id=$1`, claims.UserID, hashes)
+	if err == nil && action == "enable" {
+		err = recordSecurityAction(r.Context(), tx, claims.UserID, "two_factor_enabled", s.requestSecurityInfo(r))
+	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 503, "two-factor operation unavailable")
 		return
@@ -268,6 +274,9 @@ func (s *server) twoFactorVerify(w http.ResponseWriter, r *http.Request) {
 	err = s.consumeTwoFactorCode(r.Context(), tx, id, f, body.Code)
 	if errors.Is(err, errTwoFactorCode) {
 		_, e := tx.Exec(r.Context(), "UPDATE two_factor_login_tickets SET attempts=attempts+1 WHERE token_hash=$1", hash)
+		if e == nil {
+			e = recordSecurityFailure(r.Context(), tx, id, s.requestSecurityInfo(r))
+		}
 		if e != nil || tx.Commit(r.Context()) != nil {
 			httpx.Error(w, 503, "two-factor verification unavailable")
 			return
@@ -283,10 +292,18 @@ func (s *server) twoFactorVerify(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "two-factor verification unavailable")
 		return
 	}
+	eventID, newDevice, err := recordSecurityLogin(r.Context(), tx, u.ID, "login", s.requestSecurityInfo(r))
+	if err != nil {
+		httpx.Error(w, 503, "cannot save session")
+		return
+	}
 	result, err := s.issueSession(r.Context(), tx, u, r.UserAgent())
 	if err != nil || tx.Commit(r.Context()) != nil {
 		httpx.Error(w, 503, "cannot save session")
 		return
 	}
 	httpx.JSON(w, 200, result)
+	if newDevice {
+		go s.notifyNewSecurityDevice(u, eventID)
+	}
 }

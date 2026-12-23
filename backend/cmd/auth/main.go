@@ -23,6 +23,7 @@ import (
 	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mailer"
+	"chatnet/internal/onesignalx"
 	"chatnet/internal/ratelimit"
 	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -54,6 +55,7 @@ type server struct {
 	resendKey      string
 	resendBase     string
 	trustedProxies []netip.Prefix
+	push           *onesignalx.Client
 }
 
 type user struct {
@@ -115,8 +117,13 @@ func run() error {
 		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
 		resendBase:     config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
 		trustedProxies: trustedProxies,
+		push:           onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); s.runSecurityHistoryCleanup(workerCtx) }()
+	defer func() { stopWorker(); <-workerDone }()
 	mux := s.routes()
 
 	port := config.Env("PORT", "8081")
@@ -153,6 +160,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)
 	mux.HandleFunc("POST /api/auth/sessions/revoke", s.revokeSession)
 	mux.HandleFunc("POST /api/auth/sessions/revoke-others", s.revokeOtherSessions)
+	mux.Handle("GET /api/auth/security/history", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.securityHistory)))
 	mux.Handle("POST /api/auth/e2ee/challenge", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.newE2EEChallenge)))
 	mux.Handle("POST /api/auth/e2ee/devices", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.registerE2EEDevice)))
 	mux.Handle("POST /api/auth/e2ee/devices/{deviceId}/revoke", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.revokeE2EEDevice)))
@@ -498,6 +506,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(body.Password)) != nil {
+		if err == nil {
+			if e := recordSecurityFailure(r.Context(), s.db, u.ID, s.requestSecurityInfo(r)); e != nil {
+				log.Print("security history failed login recording unavailable")
+			}
+		}
 		httpx.Error(w, 401, "invalid email or password")
 		return
 	}

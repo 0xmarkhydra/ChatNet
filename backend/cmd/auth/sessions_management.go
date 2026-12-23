@@ -102,17 +102,38 @@ func (s *server) revokeSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// One statement binds the target to the owner of the active refresh token.
 	// A leaked session ID alone never grants permission to revoke another user.
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "cannot revoke session")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	// Match password/2FA lock ordering: account first, sessions second.
+	var ownerID int64
+	if err = tx.QueryRow(r.Context(), "SELECT user_id FROM auth_sessions WHERE token_hash=$1 AND expires_at>NOW()", sessionHash(request.RefreshToken)).Scan(&ownerID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 404, "session not found")
+		} else {
+			httpx.Error(w, 503, "cannot revoke session")
+		}
+		return
+	}
+	if _, _, err = lockTwoFactorUser(r.Context(), tx, ownerID); err != nil {
+		httpx.Error(w, 503, "cannot revoke session")
+		return
+	}
 	var userID int64
 	var sessionID string
-	err := s.db.QueryRow(r.Context(), `
+	var other bool
+	err = tx.QueryRow(r.Context(), `
 		DELETE FROM auth_sessions
 		WHERE session_id=$2::uuid
 		  AND user_id=(
 		    SELECT user_id FROM auth_sessions
 		    WHERE token_hash=$1 AND expires_at>NOW()
 		  )
-		RETURNING user_id,session_id::text
-	`, sessionHash(request.RefreshToken), request.SessionID).Scan(&userID, &sessionID)
+		RETURNING user_id,session_id::text,token_hash<>$1
+	`, sessionHash(request.RefreshToken), request.SessionID).Scan(&userID, &sessionID, &other)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Do not leak whether the target exists on another account.
 		httpx.Error(w, http.StatusNotFound, "session not found")
@@ -120,6 +141,13 @@ func (s *server) revokeSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot revoke session")
+		return
+	}
+	if other {
+		err = recordSecurityAction(r.Context(), tx, userID, "other_session_revoked", s.requestSecurityInfo(r))
+	}
+	if err != nil || tx.Commit(r.Context()) != nil {
+		httpx.Error(w, 503, "cannot revoke session")
 		return
 	}
 	s.notifySessionRevoked(r.Context(), userID, sessionID)
@@ -143,7 +171,17 @@ func (s *server) revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 	// Keep current session even if an old tab races another revocation.
 	// RETURNING gives Redis the exact revoked sessions instead of flushing every
 	// other device's positive cache (or invalidating this device).
-	rows, err := s.db.Query(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 503, "cannot revoke other sessions")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, _, err = lockTwoFactorUser(r.Context(), tx, userID); err != nil {
+		httpx.Error(w, 503, "cannot revoke other sessions")
+		return
+	}
+	rows, err := tx.Query(r.Context(), `
 		DELETE FROM auth_sessions
 		WHERE user_id=$1 AND token_hash<>$2
 		  AND EXISTS(
@@ -170,6 +208,13 @@ func (s *server) revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot revoke other sessions")
+		return
+	}
+	if len(sessionIDs) > 0 {
+		err = recordSecurityAction(r.Context(), tx, userID, "other_session_revoked", s.requestSecurityInfo(r))
+	}
+	if err != nil || tx.Commit(r.Context()) != nil {
+		httpx.Error(w, 503, "cannot revoke other sessions")
 		return
 	}
 	if len(sessionIDs) > 0 {
