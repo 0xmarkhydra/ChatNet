@@ -630,7 +630,7 @@ export default function AuthedApp({
   });
   const chatOverlays = createChatOverlayPresentation({
     panel: chatPanel, inbox: chatInbox, switchTab, setTab, selectConversation: selectRoutedConversation,
-    request: apiFetch, notify: setNotice, uploadFiles: uploadMediaFiles,
+    request: apiFetch, notify: setNotice,
     group: { ownerId: session.user.id, workspace: groupWorkspace, contacts: friendSearch, friends, createGroup },
     onPostSent: destinationName => setNotice(`Đã gửi bài viết đến ${destinationName}.`, "success"),
   });

@@ -524,6 +524,9 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    api.messages[2]!.firstWhere((m) => m['id'] == 20)['attachments'] = [
+      {'id': 1, 'name': 'a.pdf', 'contentType': 'application/pdf'},
+    ];
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
@@ -546,6 +549,8 @@ void main() {
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
     expect(api.messages[3]!.last['forwarded'], isTrue);
+    expect(api.messages[3]!.last['forwardSourceMessageId'], 20);
+    expect(api.messages[3]!.last['attachments'], hasLength(1));
     expect(api.messages[3]!.last['text'], 'Mình vừa cập nhật bảng màu mới.');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 300));

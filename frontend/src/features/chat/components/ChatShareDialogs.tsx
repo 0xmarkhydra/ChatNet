@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react'
 import { useApi } from '../../../shared/context/ApiContext'
 import { useNotice } from '../../../shared/context/NoticeContext'
 import { useSession } from '../../../shared/context/SessionContext'
@@ -8,14 +7,13 @@ import MessageForwardPicker from './MessageForwardPicker'
 import SharedPostLinkPicker from './SharedPostLinkPicker'
 
 export default function ChatShareDialogs({
-  target, conversations, hasMore, loadingMore, loadMore, uploadFiles, onDismiss, onOpenConversation, onPostSent,
+  target, conversations, hasMore, loadingMore, loadMore, onDismiss, onOpenConversation, onPostSent,
 }: {
   target: ChatShareTarget | null
   conversations: Conversation[]
   hasMore: boolean
   loadingMore: boolean
   loadMore: () => Promise<void>
-  uploadFiles: ComponentProps<typeof MessageForwardPicker>['uploadFiles']
   onDismiss: (target: ChatShareTarget) => void
   onOpenConversation: (id: number) => void
   onPostSent: (destinationName: string) => void
@@ -47,7 +45,6 @@ export default function ChatShareDialogs({
       message={target.message}
       conversations={conversations}
       request={apiFetch}
-      uploadFiles={uploadFiles}
       onClose={close}
       onFeedback={setNotice}
     />

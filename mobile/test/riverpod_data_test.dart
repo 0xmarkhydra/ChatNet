@@ -327,21 +327,6 @@ void main() {
                 Response(requestOptions: options, statusCode: 200, data: ''),
               );
             }
-            if (options.uri.path == '/media') {
-              return handler.resolve(
-                Response(
-                  requestOptions: options,
-                  statusCode: 200,
-                  data: ResponseBody(
-                    Stream.value(utf8.encode('hello')),
-                    200,
-                    headers: {
-                      'content-length': ['5'],
-                    },
-                  ),
-                ),
-              );
-            }
             throw StateError('Unexpected network request: ${options.uri}');
           },
         ),
@@ -359,15 +344,7 @@ void main() {
         Uint8List.fromList([1, 2, 3]),
       );
       expect(uploaded['storageRef'], 'ref-image');
-      final data = await api.downloadForForward({
-        'contentType': 'image/png',
-        'url': 'https://signed.example/media',
-      });
-      expect(utf8.decode(data), 'hello');
-      expect(seen, [
-        'https://signed.example/upload',
-        'https://signed.example/media',
-      ]);
+      expect(seen, ['https://signed.example/upload']);
     },
   );
 }
