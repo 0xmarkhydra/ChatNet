@@ -15,6 +15,7 @@ import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
+import 'presentation/soco_nav_clearance.dart';
 
 import 'api.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
@@ -798,7 +799,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ? _expandedHeaderSearch()
                 : null,
             interpretationRequest: _interpretationRequest,
-            interpretationBottomInset: compact ? 86 : 0,
+            interpretationBottomInset: compact
+                ? kSocoDockHeight + socoDockMargin(context)
+                : 0,
             onCategoryChanged: (category) {
               if (mounted) {
                 setState(
@@ -818,13 +821,17 @@ class HomeShellState extends ConsumerState<HomeShell> {
         _cachedScreen(
           SocoTab.travel,
           compact,
-          () => Padding(
+          () => Builder(
             // Keeps the page clear of the floating dock.
-            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
-            child: TravelScreen(
-              key: const ValueKey('travel'),
-              api: widget.api,
-              onOpenPost: openFeedPost,
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(
+                bottom: SocoNavClearance.dockOf(context),
+              ),
+              child: TravelScreen(
+                key: const ValueKey('travel'),
+                api: widget.api,
+                onOpenPost: openFeedPost,
+              ),
             ),
           ),
         ),
@@ -1264,7 +1271,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             !_mobileSearchOpen &&
             chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
-        final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
+        final navBottom = socoDockMargin(context);
         final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
         final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
@@ -1371,7 +1378,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       : null,
                                   child: KeyedSubtree(
                                     key: contentKey,
-                                    child: _screens(compact),
+                                    child: SocoNavClearance(
+                                      bottom: compact && !hideBottomNav
+                                          ? kSocoDockHeight + navBottom
+                                          : 0,
+                                      child: _screens(compact),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1413,7 +1425,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           Positioned.fill(
                             child: InterpretationShortcut(
                               topInset: headerHeight,
-                              bottomInset: navBottom + 74 + 4,
+                              bottomInset: navBottom + kSocoDockHeight + 4,
                               position: _shortcutPosition,
                               onMoved: (point) =>
                                   setState(() => _shortcutPosition = point),
@@ -1443,6 +1455,43 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               ),
                             ),
                           ),
+                        // Fades the page out under the dock so rows passing
+                        // beneath it read as scrolling content, not as a bar
+                        // stuck below the navigation.
+                        if (compact && !hideBottomNav)
+                          Positioned(
+                            key: const ValueKey('floating-navigation-scrim'),
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: navBottom + kSocoDockHeight / 2,
+                            child: IgnorePointer(
+                              child: AnimatedOpacity(
+                                duration: chromeDuration,
+                                curve: chromeCurve,
+                                opacity: _chromeHidden ? 0 : 1,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: const [0, 0.55],
+                                      colors: [
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ).withValues(alpha: 0),
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         // Share scroll visibility with the header without resizing content.
                         // Keep the dock clear of physical display insets.
                         if (compact && !hideBottomNav)
@@ -1453,11 +1502,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             bottom: navBottom,
                             left: navLeft,
                             right: navRight,
-                            height: 74,
+                            height: kSocoDockHeight,
                             child: handoffFeedDock
                                 ? SocoFeedDockHandoff(
                                     collapsed: _chromeHidden,
-                                    travel: 74 + navBottom + 24,
+                                    travel: kSocoDockHeight + navBottom + 24,
                                     dock: _bottomNavigation(true),
                                     onExpand: () {
                                       if (_scrollChrome.reveal()) {
@@ -1471,7 +1520,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       duration: chromeDuration,
                                       curve: chromeCurve,
                                       offset: _chromeHidden
-                                          ? Offset(0, 1 + (navBottom + 24) / 74)
+                                          ? Offset(
+                                              0,
+                                              1 +
+                                                  (navBottom + 24) /
+                                                      kSocoDockHeight,
+                                            )
                                           : Offset.zero,
                                       child: AnimatedOpacity(
                                         duration: chromeDuration,
