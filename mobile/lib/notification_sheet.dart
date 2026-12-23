@@ -23,7 +23,9 @@ Future<void> showNotificationSheet(
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: false,
-    backgroundColor: const Color(0xFFF5F8FF),
+    backgroundColor: context.sovo.isDark
+        ? context.sovo.bg
+        : const Color(0xFFF5F8FF),
     builder: (context) => _NotificationSheet(
       api: api,
       store: store,
@@ -213,6 +215,12 @@ class _NotificationSheetState extends State<_NotificationSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.sovo;
+    final dark = colors.isDark;
+    final surface = dark ? colors.surface : Colors.white;
+    final ink = dark ? colors.text : const Color(0xFF0F172A);
+    final accent = dark ? colors.accent : socoBlue;
+    final line = dark ? colors.line : const Color(0xFFE2E8F0);
     final visible = filterMobileNotifications(
       notifications,
       filter: filter,
@@ -249,19 +257,16 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       IconButton(
                         tooltip: 'Đóng',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const AppIcon(
-                          LucideIcons.arrowLeft,
-                          color: Color(0xFF0F172A),
-                        ),
+                        icon: AppIcon(LucideIcons.arrowLeft, color: ink),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Thông báo',
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: ink,
                             letterSpacing: -.4,
                           ),
                         ),
@@ -289,9 +294,9 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                             ? null
                             : () => _manage(null, 'read'),
                         style: TextButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: socoBlue,
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          backgroundColor: surface,
+                          foregroundColor: accent,
+                          side: BorderSide(color: line),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           minimumSize: const Size(0, 36),
                           shape: const StadiumBorder(),
@@ -328,16 +333,16 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       label: Text(entry.$2),
                       selected: filter == entry.$1,
                       showCheckmark: false,
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      selectedColor: socoBlue,
-                      backgroundColor: Colors.white,
+                      shape: StadiumBorder(side: BorderSide(color: line)),
+                      selectedColor: dark ? colors.primary : socoBlue,
+                      backgroundColor: surface,
                       labelStyle: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: filter == entry.$1
                             ? Colors.white
+                            : dark
+                            ? colors.text
                             : const Color(0xFF334155),
                       ),
                       onSelected: (_) {
@@ -388,11 +393,13 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                               padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                               child: Text(
                                 _sectionLabel(section.key),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   letterSpacing: 1.2,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF64748B),
+                                  color: dark
+                                      ? colors.text2
+                                      : const Color(0xFF64748B),
                                 ),
                               ),
                             ),
@@ -419,11 +426,13 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                               Card(
                                 key: ValueKey('notification-${item.key}'),
                                 elevation: 0,
-                                color: Colors.white,
+                                color: surface,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
-                                  side: const BorderSide(
-                                    color: Color(0xFFEDF1F7),
+                                  side: BorderSide(
+                                    color: dark
+                                        ? colors.line
+                                        : const Color(0xFFEDF1F7),
                                   ),
                                 ),
                                 margin: const EdgeInsets.only(bottom: 8),
@@ -465,9 +474,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                           if (item.date.isNotEmpty)
                                             Text(
                                               displayTime(item.date),
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11,
-                                                color: socoMuted,
+                                                color: dark
+                                                    ? colors.text3
+                                                    : socoMuted,
                                               ),
                                             ),
                                         ],
@@ -476,10 +487,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           if (!item.serverRead)
-                                            const Icon(
+                                            Icon(
                                               Icons.circle,
                                               size: 8,
-                                              color: socoBlue,
+                                              color: accent,
                                             ),
                                           if (item.kind == 'mention')
                                             PopupMenuButton<String>(

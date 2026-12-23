@@ -7,9 +7,16 @@ import '../../../../core/utils/post_extras.dart';
 
 /// Feeling, tagged friends, trip card and experience note of a post.
 class PostExtrasView extends StatelessWidget {
-  const PostExtrasView({super.key, required this.content});
+  const PostExtrasView({
+    super.key,
+    required this.content,
+    this.showMeta = true,
+  });
 
   final Object? content;
+
+  /// Off where the post header already names the feeling and tagged friends.
+  final bool showMeta;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +33,7 @@ class PostExtrasView extends StatelessWidget {
     ].join(' · ');
     final trip = extras.trip;
     final blocks = <Widget>[
-      if (meta.isNotEmpty)
+      if (showMeta && meta.isNotEmpty)
         Text(
           meta,
           style: TextStyle(

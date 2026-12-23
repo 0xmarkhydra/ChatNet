@@ -7,7 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'localization.dart';
+
+import 'core/widgets/app_icon.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
@@ -215,22 +216,19 @@ String postContentWithoutLocation(Map<String, dynamic> post) {
   return extras.caption;
 }
 
-class PublicPostLocationLink extends StatelessWidget {
-  const PublicPostLocationLink({
-    super.key,
-    required this.post,
-    this.checkInOnly = false,
-  });
-  final Map<String, dynamic> post;
+Future<bool> openPostMap(String query) => launchUrl(
+  Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': query}),
+);
 
-  /// Shows the typed check-in even when the post also has a GPS location.
-  final bool checkInOnly;
+class PublicPostLocationLink extends StatelessWidget {
+  const PublicPostLocationLink({super.key, required this.post});
+  final Map<String, dynamic> post;
 
   @override
   Widget build(BuildContext context) {
     final location = post['publishLocation'];
     String label, query, tooltip;
-    if (checkInOnly || post['visibility'] != 'public' || location is! Map) {
+    if (post['visibility'] != 'public' || location is! Map) {
       final value = namedPostCheckIn(post);
       label = checkInDisplayName(value);
       if (label.isEmpty) return const SizedBox.shrink();
@@ -259,59 +257,32 @@ class PublicPostLocationLink extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
+    final color = theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : Colors.grey.shade600;
     return Padding(
-      padding: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.only(top: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Icon(
-              Icons.location_on_outlined,
-              size: 14,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(width: 4),
+          AppIcon(LucideIcons.mapPin, size: 13, color: color),
+          const SizedBox(width: 3),
           Flexible(
             child: Tooltip(
               message: '$label · $tooltip',
               child: Semantics(
                 link: true,
-                child: Material(
-                  color: Colors.grey.shade100,
+                child: InkWell(
                   borderRadius: BorderRadius.circular(6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    key: ValueKey(
-                      checkInOnly
-                          ? 'post-check-in-link'
-                          : 'post-location-name-link',
-                    ),
-                    onTap: () => launchUrl(
-                      Uri.https('www.google.com', '/maps/search/', {
-                        'api': '1',
-                        'query': query,
-                      }),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        checkInOnly
-                            ? '${tr(context, 'feed.checkInShort')} · $label'
-                            : label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                        ),
-                      ),
+                  key: const ValueKey('post-location-name-link'),
+                  onTap: () => openPostMap(query),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: color,
+                      height: 1.3,
                     ),
                   ),
                 ),

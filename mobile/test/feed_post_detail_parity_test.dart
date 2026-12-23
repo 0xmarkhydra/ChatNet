@@ -93,7 +93,10 @@ void main() {
       },
     );
     expect(find.textContaining('📍'), findsNothing);
-    expect(find.text('Check-in · Quán Ngon'), findsOneWidget);
+    expect(
+      find.textContaining('tại Quán Ngon', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('Cầu Giấy'), findsOneWidget);
   });
 

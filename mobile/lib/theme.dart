@@ -55,7 +55,7 @@ ThemeData buildSocoTheme() {
       outline: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
-    fontFamily: 'Nunito',
+    fontFamily: 'TikTokSans',
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,

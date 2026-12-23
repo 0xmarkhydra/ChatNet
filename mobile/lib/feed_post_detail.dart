@@ -9,6 +9,7 @@ import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'features/feed/presentation/widgets/post_headline.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/presentation/widgets/post_snap_badge.dart';
 import 'features/feed/presentation/widgets/topic_links.dart';
@@ -1242,7 +1243,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final display = post['authorDisplayName']?.toString().isNotEmpty == true
         ? post['authorDisplayName'].toString()
         : author;
-    final caption = PostExtras.parse(post['content']?.toString() ?? '').caption;
+    final extras = PostExtras.parse(post['content']?.toString() ?? '');
+    final caption = extras.caption;
     final background = postBackgroundDecoration(
       post['background']?.toString() ?? '',
     );
@@ -1299,14 +1301,22 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       visibility: post['visibility']?.toString(),
                       onAuthorTap: () => _visit(author),
                       authorKey: const ValueKey('post-detail-author'),
+                      headline: PostHeadline.applies(extras)
+                          ? PostHeadline(
+                              name: display,
+                              extras: extras,
+                              onAuthorTap: () => _visit(author),
+                              onUserTap: _visit,
+                            )
+                          : null,
+                      location:
+                          post['visibility'] == 'public' &&
+                              post['publishLocation'] is Map
+                          ? PublicPostLocationLink(post: post)
+                          : null,
                     ),
                     PostSnapBadge(post: post),
                     TopicLinks(post: post, onOpen: _openTopic),
-                    PublicPostLocationLink(post: post),
-                    if (post['visibility'] == 'public' &&
-                        post['publishLocation'] is Map &&
-                        namedPostCheckIn(post).isNotEmpty)
-                      PublicPostLocationLink(post: post, checkInOnly: true),
                   ],
                 ),
               ),
@@ -1353,7 +1363,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     ),
                   ),
                 ],
-                PostExtrasView(content: post['content']),
+                PostExtrasView(content: post['content'], showMeta: false),
                 if (objects(post['attachments']).isNotEmpty) ...[
                   const SizedBox(height: 12),
                   FeedPostMedia(
