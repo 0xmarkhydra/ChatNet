@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
@@ -995,7 +996,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onViewFriend: _openVisitor,
                         ),
                       ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 88)),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: SocoNavClearance.of(context)),
+                      ),
                     ],
                   ),
                 ),
