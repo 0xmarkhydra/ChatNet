@@ -67,7 +67,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    final names = ['chat', 'contacts', 'discover', 'travel', 'feed', 'profile'];
+    final names = ['chat', 'discover', 'travel', 'feed', 'profile'];
     final xs = [
       for (final name in names)
         tester.getCenter(find.byKey(ValueKey('nav-$name'))).dx,
@@ -75,7 +75,6 @@ void main() {
     expect(xs, orderedEquals([...xs]..sort()));
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
     for (final (name, label) in [
-      ('contacts', 'Danh bạ'),
       ('discover', 'Khám phá'),
       ('travel', 'Hành trình'),
     ]) {

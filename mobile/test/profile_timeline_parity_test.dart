@@ -90,7 +90,7 @@ void main() {
       find.byKey(const ValueKey('profile-timeline')).hitTestable(),
       findsNothing,
     );
-    expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     // Invitations now load independently, so the route can settle before the
     // demo transport's latency timer completes.
     await tester.pump(const Duration(milliseconds: 500));

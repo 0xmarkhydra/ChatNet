@@ -10,7 +10,7 @@ import '../widgets.dart';
 import 'mobile_shell_state.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
 
-/// Native six-tab, icon-only PWA navigation. A single animated indicator glides between
+/// Native five-tab, icon-only PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
 class SocoBottomNavigationBar extends StatelessWidget {
   const SocoBottomNavigationBar({
@@ -32,16 +32,12 @@ class SocoBottomNavigationBar extends StatelessWidget {
   final String displayName;
   final String? avatarUrl;
 
-  /// Chat, Danh bạ, Khám phá, Hành trình, Bảng tin, Cá nhân, in this order.
-  /// The market is reached inside Khám phá, so it highlights that tab.
+  /// Chat, Khám phá, Hành trình, Bảng tin, Cá nhân, in this order.
+  /// Danh bạ opens from the Chat header and the market from inside Khám phá,
+  /// so each highlights the tab it is reached from.
   static const _destinations =
       <({SocoTab tab, String label, SocoIconType? icon})>[
         (tab: SocoTab.chat, label: 'nav.chat', icon: SocoIconType.chat),
-        (
-          tab: SocoTab.contacts,
-          label: 'nav.contactsTab',
-          icon: SocoIconType.contacts,
-        ),
         (
           tab: SocoTab.discover,
           label: 'nav.exploreTab',
@@ -56,8 +52,11 @@ class SocoBottomNavigationBar extends StatelessWidget {
         ),
       ];
 
-  SocoTab get _current =>
-      selected == SocoTab.market ? SocoTab.discover : selected;
+  SocoTab get _current => switch (selected) {
+    SocoTab.contacts => SocoTab.chat,
+    SocoTab.market => SocoTab.discover,
+    _ => selected,
+  };
 
   int get _currentIndex =>
       _destinations.indexWhere((item) => item.tab == _current);

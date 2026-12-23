@@ -66,7 +66,8 @@ void main() {
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-contacts')), findsNothing);
+    expect(find.byKey(const ValueKey('header-contacts')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
     expect(find.byKey(const ValueKey('header-explore')), findsNothing);
@@ -87,12 +88,12 @@ void main() {
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     for (final entry in [
-      ('chat', 'header-search-open', 44.0),
-      ('contacts', 'contacts-search-open', 44.0),
-      ('feed', 'header-search-open', 44.0),
-      ('profile', 'header-search-open', 44.0),
+      ('nav-chat', 'header-search-open', 44.0),
+      ('header-contacts', 'contacts-search-open', 44.0),
+      ('nav-feed', 'header-search-open', 44.0),
+      ('nav-profile', 'header-search-open', 44.0),
     ]) {
-      await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
+      await tester.tap(find.byKey(ValueKey(entry.$1)));
       await tester.pumpAndSettle();
       expect(search, findsNothing);
       final open = find.byKey(ValueKey(entry.$2));
@@ -194,7 +195,7 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
@@ -302,7 +303,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.tap(find.byKey(const ValueKey('header-contacts')));
     await tester.pumpAndSettle();
     final friend = find.byKey(const ValueKey('friend-row-2'));
     for (var step = 0; step < 12; step++) {

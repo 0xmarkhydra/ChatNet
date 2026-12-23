@@ -18,7 +18,7 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+  await tester.tap(find.byKey(const ValueKey('header-contacts')));
   await tester.pumpAndSettle();
   final friend = find.byKey(const ValueKey('friend-row-2'));
   // The directory awaits friends, suggestions, invitations and metadata.
@@ -96,7 +96,7 @@ void main() {
     final friends = find.byKey(const ValueKey('contacts-tab-0'));
     final invites = find.byKey(const ValueKey('contacts-tab-2'));
     final start = tester.getTopLeft(search).dy;
-    final dock = find.byKey(const ValueKey('nav-contacts')).hitTestable();
+    final dock = find.byKey(const ValueKey('nav-chat')).hitTestable();
     expect(dock, findsOneWidget);
     await tester.drag(list, const Offset(0, -240));
     await tester.pump();
