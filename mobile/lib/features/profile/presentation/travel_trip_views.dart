@@ -311,7 +311,12 @@ extension _TripListViews on _TravelListState {
     child: Text(
       tr(context, key),
       textAlign: TextAlign.center,
-      style: _tripText(context, 13, FontWeight.w400, color: _tripQuiet(context)),
+      style: _tripText(
+        context,
+        13,
+        FontWeight.w400,
+        color: _tripQuiet(context),
+      ),
     ),
   );
 
@@ -589,7 +594,8 @@ extension _TripListViews on _TravelListState {
                     borderRadius: BorderRadius.circular(14),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => _jumpToDay(day, collapse && pastDays.contains(day)),
+                      onTap: () =>
+                          _jumpToDay(day, collapse && pastDays.contains(day)),
                       child: SizedBox(
                         width: 64,
                         child: Column(
@@ -659,7 +665,8 @@ extension _TripListViews on _TravelListState {
                       child: InkWell(
                         key: const ValueKey('trip-past-days'),
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => _setStageState(() => showPastStages = true),
+                        onTap: () =>
+                            _setStageState(() => showPastStages = true),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                           child: Row(
@@ -672,8 +679,10 @@ extension _TripListViews on _TravelListState {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  tr(context, 'profile.travelPastStops')
-                                      .replaceAll('{n}', '$pastStops'),
+                                  tr(
+                                    context,
+                                    'profile.travelPastStops',
+                                  ).replaceAll('{n}', '$pastStops'),
                                   style: _tripText(
                                     context,
                                     13,
@@ -1014,6 +1023,7 @@ extension _TripListViews on _TravelListState {
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 36),
                                   textStyle: const TextStyle(
+                                    fontFamily: kSovoFontFamily,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -1054,7 +1064,11 @@ class _TripFooter extends StatelessWidget {
       foregroundColor: Colors.white,
       minimumSize: const Size.fromHeight(48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      textStyle: const TextStyle(
+        fontFamily: kSovoFontFamily,
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+      ),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1166,7 +1180,6 @@ class _TripDetailState extends State<_TripDetail> {
       if (valid) setState(() => removing = false);
     }
   }
-
 
   Widget _hero(BuildContext context, {required bool compact}) {
     final s = context.sovo;

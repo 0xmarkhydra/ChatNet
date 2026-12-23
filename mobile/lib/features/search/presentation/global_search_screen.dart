@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
@@ -359,7 +360,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       backgroundColor: socoBlue,
       minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+      textStyle: const TextStyle(
+        fontFamily: kSovoFontFamily,
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+      ),
     ),
     child: Text(text),
   );

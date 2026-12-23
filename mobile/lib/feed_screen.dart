@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -2606,6 +2607,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 borderRadius: BorderRadius.circular(18),
               ),
               textStyle: const TextStyle(
+                fontFamily: kSovoFontFamily,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
@@ -2848,6 +2850,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
       textStyle: const TextStyle(
+        fontFamily: kSovoFontFamily,
         fontSize: SocoTokens.label,
         fontWeight: FontWeight.w400,
       ),

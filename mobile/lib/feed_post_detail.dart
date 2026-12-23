@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
@@ -1142,6 +1143,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
                 foregroundColor: socoMuted,
                 textStyle: const TextStyle(
+                  fontFamily: kSovoFontFamily,
                   fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w400,
                 ),
