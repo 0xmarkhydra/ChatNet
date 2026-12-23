@@ -237,6 +237,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('explore-search')));
+    await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('explore-compact-search'));
     expect(search.hitTestable(), findsOneWidget);
     await tester.enterText(search, 'Linh');
@@ -316,12 +319,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.directoryReads, 0);
     expect(api.nearbyEnabled, isFalse);
-    for (final label in ['Cộng đồng', 'Tất cả', 'Cộng đồng']) {
-      await tester.tap(find.byKey(const ValueKey('explore-filter')));
+    for (final view in ['communities', 'all', 'communities']) {
+      final tab = find.byKey(ValueKey('explore-tab-$view'));
+      await tester.ensureVisible(tab);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(PopupMenuItem<ExploreCategory>, label),
-      );
+      await tester.tap(tab);
       await tester.pumpAndSettle();
       expect(api.directoryReads, 1);
     }

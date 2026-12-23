@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
@@ -714,6 +715,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           icon: const Icon(Icons.arrow_back_rounded),
                         ),
                   actions: [
+                    if (primary && widget.onSearchRequested != null)
+                      MobileHeaderSearchButton(
+                        key: const ValueKey('contacts-search-open'),
+                        onPressed: widget.onSearchRequested,
+                      ),
                     if (primary)
                       IconButton(
                         tooltip: tr(context, 'contacts.scanQr'),
@@ -765,13 +771,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       ),
                     ),
                   ],
-                  search: primary
-                      ? MobileHeaderSearchPrompt(
-                          key: const ValueKey('contacts-search-open'),
-                          label: tr(context, 'contacts.searchFriends'),
-                          onTap: widget.onSearchRequested,
-                        )
-                      : null,
                 ),
                 if (primary) const SizedBox(height: 8),
               ]),

@@ -4,6 +4,7 @@ import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/mobile_subtab_bar.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
@@ -103,11 +104,10 @@ void main() {
       );
       await tap(tester, 'explore-tab-all');
 
-      final input = key('explore-compact-search');
-      expect(
-        tester.widget<TextField>(input).decoration!.fillColor,
-        SocoDarkColors.surface,
+      final searchIcon = tester.widget<AppIcon>(
+        find.descendant(of: key('explore-search'), matching: find.byType(AppIcon)),
       );
+      expect(searchIcon.color, SocoDarkColors.accentText);
       final people = key('explore-compact-people-card');
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
@@ -121,6 +121,8 @@ void main() {
         tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
         SocoDarkColors.muted,
       );
+      await tap(tester, 'explore-search');
+      final input = key('shell-global-search');
       await tester.enterText(input, 'query-not-matching-anyone');
       await tester.pumpAndSettle();
       expect(people, findsNothing);
@@ -349,7 +351,8 @@ void main() {
       await tap(tester, 'nav-discover');
       await settleNav(tester);
       final overview = key('explore-compact-all');
-      final search = key('explore-compact-search');
+      // The header Search icon opens the shared input over the header.
+      final search = key('shell-global-search');
       final strip = key('explore-fixed-tabs');
       // IA-001: Khám phá is a bottom tab, so it shows the market entry and
       // no back button.
@@ -363,6 +366,8 @@ void main() {
       expect(market.hitTestable(), findsOneWidget);
       expect(strip.hitTestable(), findsOneWidget);
       expect(find.text('Fixture Person 0'), findsOneWidget);
+      expect(key('explore-compact-search'), findsNothing);
+      await tap(tester, 'explore-search');
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsNothing);
@@ -377,7 +382,7 @@ void main() {
         tester.widget<TextField>(search).controller!.text,
         'query-not-matching-anyone',
       );
-      await tap(tester, 'explore-clear');
+      await tester.enterText(search, '');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);

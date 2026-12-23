@@ -112,13 +112,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('explore-market')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
+    // Phones search the market from the header icon, not a fixed field.
+    expect(find.byKey(const ValueKey('market-local-search')), findsNothing);
     expect(search, findsNothing);
     expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
+    final marketSearch = find.byKey(const ValueKey('market-header-search'));
+    expect(tester.getSize(marketSearch), const Size.square(44));
+    await tester.tap(marketSearch);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(search).height, 44);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-discover')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
     expect(
-      find.byKey(const ValueKey('explore-compact-search')),
+      find.byKey(const ValueKey('explore-search')).hitTestable(),
       findsOneWidget,
     );
     expect(search, findsNothing);
@@ -256,7 +265,7 @@ void main() {
     );
     expect(find.text('5 km'), findsOneWidget);
     expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
-    // Explore overview has its own search instead of a duplicate shell field.
+    // Explore overview searches from its header icon, like every tab.
     final tabs = find.byKey(const ValueKey('explore-horizontal-tabs'));
     await tester.drag(tabs, const Offset(500, 0));
     await tester.pumpAndSettle();
@@ -264,8 +273,9 @@ void main() {
       find.byKey(const ValueKey('explore-tab-all')).hitTestable(),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
     expect(
-      find.byKey(const ValueKey('explore-compact-search')),
+      find.byKey(const ValueKey('explore-search')).hitTestable(),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);

@@ -58,14 +58,17 @@ void main() {
         (pill.decoration! as BoxDecoration).color,
         Theme.of(tester.element(productTab)).colorScheme.primary,
       );
-      final search = find.byKey(const ValueKey('market-local-search'));
-      final field = tester.widget<TextField>(search);
-      expect(
-        field.decoration!.fillColor,
-        dark ? SocoDarkColors.surface : Colors.white,
-      );
+      // Phones search from the header icon; the catalog reads its query.
+      expect(find.byKey(const ValueKey('market-local-search')), findsNothing);
       expect(find.text('Fixture product'), findsOneWidget);
-      await tester.enterText(search, 'absent');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
+          home: Scaffold(
+            body: MarketScreen(api: _CatalogFixture(), query: 'absent'),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Fixture product'), findsNothing);
       expect(tester.takeException(), isNull);
