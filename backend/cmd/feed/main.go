@@ -103,18 +103,24 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -131,16 +137,16 @@ func main() {
 		s.travelGeo = geo
 		log.Printf("travel geography loaded: %s", geo.Version)
 	}
-	go s.runTravelDocumentCleanup(ctx)
 	mux := s.routes()
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.runTravelDocumentCleanup)
 }
 
 func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})

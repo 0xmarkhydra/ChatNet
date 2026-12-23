@@ -123,22 +123,28 @@ type server struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatalf("chat schema migration: %v", err)
+		return fmt.Errorf("chat schema migration: %w", err)
 	}
 	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
-		log.Fatalf("chat scheduled messages migration: %v", err)
+		return fmt.Errorf("chat scheduled messages migration: %w", err)
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -150,20 +156,15 @@ func main() {
 		storage:              objectstore.NewFromEnv(),
 		messageExpiryEnabled: true,
 	}
-	go s.expireNearby(ctx)
-	go s.cleanupOrphanChatMedia(ctx)
 	mux := http.NewServeMux()
 	s.registerScheduledMessages(mux)
 	s.registerChatLock(mux)
 	s.registerSavedPlaces(mux)
 	s.registerTyping(mux)
-	go s.runScheduledMessages(ctx)
-	go s.runMessageExpiry(ctx)
-	go s.runGroupReminders(ctx)
 	s.registerLocations(mux)
 	s.registerContactCards(mux)
 	s.registerTripCards(mux)
-	go s.runLiveLocations(ctx)
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
 	})
@@ -205,7 +206,6 @@ func main() {
 	s.registerUserFollows(mux)
 	s.registerTrustedContacts(mux)
 	s.registerTrustedLocations(mux)
-	go s.runTrustedLocations(ctx)
 	s.registerSafetyAlerts(mux)
 	mux.Handle("GET /api/users/blocked", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listBlockedUsers)))
 	mux.Handle("POST /api/users/{id}/block", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.blockUser)))
@@ -308,7 +308,7 @@ func main() {
 
 	port := config.Env("PORT", "8082")
 	log.Printf("chat service listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations)
 }
 
 func (s *server) pushConfig(w http.ResponseWriter, r *http.Request) {

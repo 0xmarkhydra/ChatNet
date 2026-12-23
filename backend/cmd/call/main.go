@@ -128,19 +128,25 @@ func (t bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 	if err := database.Migrate(ctx, db); err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	rdb, err := redisx.Open(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer rdb.Close()
 
@@ -156,10 +162,6 @@ func main() {
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
 	s.limiter.Redis = rdb
-	go s.reapExpiredCalls(ctx)
-	go s.runCallbackReminders(ctx)
-	go s.processCallRevocations(ctx)
-	go diagnoseGeminiLiveOnBoot()
 
 	mux := s.routes()
 
@@ -173,11 +175,12 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 	log.Printf("call service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
+	return httpx.RunServer(httpServer, s.reapExpiredCalls, s.runCallbackReminders, s.processCallRevocations, diagnoseGeminiLiveOnBoot)
 }
 
 func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
 	mux.Handle("POST /api/calls", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCall)))
 	mux.Handle("GET /api/calls/current", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.currentCalls)))
@@ -654,7 +657,7 @@ func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot leave call")
 			return
 		}
-		s.afterCallFinished(call)
+		s.afterCallFinished(r.Context(), call)
 		httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -690,7 +693,7 @@ func (s *server) endCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot end call")
 		return
 	}
-	s.afterCallFinished(call)
+	s.afterCallFinished(r.Context(), call)
 	httpx.JSON(w, http.StatusOK, call)
 }
 
@@ -721,9 +724,9 @@ func (s *server) finishCall(ctx context.Context, call *callSession, status strin
 	return nil
 }
 
-func (s *server) afterCallFinished(call callSession) {
-	users := s.callUserIDs(context.Background(), call.ID)
-	s.publishCallEvent(context.Background(), users, "call.ended", call)
+func (s *server) afterCallFinished(ctx context.Context, call callSession) {
+	users := s.callUserIDs(ctx, call.ID)
+	s.publishCallEvent(ctx, users, "call.ended", call)
 }
 
 func (s *server) reapExpiredCalls(ctx context.Context) {
@@ -792,7 +795,7 @@ func (s *server) expireRingingCalls(ctx context.Context) {
 		return
 	}
 	for _, call := range calls {
-		s.afterCallFinished(call)
+		s.afterCallFinished(ctx, call)
 	}
 }
 

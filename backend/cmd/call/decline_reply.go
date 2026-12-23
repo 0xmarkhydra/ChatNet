@@ -118,7 +118,7 @@ func (s *server) declineCall(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed {
 		if finished {
-			s.afterCallFinished(call)
+			s.afterCallFinished(r.Context(), call)
 		} else {
 			s.publishCallEvent(r.Context(), s.callUserIDs(r.Context(), call.ID), "call.updated", call)
 		}

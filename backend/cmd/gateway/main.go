@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -17,6 +18,12 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	authURL := config.Env("AUTH_URL", "http://localhost:8081")
 	chatURL := config.Env("CHAT_URL", "http://localhost:8082")
 	feedURL := config.Env("FEED_URL", "http://localhost:8083")
@@ -54,6 +61,7 @@ func main() {
 			"components": components,
 		})
 	})
+	mux.HandleFunc("GET /ready", upstreamReadiness(healthClient, []string{authURL, chatURL, feedURL, translateURL, callURL}))
 	mux.Handle("GET /__chatnet_copy_image", mediax.ClipboardImageHandler(nil))
 	mux.Handle("/api/auth/", authProxy)
 	mux.Handle("GET /api/link-preview", chatProxy)
@@ -110,7 +118,33 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("gateway listening on :%s", port)
-	log.Fatal(server.ListenAndServe())
+	return httpx.RunServer(server)
+}
+
+func upstreamReadiness(client *http.Client, upstreams []string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		for _, base := range upstreams {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/ready", nil)
+			if err != nil {
+				httpx.JSON(w, 503, map[string]string{"status": "unavailable"})
+				return
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				httpx.JSON(w, 503, map[string]string{"status": "unavailable"})
+				return
+			}
+			resp.Body.Close()
+			if resp.StatusCode != 200 {
+				httpx.JSON(w, 503, map[string]string{"status": "unavailable"})
+				return
+			}
+		}
+		httpx.JSON(w, 200, map[string]string{"status": "ready"})
+	}
 }
 
 func healthy(client *http.Client, endpoint string) bool {

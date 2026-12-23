@@ -76,11 +76,17 @@ func (e *aiCallError) Error() string {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
 
@@ -114,16 +120,16 @@ func main() {
 		s.apiStyle = "auto"
 	}
 
-	go s.runHistoryCleanup(ctx)
 	mux := s.routes()
 
 	port := config.Env("PORT", "8084")
 	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.provider, s.model, s.apiStyle)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.runHistoryCleanup)
 }
 
 func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		status := "ok"
 		if s.apiKey == "" || s.baseURL == "" || s.model == "" {

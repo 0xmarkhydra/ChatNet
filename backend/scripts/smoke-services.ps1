@@ -29,6 +29,13 @@ function Stop-ServiceFixture($name) {
     }
     $null = $started.Remove($name)
 }
+function Assert-Ready($name) {
+    $port = $services[$name]
+    $result = docker exec $container wget -q -T 3 -O - "http://127.0.0.1:$port/ready"
+    Assert-Exit "readiness failed: $name"
+    if (($result | ConvertFrom-Json).status -ne 'ready') { throw "unexpected readiness: $name" }
+    Write-Output ("READY_PASS=" + $name)
+}
 function Start-ServiceFixture($name) {
     $port = $services[$name]
     docker exec -d -e "DATABASE_URL=$dsn" -e "REDIS_URL=redis://chatnet-sovo-local-redis-1:6379/15" -e "PORT=$port" -e 'JWT_SECRET=smoke-fixture-only' -e 'GEMINI_API_KEY=' -e 'AI_API_KEY=' -e 'ONESIGNAL_APP_ID=' -e 'ONESIGNAL_REST_API_KEY=' -e 'S3_ENDPOINT=' -e 'S3_BUCKET=' -e 'S3_ACCESS_KEY_ID=' -e 'S3_SECRET_ACCESS_KEY=' -e 'RESEND_API_KEY=' -e 'LIVEKIT_API_KEY=' -e 'LIVEKIT_API_SECRET=' -e 'STATIC_DIR=' -e 'AUTH_URL=http://127.0.0.1:18181' -e 'CHAT_URL=http://127.0.0.1:18182' -e 'FEED_URL=http://127.0.0.1:18183' -e 'TRANSLATE_URL=http://127.0.0.1:18184' -e 'CALL_URL=http://127.0.0.1:18185' $container sh -c 'cd $1 || exit 1; echo $$ > $2.pid; exec ./$2 > $2.log 2>&1' sh $remote $name
@@ -67,6 +74,8 @@ try {
         go build -o (Join-Path $local $name) "./cmd/$name"
         Assert-Exit "build failed: $name"
     }
+    go test -c -o (Join-Path $local 'httpx-test') ./internal/httpx
+    Assert-Exit 'readiness integration build failed'
     $user = (docker exec $container printenv POSTGRES_USER).Trim()
     Assert-Exit 'PostgreSQL container unavailable'
     if (!$user) { throw 'PostgreSQL user unavailable' }
@@ -83,12 +92,20 @@ try {
         docker exec $container chmod 700 "$remote/$name"
         Assert-Exit "chmod failed: $name"
     }
+    docker cp (Join-Path $local 'httpx-test') "${container}:$remote/httpx-test"
+    Assert-Exit 'readiness test copy failed'
+    docker exec $container chmod 700 "$remote/httpx-test"
+    Assert-Exit 'readiness test chmod failed'
     Start-ServiceFixture 'auth'
+    docker exec -e "TEST_DATABASE_URL=$dsn" -e 'TEST_REDIS_URL=redis://chatnet-sovo-local-redis-1:6379/15' $container "$remote/httpx-test" '-test.run=^TestReadyIntegration$' '-test.v' '-test.timeout=30s'
+    Assert-Exit 'readiness integration failed'
     Stop-ServiceFixture 'auth'
     Start-ServiceFixture 'auth'
     Write-Output 'MIGRATIONS_TWICE=PASS'
     foreach ($name in @('chat','feed','translate','call','gateway')) { Start-ServiceFixture $name }
+    foreach ($name in $services.Keys) { Assert-Ready $name }
     Write-Output 'SMOKE_SERVICES=6/6'
+    Write-Output 'READY_SERVICES=6/6'
 } finally {
     foreach ($name in @('gateway','call','translate','feed','chat','auth')) {
         try { Stop-ServiceFixture $name } catch { $cleanupFailed=$true; Write-Warning $_ }
@@ -98,6 +115,8 @@ try {
             docker exec $container rm -f "$remote/$name" "$remote/$name.pid" "$remote/$name.log"
             if ($LASTEXITCODE -ne 0) { $cleanupFailed=$true }
         }
+        docker exec $container rm -f "$remote/httpx-test"
+        if ($LASTEXITCODE -ne 0) { $cleanupFailed=$true }
         docker exec $container rmdir $remote
         if ($LASTEXITCODE -ne 0) { $cleanupFailed=$true }
     }
@@ -110,6 +129,8 @@ try {
             $file = Join-Path $local $name
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
         }
+        $testBinary=Join-Path $local 'httpx-test'
+        if(Test-Path -LiteralPath $testBinary){Remove-Item -LiteralPath $testBinary}
         Remove-Item -LiteralPath $local
     }
     foreach ($name in $oldEnv.Keys) { [Environment]::SetEnvironmentVariable($name,$oldEnv[$name]) }
