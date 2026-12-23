@@ -161,6 +161,9 @@ var notificationPreferencesSQL string
 //go:embed migrations/046_group_permissions.sql
 var groupPermissionsSQL string
 
+//go:embed migrations/047_two_factor.sql
+var twoFactorSQL string
+
 //go:embed migrations/049_group_nicknames.sql
 var groupNicknamesSQL string
 
@@ -330,6 +333,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, groupPermissionsSQL); err != nil {
 		return fmt.Errorf("apply group permissions migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, twoFactorSQL); err != nil {
+		return fmt.Errorf("apply two-factor migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, groupNicknamesSQL); err != nil {
 		return fmt.Errorf("apply group nicknames migration: %w", err)
