@@ -28,6 +28,24 @@ test('architecture and new Dart paths', () => {
   assert.deepEqual(rules('mobile/lib/core/widgets/a.dart', '', "import '../../features/chat/chat.dart';"), ['core-feature']);
   assert.deepEqual(rules('mobile/lib/features/chat/models/a.dart', '', "import 'package:flutter/material.dart';"), ['model-ui']);
 });
+test('colours and font sizes come from Sovo tokens', () => {
+  assert.deepEqual(rules(ui, '', 'color: Color(0xFF2563EB),'), ['raw-color']);
+  assert.deepEqual(rules(ui, '', 'color: Color.fromARGB(255, 1, 2, 3),'), ['raw-color']);
+  assert.deepEqual(rules(ui, '', 'color: Colors.white,'), ['raw-color']);
+  assert.deepEqual(rules(ui, '', 'color: Colors.black.withValues(alpha: .4),'), ['raw-color']);
+  assert.deepEqual(rules(ui, '', 'color: Colors.grey[300],'), ['raw-color']);
+  assert.deepEqual(rules(ui, '', 'color: Colors.transparent,'), []);
+  assert.deepEqual(rules(ui, '', 'color: context.sovo.surface,'), []);
+  assert.deepEqual(rules(ui, '', 'style: TextStyle(fontSize: 13.5),'), ['literal-font-size']);
+  assert.deepEqual(rules(ui, '', 'style: TextStyle(fontSize: SovoText.body),'), []);
+  assert.deepEqual(rules(ui, '', '// Color(0xFF000000)'), []);
+  const legacy = 'Color(0xFF111111) Colors.white fontSize: 12';
+  assert.deepEqual(rules(ui, legacy, legacy), []);
+  assert.deepEqual(rules(ui, legacy, 'Colors.white'), []);
+  assert.deepEqual(rules(ui, legacy, legacy + ' Colors.white'), ['raw-color']);
+  const theme = 'mobile/lib/core/theme/sovo_colors.dart';
+  assert.deepEqual(rules(theme, '', 'static const bg = Color(0xFFF4F6FB); fontSize: 14'), []);
+});
 test('reuse stickers, i18n and no lint bypass', () => {
   assert.deepEqual(rules(ui, '', "final host = 'api.giphy.com';"), ['sticker-provider']);
   assert.deepEqual(rules('mobile/lib/presentation/chat_rich_media.dart', '', "final host = 'api.giphy.com';"), []);
