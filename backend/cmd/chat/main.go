@@ -892,6 +892,20 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
+	var existing int64
+	if err = tx.QueryRow(r.Context(), "SELECT COALESCE((SELECT id FROM conversations WHERE direct_key=$1),0)", key).Scan(&existing); err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	canMessage, err := directMessageAllowedForPeer(r.Context(), tx, claims.UserID, otherID, existing)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	if !canMessage {
+		httpx.Error(w, 403, "direct contact unavailable")
+		return
+	}
 	var id int64
 	var createdAt time.Time
 	err = tx.QueryRow(r.Context(), `
@@ -1461,6 +1475,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	canMessage, err := directMessageAllowed(r.Context(), tx, conversationID, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify contact policy")
+		return
+	}
+	if !canMessage {
+		httpx.Error(w, 403, "direct contact unavailable")
+		return
+	}
 	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
 		return
 	}

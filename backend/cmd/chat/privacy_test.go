@@ -77,6 +77,7 @@ func TestPrivacyIntegration(t *testing.T) {
 	}
 	privacy := userPrivacy{SearchableByUsername: false, SearchableByName: false, SearchableByEmail: false, AllowFriendRequests: false, ShowOnlineStatus: false}
 	edit(privacy)
+	privacy.WhoCanMessage = "everyone"
 	res := call(1, "GET", "/api/privacy", s.getPrivacy, nil, 0)
 	var saved userPrivacy
 	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &saved) != nil || saved != privacy {

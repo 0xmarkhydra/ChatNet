@@ -75,6 +75,13 @@ func checkScheduledRoom(ctx context.Context, tx pgx.Tx, conversationID, userID, 
 		}
 	}
 	if roomType == "direct" {
+		canMessage, err := directMessageAllowed(ctx, tx, conversationID, userID)
+		if err != nil {
+			return err
+		}
+		if !canMessage {
+			return errScheduledForbidden
+		}
 		var blocked bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (
 			SELECT 1 FROM conversation_members cm JOIN user_blocks b ON

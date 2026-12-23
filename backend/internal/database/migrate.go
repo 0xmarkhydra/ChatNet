@@ -182,6 +182,9 @@ var groupPollsSQL string
 //go:embed migrations/053_conversation_archives.sql
 var conversationArchivesSQL string
 
+//go:embed migrations/054_direct_message_privacy.sql
+var directMessagePrivacySQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -369,6 +372,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, conversationArchivesSQL); err != nil {
 		return fmt.Errorf("apply conversation archives migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, directMessagePrivacySQL); err != nil {
+		return fmt.Errorf("apply direct message privacy migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

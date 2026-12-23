@@ -305,6 +305,15 @@ func (s *server) publishMLSEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if input.EventType == "application" {
+		canMessage, err := directMessageAllowed(r.Context(), tx, conversationID, claims.UserID)
+		if err != nil {
+			httpx.Error(w, 503, "cannot verify contact policy")
+			return
+		}
+		if !canMessage {
+			httpx.Error(w, 403, "direct contact unavailable")
+			return
+		}
 		allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
 		if err != nil {
 			httpx.Error(w, 503, "cannot verify send permission")
