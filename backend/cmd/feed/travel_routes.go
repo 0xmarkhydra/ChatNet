@@ -16,6 +16,7 @@ import (
 )
 
 func (s *server) mountTravelPassport(mux *http.ServeMux) {
+	s.mountTravelExpenses(mux)
 	mount := func(pattern string, h http.HandlerFunc) {
 		mux.Handle(pattern, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
