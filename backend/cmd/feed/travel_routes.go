@@ -32,11 +32,14 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 	mount("GET /api/feed/travel/me/trips/{id}/members", s.travelMembers)
 	mount("PUT /api/feed/travel/me/trips/{id}/members/{username}", s.travelMemberWrite)
 	mount("DELETE /api/feed/travel/me/trips/{id}/members/{username}", s.travelMemberWrite)
+	mount("PUT /api/feed/travel/me/trips/{id}/members/{username}/editor", s.travelStageEditorWrite)
 	mount("GET /api/feed/travel/me/invitations", s.travelInvitations)
 	mount("PUT /api/feed/travel/me/invitations/{username}/{id}", s.travelInvitationWrite)
 	mount("DELETE /api/feed/travel/me/invitations/{username}/{id}", s.travelInvitationWrite)
 	mount("GET /api/feed/travel/shared/{username}/{id}/stages", s.travelSharedStages)
 	mount("PUT /api/feed/travel/shared/{username}/{id}/stages/{item}", s.travelSharedStageWrite)
+	mount("DELETE /api/feed/travel/shared/{username}/{id}/stages/{item}", s.travelSharedStageWrite)
+	mount("PUT /api/feed/travel/shared/{username}/{id}/stages/order", s.reorderTravelStages)
 	mount("GET /api/feed/travel/passports/{username}", s.travelSummary)
 	mount("GET /api/feed/travel/passports/{username}/trips", s.listTravelTrips)
 	mount("PUT /api/feed/travel/me/settings", s.updateTravelVisibility)
@@ -68,6 +71,7 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 	mount("GET /api/feed/travel/me/trips/{id}/stages", s.travelStages)
 	mount("PUT /api/feed/travel/me/trips/{id}/stages/{item}", s.travelStageWrite)
 	mount("DELETE /api/feed/travel/me/trips/{id}/stages/{item}", s.travelStageWrite)
+	mount("PUT /api/feed/travel/me/trips/{id}/stages/order", s.reorderTravelStages)
 }
 
 func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
