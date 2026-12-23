@@ -44,6 +44,27 @@ Ngày 20/12 có 164 nhánh có commit chưa nằm trong refactor/solid. Kết qu
 | `codex/mobile-parity-wip-20261217` | monkeybnb | 17/12 | WIP, chưa có PR | Xung đột 60 tệp |
 | `feat/mobile-story-web-parity` | Trung | 7/12 | Chưa có PR, có thể đã được thay bằng các PR Story sau | Xung đột 6 tệp |
 
+### Snapshot worktree trên máy phát triển
+
+Kiểm tra ngày 2026-12-20 với `origin/refactor/solid` tại `8fd4c409`. Snapshot gồm 182 worktree: 124 sạch, 58 có thay đổi, 39 detached. Số đếm gồm các checkout kiểm tra tạm và có thể thay đổi khi người khác làm việc.
+
+Trong 98 worktree thuộc `task/*`, 29 đầu nhánh nằm trong `refactor/solid`. Có 17 worktree đã nằm trong nhánh này nhưng còn thay đổi. Giữ nguyên các worktree đó. 12 nhánh còn lại có worktree sạch tại thời điểm kiểm tra. Trước khi đề xuất dọn, xác nhận người đang dùng từng worktree và kiểm tra PR đang mở. Chưa có nhánh nào được phép xóa.
+
+| Nhánh sạch đã nằm trong refactor/solid | SHA | Trạng thái |
+|---|---|---|
+| `task/cn-offline-scope-ready` | `a0070d98` | Chờ xác nhận người dùng worktree |
+| `task/cn-t05-contacts-fixture` | `d8e32082` | Chờ xác nhận người dùng worktree |
+| `task/cn-t05-discover-ink` | `9fa20d85` | Chờ xác nhận người dùng worktree |
+| `task/cn-t05-feed-demo-clock` | `75966926` | Chờ xác nhận người dùng worktree |
+| `task/cn-t07-session-flow` | `68d92249` | Chờ xác nhận người dùng worktree |
+| `task/cn-t09-feed-create-normalization` | `116b727b` | Chờ xác nhận người dùng worktree |
+| `task/cn-t17-friend-presence-batch` | `3a480e1a` | Chờ xác nhận người dùng worktree |
+| `task/solid-flutter-sse-fake-clock` | `d89536ce` | Chờ xác nhận người dùng worktree |
+| `task/socco-217-review` | `d8e32082` | Chờ xác nhận người dùng worktree |
+| `task/socco-222-gates` | `780d8695` | Giữ. SOCCO-222 đang xử lý. |
+| `task/socco-222-runner` | `219d2149` | Giữ. SOCCO-222 đang xử lý. |
+| `task/socco-226-prepush` | `d8e32082` | Chờ xác nhận người dùng worktree |
+
 ## Danh sách chi tiết
 
 <details><summary>Nhánh đã nằm trong main cũ (82)</summary>

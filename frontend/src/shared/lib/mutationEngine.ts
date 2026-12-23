@@ -77,7 +77,22 @@ export function createSessionMutationEngine(isCurrent: () => boolean = () => tru
     })
   }
 
-  return { runOptimistic, runFeedCreate, reconcile, isPending: (key: string) => coordinator.isPending(key) }
+  async function submitFeedRecovery(key: string, plan: {
+    accountId: number
+    sessionId: string
+    request: ApiRequest
+    reconcile: (response: Response) => void | Promise<void>
+    isCurrent: () => boolean
+  }): Promise<Response> {
+    const current = () => isCurrent() && plan.isCurrent()
+    if (!current()) throw new MutationSessionChangedError()
+    if (import.meta.env.VITE_FEED_CREATE_REPLAY !== '1') throw new Error('Feed recovery disabled')
+    // Reuse the stored intent and keep reconciliation inside the journal lock.
+    return createBrowserFeedJournal(plan.accountId, plan.sessionId, current)
+      .submit(key, plan.request, plan.reconcile)
+  }
+
+  return { runOptimistic, runFeedCreate, submitFeedRecovery, reconcile, isPending: (key: string) => coordinator.isPending(key) }
 }
 
 /**
