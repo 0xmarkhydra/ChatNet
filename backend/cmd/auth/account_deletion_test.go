@@ -124,6 +124,25 @@ var accountDeletionFKInventory = map[string]string{
 	"market_product_reports.reporter_id":        "c",
 	"market_product_reports.reported_seller_id": "n",
 	"market_product_reports.reviewed_by":        "n",
+
+	// Observed actions from the current migrated schema, not authorization
+	// to delete or anonymize these rows before the retention policy is approved.
+	"call_translation_settings.user_id":    "c",
+	"moderation_decisions.appeal_reviewer": "n",
+	"moderation_decisions.author_id":       "c",
+	"moderation_decisions.moderator_id":    "n",
+	"place_reviews.user_id":                "c",
+	"post_views.viewer_id":                 "c",
+	"saved_custom_places.user_id":          "c",
+	"social_event_notifications.user_id":   "c",
+	"story_hidden_viewers.owner_id":        "c",
+	"story_hidden_viewers.viewer_id":       "c",
+	"translation_history.user_id":          "c",
+	"translation_history_settings.user_id": "c",
+	"travel_documents.creator_id":          "c",
+	"travel_packing_items.user_id":         "c",
+	"travel_trip_stages.updated_by":        "n",
+	"trusted_live_locations.owner_id":      "c",
 }
 
 func TestAccountDeletionDraftIntegration(t *testing.T) {
@@ -249,9 +268,12 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	exec("INSERT INTO user_two_factor(user_id,secret_encrypted,enabled) VALUES($1,$2,TRUE)", users[0], encrypted)
 	mux := http.NewServeMux()
 	s.registerAccountDeletion(mux)
+	stamp := uint64(time.Now().UnixNano())
+	fixtureIP := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", (stamp>>48)&0xffff, (stamp>>32)&0xffff, (stamp>>16)&0xffff, stamp&0xffff)
 	call := func(actor int, method, path, body string, status int) []byte {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.RemoteAddr = fixtureIP
 		if actor >= 0 {
 			r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		}
