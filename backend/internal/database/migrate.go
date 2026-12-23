@@ -155,6 +155,9 @@ var postThreadPartsSQL string
 //go:embed migrations/044_travel_pinned_badge.sql
 var travelPinnedBadgeSQL string
 
+//go:embed migrations/045_notification_preferences.sql
+var notificationPreferencesSQL string
+
 //go:embed migrations/046_group_permissions.sql
 var groupPermissionsSQL string
 
@@ -318,6 +321,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelPinnedBadgeSQL); err != nil {
 		return fmt.Errorf("apply social events migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, notificationPreferencesSQL); err != nil {
+		return fmt.Errorf("apply notification preferences migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, groupPermissionsSQL); err != nil {
 		return fmt.Errorf("apply group permissions migration: %w", err)

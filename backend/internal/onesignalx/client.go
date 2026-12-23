@@ -97,9 +97,9 @@ func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []stri
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("onesignal status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf("onesignal status=%d", resp.StatusCode)
 	}
 	return nil
 }

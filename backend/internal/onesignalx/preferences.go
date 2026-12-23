@@ -1,0 +1,164 @@
+package onesignalx
+
+import (
+	"context"
+	"errors"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type QuietHours struct {
+	Enabled  bool   `json:"enabled"`
+	Start    string `json:"start"`
+	End      string `json:"end"`
+	TimeZone string `json:"timeZone"`
+}
+type Preferences struct {
+	DirectMessages bool       `json:"directMessages"`
+	GroupMessages  bool       `json:"groupMessages"`
+	Calls          bool       `json:"calls"`
+	FriendRequests bool       `json:"friendRequests"`
+	PostActivity   bool       `json:"postActivity"`
+	ShowPreview    bool       `json:"showPreview"`
+	QuietHours     QuietHours `json:"quietHours"`
+}
+
+func DefaultPreferences() Preferences {
+	return Preferences{true, true, true, true, true, true, QuietHours{false, "22:00", "07:00", "Asia/Ho_Chi_Minh"}}
+}
+
+func (q QuietHours) location() (*time.Location, error) {
+	if q.TimeZone == "" || q.TimeZone == "Local" {
+		return nil, errors.New("invalid timezone")
+	}
+	for _, v := range []string{q.Start, q.End} {
+		t, err := time.Parse("15:04", v)
+		if err != nil || t.Format("15:04") != v {
+			return nil, errors.New("invalid quiet hours")
+		}
+	}
+	return time.LoadLocation(q.TimeZone)
+}
+func (p Preferences) Valid() bool { _, err := p.QuietHours.location(); return err == nil }
+
+type Category string
+
+const (
+	DirectMessages Category = "directMessages"
+	GroupMessages  Category = "groupMessages"
+	Calls          Category = "calls"
+	FriendRequests Category = "friendRequests"
+	PostActivity   Category = "postActivity"
+)
+
+func (p Preferences) allows(c Category, now time.Time) bool {
+	var enabled bool
+	switch c {
+	case DirectMessages:
+		enabled = p.DirectMessages
+	case GroupMessages:
+		enabled = p.GroupMessages
+	case Calls:
+		return p.Calls
+	case FriendRequests:
+		enabled = p.FriendRequests
+	case PostActivity:
+		enabled = p.PostActivity
+	default:
+		return false
+	}
+	if !enabled {
+		return false
+	}
+	q := p.QuietHours
+	if !q.Enabled {
+		return true
+	}
+	zone, err := q.location()
+	if err != nil {
+		return false
+	}
+	local := now.In(zone).Format("15:04")
+	if q.Start <= q.End {
+		return !(local >= q.Start && local < q.End)
+	}
+	return !(local >= q.Start || local < q.End)
+}
+
+const preferenceColumns = `COALESCE(np.direct_messages,TRUE),COALESCE(np.group_messages,TRUE),COALESCE(np.calls,TRUE),
+ COALESCE(np.friend_requests,TRUE),COALESCE(np.post_activity,TRUE),COALESCE(np.show_preview,TRUE),
+ COALESCE(np.quiet_enabled,FALSE),COALESCE(np.quiet_start,'22:00'),COALESCE(np.quiet_end,'07:00'),COALESCE(np.time_zone,'Asia/Ho_Chi_Minh')`
+
+func (p *Preferences) columns() []any {
+	return []any{&p.DirectMessages, &p.GroupMessages, &p.Calls, &p.FriendRequests, &p.PostActivity, &p.ShowPreview,
+		&p.QuietHours.Enabled, &p.QuietHours.Start, &p.QuietHours.End, &p.QuietHours.TimeZone}
+}
+
+func LoadPreferences(ctx context.Context, db *pgxpool.Pool, userID int64) (Preferences, error) {
+	var p Preferences
+	err := db.QueryRow(ctx, `SELECT `+preferenceColumns+` FROM users u LEFT JOIN notification_preferences np ON np.user_id=u.id WHERE u.id=$1`, userID).Scan(p.columns()...)
+	return p, err
+}
+func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Preferences) error {
+	if !p.Valid() {
+		return errors.New("invalid quiet hours")
+	}
+	_, err := db.Exec(ctx, `INSERT INTO notification_preferences(user_id,direct_messages,group_messages,calls,friend_requests,post_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+ ON CONFLICT(user_id) DO UPDATE SET direct_messages=EXCLUDED.direct_messages,group_messages=EXCLUDED.group_messages,calls=EXCLUDED.calls,
+ friend_requests=EXCLUDED.friend_requests,post_activity=EXCLUDED.post_activity,show_preview=EXCLUDED.show_preview,
+ quiet_enabled=EXCLUDED.quiet_enabled,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,time_zone=EXCLUDED.time_zone`,
+		userID, p.DirectMessages, p.GroupMessages, p.Calls, p.FriendRequests, p.PostActivity, p.ShowPreview, p.QuietHours.Enabled, p.QuietHours.Start, p.QuietHours.End, p.QuietHours.TimeZone)
+	return err
+}
+
+func privateNotification(n Notification) Notification {
+	// Keep only existing routing metadata, not sender/group names or text.
+	data := map[string]any{}
+	for _, key := range []string{"type", "conversationId", "messageId", "callId", "mediaType", "userId", "activityId", "postId"} {
+		if value, ok := n.Data[key]; ok {
+			data[key] = value
+		}
+	}
+	return Notification{Title: "ChatNet", Body: "Bạn có thông báo mới.", URL: n.URL, Data: data}
+}
+
+// SendForUsers applies account-level preferences at delivery time, after the caller's
+// group/channel mute logic and independent of realtime or persistent notifications.
+func (c *Client) SendForUsers(ctx context.Context, db *pgxpool.Pool, users []int64, category Category, n Notification) error {
+	if !c.Configured() || len(users) == 0 {
+		return nil
+	}
+	rows, err := db.Query(ctx, `SELECT ps.subscription_id::text,`+preferenceColumns+`
+ FROM push_subscriptions ps LEFT JOIN notification_preferences np ON np.user_id=ps.user_id
+ WHERE ps.user_id=ANY($1::bigint[])`, users)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var preview, hidden []string
+	now := time.Now()
+	for rows.Next() {
+		var id string
+		var p Preferences
+		args := append([]any{&id}, p.columns()...)
+		if err := rows.Scan(args...); err != nil {
+			return err
+		}
+		if !p.allows(category, now) {
+			continue
+		}
+		if p.ShowPreview {
+			preview = append(preview, id)
+		} else {
+			hidden = append(hidden, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	return errors.Join(c.SendToSubscriptions(ctx, preview, n), c.SendToSubscriptions(ctx, hidden, privateNotification(n)))
+}
