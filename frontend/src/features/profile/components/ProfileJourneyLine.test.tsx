@@ -9,6 +9,7 @@ import type { TravelPassportState } from '../hooks/useTravelPassport'
 import { useProfileJourney } from '../hooks/useProfileJourney'
 import { postAtDestination, tripProgress } from '../utils/journeyStops'
 import ProfileJourneyLine, { ProfileJourneyFilter } from './ProfileJourneyLine'
+import ProfilePlacePhotos, { placePhotoStops } from './ProfilePlacePhotos'
 import ProfileTravelStats from './ProfileTravelStats'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -34,7 +35,7 @@ const ask = vi.fn(), select = vi.fn()
 function Harness({ owner, state, request }: { owner: boolean; state: TravelPassportState; request: (path: string) => Promise<Response> }) {
   const journey = useProfileJourney({ request, username: 'a', sessionKey: 's', owner, passport: state, posts })
   const shown = posts.filter(journey.keep ?? (() => true))
-  return <><ProfileJourneyLine journey={journey} onOpenTravel={() => {}} onSelect={select} onAskJoin={owner ? undefined : ask} />
+  return <><ProfileJourneyLine owner={owner} journey={journey} onOpenTravel={() => {}} onSelect={select} onAskJoin={owner ? undefined : ask} />
     <ProfileJourneyFilter journey={journey} empty={!shown.length} /><output>{shown.map(item => item.id).join()}</output></>
 }
 const page = (trips: TravelTrip[], nextCursor: string | null = null) => vi.fn(async () => Response.json({ trips, nextCursor }))
@@ -42,15 +43,15 @@ const render = (props: Parameters<typeof Harness>[0], locale = 'en') =>
   act(async () => root.render(<UiLocaleContext.Provider value={{ locale }}><Harness {...props} /></UiLocaleContext.Provider>))
 const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.includes(label))
 
-it('orders stops newest first, filters posts by the chosen stop and restores them', async () => {
+it('ends at the newest stop and the next trip, filters posts by the chosen stop and restores them', async () => {
   const t = createUiTranslator('en')
   await render({ owner: true, state: passport(), request: page([hue, danang]) })
-  expect([...host.querySelectorAll('li button')].map(item => item.getAttribute('title'))).toEqual(['Trip danang', 'Trip hue'])
+  expect([...host.querySelectorAll('li button')].map(item => item.getAttribute('title'))).toEqual(['Trip hue', 'Trip danang', null])
   await act(async () => button('Đà Nẵng, Việt Nam')!.click())
   expect(select).toHaveBeenCalled()
   expect(host.querySelector('output')?.textContent).toBe('1')
   expect(host.querySelector('[role=status]')?.textContent).toContain(t('profile.journeyFilter', { place: danang.destination }))
-  await act(async () => button(t('profile.journeyShowAll'))!.click())
+  await act(async () => button(t('common.seeAll'))!.click())
   expect(host.querySelector('output')?.textContent).toBe('1,2,3')
 })
 
@@ -64,6 +65,34 @@ it('hides unshared trips from visitors and offers to message only for open trips
   expect(button(t('profile.journeyAskJoin'))).toBeUndefined()
 })
 
+it('invites an owner without trips to plan the next one', async () => {
+  const t = createUiTranslator('en')
+  await render({ owner: true, state: passport({ trips: [], currentTrip: null, tripsCount: 0 }), request: page([]) })
+  expect(button(t('profile.journeyNext'))).toBeDefined()
+  await render({ owner: false, state: passport({ isOwner: false, trips: [], currentTrip: null }), request: page([]) })
+  expect(host.querySelector('[data-slot=profile-journey]')).toBeNull()
+})
+
+it('groups loaded photos by destination and hides partial counts', async () => {
+  const t = createUiTranslator('en')
+  const stop = (value: TravelTrip, urls: string[]) => ({ trip: value, planned: false, current: false, photo: urls[0],
+    photos: urls.map(url => ({ kind: 'image' as const, storageRef: url, url, name: url, sizeBytes: 1, contentType: 'image/jpeg' })) })
+  const stops = [stop(danang, ['/a.jpg', '/b.jpg']), stop({ ...danang, id: 'older' }, ['/a.jpg']), stop(hue, [])]
+  const show = (complete: boolean) => act(async () => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}><ProfilePlacePhotos stops={stops} complete={complete} onSelect={select} onShowAll={() => {}} /></UiLocaleContext.Provider>))
+  await show(true)
+  expect(host.querySelectorAll('img')).toHaveLength(1)
+  expect(host.textContent).toContain(t('profile.journeyPhotoCount', { count: 2 }))
+  await act(async () => button('Đà Nẵng')!.click())
+  expect(select).toHaveBeenLastCalledWith('danang')
+  await show(false)
+  expect(host.textContent).not.toContain(t('profile.journeyPhotoCount', { count: 2 }))
+})
+
+it('keeps the newest visit first when a place was visited twice', () => {
+  const stop = (value: TravelTrip) => ({ trip: value, planned: false, current: false, photos: [{ kind: 'image' as const, storageRef: value.id, name: '', sizeBytes: 1, contentType: 'image/jpeg' }] })
+  expect(placePhotoStops([stop(hue), stop(danang), stop({ ...hue, id: 'old' })]).map(item => item.trip.id)).toEqual(['hue', 'danang'])
+})
+
 it('requests nothing for visitors without detail access', async () => {
   const request = page([hue])
   await render({ owner: false, state: passport({ isOwner: false, visibility: 'counts', trips: null, currentTrip: null }), request })
@@ -74,12 +103,12 @@ it('requests nothing for visitors without detail access', async () => {
 it('loads every page of trips and falls back to the passport trips when loading fails', async () => {
   const request = vi.fn(async (path: string) => Response.json(path.includes('next') ? { trips: [hue], nextCursor: null } : { trips: [secret], nextCursor: 'next' }))
   await render({ owner: true, state: passport({ trips: [danang] }), request })
-  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(3))
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(4))
   expect(request).toHaveBeenCalledTimes(2)
   act(() => root.unmount())
   root = createRoot(host)
   await render({ owner: true, state: passport(), request: vi.fn(async () => new Response('', { status: 503 })) })
-  expect(host.querySelectorAll('li')).toHaveLength(2)
+  expect(host.querySelectorAll('li')).toHaveLength(3)
 })
 
 it('localizes the header and leaves unavailable counts out', async () => {
@@ -89,7 +118,7 @@ it('localizes the header and leaves unavailable counts out', async () => {
     expect(host.textContent).toContain(t('profile.journeyAskJoin'))
     await act(async () => root.render(<UiLocaleContext.Provider value={{ locale }}><ProfileTravelStats passport={passport({ countriesCount: null }).data} friendCount={3} /></UiLocaleContext.Provider>))
     expect([...host.querySelectorAll('li')].map(item => item.textContent)).toEqual([
-      t('profile.heroFriendCount', { count: 3 }), t('profile.statTrips', { count: 2 }), t('profile.statProvincesOf', { visited: 14, total: 34 })])
+      '3 ' + t('profile.statFriends', { count: 3 }), '2 ' + t('profile.statTrips', { count: 2 }), '14/34 ' + t('profile.statProvinces', { count: 14 })])
   }
 })
 

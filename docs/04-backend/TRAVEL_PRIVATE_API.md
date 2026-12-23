@@ -34,6 +34,24 @@ Note = `{id: string, content: string, createdAt: string, updatedAt: string}`. Ti
 - `GET /api/feed/travel/me/annual` returns `{years: [{year, tripsCount, checkinsCount, memoriesCount}]}`, sorted newest year first. Counts cover all matching rows, not only the currently loaded page. Trip year is its start date; check-in year is the post creation date in UTC; memories count image/video attachments on check-ins. First-visit province/country years come from the existing passport visits arrays; the client must preserve unavailable/partial geography states rather than displaying a false zero.
 - `GET /api/feed/travel/passports/{username}/trips` additionally accepts optional `q` and `year` (1900–2100). The existing visibility, cursor and response contract remain unchanged. Query length is at most 120 Unicode characters and matches title/destination literally (Vietnamese accent-insensitive).
 
+## Join requests, next-trip poll and shared trips
+
+Migration 050. Every route returns the full document `{joinRequests, join, poll, companions}` for its path, so clients replace their state after each write.
+
+| Method | Route | Request / rules |
+| --- | --- | --- |
+| GET | /api/feed/travel/me/social | Optional `friends` (up to 20 comma-separated usernames) for `companions: [{username, trips, at?}]`. Accepted friends only; `at` requires a shared, current, in-date trip and a `details` passport. |
+| PUT | /api/feed/travel/me/social/join-requests/{tripId}/{username} | `{status: "accepted" \| "later" \| "pending"}`. Accepting adds an accepted trip member (50 per trip, otherwise 409). An acceptance can be undone for one hour, which restores the earlier invitation or membership. |
+| PUT, DELETE | /api/feed/travel/me/social/poll | `{places: string[2..4], days: 1..14}`. 409 while another poll is open. |
+| PUT | /api/feed/travel/me/social/draft | `{option: string \| null}`. Choosing closes voting; null reopens it until `endsAt`. |
+| GET | /api/feed/travel/passports/{username}/social | Visitor view; 404 when either person blocked the other. |
+| PUT | /api/feed/travel/passports/{username}/social/join | `{tripId, sent}`. 409 unless the trip is shared, current, in date and looking for companions on a `details` passport. |
+| PUT | /api/feed/travel/passports/{username}/social/vote | `{option: string \| null}`. Accepted friends of an owner whose passport is not private; 409 once closed. |
+
+- `join` is `none`, `sent` or `accepted`. A `later` answer is never disclosed to the requester, in responses or realtime events. It returns to the owner's list after one day, and withdrawing and asking again does not shorten that.
+- `votes` is null for a friend who has not voted while the poll is open. `draft` is always null for visitors.
+- Join requests do not create a notification; the owner sees them on their profile, refreshed by the `resources` realtime scope.
+
 ## Verification
 
 From the isolated worktree's backend directory: `gofmt -w cmd/feed/travel_private*.go`, `go test ./cmd/feed ./internal/database`. Run the database integration tests with CHATNET_TEST_DATABASE_URL pointing only to a disposable PostgreSQL database; they cover idempotent writes, pagination, validation, and user isolation.

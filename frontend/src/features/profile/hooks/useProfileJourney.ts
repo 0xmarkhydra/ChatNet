@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLatest } from '@/shared/hooks/useLatest'
+import type { MediaAttachment } from '@/shared/utils/media'
 import type { Post } from '../../feed'
+import type { TravelTrip } from '../api/travelPassport'
 import type { ProfileRequest } from '../api/profile'
-import { isPlannedTrip, postAtDestination } from '../utils/journeyStops'
+import { isPlannedTrip, postAtDestination, tripCoverUrl } from '../utils/journeyStops'
 import type { TravelPassportState } from './useTravelPassport'
 import { useTravelTripPages } from './useTravelTripPages'
 
@@ -11,6 +13,7 @@ const noRequest: ProfileRequest = async () => {
   throw Error('No profile session')
 }
 
+export type JourneyStop = { trip: TravelTrip; planned: boolean; current: boolean; photo?: string; photos: MediaAttachment[] }
 export type ProfileJourneyState = ReturnType<typeof useProfileJourney>
 
 /** Trips shown on the profile header, plus the stop currently used to filter the timeline. */
@@ -29,19 +32,23 @@ export function useProfileJourney({ request, username, sessionKey, owner, passpo
     if (pending) void loadMore.current()
   }, [pending, pages.cursor, loadMore])
   const listed = pages.trips
-  const stops = useMemo(() => {
+  const stops = useMemo((): JourneyStop[] => {
     if (!visible) return []
     const trips = [...listed, ...(visible.trips ?? []), ...(visible.currentTrip ? [visible.currentTrip] : [])].filter(trip => owner || trip.shared)
     return [...new Map(trips.map(trip => [trip.id, trip])).values()]
       .sort((a, b) => b.startDate.localeCompare(a.startDate))
-      .map(trip => ({
-        trip, planned: isPlannedTrip(trip), current: trip.id === visible.currentTrip?.id,
-        photo: posts.filter(post => postAtDestination(post, trip.destination))
-          .flatMap(post => post.attachments ?? []).find(item => item.kind === 'image' && item.url?.trim())?.url,
-      }))
+      .map(trip => {
+        const photos = posts.filter(post => postAtDestination(post, trip.destination))
+          .flatMap(post => post.attachments ?? []).filter(item => item.kind === 'image' && item.url?.trim())
+        return {
+          trip, planned: isPlannedTrip(trip), current: trip.id === visible.currentTrip?.id,
+          photo: tripCoverUrl(trip) ?? photos[0]?.url, photos,
+        }
+      })
   }, [visible, listed, owner, posts])
   const selected = stops.find(stop => stop.trip.id === selectedId)?.trip ?? null
   return {
+    ready: Boolean(visible),
     // The passport only counts shared trips, so owners get the number actually listed once it is complete.
     tripCount: owner && listed.length > 0 && !pages.cursor ? stops.length : visible?.tripsCount,
     stops, selected, select, currentTrip: visible?.currentTrip ?? null,

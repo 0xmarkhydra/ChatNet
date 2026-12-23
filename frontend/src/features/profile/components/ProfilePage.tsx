@@ -1,7 +1,11 @@
 import ProfileJourney from './ProfileJourney'
 import ProfileJourneyLine, { ProfileJourneyFilter } from './ProfileJourneyLine'
 import ProfileTravelStats from './ProfileTravelStats'
+import ProfileTravelManager from './ProfileTravelManager'
+import ProfilePlacePhotos, { placePhotoStops } from './ProfilePlacePhotos'
+import ProfileNextPoll from './ProfileNextPoll'
 import { useProfileJourney } from '../hooks/useProfileJourney'
+import { useTravelSocial } from '../hooks/useTravelSocial'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import type { ProfileRequest } from '../api/profile'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -13,6 +17,7 @@ import type { FriendConnection } from '../../contacts'
 import ProfileMediaGallery from './ProfileMediaGallery'
 import { selectProfileMedia } from '../utils/profileMedia'
 import ProfileSidebar from './ProfileSidebar'
+import { SIDEBAR_FRIENDS } from '../utils/journeyStops'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import PostComposerLauncher from '../../../shared/ui/PostComposerLauncher'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
@@ -79,8 +84,9 @@ export default function ProfilePage({
 
   const passport = useTravelPassport({ request, username, sessionKey, owner: true, enabled: true, revision: JSON.stringify(posts.map(post => [post.id, post.visibility, post.content, post.publishLocation])) })
   const [section, setSection] = useProfileTabRoute(username)
-  const journey = useProfileJourney({ request, username, sessionKey, owner: true, passport, posts })
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
+  const social = useTravelSocial({ request, username: null, sessionKey, friends: acceptedFriends.slice(0, SIDEBAR_FRIENDS).map(friend => friend.username).join() })
+  const journey = useProfileJourney({ request, username, sessionKey, owner: true, passport, posts })
   const media = useMemo(() => selectProfileMedia(posts), [posts])
   const tabs = useProfileContentTabs({ about: true, friends: true, travel: 'owner' })
 
@@ -96,20 +102,21 @@ export default function ProfilePage({
             avatarSet={avatarSet} avatarVersion={avatarVersion} editBusy={editBusy} onChangeAvatar={onChangeAvatar} onViewStory={onViewStory} />
         </>}
         actions={<span className="contents font-semibold">
-            <Button className="profile-hero-action" onClick={onCreateStory}><Plus size={18} aria-hidden="true" />{trUi('profile.addToStory')}</Button>
-            <Button variant="secondary" className="profile-hero-action" onClick={onEditProfile}><PencilLine size={17} aria-hidden="true" />{trUi('profile.editPersonal')}</Button>
+            <ProfileTravelManager createOnOpen request={request} username={username} sessionKey={sessionKey} passport={passport} />
+            <Button variant="secondary" size="lg" className="profile-hero-action px-ui-4" aria-label={trUi('profile.editPersonal')} onClick={onEditProfile}><PencilLine size={17} aria-hidden="true" />{trUi('common.editLabel')}</Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className={profileMoreClass} aria-label={trUi("common.ui.profileOptions")}><ChevronDown size={19} aria-hidden="true" /></button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onCreateStory}><Plus size={18} aria-hidden="true" />{trUi('profile.addToStory')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={onCreatePost}><Plus size={18} aria-hidden="true" />{trUi('profile.newPost')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setSection('image')}><ImageIcon size={18} aria-hidden="true" />{trUi("common.photos")}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
         </span>} />
       <div className="bg-card">
-        <ProfileJourneyLine journey={journey} className="mx-auto box-border w-full max-w-profile-page px-ui-4" onOpenTravel={() => setSection('travel')} onSelect={() => setSection('posts')} onCheckIn={onCheckIn} />
+        <ProfileJourneyLine owner journey={journey} social={social} className="mx-auto box-border w-full max-w-profile-page px-ui-4" onOpenTravel={() => setSection('travel')} onSelect={() => setSection('posts')} onCheckIn={onCheckIn} />
       </div>
       <div data-slot="profile-sticky-tabs" className="sticky top-0 z-12 w-full border-0 border-b border-solid border-border-subtle bg-card">
       <ProfileTabs className="app-desktop:max-w-profile-page app-desktop:relative app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:min-h-14 app-desktop:gap-0 app-desktop:shadow-none app-desktop:px-0" tabs={tabs} active={section} onChange={setSection}
@@ -125,8 +132,9 @@ export default function ProfilePage({
       </div>
 
       <div className={`${profileColumnsClass} app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:max-w-profile-page app-desktop:px-0`}>
-        {section !== 'travel' && <ProfileSidebar username={username} email={email} bio={bio} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
-          highlights={highlights}
+        {section !== 'travel' && <ProfileSidebar username={username} email={email} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
+          highlights={highlights} companions={social.data?.companions} poll={<ProfileNextPoll social={social} createTrip={destination => <ProfileTravelManager createOnOpen destination={destination} request={request} username={username} sessionKey={sessionKey} passport={passport} />} />}
+          photos={placePhotoStops(journey.stops).length > 0 && <ProfilePlacePhotos stops={journey.stops} complete={!hasMorePosts && !postsBusy} onShowAll={() => setSection('image')} onSelect={id => { journey.select(id); setSection('posts') }} />}
           onEditProfile={onEditProfile} onShowMedia={() => setSection('image')} onShowFriends={() => setSection('friends')}
           onViewFriend={onViewFriend} onOpenPost={onOpenPost} />}
         <section className={section === 'travel' ? "profile-page-main col-span-full min-w-0" : "profile-page-main min-w-0"} aria-label={trUi("profile.profileContent")}>

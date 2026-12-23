@@ -51,7 +51,10 @@ describe('own profile navigation and composer', () => {
       expect(info?.querySelector('h2')?.textContent).toBe('Thông tin cá nhân')
       expect(info?.nextElementSibling?.getAttribute('aria-label')).toBe('Tin nổi bật')
       expect(host.querySelector('.profile-page-main [aria-label="Tin nổi bật"]')).toBeNull()
-      const story = [...host.querySelectorAll('button')].find(button => button.textContent === 'Thêm vào tin')
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('.profile-page-hero-actions button[aria-haspopup="menu"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      const story = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === 'Thêm vào tin')
       await act(async () => story?.click())
       expect(onCreateStory).toHaveBeenCalledOnce()
 
