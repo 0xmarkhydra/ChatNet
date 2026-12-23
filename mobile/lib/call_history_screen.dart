@@ -5,7 +5,11 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'call_surface.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -22,7 +26,9 @@ Future<void> openConversationCallHistory(
   await Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (routeContext) => Scaffold(
+        backgroundColor: routeContext.sovo.bg,
         body: SafeArea(
+          bottom: false,
           child: CallHistoryScreen(
             api: api,
             conversationId: conversationId,
@@ -36,6 +42,16 @@ Future<void> openConversationCallHistory(
                 api: api,
                 conversation: conversation,
                 video: false,
+              );
+            },
+            onStartVideoCall: () {
+              Navigator.of(routeContext).pop();
+              if (!context.mounted) return;
+              showCallSurface(
+                context,
+                api: api,
+                conversation: conversation,
+                video: true,
               );
             },
             onOpenConversation: (_) => Navigator.of(routeContext).pop(),
@@ -59,14 +75,16 @@ class CallHistoryScreen extends ConsumerStatefulWidget {
     this.conversationTitle,
     this.onBack,
     this.onStartCall,
+    this.onStartVideoCall,
   });
 
   /// UP-07: the scoped view draws its own Sovo page header with this name.
   final String? conversationTitle;
   final VoidCallback? onBack;
 
-  /// Empty scoped history offers to start the first voice call.
+  /// Scoped history offers to start a new call.
   final VoidCallback? onStartCall;
+  final VoidCallback? onStartVideoCall;
 
   /// MSG-012: when set, only calls of this conversation are listed, so the
   /// same history opens from a chat's information panel.
@@ -467,188 +485,243 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     ),
   );
 
-  Widget _scopedHeader(int missedCount) {
-    final ink = _callTone(socoNavy, _scheme.onSurface);
-    final muted = _callTone(socoMuted, _scheme.onSurfaceVariant);
-    final name = widget.conversationTitle?.trim() ?? '';
-    Widget chip(String value, String label, {bool danger = false}) {
-      final selected = filter == value;
-      return Padding(
-        padding: const EdgeInsetsDirectional.only(start: 6),
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: Material(
-            color: selected
-                ? _callTone(socoBlue, _scheme.primary)
-                : _callTone(Colors.white, _scheme.surfaceContainer),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                color: _callTone(const Color(0xFFE2E8F5), _scheme.outline),
-              ),
-            ),
-            child: InkWell(
-              key: ValueKey('call-history-scope-filter-$value'),
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => setState(() => filter = value),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? _callTone(Colors.white, _scheme.onPrimary)
-                            : danger
-                            ? _callTone(const Color(0xFFE11C48), _scheme.error)
-                            : ink,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      key: const ValueKey('call-history-scope-header'),
-      decoration: BoxDecoration(
-        color: _callTone(Colors.white, _scheme.surface),
-        border: Border(
-          bottom: BorderSide(
-            color: _callTone(const Color(0xFFE2E8F5), _scheme.outlineVariant),
-          ),
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        runSpacing: 4,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.onBack case final back?)
-                IconButton(
-                  key: const ValueKey('call-history-scope-back'),
-                  tooltip: tr(context, 'common.back'),
-                  onPressed: back,
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(44),
-                    minimumSize: const Size.square(44),
-                    maximumSize: const Size.square(44),
-                    padding: EdgeInsets.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: _callTone(
-                      const Color(0xFFF4F6FC),
-                      _scheme.surfaceContainer,
-                    ),
-                  ),
-                  icon: AppIcon(LucideIcons.arrowLeft, size: 18, color: ink),
-                ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width - 80,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, 'chat.callHistory'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: ink,
-                      ),
-                    ),
-                    if (name.isNotEmpty)
-                      Text(
-                        tr(
-                          context,
-                          'calls.history.inConversation',
-                        ).replaceAll('{name}', name),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: muted),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              chip('all', tr(context, 'calls.history.filterAll')),
-              chip(
-                'missed',
-                tr(
-                  context,
-                  'calls.history.filterMissed',
-                ).replaceAll('{count}', '$missedCount'),
-                danger: true,
-              ),
-            ],
-          ),
-        ],
+  Widget _scopedView() {
+    final scoped = calls
+        .where(
+          (call) =>
+              (call['conversationId'] as num?)?.toInt() ==
+              widget.conversationId,
+        )
+        .toList();
+    final missed = scoped.where(_missed).length;
+    final visible = filter == 'missed'
+        ? scoped.where(_missed).toList()
+        : scoped;
+    visible.sort(
+      (a, b) => (b['createdAt']?.toString() ?? '').compareTo(
+        a['createdAt']?.toString() ?? '',
       ),
     );
-  }
-
-  Widget _scopedEmpty() {
     final name = widget.conversationTitle?.trim() ?? '';
-    return Container(
-      key: const ValueKey('call-history-scope-empty'),
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: _callTone(const Color(0xFFF7FAFD), _scheme.surfaceContainer),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final start = widget.onStartCall;
+    final video = widget.onStartVideoCall;
+    return ColoredBox(
+      key: const ValueKey('call-history-canvas'),
+      color: context.sovo.bg,
       child: Column(
         children: [
-          Text(
-            name.isEmpty
-                ? tr(context, 'calls.history.emptyConversation')
+          SkyAppBar(
+            key: const ValueKey('call-history-scope-header'),
+            title: tr(context, 'chat.callHistory'),
+            subtitle: name.isEmpty
+                ? ''
                 : tr(
                     context,
-                    'calls.history.emptyWith',
+                    'calls.history.inConversation',
                   ).replaceAll('{name}', name),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: _callTone(socoMuted, _scheme.onSurfaceVariant),
-            ),
+            backKey: const ValueKey('call-history-scope-back'),
+            onBack: widget.onBack,
           ),
-          if (widget.onStartCall case final start?) ...[
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              key: const ValueKey('call-history-scope-call'),
-              style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
-              onPressed: start,
-              icon: const AppIcon(LucideIcons.phone, size: 16),
-              label: Text(tr(context, 'calls.history.callNow')),
+          if (scoped.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SocoTokens.space4,
+              ),
+              child: SovoSegmented<String>(
+                items: {
+                  'all': tr(context, 'calls.history.filterAll'),
+                  'missed': tr(
+                    context,
+                    'calls.history.filterMissed',
+                  ).replaceAll('{count}', '$missed'),
+                },
+                value: filter,
+                onChanged: (value) => setState(() => filter = value),
+                itemKey: (value) =>
+                    ValueKey('call-history-scope-filter-$value'),
+              ),
             ),
-          ],
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(SocoTokens.space4),
+                      children: [
+                        if (error.isNotEmpty)
+                          EmptyState(
+                            icon: LucideIcons.phoneOff,
+                            title: tr(context, 'callHistory.loadFailed'),
+                            description: error,
+                            action: FilledButton(
+                              onPressed: _refresh,
+                              child: Text(tr(context, 'common.retry')),
+                            ),
+                          )
+                        else if (scoped.isEmpty)
+                          _scopedEmpty(name)
+                        else if (visible.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(SocoTokens.space6),
+                            child: Text(
+                              tr(context, 'callHistory.noMissed'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: context.sovo.text2),
+                            ),
+                          )
+                        else
+                          SovoCard(
+                            child: Column(
+                              children: [
+                                for (final call in visible) _scopedRow(call),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          if (scoped.isNotEmpty && start != null)
+            SovoBottomBar(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const ValueKey('call-history-scope-voice'),
+                      onPressed: start,
+                      icon: const AppIcon(
+                        LucideIcons.phone,
+                        size: SocoTokens.iconSm,
+                      ),
+                      label: Text(tr(context, 'callHistory.voice')),
+                    ),
+                  ),
+                  if (video != null) ...[
+                    const SizedBox(width: SocoTokens.space2),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('call-history-scope-video'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: context.sovo.primarySoft,
+                          foregroundColor: context.sovo.onPrimarySoft,
+                        ),
+                        onPressed: video,
+                        icon: const AppIcon(
+                          LucideIcons.video,
+                          size: SocoTokens.iconSm,
+                        ),
+                        label: Text(tr(context, 'callHistory.video')),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
+
+  Widget _scopedRow(Json call) {
+    final missed = _missed(call);
+    final video = call['mediaType'] == 'video';
+    final duration = _duration(call);
+    return ListTile(
+      key: ValueKey('call-history-row-${call['id']}'),
+      minTileHeight: 64,
+      onTap: () => _openDetails(call),
+      leading: SovoIconTile(
+        missed
+            ? LucideIcons.phoneMissed
+            : video
+            ? LucideIcons.video
+            : _outgoing(call)
+            ? LucideIcons.phoneOutgoing
+            : LucideIcons.phoneIncoming,
+        color: missed
+            ? const Color(0xFFBE123C)
+            : video
+            ? const Color(0xFF2563EB)
+            : const Color(0xFF0F766E),
+      ),
+      title: Text(
+        tr(
+          context,
+          missed
+              ? 'callHistory.missed'
+              : video
+              ? 'callHistory.video'
+              : 'callHistory.voice',
+        ),
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: missed ? _scheme.error : context.sovo.text,
+        ),
+      ),
+      subtitle: missed || duration == '00:00' ? null : Text(duration),
+      trailing: Text(
+        displayTime(call['createdAt']),
+        style: TextStyle(
+          fontSize: SocoTokens.caption,
+          color: context.sovo.text2,
+        ),
+      ),
+    );
+  }
+
+  Widget _scopedEmpty(String name) => Column(
+    key: const ValueKey('call-history-scope-empty'),
+    children: [
+      const SizedBox(height: SocoTokens.space8),
+      Container(
+        width: 72,
+        height: 72,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: context.sovo.primarySoft,
+          shape: BoxShape.circle,
+        ),
+        child: AppIcon(
+          LucideIcons.phone,
+          size: SocoTokens.iconLg,
+          color: context.sovo.accent,
+        ),
+      ),
+      const SizedBox(height: SocoTokens.space4),
+      Text(
+        tr(context, 'callHistory.empty'),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: SocoTokens.page,
+          fontWeight: FontWeight.w700,
+          color: context.sovo.text,
+        ),
+      ),
+      const SizedBox(height: SocoTokens.space2),
+      Text(
+        name.isEmpty
+            ? tr(context, 'calls.history.emptyConversation')
+            : tr(context, 'calls.history.emptyWith').replaceAll('{name}', name),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: SocoTokens.label, color: context.sovo.text2),
+      ),
+      if (widget.onStartCall case final start?) ...[
+        const SizedBox(height: SocoTokens.space4),
+        FilledButton.icon(
+          key: const ValueKey('call-history-scope-call'),
+          onPressed: start,
+          icon: const AppIcon(LucideIcons.phone, size: SocoTokens.iconSm),
+          label: Text(tr(context, 'calls.history.callNow')),
+        ),
+      ],
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
+    if (widget.conversationId != null) return _scopedView();
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error.isNotEmpty && calls.isEmpty) {
       return EmptyState(
@@ -659,12 +732,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       );
     }
     final query = widget.query.toLowerCase().trim();
-    final scoped = widget.conversationId;
     final visible = calls.where((call) {
-      if (scoped != null &&
-          (call['conversationId'] as num?)?.toInt() != scoped) {
-        return false;
-      }
       final matches =
           query.isEmpty || _callName(call).toLowerCase().contains(query);
       if (!matches) return false;
@@ -689,131 +757,117 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           created.year == now.year &&
           created.month == now.month;
     }).length;
-    final missedCount = calls
-        .where(
-          (call) =>
-              scoped == null ||
-              (call['conversationId'] as num?)?.toInt() == scoped,
-        )
-        .where(_missed)
-        .length;
+    final missedCount = calls.where(_missed).length;
 
     return ColoredBox(
       key: const ValueKey('call-history-canvas'),
       color: _callTone(socoCanvas, Theme.of(context).scaffoldBackgroundColor),
       child: Column(
         children: [
-          if (scoped != null) _scopedHeader(missedCount),
-          if (scoped == null) ...[
-            Padding(
-              key: const ValueKey('calls-statistics'),
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+          Padding(
+            key: const ValueKey('calls-statistics'),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _statCard(
+                    count: '$monthCount',
+                    label: 'Cuộc gọi tháng này',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _statCard(
+                    count: '$missedCount',
+                    label: 'Cuộc gọi nhỡ',
+                    danger: true,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _statCard(
+                    count: calls.isEmpty ? '00:00' : _duration(calls.first),
+                    label: 'Thời lượng cuộc gọi gần nhất',
+                    teal: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            key: const ValueKey('call-history-filters'),
+            color: _callTone(Colors.white, _scheme.surface),
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  Expanded(
-                    child: _statCard(
-                      count: '$monthCount',
-                      label: 'Cuộc gọi tháng này',
+                  for (final item in const [
+                    ('all', 'Tất cả'),
+                    ('missed', 'Gọi nhỡ'),
+                    ('outgoing', 'Gọi đi'),
+                    ('group', 'Nhóm'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ChoiceChip(
+                        label: Text(
+                          item.$2,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        selected: filter == item.$1,
+                        showCheckmark: false,
+                        selectedColor: _callTone(
+                          const Color(0xFFEBF0FF),
+                          _scheme.surfaceContainer,
+                        ),
+                        backgroundColor: _callTone(
+                          const Color(0xFFF4F6FA),
+                          _scheme.surface,
+                        ),
+                        side: BorderSide.none,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        labelStyle: TextStyle(
+                          color: filter == item.$1
+                              ? _callTone(socoBlue, _scheme.secondary)
+                              : _callTone(socoMuted, _scheme.onSurfaceVariant),
+                          fontWeight: FontWeight.w600,
+                        ),
+                        onSelected: (_) {
+                          if (filter == item.$1) return;
+                          widget.onSearchScopeChanged?.call();
+                          setState(() => filter = item.$1);
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _statCard(
-                      count: '$missedCount',
-                      label: 'Cuộc gọi nhỡ',
-                      danger: true,
+                  IconButton(
+                    tooltip: 'Làm mới lịch sử cuộc gọi',
+                    onPressed: loading ? null : _refresh,
+                    style: IconButton.styleFrom(
+                      backgroundColor: _callTone(
+                        const Color(0xFFEDF3FF),
+                        _scheme.surfaceContainer,
+                      ),
+                      foregroundColor: _callTone(socoBlue, _scheme.secondary),
+                      fixedSize: const Size.square(44),
+                      minimumSize: const Size.square(44),
+                      maximumSize: const Size.square(44),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: _statCard(
-                      count: calls.isEmpty ? '00:00' : _duration(calls.first),
-                      label: 'Thời lượng cuộc gọi gần nhất',
-                      teal: true,
-                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
                   ),
                 ],
               ),
             ),
-            Container(
-              key: const ValueKey('call-history-filters'),
-              color: _callTone(Colors.white, _scheme.surface),
-              padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final item in const [
-                      ('all', 'Tất cả'),
-                      ('missed', 'Gọi nhỡ'),
-                      ('outgoing', 'Gọi đi'),
-                      ('group', 'Nhóm'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 7),
-                        child: ChoiceChip(
-                          label: Text(
-                            item.$2,
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          visualDensity: VisualDensity.compact,
-                          selected: filter == item.$1,
-                          showCheckmark: false,
-                          selectedColor: _callTone(
-                            const Color(0xFFEBF0FF),
-                            _scheme.surfaceContainer,
-                          ),
-                          backgroundColor: _callTone(
-                            const Color(0xFFF4F6FA),
-                            _scheme.surface,
-                          ),
-                          side: BorderSide.none,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          labelStyle: TextStyle(
-                            color: filter == item.$1
-                                ? _callTone(socoBlue, _scheme.secondary)
-                                : _callTone(
-                                    socoMuted,
-                                    _scheme.onSurfaceVariant,
-                                  ),
-                            fontWeight: FontWeight.w600,
-                          ),
-                          onSelected: (_) {
-                            if (filter == item.$1) return;
-                            widget.onSearchScopeChanged?.call();
-                            setState(() => filter = item.$1);
-                          },
-                        ),
-                      ),
-                    IconButton(
-                      tooltip: 'Làm mới lịch sử cuộc gọi',
-                      onPressed: loading ? null : _refresh,
-                      style: IconButton.styleFrom(
-                        backgroundColor: _callTone(
-                          const Color(0xFFEDF3FF),
-                          _scheme.surfaceContainer,
-                        ),
-                        foregroundColor: _callTone(socoBlue, _scheme.secondary),
-                        fixedSize: const Size.square(44),
-                        minimumSize: const Size.square(44),
-                        maximumSize: const Size.square(44),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                      ),
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _refresh,
@@ -822,23 +876,20 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         const SizedBox(height: 40),
-                        if (scoped != null && query.isEmpty && filter == 'all')
-                          _scopedEmpty()
-                        else
-                          EmptyState(
-                            icon: Icons.call_outlined,
-                            title: query.isNotEmpty || filter != 'all'
-                                ? 'Không có kết quả phù hợp'
-                                : 'Chưa có cuộc gọi',
-                            description:
-                                'Lịch sử cuộc gọi từ máy chủ sẽ xuất hiện tại đây.',
-                            action: widget.onOpenContacts == null
-                                ? null
-                                : TextButton(
-                                    onPressed: widget.onOpenContacts,
-                                    child: const Text('Mở danh bạ'),
-                                  ),
-                          ),
+                        EmptyState(
+                          icon: Icons.call_outlined,
+                          title: query.isNotEmpty || filter != 'all'
+                              ? 'Không có kết quả phù hợp'
+                              : 'Chưa có cuộc gọi',
+                          description:
+                              'Lịch sử cuộc gọi từ máy chủ sẽ xuất hiện tại đây.',
+                          action: widget.onOpenContacts == null
+                              ? null
+                              : TextButton(
+                                  onPressed: widget.onOpenContacts,
+                                  child: const Text('Mở danh bạ'),
+                                ),
+                        ),
                       ],
                     )
                   : ListView.separated(

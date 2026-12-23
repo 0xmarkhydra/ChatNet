@@ -831,16 +831,16 @@ void main() {
     await openMobile(tester, api);
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
-    expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
-    expect(find.text('Tắt theo thời hạn'), findsNothing);
-    await tester.tap(find.text('Tắt thông báo hội thoại'));
+    await tester.tap(find.byKey(const ValueKey('chat-peek-mute')));
     await tester.pumpAndSettle();
-    expect(find.text('1 giờ'), findsOneWidget);
-    expect(find.text('4 giờ'), findsOneWidget);
-    expect(find.text('24 giờ'), findsOneWidget);
-    expect(find.text('7 ngày'), findsOneWidget);
+    expect(find.text('Trong 1 giờ'), findsOneWidget);
+    expect(find.text('Trong 4 giờ'), findsOneWidget);
+    expect(find.text('Trong 24 giờ'), findsOneWidget);
+    expect(find.text('Trong 7 ngày'), findsOneWidget);
     expect(api.notificationSettings[1]?['messageNotifications'], isNot(false));
-    await tester.tap(find.text('Vô thời hạn'));
+    await tester.tap(find.text('Đến khi bật lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-choice-confirm')));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(api.notificationSettings[1]?['messageNotifications'], false);
@@ -849,7 +849,7 @@ void main() {
 
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
-    expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
+    expect(find.text('Bật thông báo'), findsOneWidget);
   });
 
   testWidgets('contacts plus starts chat instead of opening invitations', (
@@ -862,16 +862,8 @@ void main() {
     expect(add, findsOneWidget);
     await tester.tap(add);
     await tester.pumpAndSettle();
-    final sheet = find.byType(BottomSheet);
-    expect(sheet, findsOneWidget);
-    expect(
-      find.descendant(of: sheet, matching: find.text('Chat riêng')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: sheet, matching: find.text('Tạo nhóm')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('new-chat-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-chat-group')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
       findsNothing,

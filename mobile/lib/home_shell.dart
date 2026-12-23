@@ -621,6 +621,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
           compact,
           () => ChatScreen(
             key: const ValueKey('chat'),
+            onScanQr: () => _showQr(initialScan: true),
             api: widget.api,
             query: tab == SocoTab.chat ? search : '',
             visible: tab == SocoTab.chat,

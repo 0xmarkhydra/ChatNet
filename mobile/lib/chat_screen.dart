@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
 import 'core/theme/soco_dark_theme.dart';
@@ -46,6 +47,8 @@ import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/data/chat_lock_store.dart';
 import 'features/chat/presentation/chat_lock_screens.dart';
+import 'features/chat/presentation/group_members_screen.dart';
+import 'features/chat/presentation/new_chat_screen.dart';
 import 'features/chat/presentation/personal_wallpaper_screen.dart';
 import 'features/chat/presentation/widgets/chat_message_interactions.dart';
 import 'features/chat/presentation/widgets/chat_peek_dialog.dart';
@@ -100,8 +103,10 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onSearchRequested,
     this.onSearchScopeChanged,
     this.onTopicPickerChanged,
+    this.onScanQr,
   });
 
+  final VoidCallback? onScanQr;
   final Api api;
   final String query;
   final ValueChanged<bool> onConversationChanged;
@@ -1932,6 +1937,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  Color _folderColor(Object? name) => switch (name) {
+    'indigo' => const Color(0xFF4338CA),
+    'green' => const Color(0xFF0F766E),
+    'orange' => const Color(0xFFC2410C),
+    'pink' => const Color(0xFFBE185D),
+    'slate' => const Color(0xFF475569),
+    _ => const Color(0xFF2563EB),
+  };
+
   Future<void> _moveConversationToFolder(Json room) async {
     try {
       final categories = objects(
@@ -1940,24 +1954,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted) return;
       final selected = await showChatChoiceSheet<int>(
         context,
-        title: 'Chuyển vào thư mục',
-        compactOptions: true,
+        title: tr(context, 'folderMove.title'),
+        confirmLabel: tr(context, 'folderMove.done'),
+        createLabel: tr(context, 'folderMove.create'),
         options: [
           for (final category in [
-            <String, dynamic>{'id': 0, 'name': 'Không thuộc thư mục'},
+            <String, dynamic>{
+              'id': 0,
+              'name': tr(context, 'folderMove.none'),
+              'color': 'slate',
+            },
             ...categories,
           ])
             ChatSheetChoice(
               value: (category['id'] as num).toInt(),
               label: category['name']?.toString() ?? '',
-              leading: const AppIcon(
+              leading: SovoIconTile(
                 LucideIcons.folder,
-                color: socoBlue,
-                size: 16,
+                color: _folderColor(category['color']),
               ),
             ),
         ],
         selected: ((room['categoryId'] ?? 0) as num).toInt(),
+        onCreate: () => unawaited(_manageFolders(createOnly: true)),
       );
       if (selected == null || !mounted) return;
       await widget.api.request(
@@ -2008,29 +2027,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _chooseMuteDuration(Json room) async {
     final minutes = await showChatChoiceSheet<int>(
       context,
-      title: 'Tắt thông báo',
-      compactOptions: true,
+      title: tr(
+        context,
+        'mute.title',
+      ).replaceAll('{name}', room['name']?.toString() ?? ''),
+      confirmLabel: tr(context, 'chat.options.mute'),
+      selected: 1440,
       options: [
-        for (final duration in {
-          60: '1 giờ',
-          240: '4 giờ',
-          1440: '24 giờ',
-          10080: '7 ngày',
-        }.entries)
+        for (final duration in [60, 240, 1440, 10080, 0])
           ChatSheetChoice(
-            value: duration.key,
-            label: duration.value,
-            leading: const AppIcon(
-              LucideIcons.bellOff,
-              size: 16,
-              color: socoBlue,
-            ),
+            value: duration,
+            label: tr(context, 'mute.for$duration'),
           ),
-        const ChatSheetChoice(
-          value: 0,
-          label: 'Vô thời hạn',
-          leading: AppIcon(LucideIcons.bellOff, size: 16, color: socoBlue),
-        ),
       ],
     );
     if (mounted && minutes != null) {
@@ -2103,124 +2111,64 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final hasUnread =
         room['manualUnread'] == true ||
         ((room['unreadCount'] as num?) ?? 0) > 0;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          children: [
-            ListTile(
-              leading: ConversationAvatarView(
-                room: room,
-                size: 42,
-                fetchProfileImage: !widget.api.isDemo,
-              ),
-              title: Text(room['name']?.toString() ?? 'Cuộc trò chuyện'),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline_rounded),
-              title: const Text('Mở cuộc trò chuyện'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openRoom(room);
-              },
-            ),
-            ListTile(
-              enabled: !notificationBusy,
-              leading: Icon(
-                room['muted'] == true
-                    ? Icons.notifications_active_outlined
-                    : Icons.notifications_off_outlined,
-              ),
-              title: Text(
-                room['muted'] == true
-                    ? 'Bật thông báo hội thoại'
-                    : 'Tắt thông báo hội thoại',
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                if (room['muted'] == true) {
-                  _toggleConversationNotifications(room);
-                } else {
-                  _chooseMuteDuration(room);
-                }
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                hasUnread
-                    ? Icons.mark_email_read_outlined
-                    : Icons.mark_email_unread_outlined,
-              ),
-              title: Text(hasUnread ? 'Đánh dấu đã đọc' : 'Đánh dấu chưa đọc'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _setReadState(room, !hasUnread);
-              },
-            ),
-            ListTile(
-              enabled: !pinBusy,
-              leading: Icon(
-                pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
-              ),
-              title: Text(pinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _toggleConversationPin(room);
-              },
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.eye, size: 20),
-              title: Text(tr(sheetContext, 'chat.peekOpen')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                final raw = room['lastMessage']?.toString().trim() ?? '';
-                unawaited(
-                  showChatPeekDialog(
-                    context,
-                    api: widget.api,
-                    room: room,
-                    preview: raw.isNotEmpty
-                        ? conversationMessagePreview(raw)
-                        : tr(context, 'inbox.start'),
-                    locked: roomLocked,
-                    onOpen: () => _openRoom(room),
-                    onTogglePin: () => _toggleConversationPin(room),
-                    onToggleLock: () => _toggleRoomLock(room),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: AppIcon(
-                roomLocked ? LucideIcons.lockOpen : LucideIcons.lock,
-                size: 20,
-              ),
-              title: Text(
-                tr(
-                  sheetContext,
-                  roomLocked ? 'chatLock.unlockRoom' : 'chatLock.lockRoom',
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                unawaited(_toggleRoomLock(room));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_outlined),
-              title: const Text('Chuyển vào thư mục'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _moveConversationToFolder(room);
-              },
-            ),
-          ],
+    final raw = room['lastMessage']?.toString().trim() ?? '';
+    final muted = room['muted'] == true;
+    await showChatPeekDialog(
+      context,
+      api: widget.api,
+      room: room,
+      preview: raw.isNotEmpty
+          ? conversationMessagePreview(raw)
+          : tr(context, 'inbox.start'),
+      onOpen: () => _openRoom(room),
+      actions: [
+        (
+          id: 'read',
+          icon: hasUnread ? LucideIcons.checkCheck : LucideIcons.mail,
+          label: tr(context, hasUnread ? 'peek.markRead' : 'peek.markUnread'),
+          onTap: () => _setReadState(room, !hasUnread),
         ),
-      ),
+        (
+          id: 'pin',
+          icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
+          label: tr(context, pinned ? 'peek.unpin' : 'peek.pin'),
+          onTap: pinBusy ? null : () => _toggleConversationPin(room),
+        ),
+        (
+          id: 'mute',
+          icon: muted ? LucideIcons.bell : LucideIcons.bellOff,
+          label: tr(
+            context,
+            muted ? 'chat.options.unmute' : 'chat.options.mute',
+          ),
+          onTap: notificationBusy
+              ? null
+              : muted
+              ? () => _toggleConversationNotifications(room)
+              : () => _chooseMuteDuration(room),
+        ),
+        (
+          id: 'folder',
+          icon: LucideIcons.folder,
+          label: tr(context, 'folderMove.title'),
+          onTap: () => _moveConversationToFolder(room),
+        ),
+        (
+          id: 'lock',
+          icon: roomLocked ? LucideIcons.lockOpen : LucideIcons.lock,
+          label: tr(
+            context,
+            roomLocked ? 'chatLock.unlockRoom' : 'chatLock.lockRoom',
+          ),
+          onTap: () => _toggleRoomLock(room),
+        ),
+        (
+          id: 'clear',
+          icon: LucideIcons.trash2,
+          label: tr(context, 'peek.clearHistory'),
+          onTap: () => _clearConversationHistory(room),
+        ),
+      ],
     );
   }
 
@@ -3447,79 +3395,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _newDirect() async {
-    final controller = TextEditingController();
-    final username = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tạo chat riêng'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Username',
-            prefixText: '@',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Tạo'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (username == null || username.isEmpty) return;
-    try {
-      final room = object(
-        await widget.api.request('POST', '/api/conversations/direct', {
-          'username': username.replaceFirst('@', ''),
-        }),
-      );
-      await _refresh();
-      await _loadMessages(room);
-    } catch (value) {
-      _show(value.toString());
-    }
-  }
-
   Future<void> _newChat() async {
-    final type = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.person_outline_rounded),
-              title: const Text('Chat riêng'),
-              subtitle: const Text('Nhắn tin trực tiếp bằng username'),
-              onTap: () => Navigator.pop(context, 'direct'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.group_add_outlined),
-              title: const Text('Tạo nhóm'),
-              subtitle: const Text('Chọn bạn bè và bắt đầu trò chuyện nhóm'),
-              onTap: () => Navigator.pop(context, 'group'),
-            ),
-          ],
-        ),
+    final room = await Navigator.of(context).push<Json>(
+      MaterialPageRoute(
+        builder: (_) =>
+            NewChatScreen(api: widget.api, onScanQr: widget.onScanQr),
       ),
     );
-    if (!mounted || type == null) return;
-    if (type == 'direct') {
-      await _newDirect();
-      return;
-    }
-    final room = await showCreateGroupDialog(context, widget.api);
     if (!mounted || room == null) return;
     await _refresh();
-    await _openRoom(room);
+    if (!mounted) return;
+    if (room['type'] == 'group') {
+      await _openRoom(room);
+    } else {
+      await _loadMessages(room);
+    }
   }
 
   void _syncMessageScroll() {
@@ -3837,13 +3727,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               const ChatSheetChoice(
                 value: -1,
                 label: 'Tạo thư mục',
-                leading: Icon(Icons.add_rounded, color: socoBlue),
+                leading: SovoIconTile(
+                  LucideIcons.plus,
+                  color: Color(0xFF2563EB),
+                ),
               ),
               for (final category in _folderCategories)
                 ChatSheetChoice(
                   value: (category['id'] as num).toInt(),
                   label: category['name'].toString(),
-                  leading: const Icon(Icons.folder_outlined, color: socoBlue),
+                  leading: SovoIconTile(
+                    LucideIcons.folder,
+                    color: _folderColor(category['color']),
+                  ),
                 ),
             ],
           );
@@ -4998,8 +4894,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _openGroupSettings(Json room) async {
-    final left = await showGroupSettings(context, widget.api, room);
-    if (left) {
+    final left = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => GroupMembersScreen(api: widget.api, conversation: room),
+      ),
+    );
+    if (!mounted) return;
+    if (left == true) {
       _cancelGroupSwitch();
       _invalidateChannelWarm();
       railNavigationGeneration++;
@@ -6907,7 +6808,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       padding: const EdgeInsets.only(bottom: 8),
       child: Center(
         child: Text(
-          '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+          _clock(time),
           style: Theme.of(
             context,
           ).textTheme.bodySmall?.copyWith(color: _mutedText),
@@ -6967,7 +6868,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ],
               ),
             ),
-          if (_timeShownKey == key && time != null)
+          // The last bubble of a cluster always shows its time below.
+          if (_timeShownKey == key && time != null && joins(message, next))
             timeLabel(ValueKey('chat-time-${message['id']}'), time),
           _messageBubble(
             message,
@@ -7402,6 +7304,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  String _clock(DateTime time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  /// MSG-005: switches between the translation and the original in place.
+  Widget _translationToggle(
+    Json message, {
+    required bool translated,
+    required bool mine,
+  }) => TextButton(
+    key: ValueKey('chat-translation-toggle-${message['id']}'),
+    style: TextButton.styleFrom(
+      foregroundColor: mine ? Colors.white : context.sovo.accent,
+      minimumSize: const Size(44, 44),
+      padding: EdgeInsets.zero,
+      alignment: AlignmentDirectional.centerStart,
+      visualDensity: VisualDensity.standard,
+      textStyle: Theme.of(context).textTheme.bodySmall,
+    ),
+    onPressed: () {
+      final id = (message['id'] as num).toInt();
+      setState(() {
+        if (translated) {
+          _originalMessageIds.add(id);
+        } else {
+          _manualTranslationIds.add(id);
+          _originalMessageIds.remove(id);
+        }
+      });
+    },
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const AppIcon(LucideIcons.languages, size: SocoTokens.iconSm),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            tr(
+              context,
+              translated ? 'chat.actions.original' : 'chat.actions.translation',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _messageBubble(
     Json message, {
     bool joinsPrevious = false,
@@ -7440,6 +7389,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final contactUser = deleted ? null : contactCardUsername(rawText);
     final hasTextBubble =
         !gif && contactUser == null && (deleted || rawText.isNotEmpty);
+    final canTranslate =
+        pending == null &&
+        !deleted &&
+        _hasDistinctTranslation(message) &&
+        (showsTranslation ||
+            _originalMessageIds.contains((message['id'] as num).toInt()));
     final storyReplyId = active?['type'] == 'direct'
         ? messageStoryReplyId(message)
         : null;
@@ -7462,7 +7417,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (message['editedAt'] != null) 'Đã sửa',
       if (showsTranslation) 'Đã dịch bằng AI',
     ].join(' · ');
-    final showMetadata = metadata.isNotEmpty;
+    final sentAt = pending == null && !joinsNext
+        ? DateTime.tryParse(message['createdAt']?.toString() ?? '')?.toLocal()
+        : null;
+    final showMetadata = metadata.isNotEmpty || sentAt != null;
     final deliveryKey = mine && !deleted
         ? ValueKey('chat-delivery-${message['clientId'] ?? message['id']}')
         : null;
@@ -7570,9 +7528,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           child: Container(
                             padding: emojiOnly
                                 ? const EdgeInsets.symmetric(vertical: 2)
-                                : const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
+                                : EdgeInsets.fromLTRB(
+                                    14,
+                                    10,
+                                    14,
+                                    canTranslate ? 0 : 10,
                                   ),
                             decoration: emojiOnly
                                 ? null
@@ -7624,6 +7584,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     height: emojiOnly ? 1.2 : 1.46,
                                   ),
                                 ),
+                                if (canTranslate)
+                                  _translationToggle(
+                                    message,
+                                    translated: showsTranslation,
+                                    mine: mine,
+                                  ),
                               ],
                             ),
                           ),
@@ -7727,57 +7693,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     retryLabel: tr(context, 'common.retry'),
                     onRetry: failed ? () => _retryOutgoing(pending) : null,
                   )
-                : Text(
-                    metadata,
-                    key: deliveryKey,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: _mutedText),
+                : Wrap(
+                    children: [
+                      if (sentAt != null)
+                        Text(
+                          '${_clock(sentAt)}${metadata.isEmpty ? '' : ' · '}',
+                          key: ValueKey('chat-sent-at-${message['id']}'),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: _mutedText),
+                        ),
+                      if (metadata.isNotEmpty)
+                        Text(
+                          metadata,
+                          key: deliveryKey,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: _mutedText),
+                        ),
+                    ],
                   ),
-          ),
-        // MSG-005: switch between the translation and the original in place.
-        if (pending == null &&
-            !deleted &&
-            _hasDistinctTranslation(message) &&
-            (showsTranslation ||
-                _originalMessageIds.contains((message['id'] as num).toInt())))
-          TextButton(
-            key: ValueKey('chat-translation-toggle-${message['id']}'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(44, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              visualDensity: VisualDensity.standard,
-              textStyle: Theme.of(context).textTheme.bodySmall,
-            ),
-            onPressed: () {
-              final id = (message['id'] as num).toInt();
-              setState(() {
-                if (showsTranslation) {
-                  _originalMessageIds.add(id);
-                } else {
-                  _manualTranslationIds.add(id);
-                  _originalMessageIds.remove(id);
-                }
-              });
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const AppIcon(LucideIcons.languages, size: SocoTokens.iconSm),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    tr(
-                      context,
-                      showsTranslation
-                          ? 'chat.actions.original'
-                          : 'chat.actions.translation',
-                    ),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
           ),
       ],
     );

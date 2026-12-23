@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 
@@ -22,12 +23,13 @@ class GroupPollChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final sovo = context.sovo;
     final share = total == 0 ? 0.0 : (count / total).clamp(0.0, 1.0).toDouble();
     final countLabel = tr(
       context,
       'chat.pollVoteCount',
     ).replaceFirst('{count}', '$count');
-    final primary = selected ? colors.primary : colors.onSurfaceVariant;
+    final primary = selected ? sovo.accent : sovo.text2;
     return Semantics(
       selected: selected,
       child: OutlinedButton(
@@ -36,15 +38,13 @@ class GroupPollChoice extends StatelessWidget {
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
+            color: selected ? sovo.accent : colors.outlineVariant,
           ),
-          backgroundColor: selected ? colors.primaryContainer : null,
-          disabledBackgroundColor: selected ? colors.primaryContainer : null,
-          foregroundColor: selected
-              ? colors.onPrimaryContainer
-              : colors.onSurface,
+          backgroundColor: selected ? sovo.primarySoft : null,
+          disabledBackgroundColor: selected ? sovo.primarySoft : null,
+          foregroundColor: selected ? sovo.text : colors.onSurface,
           disabledForegroundColor: selected
-              ? colors.onPrimaryContainer
+              ? sovo.text
               : colors.onSurfaceVariant,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/app_providers.dart';
+import '../core/theme/soco_tokens.dart';
+import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
+import '../core/widgets/sky_app_bar.dart';
+import '../core/widgets/sky_scene.dart';
+import '../core/widgets/sovo_card.dart';
 import '../api.dart';
 import '../data/chat_local_state.dart';
 import '../localization.dart';
-import '../theme.dart';
 import '../features/chat/presentation/widgets/group_poll_choice.dart';
 
 // Group-scoped activity snapshot shared by timeline and pinned preview.
@@ -276,11 +280,10 @@ class _ScheduledChatState extends State<_ScheduledChat> {
         ),
       ],
     );
-    return Card(
+    return Padding(
       key: ValueKey('scheduled-message-${row['id']}'),
-      margin: const EdgeInsets.only(top: 6),
-      color: colors.surfaceContainerLow,
-      child: Padding(
+      padding: const EdgeInsets.only(top: SocoTokens.space2),
+      child: SovoCard(
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -328,23 +331,28 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                   Expanded(
                     child: Text(
                       tr(context, 'schedule.title'),
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
+                      style: TextStyle(
+                        fontSize: SocoTokens.section,
+                        fontWeight: FontWeight.w700,
+                        color: context.sovo.text,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: tr(context, 'schedule.close'),
                     onPressed: busy ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
+                    icon: const AppIcon(LucideIcons.x),
                   ),
                 ],
               ),
               Text(
                 tr(context, 'schedule.hint'),
-                style: const TextStyle(fontSize: 12, color: socoMuted),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  color: context.sovo.text2,
+                ),
               ),
+              const SizedBox(height: SocoTokens.space3),
               TextField(
                 controller: text,
                 enabled: !busy,
@@ -356,7 +364,10 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                 ),
               ),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  foregroundColor: context.sovo.accent,
+                ),
                 onPressed: busy
                     ? null
                     : () async {
@@ -368,22 +379,21 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                 icon: const AppIcon(LucideIcons.calendarClock),
                 label: Text(chatDateTime(sendAt)),
               ),
+              const SizedBox(height: SocoTokens.space2),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: busy || loading ? null : _create,
                 child: Text(tr(context, 'schedule.create')),
               ),
-              const SizedBox(height: 12),
-              Text(
-                tr(context, 'schedule.pending'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+              SovoSectionTitle(tr(context, 'schedule.pending')),
               if (error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
                     tr(context, error),
-                    style: const TextStyle(color: Colors.red),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               if (loading || busy) const LinearProgressIndicator(),
@@ -407,15 +417,14 @@ Future<void> showGroupActivities(
   required int roomId,
   String? createKind,
   int? focusId,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (_) => _Activities(
-    api: api,
-    roomId: roomId,
-    createKind: createKind,
-    focusId: focusId,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute<void>(
+    builder: (_) => _Activities(
+      api: api,
+      roomId: roomId,
+      createKind: createKind,
+      focusId: focusId,
+    ),
   ),
 );
 
@@ -442,6 +451,9 @@ class _ActivitiesState extends ConsumerState<_Activities> {
   late int? focusId = widget.focusId;
   String filter = 'all', error = '';
   bool pinned = false, busy = false, loading = true;
+
+  /// The form was opened from the list, so back returns to the list.
+  bool fromList = false;
   DateTime remindAt = DateTime.now().add(const Duration(hours: 1));
   List<Json> items = [];
   String get path => '/api/conversations/${widget.roomId}/activities';
@@ -510,9 +522,7 @@ class _ActivitiesState extends ConsumerState<_Activities> {
         (selected == 'note' && body.text.trim().isEmpty) ||
         (selected == 'reminder' &&
             !validScheduleTime(remindAt, DateTime.now()))) {
-      setState(
-        () => error = 'Vui lòng kiểm tra nội dung, lựa chọn hoặc thời gian.',
-      );
+      setState(() => error = tr(context, 'activity.invalid'));
       return;
     }
     await _perform(() async {
@@ -555,9 +565,15 @@ class _ActivitiesState extends ConsumerState<_Activities> {
     final isPinned =
         item['pinnedAt'] != null && item['pinnedAt'].toString().isNotEmpty;
     final date = DateTime.tryParse(item['scheduledAt']?.toString() ?? '');
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    return Padding(
+      padding: const EdgeInsets.only(top: SocoTokens.space3),
+      child: SovoCard(
+        padding: const EdgeInsets.fromLTRB(
+          SocoTokens.space4,
+          SocoTokens.space1,
+          SocoTokens.space4,
+          SocoTokens.space4,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -565,12 +581,22 @@ class _ActivitiesState extends ConsumerState<_Activities> {
               children: [
                 Expanded(
                   child: Text(
-                    activityLabel(kind),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    tr(context, 'chat.composerMenu.$kind'),
+                    style: TextStyle(
+                      fontSize: SocoTokens.label,
+                      fontWeight: FontWeight.w600,
+                      color: context.sovo.accent,
+                    ),
                   ),
                 ),
                 IconButton(
-                  tooltip: isPinned ? 'Bỏ ghim hoạt động' : 'Ghim hoạt động',
+                  tooltip: tr(
+                    context,
+                    isPinned ? 'activity.unpin' : 'activity.pin',
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                  ),
                   onPressed: busy
                       ? null
                       : () => _perform(() async {
@@ -579,18 +605,38 @@ class _ActivitiesState extends ConsumerState<_Activities> {
                             '$path/${item['id']}/pin',
                           );
                         }),
-                  icon: Icon(
-                    isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-                    color: socoBlue,
+                  icon: AppIcon(
+                    isPinned ? LucideIcons.pinOff : LucideIcons.pin,
+                    size: SocoTokens.iconMd,
+                    color: context.sovo.accent,
                   ),
                 ),
               ],
             ),
             if (item['body']?.toString().isNotEmpty == true)
-              Text(item['body'].toString()),
-            if (date != null) Text(chatDateTime(date)),
+              Text(
+                item['body'].toString(),
+                style: TextStyle(
+                  fontSize: SocoTokens.subtitle,
+                  fontWeight: kind == 'note'
+                      ? FontWeight.w400
+                      : FontWeight.w600,
+                  color: context.sovo.text,
+                ),
+              ),
+            if (date != null)
+              Text(
+                chatDateTime(date),
+                style: TextStyle(color: context.sovo.text2),
+              ),
             if (kind == 'poll') ...[
-              Text('$total lượt bình chọn'),
+              Text(
+                tr(context, 'activity.votes').replaceAll('{count}', '$total'),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  color: context.sovo.text2,
+                ),
+              ),
               for (var i = 0; i < choices.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -613,9 +659,18 @@ class _ActivitiesState extends ConsumerState<_Activities> {
                 ),
             ],
             if (item['creatorName'] != null)
-              Text(
-                'Tạo bởi ${item['creatorName']}',
-                style: const TextStyle(color: socoMuted, fontSize: 11),
+              Padding(
+                padding: const EdgeInsets.only(top: SocoTokens.space2),
+                child: Text(
+                  tr(
+                    context,
+                    'activity.by',
+                  ).replaceAll('{name}', '${item['creatorName']}'),
+                  style: TextStyle(
+                    color: context.sovo.text2,
+                    fontSize: SocoTokens.caption,
+                  ),
+                ),
               ),
           ],
         ),
@@ -636,165 +691,197 @@ class _ActivitiesState extends ConsumerState<_Activities> {
         _load();
       }
     });
+    final creating = kind;
+    final toList = creating != null && fromList;
+    final visible = items.where(
+      (item) =>
+          (focusId == null || item['id'] == focusId) &&
+          (filter == 'all' || item['kind'] == filter),
+    );
     return PopScope(
-      canPop: !busy,
-      child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
+      canPop: !busy && !toList,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !busy && toList) setState(() => kind = null);
+      },
+      child: Scaffold(
+        key: const ValueKey('group-activities-screen'),
+        backgroundColor: context.sovo.bg,
+        resizeToAvoidBottomInset: false,
+        appBar: SkyAppBar(
+          scene: SkyScene.explore,
+          title: tr(
+            context,
+            creating == null ? 'activity.title' : 'activity.new.$creating',
           ),
-          child: FractionallySizedBox(
-            heightFactor: .86,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        kind == null
-                            ? 'Bảng tin nhóm'
-                            : 'Tạo ${activityLabel(kind!)}',
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Đóng',
-                      onPressed: busy ? null : () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
+        ),
+        bottomNavigationBar: creating == null
+            ? null
+            : SovoBottomBar(
+                child: FilledButton(
+                  onPressed: busy || loading ? null : _create,
+                  child: Text(tr(context, 'activity.create')),
                 ),
-                if (error.isNotEmpty)
-                  Text(error, style: const TextStyle(color: Colors.red)),
-                if (busy || loading) const LinearProgressIndicator(),
-                if (kind != null) ...[
-                  TextField(
-                    controller: body,
-                    enabled: !busy,
-                    maxLength: 5000,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(labelText: 'Nội dung'),
-                  ),
-                  if (kind == 'poll') ...[
-                    for (var i = 0; i < options.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
-                          key: ValueKey('poll-option-$i'),
-                          controller: options[i],
-                          enabled: !busy,
-                          maxLength: 120,
-                          decoration: InputDecoration(
-                            labelText: 'Lựa chọn ${i + 1}',
+              ),
+        body: ListView(
+          // The list and each form keep their own scroll position.
+          key: ValueKey('activities-${creating ?? 'list'}'),
+          padding: EdgeInsets.fromLTRB(
+            SocoTokens.space4,
+            0,
+            SocoTokens.space4,
+            SocoTokens.space6 +
+                (creating == null ? MediaQuery.paddingOf(context).bottom : 0),
+          ),
+          children: [
+            if (busy || loading) const LinearProgressIndicator(),
+            if (error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: SocoTokens.space2,
+                ),
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            if (creating != null)
+              ..._form(creating)
+            else ...[
+              SovoSegmented<String>(
+                items: {
+                  'all': tr(context, 'calls.history.filterAll'),
+                  for (final type in ['poll', 'note', 'reminder'])
+                    type: tr(context, 'chat.composerMenu.$type'),
+                },
+                value: filter,
+                onChanged: (value) => setState(() {
+                  filter = value;
+                  focusId = null;
+                }),
+              ),
+              const SizedBox(height: SocoTokens.space3),
+              Wrap(
+                spacing: SocoTokens.space2,
+                runSpacing: SocoTokens.space2,
+                children: [
+                  for (final type in ['poll', 'note', 'reminder'])
+                    if (filter == 'all' || filter == type)
+                      FilledButton.icon(
+                        key: ValueKey('activity-new-$type'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SocoTokens.space3,
                           ),
+                          backgroundColor: context.sovo.primarySoft,
+                          foregroundColor: context.sovo.onPrimarySoft,
                         ),
-                      ),
-                    if (options.length < 10)
-                      TextButton(
                         onPressed: busy
                             ? null
-                            : () => setState(
-                                () => options.add(TextEditingController()),
-                              ),
-                        child: const Text('+ Thêm lựa chọn'),
+                            : () => setState(() {
+                                kind = type;
+                                fromList = true;
+                                error = '';
+                              }),
+                        icon: const AppIcon(
+                          LucideIcons.plus,
+                          size: SocoTokens.iconSm,
+                        ),
+                        label: Text(tr(context, 'activity.new.$type')),
                       ),
-                  ],
-                  if (kind == 'reminder')
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final value = await pickChatDateTime(
-                                context,
-                                remindAt,
-                              );
-                              if (current && value != null) {
-                                setState(() => remindAt = value);
-                              }
-                            },
-                      child: Text(chatDateTime(remindAt)),
-                    ),
-                  CheckboxListTile(
-                    value: pinned,
-                    onChanged: busy
-                        ? null
-                        : (value) => setState(() => pinned = value ?? false),
-                    title: const Text('Ghim lên đầu cuộc trò chuyện nhóm'),
-                  ),
-                  const Text(
-                    'Sau khi tạo, nội dung không thể sửa hoặc xóa. Tất cả thành viên nhóm đều xem và tương tác được.',
-                  ),
-                  FilledButton(
-                    onPressed: busy || loading ? null : _create,
-                    child: const Text('Tạo mới'),
-                  ),
-                  TextButton(
-                    onPressed: busy ? null : () => setState(() => kind = null),
-                    child: const Text('Quay lại bảng tin'),
-                  ),
-                ] else ...[
-                  if (focusId != null)
-                    TextButton(
-                      onPressed: () => setState(() => focusId = null),
-                      child: const Text('Xem tất cả hoạt động'),
-                    ),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      for (final type in ['poll', 'note', 'reminder'])
-                        ActionChip(
-                          label: Text('+ ${activityLabel(type)}'),
-                          onPressed: busy
-                              ? null
-                              : () => setState(() => kind = type),
-                        ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      for (final type in ['all', 'poll', 'note', 'reminder'])
-                        ChoiceChip(
-                          label: Text(
-                            type == 'all' ? 'Tất cả' : activityLabel(type),
-                          ),
-                          selected: filter == type,
-                          onSelected: (_) => setState(() {
-                            filter = type;
-                            focusId = null;
-                          }),
-                        ),
-                    ],
-                  ),
-                  if (!loading &&
-                      items
-                          .where(
-                            (item) =>
-                                (focusId == null || item['id'] == focusId) &&
-                                (filter == 'all' || item['kind'] == filter),
-                          )
-                          .isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Chưa có hoạt động'),
-                    ),
-                  for (final item in items.where(
-                    (item) =>
-                        (focusId == null || item['id'] == focusId) &&
-                        (filter == 'all' || item['kind'] == filter),
-                  ))
-                    _activity(item),
                 ],
-              ],
-            ),
-          ),
+              ),
+              if (focusId != null)
+                TextButton(
+                  onPressed: () => setState(() => focusId = null),
+                  child: Text(tr(context, 'activity.showAll')),
+                ),
+              if (!loading && visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(SocoTokens.space6),
+                  child: Text(
+                    tr(context, 'activity.empty'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.sovo.text2),
+                  ),
+                ),
+              for (final item in visible) _activity(item),
+            ],
+          ],
         ),
       ),
     );
   }
+
+  List<Widget> _form(String type) => [
+    const SizedBox(height: SocoTokens.space2),
+    TextField(
+      key: const ValueKey('activity-body'),
+      controller: body,
+      enabled: !busy,
+      maxLength: 5000,
+      minLines: type == 'poll' ? 1 : 3,
+      maxLines: 4,
+      decoration: InputDecoration(
+        labelText: tr(
+          context,
+          type == 'poll' ? 'activity.question' : 'activity.body',
+        ),
+      ),
+    ),
+    if (type == 'poll') ...[
+      SovoSectionTitle(tr(context, 'activity.options')),
+      for (var i = 0; i < options.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: SocoTokens.space2),
+          child: TextField(
+            key: ValueKey('poll-option-$i'),
+            controller: options[i],
+            enabled: !busy,
+            maxLength: 120,
+            decoration: InputDecoration(
+              counterText: '',
+              labelText: tr(
+                context,
+                'activity.option',
+              ).replaceAll('{n}', '${i + 1}'),
+            ),
+          ),
+        ),
+      if (options.length < 10)
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: context.sovo.accent),
+          onPressed: busy
+              ? null
+              : () => setState(() => options.add(TextEditingController())),
+          icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconSm),
+          label: Text(tr(context, 'activity.addOption')),
+        ),
+    ],
+    if (type == 'reminder')
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(foregroundColor: context.sovo.accent),
+        onPressed: busy
+            ? null
+            : () async {
+                final value = await pickChatDateTime(context, remindAt);
+                if (current && value != null) setState(() => remindAt = value);
+              },
+        icon: const AppIcon(LucideIcons.calendarClock, size: SocoTokens.iconSm),
+        label: Text(chatDateTime(remindAt)),
+      ),
+    const SizedBox(height: SocoTokens.space3),
+    SovoCard(
+      child: SwitchListTile(
+        value: pinned,
+        onChanged: busy ? null : (value) => setState(() => pinned = value),
+        title: Text(tr(context, 'activity.pinTop')),
+      ),
+    ),
+    const SizedBox(height: SocoTokens.space3),
+    Text(
+      tr(context, 'activity.permanent'),
+      style: TextStyle(fontSize: SocoTokens.caption, color: context.sovo.text2),
+    ),
+  ];
 }
