@@ -104,15 +104,20 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
         vertical: MobileSubtabBar._verticalInset,
       ),
       child: Container(
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: widget.useDarkPalette ? colors.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
+          border: widget.useDarkPalette
+              ? Border.all(color: colors.outlineVariant)
+              : null,
         ),
         height: MobileSubtabBar._touchHeight,
         width: double.infinity,
         child: SingleChildScrollView(
           key: widget.scrollKey,
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -122,7 +127,7 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                   selected: i == widget.selectedIndex,
                   button: true,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(15),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => widget.onSelected(i),
                     onLongPress: widget.longPressActions[i],
                     child: Padding(
@@ -135,14 +140,14 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                         duration: duration,
                         curve: Curves.easeOutCubic,
                         alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: i == widget.selectedIndex
                               ? (widget.useDarkPalette
                                     ? colors.surfaceContainerHigh
                                     : colors.primary)
-                              : colors.surface,
-                          borderRadius: BorderRadius.circular(15),
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,

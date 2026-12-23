@@ -76,6 +76,8 @@ dev_dependencies:
 flutter:
   assets:
     - assets/travel/
+    - assets/travel/badges/
+    - assets/travel/provinces/
     - assets/auth-hero.jpg
     - assets/soco-mark.svg
     - assets/profile-cover.jpg
@@ -86,6 +88,7 @@ flutter:
     - assets/market-5.png
     - assets/market-6.png
     - assets/market-detail-hero.png
+    - assets/travel_badges/
 
 
   # The following line ensures that the Material Icons font is
@@ -93,22 +96,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Each weight uses the next heavier Nunito cut for a fuller look.
   fonts:
-    - family: Nunito
+    - family: Be Vietnam Pro
       fonts:
-        - asset: assets/fonts/Nunito-Medium.ttf
+        - asset: assets/fonts/BeVietnamPro-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Nunito-SemiBold.ttf
+        - asset: assets/fonts/BeVietnamPro-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Nunito-Bold.ttf
+        - asset: assets/fonts/BeVietnamPro-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Nunito-ExtraBold.ttf
+        - asset: assets/fonts/BeVietnamPro-Bold.ttf
           weight: 700
-        - asset: assets/fonts/Nunito-Black.ttf
-          weight: 800
-        - asset: assets/fonts/Nunito-Black.ttf
-          weight: 900
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"chatnet/internal/config"
+	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
 )
 
@@ -99,7 +100,7 @@ func main() {
 	port := config.Env("PORT", "8080")
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           cors(mux),
+		Handler:           httpx.RequestID(securityHeaders(cors(mux))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("gateway listening on :%s", port)
@@ -118,12 +119,19 @@ func healthy(client *http.Client, endpoint string) bool {
 func mustProxy(rawURL string) *httputil.ReverseProxy {
 	target, err := url.Parse(rawURL)
 	if err != nil {
-		log.Fatalf("invalid upstream %s: %v", rawURL, err)
+		log.Fatal("invalid upstream URL")
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = -1
-	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
-		log.Printf("upstream error: %v", err)
+	proxy.ModifyResponse = func(response *http.Response) error {
+		response.Header.Del("X-Request-ID")
+		if response.StatusCode >= 500 && response.Request != nil {
+			log.Printf("upstream failure status=%d request_id=%s", response.StatusCode, response.Request.Header.Get("X-Request-ID"))
+		}
+		return nil
+	}
+	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, _ error) {
+		log.Printf("upstream unavailable request_id=%s", r.Header.Get("X-Request-ID"))
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "service unavailable"})
 	}
 	return proxy
@@ -145,7 +153,8 @@ func spaHandler(staticDir string) http.Handler {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-ChatNet-Relay-Token, Idempotency-Key")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-ChatNet-Relay-Token, Idempotency-Key, X-Request-ID")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

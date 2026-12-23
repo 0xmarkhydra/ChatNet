@@ -6,6 +6,7 @@ import 'package:soco/core/theme/soco_dark_theme.dart';
 
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
@@ -695,7 +696,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
                 username: user['username']?.toString(),
-                online: user['online'] == true,
+                online:
+                    user['online'] == true && _relationship(user) == 'accepted',
                 fetchProfileImage: !widget.api.isDemo,
               ),
               title: Text(
@@ -922,7 +924,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       children: [
         Text(tr(context, 'explore.scanHint'), style: TextStyle(color: muted)),
         const SizedBox(height: 12),
-        const Icon(Icons.radar_rounded, color: purple, size: 68),
+        const AppIcon(LucideIcons.radar, color: purple, size: 68),
         const SizedBox(height: 12),
         _link(tr(context, 'explore.scan'), _scanNearby),
       ],
@@ -962,7 +964,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ExploreCategory.interpretation,
             tr(context, 'calls.ambientTab'),
             tr(context, 'calls.ambientTitle'),
-            Icons.translate_rounded,
+            LucideIcons.languages,
           ),
         ])
           ListTile(
@@ -971,7 +973,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             leading: Icon(item.$4, color: purple),
             title: Text(item.$2),
             subtitle: Text(item.$3),
-            trailing: const Icon(Icons.arrow_forward, size: 16),
+            trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: () => _select(item.$1),
           ),
         if (widget.onOpenMarket case final openMarket?)
@@ -984,6 +986,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
             trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: openMarket,
           ),
+        ListTile(
+          key: const ValueKey('explore-shortcut-saved-places'),
+          contentPadding: EdgeInsets.zero,
+          leading: const AppIcon(LucideIcons.bookmark, color: purple),
+          title: Text(tr(context, 'places.title')),
+          trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SavedPlacesScreen(api: widget.api),
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -1244,7 +1258,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             name: name.isEmpty ? username : name,
             username: username,
             size: 46,
-            online: user['online'] == true,
+            online: user['online'] == true && relation == 'accepted',
             fetchProfileImage: !widget.api.isDemo,
           ),
           const SizedBox(width: 12),
@@ -1464,6 +1478,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     ];
     return Padding(
+      key: const ValueKey('explore-quick-tiles'),
       padding: const EdgeInsets.only(top: 12),
       child: Row(
         spacing: 8,

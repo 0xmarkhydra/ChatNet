@@ -70,7 +70,7 @@ func mediaTicketSignature(secret string, id, viewerID, expiry int64) []byte {
 // Any denied, removed, recalled or blocked attachment fails closed.
 // Direct conversations additionally refuse access if the other peer is blocked.
 const mediaAccessSQL = `
- SELECT ma.storage_ref, ma.content_type, ma.original_name, ma.kind
+ SELECT ma.storage_ref, ma.content_type, ma.original_name, ma.kind, (cm.locked_at IS NOT NULL)
  FROM message_attachments ma
  JOIN messages m ON m.id=ma.message_id AND m.deleted_at IS NULL
  JOIN conversations c ON c.id=m.conversation_id
@@ -105,8 +105,13 @@ func (s *server) serveChatMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var storageRef, contentType, name, kind string
-	if err = s.db.QueryRow(r.Context(), mediaAccessSQL, id, viewer).Scan(&storageRef, &contentType, &name, &kind); err != nil {
+	var locked bool
+	if err = s.db.QueryRow(r.Context(), mediaAccessSQL, id, viewer).Scan(&storageRef, &contentType, &name, &kind, &locked); err != nil {
 		httpx.Error(w, http.StatusForbidden, "media access revoked or unavailable")
+		return
+	}
+	if locked {
+		httpx.JSON(w, http.StatusLocked, map[string]any{"error": "chat_locked"})
 		return
 	}
 	if s.storage == nil || !s.storage.Configured() {

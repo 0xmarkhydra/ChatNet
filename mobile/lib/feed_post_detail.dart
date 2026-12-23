@@ -10,6 +10,8 @@ import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/soco_skeleton.dart';
+import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
@@ -90,17 +92,24 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   /// SOC-008: comment translations are fetched on request only, so reading a
   /// long thread never spends translation quota by itself.
-  final _commentTranslations = <Object?, String>{};
-  final _commentTranslating = <Object?>{};
+  final _commentTranslations = <Object, ({String source, String value})>{};
+  final _commentTranslating = <(Object, String)>{};
 
   Future<void> _toggleCommentTranslation(Json comment) async {
-    final id = comment['id'];
-    if (_commentTranslations.containsKey(id)) {
+    final Object? id = comment['id'];
+    final text = comment['content']?.toString() ?? '';
+    if (id == null || text.trim().isEmpty || !_draftCurrent) return;
+    if (_commentTranslations[id]?.source == text) {
       setState(() => _commentTranslations.remove(id));
       return;
     }
-    final text = comment['content']?.toString() ?? '';
-    if (text.trim().isEmpty || _commentTranslating.contains(id)) return;
+    final pendingKey = (id, text);
+    if (_commentTranslating.contains(pendingKey)) return;
+    bool isCurrent() =>
+        _draftCurrent &&
+        objects(post['comments']).any(
+          (item) => item['id'] == id && item['content']?.toString() == text,
+        );
     final preferred =
         ref.read(preferencesProvider).value?.targetLanguage.trim() ?? '';
     final target = preferred.isNotEmpty
@@ -108,7 +117,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         : UiTranslations.localeOf(context);
     final failedText = tr(context, 'feed.commentTranslateFailed');
     final messenger = ScaffoldMessenger.maybeOf(context);
-    setState(() => _commentTranslating.add(id));
+    setState(() => _commentTranslating.add(pendingKey));
     try {
       final key = (target, text);
       final value = await _translations.putIfAbsent(key, () async {
@@ -122,13 +131,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         if (translated.trim().isEmpty) throw StateError('Empty translation');
         return translated;
       });
-      if (!mounted) return;
-      setState(() => _commentTranslations[id] = value);
+      if (!isCurrent()) return;
+      setState(() => _commentTranslations[id] = (source: text, value: value));
     } catch (_) {
       _translations.remove((target, text));
-      messenger?.showSnackBar(SnackBar(content: Text(failedText)));
+      if (isCurrent()) {
+        messenger?.showSnackBar(SnackBar(content: Text(failedText)));
+      }
     } finally {
-      if (mounted) setState(() => _commentTranslating.remove(id));
+      if (mounted) setState(() => _commentTranslating.remove(pendingKey));
     }
   }
 
@@ -744,6 +755,10 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         (liked ? 1 : 0) -
         (initialLiked ? 1 : 0);
     final content = comment['content']?.toString() ?? '';
+    final translation = _commentTranslations[comment['id']];
+    final translated = translation?.source == content
+        ? translation?.value
+        : null;
     final parentAuthor = parent?['author']?.toString() ?? '';
     final mention = '@$parentAuthor';
     final hasMention =
@@ -894,9 +909,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                                       child: Text(
                                         tr(
                                           context,
-                                          _commentTranslations.containsKey(
-                                                comment['id'],
-                                              )
+                                          translated != null
                                               ? 'feed.commentOriginal'
                                               : 'feed.translateComment',
                                         ),
@@ -947,25 +960,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           height: 1.4,
                         ),
                       ),
-                    if (_commentTranslating.contains(comment['id']))
-                      for (final width in [0.9, 0.6])
-                        FractionallySizedBox(
-                          widthFactor: width,
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 6),
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? SocoDarkColors.skeletonHighlight
-                                  : socoLine,
-                              borderRadius: BorderRadius.circular(
-                                SocoTokens.radiusSm,
-                              ),
-                            ),
-                          ),
-                        ),
-                    if (_commentTranslations[comment['id']]
-                        case final translated?)
+                    if (_commentTranslating.contains((comment['id'], content)))
+                      const SocoCommentTranslationSkeleton(),
+                    if (translated != null)
                       Container(
                         key: ValueKey(
                           'post-comment-translation-${comment['id']}',
@@ -1337,6 +1334,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     },
                   ),
                 ],
+                // TH-04: the detail shows the whole self-thread in order.
+                FeedThreadParts(
+                  post: post,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
                 if (post['originalPost'] is Map) ...[
                   const SizedBox(height: 12),
                   Container(

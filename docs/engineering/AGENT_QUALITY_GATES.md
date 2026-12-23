@@ -46,3 +46,10 @@ For Mobile changes also run dart format on task files, flutter analyze, relevant
 - Require the Mobile policy / no new debt check and applicable existing CI checks in GitHub branch protection/rulesets, plus human review. Repository workflow files alone do not enable remote branch protection. Do not self-merge or deploy.
 - Gate changes and new exceptions must receive explicit owner review. No disabling CI or broad exemptions. Keep exceptions narrowly scoped and document reason, owner and expiration/removal condition.
 - At handoff, record branch, exact paths, unfinished changes, test evidence and next step. Re-run applicable preflight and checks when taking over, even when the previous session reported success.
+
+# Local pre-push checks
+
+Run `git config core.hooksPath .githooks` from the repository root to install
+the pre-push hook for this worktree's repository. The hook runs frontend lint,
+TypeScript checks and a focused Vitest test. Git for Windows runs the shell hook.
+Run the full regression separately before integration.

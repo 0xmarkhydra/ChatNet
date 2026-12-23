@@ -23,6 +23,8 @@ type realtimeEvent struct {
 	Conversation      *conversation `json:"conversation,omitempty"`
 	ReaderID          int64         `json:"readerId,omitempty"`
 	LastReadMessageID int64         `json:"lastReadMessageId,omitempty"`
+	SenderID          int64         `json:"senderId,omitempty"`
+	DisplayName       string        `json:"displayName,omitempty"`
 }
 
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +148,9 @@ func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, 
 	}
 	if event.Type == "conversation.read" {
 		actorID = event.ReaderID
+	}
+	if event.Type == "conversation.typing" {
+		actorID = event.SenderID
 	}
 	if actorID > 0 {
 		visible, err := s.visibleRecipients(ctx, actorID, userIDs)

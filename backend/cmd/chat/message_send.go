@@ -128,6 +128,9 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
 		return
 	}

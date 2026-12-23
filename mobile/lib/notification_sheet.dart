@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'localization.dart';
 import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
@@ -23,7 +24,9 @@ Future<void> showNotificationSheet(
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: false,
-    backgroundColor: const Color(0xFFF5F8FF),
+    backgroundColor: Theme.of(context).brightness == Brightness.dark
+        ? SocoDarkColors.canvas
+        : const Color(0xFFF5F8FF),
     builder: (context) => _NotificationSheet(
       api: api,
       store: store,
@@ -213,6 +216,16 @@ class _NotificationSheetState extends State<_NotificationSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final canvasInk = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
+    final mutedInk = dark ? SocoDarkColors.muted : const Color(0xFF64748B);
+    final cardColor = dark ? SocoDarkColors.surface : Colors.white;
+    final borderColor = dark ? SocoDarkColors.line : const Color(0xFFE2E8F0);
+    final cardBorder = dark ? SocoDarkColors.line : const Color(0xFFEDF1F7);
+    final chipLabelUnselected = dark
+        ? SocoDarkColors.ink
+        : const Color(0xFF334155);
+    final accent = dark ? SocoDarkColors.accentText : socoBlue;
     final visible = filterMobileNotifications(
       notifications,
       filter: filter,
@@ -249,19 +262,16 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       IconButton(
                         tooltip: 'Đóng',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const AppIcon(
-                          LucideIcons.arrowLeft,
-                          color: Color(0xFF0F172A),
-                        ),
+                        icon: AppIcon(LucideIcons.arrowLeft, color: canvasInk),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Thông báo',
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: canvasInk,
                             letterSpacing: -.4,
                           ),
                         ),
@@ -289,11 +299,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                             ? null
                             : () => _manage(null, 'read'),
                         style: TextButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: socoBlue,
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          backgroundColor: cardColor,
+                          foregroundColor: accent,
+                          side: BorderSide(color: borderColor),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          minimumSize: const Size(0, 36),
+                          minimumSize: const Size(0, 44),
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(Icons.done_all_rounded, size: 16),
@@ -328,17 +338,17 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       label: Text(entry.$2),
                       selected: filter == entry.$1,
                       showCheckmark: false,
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: Color(0xFFE2E8F0)),
+                      shape: StadiumBorder(
+                        side: BorderSide(color: borderColor),
                       ),
                       selectedColor: socoBlue,
-                      backgroundColor: Colors.white,
+                      backgroundColor: cardColor,
                       labelStyle: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: filter == entry.$1
                             ? Colors.white
-                            : const Color(0xFF334155),
+                            : chipLabelUnselected,
                       ),
                       onSelected: (_) {
                         if (filter == entry.$1) return;
@@ -388,11 +398,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                               padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                               child: Text(
                                 _sectionLabel(section.key),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   letterSpacing: 1.2,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF64748B),
+                                  color: mutedInk,
                                 ),
                               ),
                             ),
@@ -419,12 +429,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                               Card(
                                 key: ValueKey('notification-${item.key}'),
                                 elevation: 0,
-                                color: Colors.white,
+                                color: cardColor,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
-                                  side: const BorderSide(
-                                    color: Color(0xFFEDF1F7),
-                                  ),
+                                  side: BorderSide(color: cardBorder),
                                 ),
                                 margin: const EdgeInsets.only(bottom: 8),
                                 child: Column(
@@ -453,21 +461,25 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                         item.title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w700,
+                                          color: canvasInk,
                                         ),
                                       ),
                                       subtitle: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(item.subtitle),
+                                          Text(
+                                            item.subtitle,
+                                            style: TextStyle(color: mutedInk),
+                                          ),
                                           if (item.date.isNotEmpty)
                                             Text(
                                               displayTime(item.date),
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11,
-                                                color: socoMuted,
+                                                color: mutedInk,
                                               ),
                                             ),
                                         ],

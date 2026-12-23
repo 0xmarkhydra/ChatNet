@@ -75,6 +75,7 @@ Future<void> _showStory(
   double scale, {
   DemoApi? fixture,
   bool pause = true,
+  bool referenceMode = false,
   DateTime Function() replyNow = DateTime.now,
   String locale = 'vi',
   List<Json> stories = const [
@@ -112,6 +113,7 @@ Future<void> _showStory(
                 api: api,
                 stories: stories,
                 replyNow: replyNow,
+                referenceMode: referenceMode,
                 initialIndex: 0,
                 onSeen: (_) {},
                 onDelete: (_) {},
@@ -446,6 +448,75 @@ void main() {
         expect(api.messageWrites, 0);
         expect(ChatLocalState.shared(api).outbox, isEmpty);
         expect(api.recipientReads, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
+
+  for (final (referenceMode, composing) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets(
+      'UP-08 Story expiry respects the entry point (reference: $referenceMode, draft: $composing)',
+      (tester) async {
+        final api = _StoryReplyExpiryApi();
+        var now = DateTime(2026, 12, 22, 12);
+        final expiresAt = now.add(const Duration(seconds: 1));
+        Json item(int id, String text, DateTime expiry) => {
+          'id': id,
+          'author': 'author-$id',
+          'authorDisplayName': 'Story author',
+          'text': text,
+          'createdAt': now.toIso8601String(),
+          'expiresAt': expiry.toIso8601String(),
+        };
+        await _showStory(
+          tester,
+          const Size(390, 844),
+          1,
+          fixture: api,
+          referenceMode: referenceMode,
+          replyNow: () => now,
+          stories: [
+            item(901, 'Current story', expiresAt),
+            if (!referenceMode) ...[
+              item(902, 'Expired next story', expiresAt),
+              item(
+                903,
+                'Next available story',
+                now.add(const Duration(hours: 1)),
+              ),
+            ],
+          ],
+        );
+        expect(find.text('Current story'), findsOneWidget);
+        const draft = 'Unsent story reply';
+        if (composing) {
+          await tester.enterText(find.byType(TextField), draft);
+          await tester.pump();
+        }
+        now = expiresAt;
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+
+        expect(find.text('Current story'), findsNothing);
+        expect(find.text('Expired next story'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('story-expired')),
+          referenceMode || composing ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Next available story'),
+          referenceMode || composing ? findsNothing : findsOneWidget,
+        );
+        if (composing) {
+          expect(ChatLocalState.shared(api).storyReplyDrafts[901]?.text, draft);
+        }
+        expect(api.messageWrites, 0);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 300));

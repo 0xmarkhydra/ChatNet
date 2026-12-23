@@ -60,11 +60,14 @@ export function createCacheSynchronizer<T>(options: CacheSyncOptions<T>) {
           options.onError?.(error, reason)
         }
         return false
-      } finally {
-        if (revision === current) flight = null
       }
     })()
     flight = { abort, promise: pending, revision: current, reason }
+    // Release after registration, even if the read adapter throws synchronously.
+    const release = () => {
+      if (flight?.promise === pending) flight = null
+    }
+    void pending.then(release, release)
     return pending
   }
 

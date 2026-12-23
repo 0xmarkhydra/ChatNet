@@ -28,6 +28,8 @@ abstract final class SocoTokens {
   static const reactionLike = Color(0xFFEE416A);
   static const reactionLikeHover = Color(0xFFFFF2F6);
   static const surfaceInput = Color(0xFFF8FAFE);
+  static const skeletonBase = Color(0xFFE2E8F5);
+  static const skeletonHighlight = Color(0xFFEEF3FF);
   static const danger = Color(0xFFB91C1C);
   static const motionFast = Duration(milliseconds: 120);
   static const motionNormal = Duration(milliseconds: 200);

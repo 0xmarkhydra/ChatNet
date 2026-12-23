@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: Sổ duyệt tài liệu ChatNet
-version: 1.0.2
+version: 1.0.3
 status: Draft
 owner: Engineering Governance
 baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
@@ -33,6 +33,14 @@ Các mục dưới đây không được duyệt ngầm theo tài liệu chứa 
 | Quyết định mở TBD-01…05 | [SRS mục 8.1](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd) | Chốt hoặc giữ mở, kèm owner |
 | Lý do gốc của ADR-0002 và ADR-0004 | [ADR-0002](../09-decisions/0002-sse-realtime-delivery.md), [ADR-0004](../09-decisions/0004-multi-process-backend-container.md) | Architect điền mục Phương án |
 | Quyết định mở vận hành OPS-OPEN-01…05 | [Bảo trì và ngừng sử dụng](../08-operations/MAINTENANCE_AND_RETIREMENT.md#7-nội-dung-chưa-có-và-quyết-định-mở) | Chốt owner và số đo |
+
+### Quyết định phạm vi SOVO Mobile
+
+| Phạm vi | Người duyệt | Ngày | Quyết định |
+|---|---|---|---|
+| Thiết kế SOVO Mobile | Chủ sản phẩm, xác nhận trong phiên làm việc | 2026-12-20 | Approved cho thiết kế trước. Phát hành trên store và các quyết định ngoài thiết kế giữ mở để chủ sản phẩm chốt sau. |
+
+Quyết định này ghi nhận phạm vi thiết kế. Phase 1 vẫn là Web và PWA.
 
 ## 3. Bản ghi duyệt
 
@@ -104,7 +112,14 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 | ADR-0005 | [E2EE bằng MLS ở dạng pilot tự nguyện, không bật mặc định](../09-decisions/0005-mls-e2ee-opt-in-pilot.md) | 1.0.0 | Cryptography and Security Engineering | | | |
 | ADR-0006 | [Phân quyền do từng dịch vụ backend thực thi, Gateway chỉ định tuyến](../09-decisions/0006-per-service-authorization.md) | 1.0.0 | System Architecture | | | |
 | ADR-INDEX-001 | [Hồ sơ quyết định kiến trúc](../09-decisions/README.md) | 1.1.0 | System Architecture | | | |
-| PRD-SOVO-MOB-001 | [Sovo Mobile — Master Specification](../proposals/SOVO-MOBILE-v1/MASTER.md) | 1.0.0 | Product and Engineering | | | Trình duyệt 2026-12-20, tài liệu đang ở Draft. Người duyệt chốt hoặc giữ mở các quyết định D1–D11 trong tài liệu. |
+
+### Bằng chứng review Sovo Mobile
+
+| Ngày ghi | Người chạy | Nguồn | Giới hạn |
+|---|---|---|---|
+| 2026-12-20 | Chưa xác minh từ transcript gốc | [Bản tóm tắt review Sovo Mobile](https://github.com/0xmarkhydra/ChatNet/commit/f4ff5cca366093aea9cb2f3492a8076d3f2be73b) | Chỉ review tài liệu và source. Chưa chạy code, test hoặc build; chưa mở SVG hoặc kiểm chứng FigCraft. Chưa có transcript gốc. |
+
+Hàng này ghi nhận bằng chứng hiện có. Quyết định phê duyệt vẫn để trống cho owner.
 
 ## 4. Phiên bản trước
 
@@ -114,7 +129,8 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 
 ## Lịch sử thay đổi
 
-- 1.0.2 (2026-12-20) — Thêm hàng PRD-SOVO-MOB-001 (Sovo Mobile Master Specification 1.0.0) để trình duyệt. Chưa có người duyệt.
+- 1.0.2 (2026-12-20) — Ghi nhận quyết định phạm vi thiết kế SOVO Mobile.
+- 1.0.3 (2026-12-20) — Ghi nguồn và giới hạn của bản tóm tắt review Sovo Mobile.
 
 - 1.0.1 (2026-11-19) — Bổ sung chỉ mục còn thiếu và theo dõi phiên bản mới mà không đổi trạng thái duyệt.
 

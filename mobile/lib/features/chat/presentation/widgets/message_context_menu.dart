@@ -373,6 +373,15 @@ Future<String?> showMessageContextMenu(
                                                   'save',
                                                 ),
                                               ],
+                                              separator(),
+                                              action(
+                                                tr(
+                                                  context,
+                                                  'chat.selectedCount',
+                                                ).replaceAll('{count}', '1'),
+                                                LucideIcons.checkSquare,
+                                                'select',
+                                              ),
                                               if (canInteract) ...[
                                                 separator(),
                                                 action(

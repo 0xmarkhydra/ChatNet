@@ -70,6 +70,8 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   bool hasMore = false;
   String error = '';
   static const pageSize = 15;
+  int _postsRevision = 0;
+  int? _postsEpoch;
 
   @override
   void initState() {
@@ -80,36 +82,51 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   @override
   void didUpdateWidget(covariant ProfileTimeline oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshRequest != widget.refreshRequest ||
-        oldWidget.username != widget.username) {
-      _load();
+    final scopeChanged =
+        !identical(oldWidget.api, widget.api) ||
+        oldWidget.username != widget.username ||
+        oldWidget.savedOnly != widget.savedOnly ||
+        _postsEpoch != widget.api.generation;
+    if (scopeChanged || oldWidget.refreshRequest != widget.refreshRequest) {
+      _load(reset: scopeChanged);
     }
   }
 
-  Future<void> _load({bool append = false}) async {
-    if (loadingMore) return;
+  Future<void> _load({bool append = false, bool reset = false}) async {
+    if (append && (loading || loadingMore || !hasMore)) return;
+    final revision = ++_postsRevision;
+    final api = widget.api;
+    final epoch = api.generation;
+    final savedOnly = widget.savedOnly;
+    _postsEpoch = epoch;
+    bool current() =>
+        mounted &&
+        revision == _postsRevision &&
+        identical(widget.api, api) &&
+        api.generation == epoch;
     setState(() {
-      if (append) {
-        loadingMore = true;
-      } else {
-        loading = true;
+      if (reset) {
+        posts = [];
+        hasMore = false;
       }
+      loading = !append;
+      loadingMore = append;
       error = '';
     });
     try {
       final before = append && posts.isNotEmpty
           ? '&before=${posts.map((post) => (post['id'] as num).toInt()).reduce((a, b) => a < b ? a : b)}'
           : '';
-      final response = await widget.api.request(
+      final response = await api.request(
         'GET',
-        '/api/posts?scope=${widget.savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
+        '/api/posts?scope=${savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
       );
       final result = objects(response);
-      if (!mounted) return;
+      if (!current()) return;
       final seen = append ? posts.map((p) => p['id']).toSet() : <Object?>{};
       final fresh = result.where((post) {
         final id = post['id'];
-        if (widget.savedOnly &&
+        if (savedOnly &&
             (id is! num || !id.isFinite || id <= 0 || id % 1 != 0)) {
           return false;
         }
@@ -120,9 +137,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         hasMore = result.length == pageSize && fresh.isNotEmpty;
       });
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không tải được bài viết: $cause');
+      if (current()) setState(() => error = 'Không tải được bài viết: $cause');
     } finally {
-      if (mounted) {
+      if (current()) {
         setState(() {
           loading = false;
           loadingMore = false;
@@ -198,46 +215,65 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
           const SizedBox(height: 12),
           if (tab == 'posts') ...[
             if (!widget.savedOnly) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _label(
-                        context,
-                        'profile.personalInfo',
-                        'Chi tiết cá nhân',
-                      ),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+              if ([
+                widget.city,
+                widget.workplace,
+                widget.school,
+              ].any((value) => value.trim().isNotEmpty)) ...[
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF121B30)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF23314E)
+                          : socoLine,
                     ),
                   ),
-                ],
-              ),
-              for (final detail in [
-                (Icons.person_outline, '@${widget.username}'),
-                (Icons.location_on_outlined, widget.city),
-                (Icons.work_outline, widget.workplace),
-                (Icons.school_outlined, widget.school),
-              ])
-                if (detail.$2.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        Icon(detail.$1, color: socoMuted, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            detail.$2,
-                            style: const TextStyle(fontSize: 15),
-                          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _label(
+                          context,
+                          'profile.personalInfo',
+                          'Chi tiết cá nhân',
                         ),
-                      ],
-                    ),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (final detail in [
+                        (Icons.location_on_outlined, widget.city),
+                        (Icons.work_outline, widget.workplace),
+                        (Icons.school_outlined, widget.school),
+                      ])
+                        if (detail.$2.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Icon(detail.$1, color: socoMuted, size: 18),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    detail.$2,
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    ],
                   ),
-              const SizedBox(height: 20),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (widget.friends.isNotEmpty) ...[
                 Row(
                   children: [
@@ -245,20 +281,32 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       child: Text(
                         tr(context, 'nav.contacts'),
                         style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                     TextButton(
                       key: const ValueKey('profile-open-contacts'),
                       onPressed: widget.onOpenContacts,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
                       child: Text(
                         _label(context, 'common.seeAll', 'Xem tất cả'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF7DD3FC)
+                              : socoBlue,
+                        ),
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -266,25 +314,39 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       Expanded(
                         child: InkWell(
                           key: ValueKey('profile-friend-${friend['id']}'),
+                          borderRadius: BorderRadius.circular(14),
                           onTap: () => widget.onViewFriend?.call(
                             friend['username']?.toString() ?? '',
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(3),
+                            padding: const EdgeInsets.all(4),
                             child: Column(
                               children: [
                                 LayoutBuilder(
-                                  builder: (context, constraints) => UserAvatar(
-                                    name:
-                                        friend['displayName']?.toString() ??
-                                        friend['username']?.toString() ??
-                                        '',
-                                    username: friend['username']?.toString(),
-                                    circular: true,
-                                    size: constraints.maxWidth
-                                        .clamp(0, 76)
-                                        .toDouble(),
-                                    fetchProfileImage: !widget.api.isDemo,
+                                  builder: (context, constraints) => Container(
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color:
+                                            Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? const Color(0xFF2D3F63)
+                                            : socoLine,
+                                      ),
+                                    ),
+                                    child: UserAvatar(
+                                      name:
+                                          friend['displayName']?.toString() ??
+                                          friend['username']?.toString() ??
+                                          '',
+                                      username: friend['username']?.toString(),
+                                      circular: true,
+                                      size: (constraints.maxWidth - 6)
+                                          .clamp(0, 68)
+                                          .toDouble(),
+                                      fetchProfileImage: !widget.api.isDemo,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 7),
@@ -292,11 +354,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                   friend['displayName']?.toString() ??
                                       friend['username']?.toString() ??
                                       '',
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   textAlign: TextAlign.center,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -309,61 +371,87 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       const Spacer(),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
               ],
               if (widget.highlights != null) widget.highlights!,
-              const Divider(thickness: 6, color: socoCanvas),
-              Row(
-                children: [
-                  UserAvatar(
-                    name: widget.displayName,
-                    username: widget.username,
-                    size: 40,
-                    circular: true,
-                    fetchProfileImage: !widget.api.isDemo,
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF121B30)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF23314E)
+                        : socoLine,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      key: const ValueKey('profile-new-post'),
-                      onPressed: widget.onCreatePost,
-                      style: OutlinedButton.styleFrom(
-                        alignment: Alignment.centerLeft,
-                        foregroundColor: socoMuted,
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        UserAvatar(
+                          name: widget.displayName,
+                          username: widget.username,
+                          size: 38,
+                          circular: true,
+                          fetchProfileImage: !widget.api.isDemo,
                         ),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Text(tr(context, 'feed.threadPrompt')),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            key: const ValueKey('profile-new-post'),
+                            onPressed: widget.onCreatePost,
+                            style: OutlinedButton.styleFrom(
+                              alignment: Alignment.centerLeft,
+                              backgroundColor:
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF0B1224)
+                                  : Colors.transparent,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              side: BorderSide(
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? const Color(0xFF23314E)
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                              ),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Text(tr(context, 'feed.threadPrompt')),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceEvenly,
+                      overflowAlignment: OverflowBarAlignment.center,
+                      overflowSpacing: 4,
+                      children: [
+                        TextButton.icon(
+                          onPressed: widget.onCreatePost,
+                          icon: const Icon(Icons.image_outlined, size: 18),
+                          label: Text(_label(context, 'common.photos', 'Ảnh')),
+                        ),
+                        TextButton.icon(
+                          onPressed: widget.onCreateStory,
+                          icon: const Icon(Icons.add_circle_outline, size: 18),
+                          label: Text(tr(context, 'feed.createStory')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              OverflowBar(
-                alignment: MainAxisAlignment.spaceAround,
-                overflowAlignment: OverflowBarAlignment.center,
-                overflowSpacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: widget.onCreatePost,
-                    icon: const Icon(Icons.image_outlined, size: 18),
-                    label: Text(_label(context, 'common.photos', 'Ảnh')),
-                  ),
-                  TextButton.icon(
-                    onPressed: widget.onCreateStory,
-                    icon: const Icon(Icons.add_circle_outline, size: 18),
-                    label: Text(tr(context, 'feed.createStory')),
-                  ),
-                  IconButton(
-                    key: const ValueKey('profile-reload-posts'),
-                    tooltip: _label(context, 'common.refresh', 'Làm mới'),
-                    onPressed: loading ? null : _load,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
-              const Divider(thickness: 6, color: socoCanvas),
+              const SizedBox(height: 12),
             ] else
               Row(
                 children: [
@@ -375,12 +463,6 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('profile-reload-posts'),
-                    tooltip: _label(context, 'common.refresh', 'Làm mới'),
-                    onPressed: loading ? null : _load,
-                    icon: const Icon(Icons.refresh_rounded),
                   ),
                 ],
               ),

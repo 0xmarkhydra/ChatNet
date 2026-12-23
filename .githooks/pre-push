@@ -1,3 +1,13 @@
 #!/bin/sh
-# SOCCO-226: fast gate before a push. Enable with: git config core.hooksPath .githooks
-exec node "$(git rev-parse --show-toplevel)/scripts/ci/pre-push.mjs" "$@"
+# Local checks before a push. Enable with: git config core.hooksPath .githooks
+set -eu
+
+root="$(git rev-parse --show-toplevel)"
+# SOCCO-226: whitespace, secret scan and API contract on the pushed commits.
+node "$root/scripts/ci/pre-push.mjs" "$@"
+
+# Frontend lint, types and the story music build check.
+cd "$root/frontend"
+npm run lint
+npx --no-install tsc --noEmit
+npm run test:unit -- tests/story-music-build-config.test.ts

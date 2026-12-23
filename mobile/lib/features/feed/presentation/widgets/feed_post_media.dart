@@ -206,24 +206,57 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
 
     if (items.length == 1) {
-      return Align(
-        alignment: Alignment.centerLeft,
+      return SizedBox(
+        width: double.infinity,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 440),
-          child: tile(0, BoxFit.contain),
+          constraints: const BoxConstraints(maxHeight: 380),
+          child: tile(0, BoxFit.cover),
         ),
       );
     }
     return LayoutBuilder(
       builder: (_, constraints) => SizedBox(
-        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
+        height: 224,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .74,
-            child: tile(index, BoxFit.cover),
+            width: constraints.maxWidth * .85,
+            // TH-01: each slide of the peeking carousel shows "1/2".
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                tile(index, BoxFit.cover),
+                PositionedDirectional(
+                  top: SocoTokens.space2,
+                  end: SocoTokens.space2,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Container(
+                        key: ValueKey('feed-media-counter-$index'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC0F172A),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${index + 1}/${items.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

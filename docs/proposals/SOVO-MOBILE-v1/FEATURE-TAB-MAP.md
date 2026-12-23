@@ -1,6 +1,6 @@
 # SOVO Mobile: Feature và tab
 
-Phương án thiết kế theo IA-001 và IA-005. Chủ sản phẩm chưa duyệt vị trí tab. Bảng không thay đổi route hoặc chức năng hiện có.
+Chủ sản phẩm đã duyệt thứ tự năm tab theo IA-001 và bảng ánh xạ 64 feature dưới đây theo IA-005. Bảng không thay đổi route hoặc chức năng hiện có.
 
 Tab chủ là nơi người dùng tìm chức năng chính. Lối vào phụ giữ ngữ cảnh khi người dùng mở từ màn hình khác. Quick Actions có ở header theo IA-005. Các yêu cầu PD, UX, IA, DS, ARC và REL áp dụng xuyên suốt, không sở hữu màn hình riêng.
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'features/profile/data/travel_badge_demo.dart';
 
 class DemoApi extends Api {
   DemoApi() {
@@ -17,6 +18,7 @@ class DemoApi extends Api {
   @override
   bool get isDemo => true;
   int serial = 100;
+  final _travelBadges = TravelBadgeDemo();
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
@@ -253,6 +255,37 @@ class DemoApi extends Api {
           .add(const Duration(hours: 20))
           .toIso8601String(),
     },
+    {
+      'id': 901,
+      'author': 'minhanh',
+      'title': 'Tokyo',
+      'text': 'Chiều hoàng hôn ở Shibuya.',
+      'attachment': {
+        'kind': 'image',
+        'name': 'Shibuya sunset',
+        'url':
+            'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=900&q=85',
+      },
+      'createdAt': DateTime.now()
+          .subtract(const Duration(days: 5))
+          .toIso8601String(),
+      'expiresAt': DateTime.now()
+          .subtract(const Duration(days: 4))
+          .toIso8601String(),
+    },
+    {
+      'id': 902,
+      'author': 'minhanh',
+      'title': 'Đà Lạt',
+      'text': 'Sáng se lạnh, cà phê nóng giữa đồi thông.',
+      'background': 'indigo',
+      'createdAt': DateTime.now()
+          .subtract(const Duration(days: 10))
+          .toIso8601String(),
+      'expiresAt': DateTime.now()
+          .subtract(const Duration(days: 9))
+          .toIso8601String(),
+    },
   ];
   Json privacy = {
     'searchableByUsername': true,
@@ -407,6 +440,13 @@ class DemoApi extends Api {
     }
     final uri = Uri.parse(path);
     final parts = uri.path.split('/').where((s) => s.isNotEmpty).toList();
+    final travel = _travelBadges.handle(
+      method,
+      path,
+      body ?? {},
+      '${user['username']}',
+    );
+    if (travel != null) return travel;
     final publicCommunities = _demoPublicCommunities(method, uri, parts);
     if (publicCommunities != null) return publicCommunities;
     final data = body ?? {};
@@ -1388,6 +1428,17 @@ class DemoApi extends Api {
         return posts;
       }
       final p = posts.firstWhere((p) => '${p['id']}' == parts[2]);
+      if (parts.length == 4 && parts[3] == 'thread-parts' && method == 'POST') {
+        final thread = [...objects(p['threadParts'])];
+        thread.add({
+          'id': ++serial,
+          'position': data['position'],
+          'content': data['content'],
+          'createdAt': DateTime.now().toIso8601String(),
+        });
+        p['threadParts'] = thread;
+        return {...p};
+      }
       if (parts.length == 3) {
         if (method == 'GET') return {...p};
         if (method == 'DELETE') {
@@ -1565,7 +1616,10 @@ class DemoApi extends Api {
         stories.insert(0, s);
         return s;
       }
-      return stories;
+      return stories.where((s) {
+        final exp = DateTime.tryParse(s['expiresAt']?.toString() ?? '');
+        return exp == null || exp.isAfter(DateTime.now());
+      }).toList();
     }
     throw const ApiError('Thao tác này cần đăng nhập tài khoản thật.');
   }

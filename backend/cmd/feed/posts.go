@@ -50,6 +50,7 @@ type post struct {
 	OriginalPost        *repostPreview      `json:"originalPost,omitempty"`
 	RepostCount         int                 `json:"repostCount"`
 	MyRepostID          int64               `json:"myRepostId,omitempty"`
+	ThreadParts         []threadPart        `json:"threadParts,omitempty"`
 }
 
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
@@ -233,6 +234,10 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
+			return
+		}
+		if err := s.attachThreadParts(r.Context(), &p); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
 			return
 		}
 		posts = append(posts, p)

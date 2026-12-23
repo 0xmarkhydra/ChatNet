@@ -1,10 +1,35 @@
 package httpx
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 )
+
+// RequestID assigns a bounded, log-safe ID and forwards it to the next handler.
+func RequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get("X-Request-ID")
+		valid := len(id) == 32
+		if valid {
+			_, err := hex.DecodeString(id)
+			valid = err == nil
+		}
+		if !valid {
+			var value [16]byte
+			if _, err := rand.Read(value[:]); err != nil {
+				Error(w, http.StatusInternalServerError, "service unavailable")
+				return
+			}
+			id = hex.EncodeToString(value[:])
+		}
+		r.Header.Set("X-Request-ID", id)
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r)
+	})
+}
 
 func JSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")

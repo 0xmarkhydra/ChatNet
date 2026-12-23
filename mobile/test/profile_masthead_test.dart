@@ -84,7 +84,13 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+      expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
+      final cover = tester.getRect(find.byKey(const ValueKey('profile-cover')));
+      final avatar = tester.getRect(
+        find.byKey(const ValueKey('profile-avatar-wrap')),
+      );
+      expect(cover.size, Size(width, 272));
+      expect(avatar.size, const Size(104, 104));
       expect(
         find.byKey(const ValueKey('profile-passport-open')),
         findsOneWidget,

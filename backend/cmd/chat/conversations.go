@@ -103,6 +103,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid conversation type")
 		return
 	}
+	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	rows, err := s.db.Query(r.Context(), `
 		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
@@ -155,6 +156,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
         LEFT JOIN users sender ON sender.id=latest.user_id
         LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
+          AND (cm.locked_at IS NULL OR $9::boolean)
           AND ($5::bigint=0 OR c.id=$5)
           AND (NOT cm.history_hidden OR EXISTS (
             SELECT 1 FROM messages visible_message
@@ -194,7 +196,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
 		LIMIT $2 OFFSET $3`,
-		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType)
+		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked)
 	if err != nil {
 		log.Printf("list conversations query failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")

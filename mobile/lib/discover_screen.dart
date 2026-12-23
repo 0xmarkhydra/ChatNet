@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'nearby_places.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -408,11 +409,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final headingColor = dark ? SocoDarkColors.ink : socoNavy;
+    final mutedColor = dark ? SocoDarkColors.muted : socoMuted;
+    final surfaceColor = dark ? SocoDarkColors.surface : Colors.white;
+    final borderColor = dark ? SocoDarkColors.line : socoLine;
     final peopleMode = mode == _NearbyMode.people;
     final visiblePeople = _visiblePeople;
     final visiblePlaces = _visiblePlaces;
     return ColoredBox(
-      color: socoCanvas,
+      color: dark ? SocoDarkColors.canvas : socoCanvas,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 30),
         children: [
@@ -430,7 +437,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           child: Text(
                             tr(context, 'explore.near'),
                             style: TextStyle(
-                              color: socoNavy,
+                              color: headingColor,
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
                             ),
@@ -439,7 +446,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         if (peopleMode) ...[
                           Text(
                             tr(context, 'explore.visibility'),
-                            style: TextStyle(fontSize: 12, color: socoMuted),
+                            style: TextStyle(fontSize: 12, color: mutedColor),
                           ),
                           Switch(
                             key: const ValueKey('nearby-visibility-switch'),
@@ -486,7 +493,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         ],
                       ),
                     ),
-                    const Divider(height: 1),
+                    Divider(height: 1, color: borderColor),
                     const SizedBox(height: 15),
                     LayoutBuilder(
                       builder: (context, constraints) {
@@ -523,14 +530,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                             longitude == null,
                                       ),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(color: socoLine),
+                            backgroundColor: surfaceColor,
+                            foregroundColor: dark ? colors.onSurface : socoNavy,
+                            side: BorderSide(color: borderColor),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
                             ),
                           ),
                           icon: scanning
-                              ? const _ProgressIcon(color: socoBlue)
+                              ? _ProgressIcon(
+                                  color: dark
+                                      ? SocoDarkColors.accentText
+                                      : socoBlue,
+                                )
                               : const Icon(Icons.refresh_rounded, size: 21),
                         );
                         return Row(
@@ -547,17 +559,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       const SizedBox(height: 15),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.shield_outlined,
-                            color: Color(0xFF748579),
+                            color: dark
+                                ? SocoDarkColors.muted
+                                : const Color(0xFF748579),
                             size: 17,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               tr(context, 'explore.privacy'),
                               style: TextStyle(
-                                color: Color(0xFF6C7E72),
+                                color: dark
+                                    ? SocoDarkColors.muted
+                                    : const Color(0xFF6C7E72),
                                 fontSize: 13,
                               ),
                             ),
@@ -579,8 +595,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                               '{n}',
                               visiblePlaces.length.toString(),
                             ),
-                      style: const TextStyle(
-                        color: socoNavy,
+                      style: TextStyle(
+                        color: headingColor,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
@@ -997,6 +1013,9 @@ class _ModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final activeColor = dark ? SocoDarkColors.accentText : socoBlue;
+    final inactiveColor = dark ? SocoDarkColors.muted : const Color(0xFF7D8BA4);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -1005,23 +1024,19 @@ class _ModeButton extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: selected ? socoBlue : Colors.transparent,
+              color: selected ? activeColor : Colors.transparent,
               width: 2,
             ),
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 19,
-              color: selected ? socoBlue : const Color(0xFF7D8BA4),
-            ),
+            Icon(icon, size: 19, color: selected ? activeColor : inactiveColor),
             const SizedBox(width: 7),
             Text(
               label,
               style: TextStyle(
-                color: selected ? socoBlue : const Color(0xFF7D8BA4),
+                color: selected ? activeColor : inactiveColor,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -1046,22 +1061,31 @@ class _RadiusDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const ValueKey('nearby-radius'),
-      width: 80,
+      width: 84,
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
+        color: dark ? SocoDarkColors.surface : Colors.white,
+        border: Border.all(color: dark ? SocoDarkColors.line : socoLine),
         borderRadius: BorderRadius.circular(14),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<double>(
           value: value,
           isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
-          style: const TextStyle(color: Color(0xFF37517D), fontSize: 14),
+          dropdownColor: dark ? SocoDarkColors.surfaceSoft : Colors.white,
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 19,
+            color: dark ? SocoDarkColors.muted : const Color(0xFF37517D),
+          ),
+          style: TextStyle(
+            color: dark ? SocoDarkColors.ink : const Color(0xFF37517D),
+            fontSize: 14,
+          ),
           items: [
             for (final item in values)
               DropdownMenuItem(

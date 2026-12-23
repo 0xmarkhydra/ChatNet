@@ -125,6 +125,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   bool _mobileSearchOpen = false;
+  bool _profileFullscreen = false;
   final _headerSearchFocus = FocusNode();
 
   void _openMobileSearch() {
@@ -767,6 +768,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
             headerSearch: compact && tab == SocoTab.profile && _mobileSearchOpen
                 ? _expandedHeaderSearch()
                 : null,
+            onFullscreenChanged: (open) {
+              if (mounted && _profileFullscreen != open) {
+                setState(() {
+                  _profileFullscreen = open;
+                  _scrollChrome.reset();
+                });
+              }
+            },
             onLogout: widget.onLogout,
             onConnect: _connectProfile,
             onLocaleChanged: widget.onLocaleChanged,
@@ -902,6 +911,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? _expandedHeaderSearch()
         : null,
     actions: [
+      IconButton(
+        key: const ValueKey('header-interpretation'),
+        tooltip: tr(context, 'calls.ambientTab'),
+        onPressed: _openInterpretation,
+        icon: const AppIcon(LucideIcons.languages, size: 20),
+      ),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
@@ -1289,7 +1304,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
         final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
         final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
-            compact && conversationOpen && tab == SocoTab.chat;
+            compact &&
+            ((conversationOpen && tab == SocoTab.chat) ||
+                (_profileFullscreen && tab == SocoTab.profile));
         return PopScope(
           // IA-007: Android back steps out of search, the open conversation
           // and secondary tabs before the system may close the app.
@@ -1380,6 +1397,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                   if (compact &&
                                       tab != SocoTab.chat &&
                                       tab != SocoTab.travel &&
+                                      !(tab == SocoTab.profile &&
+                                          _profileFullscreen) &&
                                       notification.depth == 0) {
                                     _onMobileScroll(notification);
                                   }

@@ -120,7 +120,7 @@ func ValidateAttachments(ctx context.Context, store *objectstore.Client, scope s
 
 		info, err := store.Inspect(ctx, ref)
 		if err != nil {
-			return nil, fmt.Errorf("không xác minh được file %q: %w", name, err)
+			return nil, fmt.Errorf("không xác minh được file %q", name)
 		}
 		kind, maxBytes, err := classify(scope, name, info.ContentType)
 		if err != nil {

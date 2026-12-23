@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"net"
 	"net/http"
-	"strings"
+	"net/netip"
 	"time"
 
 	"chatnet/internal/authx"
@@ -27,10 +26,11 @@ type server struct {
 	jwtSecret string
 	otpPepper string
 	// otpRotation keeps codes sent before an OTP_PEPPER rotation verifiable.
-	otpRotation authx.SecretRotation
-	emailFrom   string
-	resendKey   string
-	resendBase  string
+	otpRotation    authx.SecretRotation
+	emailFrom      string
+	resendKey      string
+	resendBase     string
+	trustedProxies []netip.Prefix
 }
 
 type user struct {
@@ -43,6 +43,10 @@ type user struct {
 
 func main() {
 	ctx := context.Background()
+	trustedProxies, err := parseTrustedProxies(config.Env("AUTH_TRUSTED_PROXY_CIDRS", ""))
+	if err != nil {
+		log.Fatal(err)
+	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
 		log.Fatal(err)
@@ -62,14 +66,15 @@ func main() {
 	jwtSecret := config.Env("JWT_SECRET", "dev-secret-change-me")
 	localMail := localMailEnv()
 	s := &server{
-		db:         db,
-		redis:      rdb,
-		limiter:    ratelimit.Limiter{Redis: rdb},
-		jwtSecret:  jwtSecret,
-		otpPepper:  config.Env("OTP_PEPPER", jwtSecret),
-		emailFrom:  config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
-		resendKey:  config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
-		resendBase: config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
+		db:             db,
+		redis:          rdb,
+		limiter:        ratelimit.Limiter{Redis: rdb},
+		jwtSecret:      jwtSecret,
+		otpPepper:      config.Env("OTP_PEPPER", jwtSecret),
+		emailFrom:      config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
+		resendKey:      config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
+		resendBase:     config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
+		trustedProxies: trustedProxies,
 	}
 	jwtRotation, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf)
 	if err != nil {
@@ -155,21 +160,4 @@ func (s *server) allow(w http.ResponseWriter, r *http.Request, scope,
 		return false
 	}
 	return true
-}
-
-func clientIP(r *http.Request) string {
-	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
-		if first, _, ok := strings.Cut(forwarded, ","); ok {
-			return strings.TrimSpace(first)
-		}
-		return forwarded
-	}
-	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-		return realIP
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
 }

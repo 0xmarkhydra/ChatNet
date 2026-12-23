@@ -27,7 +27,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "login-email", email, 12, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "login-ip", clientIP(r), 40, 10*time.Minute) {
+	if !s.allow(w, r, "login-ip", clientIP(r, s.trustedProxies), 40, 10*time.Minute) {
 		return
 	}
 

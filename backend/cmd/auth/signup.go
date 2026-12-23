@@ -85,7 +85,7 @@ func (s *server) registerStart(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-email", email, 4, time.Hour) {
 		return
 	}
-	if !s.allow(w, r, "signup-ip", clientIP(r), 20, time.Hour) {
+	if !s.allow(w, r, "signup-ip", clientIP(r, s.trustedProxies), 20, time.Hour) {
 		return
 	}
 
@@ -169,7 +169,7 @@ func (s *server) registerVerify(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-verify-token", token, 12, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "signup-verify-ip", clientIP(r), 60, 10*time.Minute) {
+	if !s.allow(w, r, "signup-verify-ip", clientIP(r, s.trustedProxies), 60, 10*time.Minute) {
 		return
 	}
 
@@ -230,7 +230,7 @@ func (s *server) registerResend(w http.ResponseWriter, r *http.Request) {
 	if !s.allow(w, r, "signup-resend-token", token, 3, 10*time.Minute) {
 		return
 	}
-	if !s.allow(w, r, "signup-resend-ip", clientIP(r), 10, 10*time.Minute) {
+	if !s.allow(w, r, "signup-resend-ip", clientIP(r, s.trustedProxies), 10, 10*time.Minute) {
 		return
 	}
 

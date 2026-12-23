@@ -115,6 +115,75 @@ void main() {
       api.dispose();
     },
   );
+
+  test(
+    'lost acknowledgement resumes the same message after reconnect',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = _ReconnectApi();
+      addTearDown(api.dispose);
+      final state = ChatLocalState(api);
+      final id = ChatLocalState.clientId();
+      await state.enqueue({
+        'clientId': id,
+        'roomId': 2,
+        'channelId': 5,
+        'body': {'clientId': id, 'channelId': 5, 'text': 'pending'},
+      });
+      await state.drain(foreground: () => false);
+      expect(api.attempts, isEmpty);
+      await state.drain(foreground: () => true);
+      expect(state.outbox.single['status'], 'queued');
+      expect(api.messages.keys, [id]);
+
+      final restored = ChatLocalState(api);
+      await restored.restore();
+      await Future.wait([
+        restored.drain(foreground: () => true),
+        restored.drain(foreground: () => true),
+      ]);
+      expect(api.attempts, [id, id]);
+      expect(api.messages.length, 1);
+      expect(restored.outbox, isEmpty);
+      final reloaded = ChatLocalState(api);
+      await reloaded.restore();
+      expect(reloaded.outbox, isEmpty);
+    },
+  );
+
+  test(
+    'mismatched or incomplete acknowledgements keep the message queued',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = _ReconnectApi()..loseFirstAck = false;
+      addTearDown(api.dispose);
+      final state = ChatLocalState(api);
+      final id = ChatLocalState.clientId();
+      await state.enqueue({
+        'clientId': id,
+        'roomId': 2,
+        'channelId': 5,
+        'body': {'clientId': id, 'channelId': 5, 'text': 'pending'},
+      });
+      for (final receipt in [
+        {'id': 9, 'conversationId': 2, 'channelId': 5},
+        {'id': 9, 'clientId': id, 'channelId': 5},
+        {'id': 9, 'clientId': 'other', 'conversationId': 2, 'channelId': 5},
+        {'id': 9, 'clientId': id, 'conversationId': 3, 'channelId': 5},
+        {'id': 9, 'clientId': id, 'conversationId': 2, 'channelId': 6},
+        {'id': 0, 'clientId': id, 'conversationId': 2, 'channelId': 5},
+      ]) {
+        api.receipt = receipt;
+        await state.drain(foreground: () => true);
+        expect(state.outbox.single['status'], 'queued');
+        expect(state.outbox.single['clientId'], id);
+      }
+      api.receipt = null;
+      await state.drain(foreground: () => true);
+      expect(state.outbox, isEmpty);
+      expect(api.messages.length, 1);
+    },
+  );
 }
 
 class _OfflineApi extends Api {
@@ -126,8 +195,41 @@ class _OfflineApi extends Api {
     if (path == '/api/conversations/direct') return {'id': 2};
     if (path == '/api/conversations/2/messages') {
       sentIds.add(body!['clientId'] as String);
-      return {'id': 99, 'conversationId': 2};
+      return {'id': 99, 'conversationId': 2, 'clientId': body['clientId']};
     }
     throw StateError('Unexpected request: $path');
+  }
+}
+
+class _ReconnectApi extends Api {
+  _ReconnectApi() {
+    session = {
+      'token':
+          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'reconnect', 'uid': 1})))}.sig',
+      'user': {'id': 1},
+    };
+  }
+
+  bool loseFirstAck = true;
+  Json? receipt;
+  final attempts = <String>[];
+  final messages = <String, Json>{};
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method != 'POST' || path != '/api/conversations/2/messages') {
+      throw StateError('Unexpected request: $method $path');
+    }
+    final id = body!['clientId'] as String;
+    attempts.add(id);
+    final message = messages.putIfAbsent(
+      id,
+      () => {'id': 9, 'clientId': id, 'conversationId': 2, 'channelId': 5},
+    );
+    if (loseFirstAck) {
+      loseFirstAck = false;
+      throw const ApiError('Connection lost after server commit');
+    }
+    return receipt ?? message;
   }
 }

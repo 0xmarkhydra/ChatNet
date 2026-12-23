@@ -72,6 +72,9 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	// Existing participants may read their chat history after a block.
 	// Mutations and media downloads still enforce the block policy.
 	channelID := int64(0)
