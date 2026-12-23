@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/soco_dark_theme.dart';
@@ -470,7 +471,13 @@ class _MarketScreenState extends State<MarketScreen> {
     final items = _filteredProducts;
     return ListView(
       key: const ValueKey('market-products-list'),
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
+      // With a cart the checkout bar below already clears the dock.
+      padding: EdgeInsets.fromLTRB(
+        20,
+        6,
+        20,
+        cart.isEmpty ? SocoNavClearance.of(context) : 16,
+      ),
       children: [
         SizedBox(
           height: 48,
@@ -836,7 +843,7 @@ class _MarketScreenState extends State<MarketScreen> {
       children: [
         Expanded(child: list),
         Container(
-          margin: const EdgeInsets.only(bottom: 92),
+          margin: EdgeInsets.only(bottom: SocoNavClearance.dockOf(context)),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -923,7 +930,7 @@ class _MarketScreenState extends State<MarketScreen> {
     }).toList();
     return ListView(
       key: const ValueKey('market-orders-list'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 108),
+      padding: EdgeInsets.fromLTRB(14, 4, 14, SocoNavClearance.of(context)),
       children: [
         Wrap(
           spacing: 6,
@@ -1180,7 +1187,7 @@ class _MarketScreenState extends State<MarketScreen> {
   Widget _buildSellView() {
     return ListView(
       key: const ValueKey('market-sell-view'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 112),
+      padding: EdgeInsets.fromLTRB(14, 4, 14, SocoNavClearance.of(context)),
       children: [
         _noticeBanner(icon: LucideIcons.info, text: _paymentNotice),
         const SizedBox(height: 10),
