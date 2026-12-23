@@ -11,7 +11,7 @@ Mốc đối chiếu: `4b5a61e61eb16685c574cf6f235186a87ac64eae`. Phạm vi: quy
 
 ## 2. Quyền truy cập (server là nguồn sự thật)
 
-Với event public: mọi tài khoản đã xác thực xem và RSVP khi chưa bắt đầu.
+Với event public: mọi tài khoản đã xác thực xem và RSVP khi chưa bắt đầu, trừ quy tắc chặn người dùng áp dụng chung bên dưới.
 Với event private: cho phép tác giả **HOẶC** thành viên hiện tại của nhóm liên kết **HOẶC** người có ID trong danh sách mời. Không yêu cầu khách mời trở thành thành viên nhóm. Quyền tính lại mỗi request. Không dùng trạng thái RSVP cũ làm quyền xem. Người rời nhóm còn lời mời thì vẫn xem event nhưng không mở chat; nếu không còn cả hai quyền thì bị chặn ngay. Nhóm bị xóa không làm event tự chuyển public.
 
 | Vai trò ở event private | List/detail | RSVP trước giờ bắt đầu | conversationId trong response / mở chat |
@@ -20,13 +20,20 @@ Với event private: cho phép tác giả **HOẶC** thành viên hiện tại c
 | Thành viên nhóm liên kết | Có | Có | Có, chat kiểm lại quyền |
 | Khách mời ngoài nhóm | Có | Có | Không; không tự join chat |
 | Người ngoài/đã rời không còn lời mời | Không | Không, 404 | Không |
+| Viewer và tác giả có chặn nhau (bất kỳ chiều nào) | Không, kể cả public/member/invitee | Không, 404 | Không |
 | Chưa đăng nhập | 401 | 401 | Không |
 
-Nếu event public liên kết nhóm, người ngoài chỉ thấy thông tin event, không thấy ID chat. Không đưa danh sách ID người được mời vào response thường; không mở quyền quản trị/chat, danh bạ hoặc hồ sơ qua event. Giữ mọi quy tắc chặn người dùng hiện có; không bypass bằng invite. Khi không có quyền, detail/RSVP dùng cùng lỗi 404 như ID không tồn tại, không lộ title/count/visibility.
+Nếu event public liên kết nhóm, người ngoài chỉ thấy thông tin event, không thấy ID chat. Không đưa danh sách ID người được mời vào response thường; không mở quyền quản trị/chat, danh bạ hoặc hồ sơ qua event. `cmd/feed/events.go` hiện chưa áp dụng kiểm tra chặn người dùng. AGENT-42 phải bổ sung quy tắc đối xứng dưới đây, không được bypass bằng invite hoặc membership. Khi không có quyền, detail/RSVP dùng cùng lỗi 404 như ID không tồn tại, không lộ title/count/visibility.
 
 ## 3. API mục tiêu cho AGENT-42
 
 Tất cả route dùng bearer auth, JSON, Cache-Control: no-store cho dữ liệu event. Gateway giữ prefix /api/feed; không thêm tuyến SSE.
+
+### Quy tắc chặn người dùng (bổ sung sau duyệt)
+
+- Dùng `user_blocks`: nếu có dòng `(blocker_id=viewer, blocked_id=creator)` **hoặc** chiều ngược lại, viewer không được xem event của creator dù public, là thành viên nhóm hay có lời mời. Creator vẫn xem được event của chính mình. Các event của người thứ ba không tự mất quyền chỉ vì hai khách mời chặn nhau.
+- List lọc trước sort/limit; detail và RSVP trả cùng 404 `{"error":"event not found"}` như ID không tồn tại, kiểm lại ở mọi request và trước ghi RSVP. Không lộ title, count, visibility, ID chat hay quan hệ chặn. RSVP đã có không cấp quyền; count chỉ gồm RSVP của người còn quyền xem. Bỏ chặn thì tính lại quyền theo public/member/invitee hiện tại; không tự cấp lời mời mới hay gửi thông báo bù.
+- Tạo event private: nếu creator và bất kỳ invitee nào có chặn nhau ở một trong hai chiều, từ chối toàn bộ request bằng 400 `{"error":"invalid event fields"}` như invitee không hợp lệ; không nêu ID hoặc hướng chặn, không ghi event/invite/RSVP. Kiểm trong transaction tạo. Không lặng lẽ bỏ người bị chặn khỏi danh sách. Không có API mời sau khi tạo trong phạm vi này.
 
 ### POST /api/feed/events
 
@@ -97,6 +104,10 @@ AGENT-42 chọn migration số chưa dùng theo điều phối; chỉ thêm `vis
 | Body invite trùng lặp / lỗi ID | Trùng gom một; lỗi 400 và rollback |
 | RSVP going hai lần; interested; declined | Count 1 rồi chuyển đúng; không trùng |
 | RSVP sau startsAt | 409 với người có quyền; outsider vẫn 404 |
+| Creator chặn viewer / viewer chặn creator, public và private (member + invitee) | Cả hai chiều: không có trong list, detail/RSVP 404, không trả title/count/chat ID |
+| Creator mời người đã chặn mình hoặc mình đã chặn (cùng invitee hợp lệ) | 400 chung; không ghi event, invite hoặc RSVP; không lộ ai chặn |
+| Đã RSVP trước khi bị chặn; bỏ chặn sau đó | Khi bị chặn mất quyền, RSVP cũ không giữ quyền hoặc được tính count; bỏ chặn chỉ khôi phục theo quyền hiện tại |
+| Hai khách mời chặn nhau trên event của người thứ ba | Không tự thu hồi quyền xem/RSVP nếu creator không chặn họ và họ có quyền theo event |
 | 101 event nhưng chỉ có 1 được phép | Filter trước limit, authorized event vẫn thấy |
 | Mất DB/phiên không hợp lệ | 503/401, không expose event hay giả success |
 
