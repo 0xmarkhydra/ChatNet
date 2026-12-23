@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../../../core/theme/sovo_colors.dart';
@@ -361,7 +363,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'items',
@@ -381,7 +386,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'stages',
@@ -1053,9 +1061,11 @@ class _TravelEditorState extends State<_TravelEditor> {
     if (kind == 'trips') return _buildTripEditor();
     if (kind == 'stages' && !widget.shared) return _buildStageEditor();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          tr(context, kind == 'recaps' ? 'profile.travelRecap' : 'common.edit'),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(
+          context,
+          kind == 'recaps' ? 'profile.travelRecap' : 'common.edit',
         ),
       ),
       body: ListView(

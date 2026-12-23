@@ -145,6 +145,19 @@ ThemeData buildSocoTheme({
       },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    // The outline token is a hairline, too faint for the "off" switch.
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.white
+            : const Color(0xFF64748B),
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : const Color(0xFF64748B),
+      ),
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: socoNavy,

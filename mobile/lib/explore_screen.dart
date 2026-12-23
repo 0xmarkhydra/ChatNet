@@ -2,6 +2,7 @@ import 'core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/presentation/soco_nav_clearance.dart';
 
+import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'core/widgets/sky_scene.dart';
 
@@ -1509,7 +1510,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(tr(context, 'common.saved'))),
+          appBar: SkyAppBar(
+            scene: SkyScene.explore,
+            title: tr(context, 'common.saved'),
+          ),
           body: SafeArea(
             child: SingleChildScrollView(
               child: ProfileTimeline(

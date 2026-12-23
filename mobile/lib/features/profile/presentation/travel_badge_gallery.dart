@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
@@ -152,7 +154,10 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(tr(context, 'travel.badgeDetails'))),
+          appBar: SkyAppBar(
+            scene: SkyScene.explore,
+            title: tr(context, 'travel.badgeDetails'),
+          ),
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.all(16),

@@ -74,6 +74,8 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.scene = SkyScene.chat,
     this.backKey,
     this.onBack,
+    this.body,
+    this.bodyHeight = 0,
   });
 
   final String title;
@@ -83,65 +85,167 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Key? backKey;
   final VoidCallback? onBack;
 
+  /// Headline on the scene, below the title row.
+  final Widget? body;
+  final double bodyHeight;
+
   @override
-  Size get preferredSize => const Size.fromHeight(SkyBar.height + SkyBar.wave);
+  Size get preferredSize =>
+      Size.fromHeight(SkyBar.height + SkyBar.wave + bodyHeight);
 
   @override
   Widget build(BuildContext context) => SafeArea(
     bottom: false,
     child: SkyBar(
       scene: scene,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space1),
-        child: Row(
-          children: [
-            IconButton(
-              key: backKey,
-              tooltip: tr(context, 'common.back'),
-              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-              icon: const AppIcon(LucideIcons.chevronLeft),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.ink,
-                        fontSize: SocoTokens.section,
-                        height: 1.3,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.inkSoft,
-                        fontSize: SocoTokens.caption,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ],
+      barHeight: SkyBar.height + bodyHeight,
+      child: Column(
+        children: [
+          SizedBox(height: SkyBar.height, child: _bar(context)),
+          if (body != null)
+            Container(
+              height: bodyHeight,
+              padding: const EdgeInsets.symmetric(
+                horizontal: SocoTokens.space4,
               ),
+              alignment: AlignmentDirectional.topStart,
+              child: body,
             ),
-            if (actions.isEmpty)
-              const SizedBox(width: SocoTokens.space3)
-            else
-              ...actions,
-          ],
-        ),
+        ],
       ),
     ),
+  );
+
+  Widget _bar(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space1),
+    child: Row(
+      children: [
+        IconButton(
+          key: backKey,
+          tooltip: tr(context, 'common.back'),
+          onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+          icon: const AppIcon(LucideIcons.chevronLeft),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: SkyColors.ink,
+                    fontSize: SocoTokens.section,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: SkyColors.inkSoft,
+                    fontSize: SocoTokens.caption,
+                    height: 1.3,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (actions.isEmpty)
+          const SizedBox(width: SocoTokens.space3)
+        else
+          ...actions,
+      ],
+    ),
+  );
+}
+
+/// Large headline with a supporting line and chips for [SkyAppBar.body].
+class SkyHeadline extends StatelessWidget {
+  const SkyHeadline({
+    super.key,
+    required this.title,
+    this.caption = '',
+    this.pills = const [],
+  });
+
+  final String title;
+  final String caption;
+  final List<(IconData, String)> pills;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: SkyColors.ink,
+          fontSize: 28,
+          height: 1.25,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      if (caption.isNotEmpty)
+        Text(
+          caption,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: SkyColors.inkSoft,
+            fontSize: SocoTokens.label,
+            height: 1.4,
+          ),
+        ),
+      if (pills.isNotEmpty) ...[
+        const SizedBox(height: SocoTokens.space2),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (icon, label) in pills)
+                Container(
+                  margin: const EdgeInsetsDirectional.only(
+                    end: SocoTokens.space2,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SkyColors.glassStrong,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+                  ),
+                  child: Row(
+                    children: [
+                      AppIcon(icon, size: 14, color: SkyColors.ink),
+                      const SizedBox(width: 5),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: SkyColors.ink,
+                          fontSize: SocoTokens.caption,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ],
   );
 }

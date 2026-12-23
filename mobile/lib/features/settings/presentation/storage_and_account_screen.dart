@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -77,63 +81,21 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
     ];
     return Scaffold(
       key: const ValueKey('storage-and-account-screen'),
-      backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-      appBar: AppBar(
-        backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          labels[_section],
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-      ),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(scene: SkyScene.chat, title: labels[_section]),
       body: Column(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: dark ? SocoDarkColors.line : colors.outlineVariant,
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < labels.length; i++)
-                  Expanded(
-                    child: InkWell(
-                      key: ValueKey('settings07-tab-$i'),
-                      onTap: () => setState(() => _section = i),
-                      child: Container(
-                        height: SocoTokens.touch,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: _section == i
-                                  ? accent
-                                  : Colors.transparent,
-                              width: _section == i ? 2 : 0,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          labels[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: SocoTokens.label,
-                            fontWeight: _section == i
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: _section == i
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+            child: SovoSegmented(
+              items: {
+                0: tr(context, 'settings07.tabStorage'),
+                1: tr(context, 'settings07.tabBackup'),
+                2: tr(context, 'settings07.tabPermissions'),
+              },
+              value: _section,
+              onChanged: (i) => setState(() => _section = i),
+              itemKey: (i) => ValueKey('settings07-tab-$i'),
             ),
           ),
           Expanded(
@@ -148,21 +110,11 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
     );
   }
 
-  Widget _card(bool dark, ColorScheme colors, Widget child) => Padding(
+  Widget _card(Widget child, {bool padded = true}) => Padding(
     padding: const EdgeInsets.only(bottom: SocoTokens.space3),
-    child: Material(
-      color: dark ? SocoDarkColors.surface : colors.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-        side: BorderSide(
-          color: dark ? SocoDarkColors.line : colors.outlineVariant,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(SocoTokens.space4),
-        child: child,
-      ),
+    child: SovoCard(
+      padding: padded ? const EdgeInsets.all(SocoTokens.space4) : null,
+      child: child,
     ),
   );
 
@@ -170,8 +122,6 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
     padding: const EdgeInsets.all(SocoTokens.space4),
     children: [
       _card(
-        dark,
-        colors,
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -179,7 +129,7 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
               '${_cacheMb.toStringAsFixed(1)} MB',
               style: TextStyle(
                 fontSize: SocoTokens.display,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: colors.onSurface,
               ),
             ),
@@ -205,24 +155,31 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
         ),
       ),
       _card(
-        dark,
-        colors,
         Column(
           children: [
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text(tr(context, 'settings07.wifiAuto')),
-              value: _wifiAutoDownload,
-              onChanged: (v) => setState(() => _wifiAutoDownload = v),
+            SovoRow(
+              icon: LucideIcons.wifi,
+              title: tr(context, 'settings07.wifiAuto'),
+              onTap: () =>
+                  setState(() => _wifiAutoDownload = !_wifiAutoDownload),
+              trailing: Switch(
+                value: _wifiAutoDownload,
+                onChanged: (v) => setState(() => _wifiAutoDownload = v),
+              ),
             ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text(tr(context, 'settings07.batterySaver')),
-              value: _batterySaver,
-              onChanged: (v) => setState(() => _batterySaver = v),
+            SovoRow(
+              icon: LucideIcons.batteryLow,
+              color: SovoTileColors.orange,
+              title: tr(context, 'settings07.batterySaver'),
+              onTap: () => setState(() => _batterySaver = !_batterySaver),
+              trailing: Switch(
+                value: _batterySaver,
+                onChanged: (v) => setState(() => _batterySaver = v),
+              ),
             ),
           ],
         ),
+        padded: false,
       ),
     ],
   );
@@ -233,8 +190,6 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
       padding: const EdgeInsets.all(SocoTokens.space4),
       children: [
         _card(
-          dark,
-          colors,
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -246,7 +201,7 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
                     child: Text(
                       tr(context, 'settings07.backup'),
                       style: TextStyle(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: colors.onSurface,
                       ),
                     ),
@@ -273,14 +228,12 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
           ),
         ),
         _card(
-          dark,
-          colors,
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 tr(context, 'settings07.deleteAccount'),
-                style: TextStyle(fontWeight: FontWeight.w800, color: danger),
+                style: TextStyle(fontWeight: FontWeight.w700, color: danger),
               ),
               const SizedBox(height: SocoTokens.space2),
               Text(
@@ -312,35 +265,40 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
         padding: const EdgeInsets.all(SocoTokens.space4),
         children: [
           _card(
-            dark,
-            colors,
             Column(
               children: [
                 for (final entry in _permissions.entries)
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: AppIcon(
-                      switch (entry.key) {
-                        'Camera' => LucideIcons.camera,
-                        'Microphone' => LucideIcons.mic,
-                        'Location' => LucideIcons.mapPin,
-                        _ => LucideIcons.bell,
-                      },
-                      color: entry.value ? accent : colors.onSurfaceVariant,
-                      size: 20,
-                    ),
-                    title: Text(entry.key),
-                    subtitle: Text(
+                  SovoRow(
+                    icon: switch (entry.key) {
+                      'Camera' => LucideIcons.camera,
+                      'Microphone' => LucideIcons.mic,
+                      'Location' => LucideIcons.mapPin,
+                      _ => LucideIcons.bell,
+                    },
+                    color: switch (entry.key) {
+                      'Camera' => SovoTileColors.pink,
+                      'Microphone' => SovoTileColors.violet,
+                      'Location' => SovoTileColors.orange,
+                      _ => SovoTileColors.blue,
+                    },
+                    title: entry.key,
+                    subtitle: tr(
+                      context,
                       entry.value
-                          ? tr(context, 'settings07.permAllowed')
-                          : tr(context, 'settings07.permDenied'),
+                          ? 'settings07.permAllowed'
+                          : 'settings07.permDenied',
                     ),
-                    value: entry.value,
-                    onChanged: (v) =>
-                        setState(() => _permissions[entry.key] = v),
+                    onTap: () =>
+                        setState(() => _permissions[entry.key] = !entry.value),
+                    trailing: Switch(
+                      value: entry.value,
+                      onChanged: (v) =>
+                          setState(() => _permissions[entry.key] = v),
+                    ),
                   ),
               ],
             ),
+            padded: false,
           ),
         ],
       );

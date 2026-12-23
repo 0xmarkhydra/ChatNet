@@ -50,15 +50,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);
 
-      await tester.tap(find.byType(ActionChip));
-      await tester.pumpAndSettle();
-      expect(find.text('OFF'), findsOneWidget);
-
       // Itinerary + add stop + toggle done + tabs
       await tester.tap(find.byKey(const ValueKey('travel-hub-itinerary')));
       await tester.pumpAndSettle();
       expect(find.byType(TravelItineraryScreen), findsOneWidget);
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(1), 'Sensoji Temple');
       await tester.tap(find.widgetWithText(FilledButton, 'Lưu thay đổi'));
@@ -70,23 +66,41 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('travel-plan-tab-2')));
       await tester.pumpAndSettle();
       expect(find.text('Shibuya Crossing'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
 
       // Utilities currency converter
       final utilRow = find.byKey(const ValueKey('travel-hub-utilities'));
-      await tester.scrollUntilVisible(utilRow, 120);
+      await tester.scrollUntilVisible(
+        utilRow,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(utilRow);
       await tester.pumpAndSettle();
       expect(find.byType(TravelExpensesScreen), findsOneWidget);
       expect(find.text('JPY'), findsOneWidget);
       expect(find.text('VND'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
 
       // Safety country switch + 409 conflict resolution
       final safetyRow = find.byKey(const ValueKey('travel-hub-safety'));
-      await tester.scrollUntilVisible(safetyRow, 120);
+      await tester.scrollUntilVisible(
+        safetyRow,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(safetyRow);
       await tester.pumpAndSettle();
       expect(find.byType(TravelSafetyScreen), findsOneWidget);
@@ -145,7 +159,16 @@ void main() {
     await tester.pumpWidget(_wrap(TravelPassportSummaryScreen(api: api)));
     await tester.pumpAndSettle();
     final hubRow = find.byKey(const ValueKey('passport-open-travel-hub'));
-    await tester.scrollUntilVisible(hubRow, 120);
+    await tester.scrollUntilVisible(
+        hubRow,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
     await tester.tap(hubRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);

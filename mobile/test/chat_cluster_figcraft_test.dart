@@ -109,9 +109,12 @@ void main() {
           closeTo(3, .01),
         );
       }
+      // The last bubble of a cluster carries its time underneath.
       expect(
         tester.getTopLeft(_bubble(204)).dy -
-            tester.getBottomLeft(_bubble(203)).dy,
+            tester
+                .getBottomLeft(find.byKey(const ValueKey('chat-sent-at-203')))
+                .dy,
         closeTo(12, .01),
       );
       expect(_avatar(201), findsNothing);

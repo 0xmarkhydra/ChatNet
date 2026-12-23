@@ -313,10 +313,7 @@ extension _TripEditorView on _TravelEditorState {
     );
     return Scaffold(
       backgroundColor: s.bg,
-      appBar: AppBar(
-        backgroundColor: s.surface,
-        title: Text(title, style: _tripText(context, 21, FontWeight.w700)),
-      ),
+      appBar: SkyAppBar(scene: SkyScene.explore, title: title),
       body: Form(
         key: _tripFormKey,
         child: ListView(

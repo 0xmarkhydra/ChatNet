@@ -125,7 +125,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('travel-badge-pin')), findsNothing);
     expect(find.text('7/10'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
 
     await tester.tap(_card('departure'));
@@ -134,7 +134,7 @@ void main() {
     await _settle(tester);
     expect(api.pins, ['departure']);
     expect(find.byKey(const ValueKey('travel-badge-unpin')), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
     expect(
       tester
@@ -148,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-badge-pin')));
     await _settle(tester);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Quay lại').last);
     await tester.pumpAndSettle();
     expect(
       tester

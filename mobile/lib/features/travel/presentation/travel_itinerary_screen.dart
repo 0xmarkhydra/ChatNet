@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -186,75 +190,34 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
     ];
     return Scaffold(
       key: const ValueKey('travel-itinerary-screen'),
-      backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-      appBar: AppBar(
-        backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.tripTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-      ),
-      floatingActionButton: _tab == 1
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(scene: SkyScene.explore, title: widget.tripTitle),
+      bottomNavigationBar: _tab == 1
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _tab == 0 ? _addStop : _addJournal,
-              icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconSm),
-              label: Text(
-                tr(
-                  context,
-                  _tab == 0 ? 'travelHub.addStop' : 'travelHub.addJournal',
+          : SovoBottomBar(
+              child: FilledButton.icon(
+                onPressed: _tab == 0 ? _addStop : _addJournal,
+                icon: AppIcon(
+                  _tab == 0 ? LucideIcons.plus : LucideIcons.pencil,
+                  size: SocoTokens.iconSm,
+                ),
+                label: Text(
+                  tr(
+                    context,
+                    _tab == 0 ? 'travelHub.addStop' : 'travelHub.addJournal',
+                  ),
                 ),
               ),
             ),
       body: Column(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: dark ? SocoDarkColors.line : colors.outlineVariant,
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Expanded(
-                    child: InkWell(
-                      key: ValueKey('travel-plan-tab-$i'),
-                      onTap: () => setState(() => _tab = i),
-                      child: Container(
-                        height: SocoTokens.touch,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: _tab == i ? accent : Colors.transparent,
-                              width: _tab == i ? 2 : 0,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          tabs[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: SocoTokens.body,
-                            fontWeight: _tab == i
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: _tab == i
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+            child: SovoSegmented(
+              items: tabs.asMap(),
+              value: _tab,
+              onChanged: (i) => setState(() => _tab = i),
+              itemKey: (i) => ValueKey('travel-plan-tab-$i'),
             ),
           ),
           Expanded(
@@ -297,71 +260,60 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
           ),
         ),
         const SizedBox(height: SocoTokens.space3),
-        for (final stop in dayStops)
-          Container(
-            margin: const EdgeInsets.only(bottom: SocoTokens.space2),
-            padding: const EdgeInsets.all(SocoTokens.space3),
-            decoration: BoxDecoration(
-              color: dark ? SocoDarkColors.surface : colors.surface,
-              borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-              border: Border.all(
-                color: stop.done
-                    ? accent.withValues(alpha: 0.45)
-                    : (dark ? SocoDarkColors.line : colors.outlineVariant),
-              ),
-            ),
-            child: Row(
+        if (dayStops.isNotEmpty)
+          SovoCard(
+            child: Column(
               children: [
-                SizedBox(
-                  width: 52,
-                  child: Text(
-                    stop.time,
-                    style: TextStyle(
-                      fontSize: SocoTokens.label,
-                      fontWeight: FontWeight.w800,
-                      color: stop.done ? accent : colors.onSurface,
+                for (final stop in dayStops)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: SocoTokens.space3,
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        stop.title,
-                        style: TextStyle(
-                          fontSize: SocoTokens.body,
-                          fontWeight: FontWeight.w700,
-                          color: colors.onSurface,
-                          decoration: stop.done
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-                      if (stop.note.isNotEmpty)
-                        Text(
-                          stop.note,
-                          style: TextStyle(
-                            fontSize: SocoTokens.caption,
-                            color: colors.onSurfaceVariant,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 46,
+                          child: Text(
+                            stop.time,
+                            style: TextStyle(
+                              fontSize: SocoTokens.label,
+                              fontWeight: FontWeight.w600,
+                              color: stop.done ? accent : context.sovo.text2,
+                            ),
                           ),
                         ),
-                    ],
+                        Expanded(
+                          child: SovoRow(
+                            icon: LucideIcons.mapPin,
+                            color: stop.done
+                                ? SovoTileColors.teal
+                                : SovoTileColors.sky,
+                            title: stop.title,
+                            subtitle: stop.note,
+                            trailing: IconButton(
+                              tooltip: tr(context, 'travelHub.toggleDone'),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                              ),
+                              onPressed: () =>
+                                  setState(() => stop.done = !stop.done),
+                              icon: AppIcon(
+                                stop.done
+                                    ? LucideIcons.circleCheck
+                                    : LucideIcons.circle,
+                                color: stop.done
+                                    ? (dark
+                                          ? SocoDarkColors.emeraldText
+                                          : SocoTokens.emerald)
+                                    : context.sovo.text3,
+                                size: SocoTokens.iconMd,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: tr(context, 'travelHub.toggleDone'),
-                  onPressed: () => setState(() => stop.done = !stop.done),
-                  icon: AppIcon(
-                    stop.done ? LucideIcons.circleCheck : LucideIcons.circle,
-                    color: stop.done
-                        ? (dark
-                              ? SocoDarkColors.emeraldText
-                              : SocoTokens.emerald)
-                        : colors.onSurfaceVariant,
-                    size: SocoTokens.iconMd,
-                  ),
-                ),
               ],
             ),
           ),
@@ -391,79 +343,25 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
           ),
         ),
       ),
-      for (final doc in _docs)
-        Container(
-          margin: const EdgeInsets.only(bottom: SocoTokens.space2),
-          padding: const EdgeInsets.all(SocoTokens.space3),
-          decoration: BoxDecoration(
-            color: dark ? SocoDarkColors.surface : colors.surface,
-            borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-            border: Border.all(
-              color: dark ? SocoDarkColors.line : colors.outlineVariant,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: SocoTokens.touch,
-                height: SocoTokens.touch,
-                decoration: BoxDecoration(
-                  color: dark
-                      ? SocoDarkColors.accentSoft
-                      : colors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                ),
-                child: Center(
-                  child: AppIcon(doc.icon, color: accent, size: 20),
-                ),
+      SovoCard(
+        child: Column(
+          children: [
+            for (final (index, doc) in _docs.indexed)
+              SovoRow(
+                icon: doc.icon,
+                color: const [
+                  SovoTileColors.blue,
+                  SovoTileColors.violet,
+                  SovoTileColors.teal,
+                  SovoTileColors.slate,
+                ][index % 4],
+                title: doc.title,
+                subtitle: doc.meta,
+                value: doc.code,
               ),
-              const SizedBox(width: SocoTokens.space3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      doc.title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    Text(
-                      doc.meta,
-                      style: TextStyle(
-                        fontSize: SocoTokens.caption,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: dark
-                      ? SocoDarkColors.surfaceSoft
-                      : colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SocoTokens.space2,
-                    vertical: SocoTokens.space1,
-                  ),
-                  child: Text(
-                    doc.code,
-                    style: TextStyle(
-                      fontSize: SocoTokens.caption,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
+      ),
     ],
   );
 
@@ -476,51 +374,46 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
     ),
     children: [
       for (final entry in _journal)
-        Container(
-          margin: const EdgeInsets.only(bottom: SocoTokens.space3),
-          padding: const EdgeInsets.all(SocoTokens.space4),
-          decoration: BoxDecoration(
-            color: dark ? SocoDarkColors.surface : colors.surface,
-            borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-            border: Border.all(
-              color: dark ? SocoDarkColors.line : colors.outlineVariant,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AppIcon(LucideIcons.mapPin, size: 14, color: accent),
-                  const SizedBox(width: SocoTokens.space1),
-                  Expanded(
-                    child: Text(
-                      entry.place,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
+        Padding(
+          padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+          child: SovoCard(
+            padding: const EdgeInsets.all(SocoTokens.space4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    AppIcon(LucideIcons.mapPin, size: 14, color: accent),
+                    const SizedBox(width: SocoTokens.space1),
+                    Expanded(
+                      child: Text(
+                        entry.place,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: colors.onSurface,
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    entry.time,
-                    style: TextStyle(
-                      fontSize: SocoTokens.caption,
-                      color: colors.onSurfaceVariant,
+                    Text(
+                      entry.time,
+                      style: TextStyle(
+                        fontSize: SocoTokens.caption,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: SocoTokens.space2),
-              Text(
-                entry.note,
-                style: TextStyle(
-                  fontSize: SocoTokens.body,
-                  height: 1.4,
-                  color: colors.onSurfaceVariant,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: SocoTokens.space2),
+                Text(
+                  entry.note,
+                  style: TextStyle(
+                    fontSize: SocoTokens.body,
+                    height: 1.4,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
     ],

@@ -95,6 +95,7 @@ void main() {
     final tile = find.byKey(const ValueKey('security-session-device-other'));
     final revoke = find.descendant(of: tile, matching: find.byType(TextButton));
     await tester.ensureVisible(revoke);
+    await tester.pump();
     await tester.tap(revoke.hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -183,6 +184,7 @@ void main() {
         expect(api.revoked, isEmpty);
 
         await tester.ensureVisible(revoke(other));
+        await tester.pump();
         await tester.tap(revoke(other));
         await tester.pump();
         expect(tester.takeException(), isNull);

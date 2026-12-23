@@ -69,6 +69,138 @@ class SovoIconTile extends StatelessWidget {
   );
 }
 
+/// Colours of the [SovoIconTile]s. White glyphs stay readable on all of them.
+abstract final class SovoTileColors {
+  static const blue = Color(0xFF2563EB);
+  static const violet = Color(0xFF6D3FE0);
+  static const teal = Color(0xFF0F766E);
+  static const orange = Color(0xFFC2410C);
+  static const amber = Color(0xFFA16207);
+  static const pink = Color(0xFFBE185D);
+  static const red = Color(0xFFBE123C);
+  static const sky = Color(0xFF0369A1);
+  static const slate = Color(0xFF475569);
+}
+
+/// Row of a [SovoCard]: coloured tile, title, supporting line and trailing.
+class SovoRow extends StatelessWidget {
+  const SovoRow({
+    super.key,
+    required this.title,
+    this.icon,
+    this.color = SovoTileColors.blue,
+    this.leading,
+    this.subtitle = '',
+    this.value = '',
+    this.trailing,
+    this.titleColor,
+    this.onTap,
+  });
+
+  final IconData? icon;
+  final Color color;
+  final Widget? leading;
+  final String title;
+  final String subtitle;
+
+  /// Short current value before the chevron.
+  final String value;
+  final Widget? trailing;
+  final Color? titleColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sovo = context.sovo;
+    final mark =
+        leading ?? (icon == null ? null : SovoIconTile(icon!, color: color));
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SocoTokens.space3,
+                vertical: SocoTokens.space2,
+              ),
+              child: Row(
+                children: [
+                  if (mark != null) ...[
+                    mark,
+                    const SizedBox(width: SocoTokens.space3),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: SocoTokens.body,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor ?? sovo.text,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty)
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: SocoTokens.caption,
+                              color: sovo.text2,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (value.isNotEmpty)
+                    Flexible(
+                      flex: 0,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 130),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: SocoTokens.space2,
+                          ),
+                          child: Text(
+                            value,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: SocoTokens.label,
+                              color: sovo.text2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (trailing != null)
+                    trailing!
+                  else if (onTap != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: SocoTokens.space2,
+                      ),
+                      child: AppIcon(
+                        LucideIcons.chevronRight,
+                        size: SocoTokens.iconSm,
+                        color: sovo.text3,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Round mark of a selectable row.
 class SovoCheckMark extends StatelessWidget {
   const SovoCheckMark({super.key, required this.selected});

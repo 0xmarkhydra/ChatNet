@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:soco/presentation/soco_nav_clearance.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -2291,10 +2294,10 @@ class MarketShopScreen extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('market-shop-canvas'),
-      backgroundColor: dark ? theme.scaffoldBackgroundColor : socoCanvas,
-      appBar: AppBar(
-        title: Text(tr(context, 'market.shop')),
-        backgroundColor: surface,
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.feed,
+        title: tr(context, 'market.shop'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -2509,22 +2512,11 @@ class MarketOrderTrackingScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: socoCanvas,
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(context, 'market.trackOrder'),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              '#SC-${order['id']} · Sovo Express',
-              style: const TextStyle(fontSize: 11.5, color: socoMuted),
-            ),
-          ],
-        ),
-        backgroundColor: Colors.white,
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.feed,
+        title: tr(context, 'market.trackOrder'),
+        subtitle: '#SC-${order['id']} · Sovo Express',
       ),
       body: ListView(
         key: const ValueKey('order-tracking-body'),

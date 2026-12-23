@@ -4,6 +4,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
@@ -448,7 +450,10 @@ class _PlacePageState extends State<PlacePage> {
       if (!popped && mounted) setState(() => selected = null);
     },
     child: Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'discover.places'))),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(context, 'discover.places'),
+      ),
       body: SafeArea(child: selected == null ? _list() : _detail()),
     ),
   );

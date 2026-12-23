@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
@@ -65,18 +67,10 @@ class _TravelPassportSummaryScreenState
     final dark = theme.brightness == Brightness.dark;
     return Scaffold(
       key: const ValueKey('travel-passport-summary'),
-      backgroundColor: dark
-          ? SocoDarkColors.canvas
-          : theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: dark ? SocoDarkColors.canvas : colors.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          tr(context, 'profile.travelPassport'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.feed,
+        title: tr(context, 'profile.travelPassport'),
         actions: [
           IconButton(
             key: const ValueKey('passport-theme-open'),
