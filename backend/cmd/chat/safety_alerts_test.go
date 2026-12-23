@@ -98,8 +98,8 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	defer func() { http.DefaultTransport = old }()
 	s := &server{db: db, redis: rdb, push: onesignalx.New("fixture-app", "fixture-key")}
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/users/safety-alerts", authx.Middleware("safety-test", http.HandlerFunc(s.createSafetyAlert)))
-	mux.Handle("GET /api/users/safety-alerts/{id}", authx.Middleware("safety-test", http.HandlerFunc(s.getSafetyAlert)))
+	mux.Handle("POST /api/chat/safety-alerts", authx.Middleware("safety-test", http.HandlerFunc(s.createSafetyAlert)))
+	mux.Handle("GET /api/chat/safety-alerts/{id}", authx.Middleware("safety-test", http.HandlerFunc(s.getSafetyAlert)))
 	call := func(actor int, method, path, body string, code int) []byte {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
@@ -114,7 +114,7 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	post := func(body string, code int) safetyAlertResult {
 		t.Helper()
 		var x safetyAlertResult
-		if e := json.Unmarshal(call(0, "POST", "/api/users/safety-alerts", body, code), &x); e != nil {
+		if e := json.Unmarshal(call(0, "POST", "/api/chat/safety-alerts", body, code), &x); e != nil {
 			t.Fatal(e)
 		}
 		return x
@@ -122,8 +122,8 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	if x := post(`{"clientId":"empty","kind":"safe"}`, 409); len(x.Recipients) != 0 || x.Status != "no_recipients" {
 		t.Fatal(x)
 	}
-	call(0, "POST", "/api/users/safety-alerts", `{"kind":"help"}`, 400)
-	call(0, "POST", "/api/users/safety-alerts", `{"clientId":"invalid","kind":"help","latitude":12,"longitude":13}`, 400)
+	call(0, "POST", "/api/chat/safety-alerts", `{"kind":"help"}`, 400)
+	call(0, "POST", "/api/chat/safety-alerts", `{"clientId":"invalid","kind":"help","latitude":12,"longitude":13}`, 400)
 	for i := 1; i <= 3; i++ {
 		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", ids[0], ids[i])
 		if i == 3 {
@@ -143,7 +143,7 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	if len(x.Recipients) != 2 || x.Recipients[0].PushStatus != "unknown" || x.Recipients[1].PushStatus != "accepted" || x.Recipients[0].LocationShared || !x.Recipients[1].LocationShared {
 		t.Fatal(x)
 	}
-	path := fmt.Sprintf("/api/users/safety-alerts/%d", x.ID)
+	path := fmt.Sprintf("/api/chat/safety-alerts/%d", x.ID)
 	if strings.Contains(string(call(1, "GET", path, "", 200)), "coordinates") {
 		t.Fatal("unauthorized coordinates")
 	}
@@ -166,7 +166,7 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	if len(keys) != 2 || keys[0] != keys[1] || y.Status != "accepted" {
 		t.Fatal("retry not idempotent", y, keys)
 	}
-	call(0, "POST", "/api/users/safety-alerts", `{"clientId":"help","kind":"safe"}`, 409)
+	call(0, "POST", "/api/chat/safety-alerts", `{"clientId":"help","kind":"safe"}`, 409)
 	exec("DELETE FROM trusted_contacts WHERE owner_id=$1 AND contact_id=$2", ids[0], ids[2])
 	call(2, "GET", path, "", 404)
 	y = post(body, 207)

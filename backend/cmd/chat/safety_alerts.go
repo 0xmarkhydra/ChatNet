@@ -37,8 +37,8 @@ type safetyAlertResult struct {
 }
 
 func (s *server) registerSafetyAlerts(mux *http.ServeMux) {
-	mux.Handle("POST /api/users/safety-alerts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createSafetyAlert)))
-	mux.Handle("GET /api/users/safety-alerts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getSafetyAlert)))
+	mux.Handle("POST /api/chat/safety-alerts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createSafetyAlert)))
+	mux.Handle("GET /api/chat/safety-alerts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getSafetyAlert)))
 }
 
 func (s *server) createSafetyAlert(w http.ResponseWriter, r *http.Request) {
