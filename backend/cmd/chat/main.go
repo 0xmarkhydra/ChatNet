@@ -1529,7 +1529,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 			recipients = append(recipients, uid)
 		}
 	}
-	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, recipients, body.Text)
+	recipients = s.groupPushRecipients(r.Context(), conversationID, body.ChannelID, claims.UserID, recipients, body.Text)
 	notificationBody := "Bạn có một tin nhắn mới."
 	if body.Text == "" && len(attachments) > 0 {
 		notificationBody = "Bạn nhận được " + mediax.PreviewLabel(attachments[0].Kind) + "."

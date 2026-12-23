@@ -351,12 +351,12 @@ func hasMention(message, username string) bool {
 	return false
 }
 
-func shouldPushGroupMessage(messagesEnabled, mentionsEnabled bool, text, username string) bool {
-	return messagesEnabled || (mentionsEnabled && (hasMention(text, username) || hasMention(text, "all")))
+func shouldPushGroupMessage(messagesEnabled, mentionsEnabled, mentionAllAllowed bool, text, username string) bool {
+	return messagesEnabled || (mentionsEnabled && ((strings.ToLower(username) != "all" && hasMention(text, username)) || (mentionAllAllowed && hasMention(text, "all"))))
 }
 
 // Only push delivery respects notification preferences; message persistence and SSE do not change.
-func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, channelID int64, candidates []int64, text string) []int64 {
+func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, channelID int64, senderID int64, candidates []int64, text string) []int64 {
 	if len(candidates) == 0 {
 		return candidates
 	}
@@ -386,6 +386,11 @@ func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, 
 		}
 		return result
 	}
+	mentionAllAllowed := false
+	if hasMention(text, "all") {
+		role, settings, err := s.groupGovernance(ctx, conversationID, senderID)
+		mentionAllAllowed = err == nil && groupPermission(role, settings, "mentionAll")
+	}
 	rows, err := s.db.Query(ctx, `SELECT u.id,u.username,(COALESCE(p.message_notifications,TRUE) AND NOT COALESCE(p.muted_until>NOW(),FALSE)),COALESCE(p.mention_notifications,TRUE)
   FROM conversation_members cm JOIN users u ON u.id=cm.user_id
   LEFT JOIN group_notification_preferences p ON p.conversation_id=cm.conversation_id AND p.user_id=cm.user_id
@@ -404,7 +409,7 @@ func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, 
 		if rows.Scan(&uid, &username, &messages, &mentions) != nil {
 			return []int64{}
 		}
-		if shouldPushGroupMessage(messages, mentions, text, username) {
+		if shouldPushGroupMessage(messages, mentions, mentionAllAllowed, text, username) {
 			result = append(result, uid)
 		}
 	}

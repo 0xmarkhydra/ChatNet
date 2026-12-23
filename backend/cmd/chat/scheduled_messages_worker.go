@@ -60,7 +60,7 @@ func (s *server) notifyScheduledMessage(ctx context.Context, messageID, senderID
 			recipients = append(recipients, id)
 		}
 	}
-	recipients = s.groupPushRecipients(ctx, m.ConversationID, m.ChannelID, recipients, m.Text)
+	recipients = s.groupPushRecipients(ctx, m.ConversationID, m.ChannelID, senderID, recipients, m.Text)
 	s.sendPushAsync(recipients, onesignalx.Notification{
 		Title: "ChatNet",
 		Body:  "Bạn có một tin nhắn mới.",
