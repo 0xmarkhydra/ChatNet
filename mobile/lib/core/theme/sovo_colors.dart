@@ -174,6 +174,14 @@ class SovoColors extends ThemeExtension<SovoColors> {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// A soft fill of a status role ([success], [warning], [info], [danger]),
+  /// for pills and notices.
+  Color tint(Color role) => role.withValues(alpha: isDark ? .18 : .12);
+
+  /// Readable text or icon colour on [tint] of the same role: the role moved
+  /// toward the main text colour, so it stays legible in light and dark.
+  Color onTint(Color role) => Color.lerp(role, text, .45)!;
+
   static const light = SovoColors(
     brightness: Brightness.light,
     bg: SovoLight.bg,
