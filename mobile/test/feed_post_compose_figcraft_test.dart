@@ -186,7 +186,10 @@ void main() {
       expect(tester.getSize(next).height, greaterThanOrEqualTo(44));
       expect(tester.widget<FilledButton>(next).onPressed, isNull);
       expect(
-        find.ancestor(of: next, matching: find.byType(AppBar)),
+        find.ancestor(
+          of: next,
+          matching: find.byKey(const ValueKey('feed-compose-media-tools')),
+        ),
         findsOneWidget,
       );
       const draft = 'Bài viết thử giao diện';

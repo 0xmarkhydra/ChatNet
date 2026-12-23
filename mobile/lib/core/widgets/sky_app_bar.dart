@@ -75,6 +75,7 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.scene = SkyScene.chat,
     this.backKey,
+    this.backTooltip,
     this.onBack,
     this.body,
     this.bodyHeight = 0,
@@ -86,6 +87,7 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> actions;
   final SkyScene scene;
   final Key? backKey;
+  final String? backTooltip;
   final VoidCallback? onBack;
 
   /// Headline on the scene, below the title row.
@@ -129,7 +131,7 @@ class SkyAppBar extends StatelessWidget implements PreferredSizeWidget {
       children: [
         IconButton(
           key: backKey,
-          tooltip: tr(context, 'common.back'),
+          tooltip: backTooltip ?? tr(context, 'common.back'),
           onPressed: onBack ?? () => Navigator.of(context).maybePop(),
           icon: const AppIcon(LucideIcons.chevronLeft),
         ),

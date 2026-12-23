@@ -26,6 +26,9 @@ import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
 
 /// Rounded branch from a parent avatar's vertical thread line.
 class _CommentConnectorPainter extends CustomPainter {
@@ -147,10 +150,22 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final date = DateTime.tryParse(value?.toString() ?? '');
     if (date == null) return '';
     final elapsed = DateTime.now().difference(date);
-    if (elapsed.inMinutes < 1) return 'Vừa xong';
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút trước';
-    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
-    if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
+    if (elapsed.inMinutes < 1) return tr(context, 'contacts.justNow');
+    if (elapsed.inHours < 1)
+      return tr(
+        context,
+        'contacts.minutesAgo',
+      ).replaceFirst('{n}', '${elapsed.inMinutes}');
+    if (elapsed.inDays < 1)
+      return tr(
+        context,
+        'feedx.hoursAgo',
+      ).replaceFirst('{n}', '${elapsed.inHours}');
+    if (elapsed.inDays < 7)
+      return tr(
+        context,
+        'feedx.daysAgo',
+      ).replaceFirst('{n}', '${elapsed.inDays}');
     return displayDateTime(value);
   }
 
@@ -262,7 +277,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
-        throw const ApiError('Không cập nhật được cảm xúc.');
+        throw ApiError(tr(context, 'feedx.reactionFailed'));
       }
       _update({...post, ...postReactionFields(updated)});
     } catch (error) {
@@ -272,7 +287,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (matchesPostReaction(post, optimistic)) {
         _update({...post, ...previous});
       }
-      _show('Không cập nhật được cảm xúc: $error');
+      _show(tr(context, 'feedx.reactionFailed'));
     } finally {
       if (mounted && identical(widget.api, api) && api.generation == epoch) {
         setState(() => liking = false);
@@ -296,7 +311,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         updated['comments'],
       ).where((item) => item['id'] == id);
       if (fresh.isEmpty || fresh.first['liked'] != desired) {
-        throw const ApiError('Chưa xác nhận cập nhật lượt thích.');
+        throw ApiError(tr(context, 'feedx.commentLikeFailed'));
       }
       _update({
         ...post,
@@ -309,7 +324,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         ],
       });
     } catch (error) {
-      _show('Không cập nhật được lượt thích bình luận: $error');
+      _show(tr(context, 'feedx.commentLikeFailed'));
     } finally {
       if (mounted) setState(() => _pendingCommentLikes.remove(id));
     }
@@ -406,7 +421,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         final files = await FilePicker.pickFiles(type: FileType.image);
         if (!mounted || files.isEmpty) return;
         if (files.length + existing.length > 12) {
-          _show('Chọn tối đa 12 ảnh, mỗi ảnh không quá 20 MB.');
+          _show(tr(context, 'feedx.imageLimit'));
           return;
         }
         for (final file in files) {
@@ -426,7 +441,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (!_draftCurrent) return;
       setState(() => _commentAttachments[id] = [...existing, ...additions]);
     } catch (error) {
-      _show('Không thể tải ảnh: $error');
+      _show(tr(context, 'feedx.imageFailed'));
     } finally {
       if (mounted) setState(() => uploadingCommentMedia = false);
     }
@@ -681,7 +696,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         _show(
           _durableComments
               ? tr(context, 'feed.recovery.actionFailed')
-              : 'Không thể gửi bình luận: $error',
+              : tr(context, 'feedx.commentFailed'),
         );
       }
     } finally {
@@ -771,8 +786,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final connectorColor = theme.dividerColor;
-    final muted = dark ? scheme.onSurfaceVariant : socoMuted;
-    final accent = dark ? scheme.secondary : socoBlue;
+    final muted = context.sovo.text2;
+    final accent = context.sovo.accent;
     final reaction = dark ? scheme.error : SocoTokens.reactionLike;
     return Stack(
       key: ValueKey('post-comment-${comment['id']}'),
@@ -1137,7 +1152,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
-                foregroundColor: socoMuted,
+                foregroundColor: context.sovo.text2,
                 textStyle: const TextStyle(
                   fontFamily: 'Be Vietnam Pro',
                   fontSize: SocoTokens.label,
@@ -1221,26 +1236,26 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         : author;
     return Container(
       key: const ValueKey('post-detail-original-article'),
-      color: Theme.of(context).colorScheme.surface,
+      color: context.sovo.bg,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (post['repostKind'] == 'quick')
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 9),
               child: Row(
                 children: [
                   AppIcon(
                     LucideIcons.repeat2,
                     size: SocoTokens.iconSm,
-                    color: socoMuted,
+                    color: context.sovo.text2,
                   ),
                   SizedBox(width: 5),
                   Text(
-                    'Đã đăng lại',
+                    tr(context, 'feed.reposted'),
                     style: TextStyle(
-                      color: socoMuted,
+                      color: context.sovo.text2,
                       fontSize: SocoTokens.caption,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1286,7 +1301,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 ),
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.transparent,
-                  foregroundColor: socoMuted,
+                  foregroundColor: context.sovo.text2,
                 ),
               ),
             ],
@@ -1347,9 +1362,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5F7FB),
+                      color: context.sovo.surface2,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: socoLine),
+                      border: Border.all(color: context.sovo.line),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1360,7 +1375,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                               (post['originalPost'] as Map)['author']
                                   ?.toString() ??
                               '',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -1390,7 +1405,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         await widget.api.request('POST', '/api/posts/$postId/save'),
       );
       if (updated['saved'] is! bool) {
-        throw const ApiError('Không cập nhật được bài đã lưu.');
+        throw ApiError(tr(context, 'feedx.saveFailed'));
       }
       _update({...post, ...updated});
     } catch (error) {
@@ -1479,7 +1494,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       IconData icon,
       int count,
       VoidCallback? tap, {
-      Color color = socoMuted,
+      Color? color,
       VoidCallback? longPress,
       bool selected = false,
     }) => Tooltip(
@@ -1500,14 +1515,18 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(icon, color: color, selected: selected),
+                AppIcon(
+                  icon,
+                  color: color ?? context.sovo.text2,
+                  selected: selected,
+                ),
                 if (count > 0) ...[
                   const SizedBox(width: 5),
                   Text(
                     '$count',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: SocoTokens.body,
-                      color: socoMuted,
+                      color: context.sovo.text2,
                     ),
                   ),
                 ],
@@ -1531,7 +1550,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     }
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-      color: Theme.of(context).colorScheme.surface,
+      color: context.sovo.bg,
       child: Wrap(
         spacing: 4,
         children: [
@@ -1547,7 +1566,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ? reaction
                         : (liked ? '👍' : '❤️'),
                   ),
-            color: liked ? SocoTokens.reactionLike : socoMuted,
+            color: liked ? SocoTokens.reactionLike : context.sovo.text2,
             longPress: liking ? null : _chooseReaction,
             selected: liked,
           ),
@@ -1704,15 +1723,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       children: [
                         Text(
                           tr(context, 'feed.viewActivity'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
+                            color: context.sovo.text2,
                           ),
                         ),
-                        const AppIcon(
+                        AppIcon(
                           LucideIcons.chevronRight,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
                       ],
                     ),
@@ -1740,10 +1759,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       onPressed: onTap,
       style: IconButton.styleFrom(
         backgroundColor: Colors.transparent,
-        foregroundColor: send ? socoBlue : socoMuted,
-        disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(
-          alpha: .4,
-        ),
+        foregroundColor: send ? context.sovo.accent : context.sovo.text2,
+        disabledForegroundColor:
+            (send ? context.sovo.accent : context.sovo.text2).withValues(
+              alpha: .4,
+            ),
         minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1829,15 +1849,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       children: [
                         Text(
                           tr(context, 'feed.viewActivity'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: SocoTokens.caption,
-                            color: socoMuted,
+                            color: context.sovo.text2,
                           ),
                         ),
-                        const AppIcon(
+                        AppIcon(
                           LucideIcons.chevronRight,
                           size: SocoTokens.iconSm,
-                          color: socoMuted,
+                          color: context.sovo.text2,
                         ),
                       ],
                     ),
@@ -1861,7 +1881,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
+    final surface = context.sovo.bg;
     final isCommentDetail = _focusedCommentId != null;
     final reply = replyingTo;
     final mention = _replyMention(reply);
@@ -1870,46 +1890,24 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     return Dialog.fullscreen(
       backgroundColor: surface,
       child: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(
-                  bottom: BorderSide(color: Theme.of(context).dividerColor),
-                ),
+            SkyAppBar(
+              title: tr(
+                context,
+                isCommentDetail ? 'feed.comment' : 'feed.postTitle',
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('close-post-detail'),
-                    tooltip: isCommentDetail
-                        ? MaterialLocalizations.of(context).backButtonTooltip
-                        : tr(context, 'feed.closeDetail'),
-                    onPressed: () => Navigator.pop(context),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    tr(
-                      context,
-                      isCommentDetail ? 'feed.comment' : 'feed.postTitle',
-                    ),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: SocoTokens.section,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+              scene: SkyScene.feed,
+              backKey: const ValueKey('close-post-detail'),
+              backTooltip: isCommentDetail
+                  ? MaterialLocalizations.of(context).backButtonTooltip
+                  : tr(context, 'feed.closeDetail'),
+              onBack: () => Navigator.pop(context),
             ),
             Expanded(
               child: ListView(
+                padding: EdgeInsets.zero,
                 key: PageStorageKey(
                   _focusedCommentId == null
                       ? 'post-detail-content'
@@ -1989,7 +1987,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                                 right: 0,
                                 top: 0,
                                 child: IconButton(
-                                  tooltip: 'Xóa ảnh',
+                                  tooltip: tr(context, 'feedx.removePhoto'),
                                   onPressed:
                                       !canCompose || uploadingCommentMedia
                                       ? null
@@ -2018,7 +2016,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                             ? Theme.of(
                                 context,
                               ).colorScheme.surfaceContainerHighest
-                            : socoCanvas,
+                            : context.sovo.bg,
                         borderRadius: BorderRadius.circular(32),
                         border: Border.all(
                           color: Theme.of(context).dividerColor,
@@ -2081,7 +2079,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           ),
                           _composerTool(
                             LucideIcons.image,
-                            'Ảnh',
+                            tr(context, 'profile.photos'),
                             canCompose && !uploadingCommentMedia
                                 ? () => _attachCommentMedia()
                                 : null,
