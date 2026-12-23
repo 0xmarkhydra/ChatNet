@@ -141,7 +141,7 @@ func run() error {
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.runTravelDocumentCleanup)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: mux}, s.runTravelDocumentCleanup, s.runSocialEventReminders)
 }
 
 func (s *server) routes() *http.ServeMux {

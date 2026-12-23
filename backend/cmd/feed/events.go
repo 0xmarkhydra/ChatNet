@@ -285,6 +285,11 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "event cancelled")
 		return
 	}
+	oldStart, oldLocation, oldCity := ev.StartsAt, ev.Location, ev.City
+	var oldEnd time.Time
+	if ev.EndsAt != nil {
+		oldEnd = *ev.EndsAt
+	}
 	if !in.apply(&ev) {
 		httpx.Error(w, 400, "invalid event fields")
 		return
@@ -295,9 +300,20 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE social_events SET title=$2,description=$3,location=$4,starts_at=$5,ends_at=$6,cover_url=$7,city=$8,conversation_id=$9 WHERE id=$1`, id, ev.Title, ev.Description, ev.Location, ev.StartsAt, ev.EndsAt, ev.CoverURL, ev.City, ev.ConversationID)
+	_, err = tx.Exec(ctx, `UPDATE social_events SET title=$2,description=$3,location=$4,starts_at=$5,ends_at=$6,cover_url=$7,city=$8,conversation_id=$9,
+	reminder_version=reminder_version+CASE WHEN starts_at<>$5 THEN 1 ELSE 0 END WHERE id=$1`, id, ev.Title, ev.Description, ev.Location, ev.StartsAt, ev.EndsAt, ev.CoverURL, ev.City, ev.ConversationID)
 	if err == nil {
 		ev, err = scanSocialEvent(tx.QueryRow(ctx, eventSelect+" AND e.id=$2", claims.UserID, id))
+	}
+	var notices []int64
+	if err == nil {
+		var newEnd time.Time
+		if ev.EndsAt != nil {
+			newEnd = *ev.EndsAt
+		}
+		if !oldStart.Equal(ev.StartsAt) || !oldEnd.Equal(newEnd) || oldLocation != ev.Location || oldCity != ev.City {
+			notices, err = insertEventNotifications(ctx, tx, id, "event_changed")
+		}
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -306,6 +322,7 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 		eventError(w, err)
 		return
 	}
+	s.publishEventNotifications(ctx, id, "event_changed", notices)
 	httpx.JSON(w, 200, ev)
 }
 
@@ -327,10 +344,14 @@ func (s *server) cancelSocialEvent(w http.ResponseWriter, r *http.Request) {
 		eventError(w, err)
 		return
 	}
+	var notices []int64
 	if ev.Status != "cancelled" {
 		_, err = tx.Exec(ctx, "UPDATE social_events SET status='cancelled',cancelled_at=NOW() WHERE id=$1", id)
 		if err == nil {
 			ev, err = scanSocialEvent(tx.QueryRow(ctx, eventSelect+" AND e.id=$2", claims.UserID, id))
+		}
+		if err == nil {
+			notices, err = insertEventNotifications(ctx, tx, id, "event_cancelled")
 		}
 	}
 	if err == nil {
@@ -340,6 +361,7 @@ func (s *server) cancelSocialEvent(w http.ResponseWriter, r *http.Request) {
 		eventError(w, err)
 		return
 	}
+	s.publishEventNotifications(ctx, id, "event_cancelled", notices)
 	httpx.JSON(w, 200, ev)
 }
 

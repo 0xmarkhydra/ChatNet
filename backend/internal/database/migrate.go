@@ -284,6 +284,9 @@ var translationHistorySQL string
 //go:embed migrations/095_social_event_details.sql
 var socialEventDetailsSQL string
 
+//go:embed migrations/096_social_event_notifications.sql
+var socialEventNotificationsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -571,6 +574,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, socialEventDetailsSQL); err != nil {
 		return fmt.Errorf("migration 095 social event details: %w", err)
+	}
+	if _, err = tx.Exec(ctx, socialEventNotificationsSQL); err != nil {
+		return fmt.Errorf("migration 096 social event notifications: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)
