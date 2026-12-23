@@ -396,7 +396,7 @@ func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, 
   LEFT JOIN group_notification_preferences p ON p.conversation_id=cm.conversation_id AND p.user_id=cm.user_id
   LEFT JOIN group_channel_notification_preferences cp ON cp.conversation_id=cm.conversation_id
     AND cp.user_id=cm.user_id AND cp.channel_id=$3
-  WHERE cm.conversation_id=$1 AND cm.user_id=ANY($2::bigint[]) AND NOT COALESCE(cp.muted,FALSE)`, conversationID, candidates, channelID)
+  WHERE cm.conversation_id=$1 AND cm.user_id=ANY($2::bigint[]) AND chat_channel_visible($1,$3,cm.user_id) AND NOT COALESCE(cp.muted,FALSE)`, conversationID, candidates, channelID)
 	if err != nil {
 		return []int64{}
 	}

@@ -266,6 +266,9 @@ var marketStorefrontSQL string
 //go:embed migrations/085_place_reviews.sql
 var placeReviewsSQL string
 
+//go:embed migrations/086_private_group_channels.sql
+var privateGroupChannelsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -534,6 +537,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, placeReviewsSQL); err != nil {
 		return fmt.Errorf("migration 085 place reviews: %w", err)
+	}
+	if _, err = tx.Exec(ctx, privateGroupChannelsSQL); err != nil {
+		return fmt.Errorf("migration 086 private group channels: %w", err)
 	}
 	// The expiry view must see all additive message columns.
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {

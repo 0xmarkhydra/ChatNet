@@ -41,7 +41,7 @@ const sharedStatsSQL = `WITH visible AS (
  JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
  WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=$3 AND m.deleted_at IS NULL
  AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $5::boolean)
- AND (m.channel_id IS NULL OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.deleted_at IS NULL))
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 ), items AS (
  SELECT to_char(date_trunc('month',v.created_at AT TIME ZONE $4::text),'YYYY-MM') AS month,
@@ -74,7 +74,7 @@ func (s *server) sharedContentStats(w http.ResponseWriter, r *http.Request) {
 		}
 		channel = v
 	}
-	if channel > 0 && !s.groupChannelExists(r.Context(), room, channel) {
+	if channel > 0 && !s.groupChannelVisible(r.Context(), room, channel, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}

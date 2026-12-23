@@ -80,7 +80,7 @@ const savedSourceAccessSQL = ` FROM messages m JOIN conversations c ON c.id=m.co
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
  WHERE m.id=$1 AND m.deleted_at IS NULL AND m.expires_at IS NULL AND m.id>cm.cleared_through_message_id
  AND c.saved_owner_id IS NULL AND (cm.locked_at IS NULL OR $3::boolean)
- AND (m.channel_id IS NULL OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.deleted_at IS NULL))
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
  AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
  (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocked_id=$2 AND b.blocker_id=peer.user_id)

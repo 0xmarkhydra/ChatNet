@@ -109,6 +109,7 @@ type realtimeEvent struct {
 	SenderID          int64         `json:"senderId,omitempty"`
 	DisplayName       string        `json:"displayName,omitempty"`
 	Activity          string        `json:"activity,omitempty"`
+	ChannelID         int64         `json:"channelId,omitempty"`
 }
 
 type server struct {
@@ -248,6 +249,9 @@ func main() {
 	mux.Handle("POST /api/conversations/{id}/channels", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createGroupChannel)))
 	mux.Handle("PATCH /api/conversations/{id}/channels/{channelId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroupChannel)))
 	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteGroupChannel)))
+	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPrivateChannelMembers)))
+	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changePrivateChannelMember)))
+	mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changePrivateChannelMember)))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getChannelNotifications)))
 	mux.Handle("PUT /api/conversations/{id}/channels/{channelId}/notifications", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.putChannelNotifications)))
 	mux.Handle("GET /api/conversations/{id}/channels/{channelId}/avatar", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.channelAvatarCapability)))
@@ -730,12 +734,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		           ORDER BY ma.position,ma.id LIMIT 1
 		       ) END,''),
 		       COALESCE(latest.created_at,c.created_at),
-		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND chat_channel_visible(c.id,gc.id,$1) ORDER BY gc.id) ELSE ARRAY[]::text[] END,
 		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
 		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
 		       COALESCE(latest.user_id,0),
 		       COALESCE((SELECT COUNT(*) FROM active_chat_messages m WHERE m.conversation_id=c.id
-             AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+             AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((
                SELECT gcr.last_read_message_id FROM group_channel_reads gcr
                WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(m.channel_id,0)
@@ -762,7 +766,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
           SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
           FROM active_chat_messages m
           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
-            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
             AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
           ORDER BY m.id DESC LIMIT 1
@@ -777,7 +781,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
           AND (NOT cm.history_hidden OR EXISTS (
             SELECT 1 FROM active_chat_messages visible_message
             WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
-              AND (visible_message.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=visible_message.channel_id AND active_channel.deleted_at IS NULL))
+              AND chat_channel_visible(visible_message.conversation_id,visible_message.channel_id,$1)
               AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
                 (b.blocker_id=$1 AND b.blocked_id=visible_message.user_id) OR (b.blocked_id=$1 AND b.blocker_id=visible_message.user_id)))
           ))
@@ -791,7 +795,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
                 WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(unread.channel_id,0)
               ),cm.last_read_message_id) ELSE cm.last_read_message_id END
               AND unread.id>cm.cleared_through_message_id AND unread.user_id<>$1
-              AND (unread.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=unread.channel_id AND active_channel.deleted_at IS NULL))
+              AND chat_channel_visible(unread.conversation_id,unread.channel_id,$1)
 		      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		        (b.blocker_id=$1 AND b.blocked_id=unread.user_id) OR (b.blocked_id=$1 AND b.blocker_id=unread.user_id))
 		  ))))
@@ -803,12 +807,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		         AND (strpos(`+searchx.FoldSQL("u.username")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("u.display_name")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("meta.nickname")+`, `+searchx.FoldSQL("$6")+`)>0))
 		    OR EXISTS (SELECT 1 FROM active_chat_messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
 		       AND msg.deleted_at IS NULL
-               AND (msg.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=msg.channel_id AND active_channel.deleted_at IS NULL))
+               AND chat_channel_visible(msg.conversation_id,msg.channel_id,$1)
                AND strpos(`+searchx.FoldSQL("msg.text")+`, `+searchx.FoldSQL("$6")+`)>0
 		       AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 		         (b.blocker_id=$1 AND b.blocked_id=msg.user_id) OR (b.blocked_id=$1 AND b.blocker_id=msg.user_id)))))
 		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM active_chat_messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-                 (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
+                 chat_channel_visible(m.conversation_id,m.channel_id,$1) AND
 		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
 		LIMIT $2 OFFSET $3`,
@@ -1141,7 +1145,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		channelID = value
 	}
-	if channelID > 0 && !s.groupChannelExists(r.Context(), conversationID, channelID) {
+	if channelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -1235,7 +1239,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
@@ -1246,7 +1250,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
                (SELECT COALESCE(MIN(um.id),0) FROM active_chat_messages um
                 JOIN conversations uc ON uc.id=um.conversation_id
                 JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
-                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10
+                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND chat_channel_visible(um.conversation_id,um.channel_id,$5)
                   AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
                     CASE WHEN uc.type='group' THEN COALESCE((
                       SELECT gcr.last_read_message_id FROM group_channel_reads gcr
@@ -1259,14 +1263,14 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		JOIN users u ON u.id=m.user_id
 		JOIN conversations sc ON sc.id=m.conversation_id
 		JOIN conversation_members viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$5
-		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND rm.id>viewer.cleared_through_message_id
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$5) AND rm.id>viewer.cleared_through_message_id
 		  AND (EXISTS(SELECT 1 FROM conversations rc WHERE rc.id=m.conversation_id AND rc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$5 AND b.blocker_id=rm.user_id)))
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND chat_channel_visible(m.conversation_id,m.channel_id,$5) AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
  AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
@@ -1416,6 +1420,10 @@ func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, se
 		return true
 	}
 	m, err := s.loadMessage(r.Context(), messageID, senderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "message not found")
+		return true
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message retry")
 		return true
@@ -1480,7 +1488,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Text = strings.TrimSpace(body.Text)
 	requestedText := body.Text
-	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelExists(r.Context(), conversationID, body.ChannelID)) {
+	if body.ChannelID < 0 || (body.ChannelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, body.ChannelID, claims.UserID)) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -1516,7 +1524,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	if body.ReplyToMessageID != nil {
 		var replyConversationID int64
 		if err := s.db.QueryRow(r.Context(), `
-			SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+			SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND COALESCE(m.channel_id,0)=$3 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 			  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 		`, *body.ReplyToMessageID, claims.UserID, body.ChannelID).Scan(&replyConversationID); err != nil || replyConversationID != conversationID {
 			httpx.Error(w, http.StatusBadRequest, "invalid reply message")
@@ -1549,6 +1557,10 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.ChannelID > 0 && !channelVisible(r.Context(), tx, conversationID, body.ChannelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	allowed, err := groupSendAllowed(r.Context(), tx, conversationID, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot verify send permission")
@@ -1569,7 +1581,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Forwarded {
-		body.Text, attachments, err = s.loadForwardSource(r.Context(), tx, *body.ForwardSourceMessageID, claims.UserID, s.isChatLockUnlocked(r.Context(), claims))
+		body.Text, attachments, err = s.loadForwardSource(r.Context(), tx, *body.ForwardSourceMessageID, claims.UserID, s.isChatLockUnlocked(r.Context(), claims), body.ChannelID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, 404, "forward source unavailable")
 			return
@@ -1690,7 +1702,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		`, *m.ReplyToMessageID).Scan(&m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText)
 	}
 
-	memberIDs := s.memberIDs(r.Context(), conversationID)
+	memberIDs := s.channelRecipients(r.Context(), conversationID, body.ChannelID, s.memberIDs(r.Context(), conversationID))
 	visibleIDs, visibilityErr := s.visibleRecipients(r.Context(), claims.UserID, memberIDs)
 	if visibilityErr != nil {
 		log.Printf("cannot filter message recipients: %v", visibilityErr)
@@ -1733,7 +1745,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		           FROM conversation_members cmr
 		           WHERE cmr.conversation_id=m.conversation_id
 		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id
+		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
 		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		               (b.blocker_id=$2 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
@@ -1744,10 +1756,10 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
 		JOIN conversations sc ON sc.id=m.conversation_id
-		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		LEFT JOIN active_chat_messages rm ON rm.id=m.reply_to_message_id AND chat_channel_visible(rm.conversation_id,rm.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=rm.user_id) OR (b.blocked_id=$2 AND b.blocker_id=rm.user_id))
 		LEFT JOIN users ru ON ru.id=rm.user_id
-		WHERE m.id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
@@ -1801,7 +1813,7 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	var conversationID int64
 	if err := tx.QueryRow(r.Context(), `
 		SELECT conversation_id FROM active_chat_messages
-		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
+		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2)
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return
@@ -1833,7 +1845,7 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if err := tx.QueryRow(r.Context(), `
 		UPDATE messages m
 		SET text=$1,edited_at=NOW()
-		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
+		WHERE m.id=$2 AND m.user_id=$3 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$3) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$3
@@ -1882,7 +1894,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	if err := tx.QueryRow(ctx, `
 		UPDATE messages m
 		SET text='',deleted_at=NOW(),edited_at=NULL
-		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
+		WHERE m.id=$1 AND m.user_id=$2 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (m.expires_at IS NULL OR m.expires_at>statement_timestamp())
 		  AND EXISTS (
 			SELECT 1 FROM conversation_members cm
 			WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$2
@@ -1918,7 +1930,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		Type: "message.updated", ConversationID: conversationID, Message: &m,
 	})
 	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{
-		Type: "pins.updated", ConversationID: conversationID,
+		Type: "pins.updated", ConversationID: conversationID, MessageID: messageID,
 	})
 	httpx.JSON(w, http.StatusOK, m)
 }
@@ -1944,7 +1956,7 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var conversationID int64
 	if err := s.db.QueryRow(r.Context(), `
-		SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND m.deleted_at IS NULL
+		SELECT m.conversation_id FROM active_chat_messages m WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
 		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		    (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
@@ -1970,8 +1982,8 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 
 	var lockedID int64
 	if err := tx.QueryRow(r.Context(), `
-		SELECT id FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE
-	`, messageID).Scan(&lockedID); err != nil {
+		SELECT id FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2) FOR UPDATE
+	`, messageID, claims.UserID).Scan(&lockedID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found")
 		return
 	}
@@ -2124,7 +2136,7 @@ func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
 	if err := s.db.QueryRow(r.Context(), `
 		SELECT COALESCE(MAX(m.id),0)
 		FROM active_chat_messages m
-		WHERE m.conversation_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		WHERE m.conversation_id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
 		  (b.blocked_id=$2 AND b.blocker_id=m.user_id))
 	`, conversationID, claims.UserID).Scan(&maxID); err != nil {
@@ -2219,6 +2231,25 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			}
 			var event realtimeEvent
 			if json.Unmarshal([]byte(item.Payload), &event) != nil {
+				continue
+			}
+			channelID := event.ChannelID
+			if event.Message != nil {
+				channelID = event.Message.ChannelID
+			} else if event.MessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.MessageID)
+				if !ok {
+					continue
+				}
+			} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+				var ok bool
+				channelID, ok = s.channelForMessage(r.Context(), event.LastReadMessageID)
+				if !ok {
+					continue
+				}
+			}
+			if channelID > 0 && !s.groupChannelVisible(r.Context(), event.ConversationID, channelID, claims.UserID) {
 				continue
 			}
 			actorID := int64(0)
@@ -2370,6 +2401,23 @@ func (s *server) memberIDs(ctx context.Context, conversationID int64) []int64 {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	channelID := event.ChannelID
+	if event.Message != nil {
+		channelID = event.Message.ChannelID
+	} else if event.MessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.MessageID)
+		if !ok {
+			return
+		}
+	} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
+		var ok bool
+		channelID, ok = s.channelForMessage(ctx, event.LastReadMessageID)
+		if !ok {
+			return
+		}
+	}
+	userIDs = s.channelRecipients(ctx, event.ConversationID, channelID, userIDs)
 	actorID := int64(0)
 	if event.Message != nil {
 		actorID = event.Message.SenderID

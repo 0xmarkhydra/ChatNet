@@ -115,6 +115,11 @@ func (s *server) notifyOneExpiredMessage(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	channel, ok := s.channelForMessage(ctx, id)
+	if !ok {
+		return false, errors.New("cannot verify expired channel")
+	}
+	recipients = s.channelRecipients(ctx, room, channel, recipients)
 	raw, _ := json.Marshal(realtimeEvent{Type: "message.expired", ConversationID: room, MessageID: id})
 	for _, user := range recipients {
 		if err = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", user), raw).Err(); err != nil {
@@ -205,7 +210,7 @@ func withForwardSourceFingerprint(base string, sourceID *int64) string {
 // A forward is a server-side copy of an accessible ordinary source. The client
 // must supply its ID; it cannot label arbitrary text as a verified forward.
 // Never copy any message with a configured TTL, even while it remains visible.
-func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool) (string, []mediax.Attachment, error) {
+func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool, destinationChannel int64) (string, []mediax.Attachment, error) {
 	var text string
 	err := tx.QueryRow(ctx, `SELECT m.text FROM active_chat_messages m
  JOIN conversations c ON c.id=m.conversation_id
@@ -213,12 +218,12 @@ func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, vie
  WHERE m.id=$1 AND m.deleted_at IS NULL AND m.expires_at IS NULL AND m.kind='text'
  AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $3::boolean)
  AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)
- AND (m.channel_id IS NULL OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.deleted_at IS NULL))
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (COALESCE(m.channel_id,0)=$4 OR NOT EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private))
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
  AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
  (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocked_id=$2 AND b.blocker_id=peer.user_id)
  WHERE peer.conversation_id=c.id AND peer.user_id<>$2))
- FOR SHARE OF m,cm`, sourceID, viewer, unlocked).Scan(&text)
+ FOR SHARE OF m,cm`, sourceID, viewer, unlocked, destinationChannel).Scan(&text)
 	if err != nil {
 		return "", nil, err
 	}

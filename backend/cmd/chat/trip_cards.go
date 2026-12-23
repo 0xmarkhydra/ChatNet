@@ -212,7 +212,7 @@ func (s *server) getTripCard(w http.ResponseWriter, r *http.Request) {
  LEFT JOIN users u ON u.id=t.user_id
  WHERE m.id=$1 AND m.kind='trip_card' AND m.deleted_at IS NULL AND m.id>cm.cleared_through_message_id
  AND (cm.locked_at IS NULL OR $3::boolean)
- AND (m.channel_id IS NULL OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.deleted_at IS NULL))
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocker_id=m.user_id AND b.blocked_id=$2))
  AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
  (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocker_id=peer.user_id AND b.blocked_id=$2)

@@ -37,7 +37,8 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 	}
 	activity := "typing"
 	var body struct {
-		Activity json.RawMessage `json:"activity"`
+		Activity  json.RawMessage `json:"activity"`
+		ChannelID int64           `json:"channelId,omitempty"`
 	}
 	if r.Body != nil {
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
@@ -47,6 +48,14 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	if body.ChannelID < 0 {
+		httpx.Error(w, 400, "invalid channel")
+		return
+	}
+	if body.ChannelID > 0 && !s.groupChannelVisible(r.Context(), id, body.ChannelID, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
 	}
 	if body.Activity != nil {
 		activity = ""
@@ -77,7 +86,7 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	members := s.memberIDs(r.Context(), id)
+	members := s.channelRecipients(r.Context(), id, body.ChannelID, s.memberIDs(r.Context(), id))
 	recipients := make([]int64, 0, len(members))
 	for _, uid := range members {
 		if uid != claims.UserID {
@@ -94,7 +103,7 @@ func (s *server) sendTyping(w http.ResponseWriter, r *http.Request) {
 			ConversationID: id,
 			SenderID:       claims.UserID,
 			DisplayName:    name,
-			Activity:       activity,
+			Activity:       activity, ChannelID: body.ChannelID,
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)

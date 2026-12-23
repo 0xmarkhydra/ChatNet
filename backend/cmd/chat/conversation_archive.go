@@ -65,7 +65,7 @@ func (s *server) setConversationArchive(w http.ResponseWriter, r *http.Request) 
 func unarchiveForMessage(ctx context.Context, tx pgx.Tx, room, sender, channelID int64) ([]int64, error) {
 	rows, err := tx.Query(ctx, `WITH eligible AS (
  SELECT a.user_id FROM conversation_archives a
- WHERE a.conversation_id=$1
+ WHERE a.conversation_id=$1 AND chat_channel_visible($1,$3,a.user_id)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
   (b.blocker_id=a.user_id AND b.blocked_id=$2) OR (b.blocked_id=a.user_id AND b.blocker_id=$2))
  AND NOT EXISTS(SELECT 1 FROM group_notification_preferences p WHERE p.conversation_id=$1 AND p.user_id=a.user_id
@@ -73,7 +73,7 @@ func unarchiveForMessage(ctx context.Context, tx pgx.Tx, room, sender, channelID
  AND NOT EXISTS(SELECT 1 FROM group_channel_notification_preferences p WHERE p.conversation_id=$1 AND p.user_id=a.user_id
   AND p.channel_id=$3 AND p.muted)
  ORDER BY a.user_id FOR UPDATE OF a)
- DELETE FROM conversation_archives a USING eligible e WHERE a.conversation_id=$1 AND a.user_id=e.user_id RETURNING a.user_id`, room, sender, channelID)
+ DELETE FROM conversation_archives a USING eligible e WHERE a.conversation_id=$1 AND chat_channel_visible($1,$3,a.user_id) AND a.user_id=e.user_id RETURNING a.user_id`, room, sender, channelID)
 	if err != nil {
 		return nil, err
 	}

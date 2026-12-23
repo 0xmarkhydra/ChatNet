@@ -636,7 +636,10 @@ func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.actor_id,COALESCE(u.username,''),a.action,a.target_user_id,a.details,a.created_at
  FROM group_admin_audit a LEFT JOIN users u ON u.id=a.actor_id
- WHERE a.conversation_id=$1 AND a.id<$2 ORDER BY a.id DESC LIMIT 50`, id, before)
+ WHERE a.conversation_id=$1 AND a.id<$2
+ AND (NOT(a.details ? 'channelId') OR chat_channel_visible($1,(a.details->>'channelId')::bigint,$3,TRUE))
+ AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint AND chat_channel_visible($1,m.channel_id,$3,TRUE)))
+ ORDER BY a.id DESC LIMIT 50`, id, before, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load audit")
 		return

@@ -67,8 +67,8 @@ func checkScheduledRoom(ctx context.Context, tx pgx.Tx, conversationID, userID, 
 	}
 	if channelID != 0 {
 		var found int64
-		err := tx.QueryRow(ctx, `SELECT id FROM group_channels WHERE id=$1 AND conversation_id=$2 AND deleted_at IS NULL FOR SHARE`,
-			channelID, conversationID).Scan(&found)
+		err := tx.QueryRow(ctx, `SELECT id FROM group_channels WHERE id=$1 AND conversation_id=$2 AND chat_channel_visible($2,$1,$3) FOR SHARE`,
+			channelID, conversationID, userID).Scan(&found)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errScheduledForbidden
 		}

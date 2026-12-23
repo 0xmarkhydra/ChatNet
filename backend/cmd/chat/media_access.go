@@ -24,16 +24,24 @@ import (
 const mediaTicketTTL = time.Hour
 
 func (s *server) mediaTicket(id, viewerID int64) string {
+	return s.chatMediaTicket("chat-media", "", id, viewerID)
+}
+func (s *server) channelAvatarTicket(id, viewerID int64) string {
+	return s.chatMediaTicket("chat-channel-avatar", "", id, viewerID) + "&kind=channel-avatar"
+}
+func (s *server) chatMediaTicket(purpose, path string, id, viewerID int64) string {
 	expiry := time.Now().UTC().Add(mediaTicketTTL).Unix()
-	payload := fmt.Sprintf("chat-media:%d:%d:%d", id, viewerID, expiry)
+	payload := fmt.Sprintf("%s:%d:%d:%d", purpose, id, viewerID, expiry)
 	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
 	_, _ = mac.Write([]byte(payload))
 	origin := strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/")
-	return fmt.Sprintf("%s/api/media/chat/%d?viewer=%d&expires=%d&sig=%s",
-		origin, id, viewerID, expiry, hex.EncodeToString(mac.Sum(nil)))
+	return fmt.Sprintf("%s/api/media/chat/%s%d?viewer=%d&expires=%d&sig=%s", origin, path, id, viewerID, expiry, hex.EncodeToString(mac.Sum(nil)))
 }
 
 func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
+	return s.verifyChatMediaTicket("chat-media", id, query)
+}
+func (s *server) verifyChatMediaTicket(purpose string, id int64, query url.Values) (int64, bool) {
 	one := func(name string) string {
 		values := query[name]
 		if len(values) != 1 {
@@ -54,7 +62,7 @@ func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	payload := fmt.Sprintf("chat-media:%d:%d:%d", id, viewer, expiry)
+	payload := fmt.Sprintf("%s:%d:%d:%d", purpose, id, viewer, expiry)
 	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
 	_, _ = mac.Write([]byte(payload))
 	return viewer, hmac.Equal(provided, mac.Sum(nil))
@@ -68,7 +76,7 @@ const mediaAccessSQL = `
  JOIN active_chat_messages m ON m.id=ma.message_id AND m.deleted_at IS NULL
  JOIN conversations c ON c.id=m.conversation_id
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
- WHERE ma.id=$1
+ WHERE ma.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
    AND NOT EXISTS (
     SELECT 1 FROM user_blocks b WHERE
       (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
@@ -84,6 +92,10 @@ const mediaAccessSQL = `
 `
 
 func (s *server) serveChatMedia(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("kind") == "channel-avatar" {
+		s.servePrivateChannelAvatar(w, r)
+		return
+	}
 	w.Header().Set("Cache-Control", "private, no-store, max-age=0")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -100,6 +112,12 @@ func (s *server) serveChatMedia(w http.ResponseWriter, r *http.Request) {
 	var storageRef, contentType, name, kind string
 	var locked bool
 	if err = s.db.QueryRow(r.Context(), mediaAccessSQL, id, viewer).Scan(&storageRef, &contentType, &name, &kind, &locked); err != nil {
+		var private bool
+		_ = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM message_attachments a JOIN messages m ON m.id=a.message_id JOIN group_channels gc ON gc.id=m.channel_id WHERE a.id=$1 AND gc.private)`, id).Scan(&private)
+		if private {
+			httpx.Error(w, 404, "media not found")
+			return
+		}
 		httpx.Error(w, http.StatusForbidden, "media access revoked or unavailable")
 		return
 	}
@@ -160,4 +178,50 @@ func (s *server) signChatAttachmentList(items []mediax.Attachment, viewerID int6
 			items[i].URL = s.mediaTicket(items[i].ID, viewerID)
 		}
 	}
+}
+
+func (s *server) servePrivateChannelAvatar(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private,no-store,max-age=0")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	id, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	viewer, ok := s.verifyChatMediaTicket("chat-channel-avatar", id, r.URL.Query())
+	if e != nil || !ok {
+		httpx.Error(w, 404, "image not found")
+		return
+	}
+	var ref string
+	var locked bool
+	e = s.db.QueryRow(r.Context(), `SELECT gc.avatar_ref,(cm.locked_at IS NOT NULL) FROM group_channels gc
+ JOIN conversation_members cm ON cm.conversation_id=gc.conversation_id AND cm.user_id=$2
+ WHERE gc.id=$1 AND gc.private AND gc.avatar_ref<>'' AND chat_channel_visible(gc.conversation_id,gc.id,$2)`, id, viewer).Scan(&ref, &locked)
+	if e != nil {
+		httpx.Error(w, 404, "image not found")
+		return
+	}
+	if locked {
+		httpx.Error(w, 423, "chat_locked")
+		return
+	}
+	if s.storage == nil || !s.storage.Configured() {
+		httpx.Error(w, 503, "media storage unavailable")
+		return
+	}
+	resp, e := s.storage.Open(r.Context(), ref, "")
+	if e != nil {
+		httpx.Error(w, 502, "image unavailable")
+		return
+	}
+	defer resp.Body.Close()
+	content := resp.Header.Get("Content-Type")
+	if content != "image/png" && content != "image/jpeg" && content != "image/webp" && content != "image/gif" {
+		httpx.Error(w, 415, "image unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", content)
+	if size := resp.Header.Get("Content-Length"); size != "" {
+		w.Header().Set("Content-Length", size)
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
 }

@@ -46,7 +46,7 @@ func (s *server) setConversationReadState(w http.ResponseWriter, r *http.Request
 			_, err = tx.Exec(r.Context(), `INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id)
     SELECT $1,$2,ch.id,GREATEST(cm.cleared_through_message_id,COALESCE((SELECT MAX(m.id) FROM active_chat_messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=ch.id
       AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))),0))
-    FROM conversation_members cm CROSS JOIN (SELECT 0::bigint AS id UNION ALL SELECT id FROM group_channels WHERE conversation_id=$1 AND deleted_at IS NULL) ch
+    FROM conversation_members cm CROSS JOIN (SELECT 0::bigint AS id UNION ALL SELECT id FROM group_channels WHERE conversation_id=$1 AND chat_channel_visible($1,id,$2)) ch
     WHERE cm.conversation_id=$1 AND cm.user_id=$2
     ON CONFLICT(conversation_id,user_id,channel_id) DO UPDATE SET last_read_message_id=GREATEST(group_channel_reads.last_read_message_id,EXCLUDED.last_read_message_id),updated_at=NOW()`, id, claims.UserID)
 		} else {

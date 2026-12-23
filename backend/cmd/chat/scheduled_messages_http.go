@@ -83,7 +83,7 @@ func (s *server) listScheduledMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.db.Query(ctx, "SELECT "+scheduledColumns+` FROM scheduled_messages m
-		WHERE m.user_id=$1 AND m.conversation_id=$2 AND state='pending'
+		WHERE m.user_id=$1 AND m.conversation_id=$2 AND state='pending' AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
 		  AND EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.user_id=$1 AND cm.conversation_id=$2)
 		ORDER BY send_at,id LIMIT $3`, claims.UserID, room, scheduledMessageLimit)
 	if err != nil {
@@ -116,6 +116,10 @@ func (s *server) scheduleMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	var in scheduleMessageInput
 	if !scheduledJSON(w, r, &in) {
+		return
+	}
+	if in.Channel > 0 && !s.groupChannelVisible(r.Context(), room, in.Channel, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
 		return
 	}
 	m, err := s.createScheduledMessage(r.Context(), room, claims.UserID, in)

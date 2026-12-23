@@ -264,7 +264,7 @@ func (s *server) getLocation(w http.ResponseWriter, r *http.Request) {
  JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
  WHERE d.message_id=$1 AND m.deleted_at IS NULL AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $3::boolean)
  AND m.kind IN ('location','live_location') AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)
- AND (m.channel_id IS NULL OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.deleted_at IS NULL))
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE(b.blocker_id=$2 AND b.blocked_id=m.user_id) OR(b.blocked_id=$2 AND b.blocker_id=m.user_id))`, id, claims.UserID, s.isChatLockUnlocked(ctx, claims)).Scan(&state.MessageID, &state.Kind, &raw, &state.ExpiresAt, &state.StoppedAt, &state.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "location not found")
@@ -316,7 +316,7 @@ func (s *server) updateLocation(w http.ResponseWriter, r *http.Request) {
 	var room int64
 	err = tx.QueryRow(ctx, `SELECT d.payload IS NULL OR `+liveInvalidSQL+`,d.updated_at>NOW()-interval '5 seconds',m.conversation_id
  FROM message_structured_data d JOIN messages m ON m.id=d.message_id
- WHERE d.message_id=$1 AND m.user_id=$2 AND m.kind='live_location' AND d.session_id=$3::uuid FOR UPDATE OF d`, id, claims.UserID, claims.SessionID).Scan(&inactive, &rapid, &room)
+ WHERE d.message_id=$1 AND m.user_id=$2 AND m.kind='live_location' AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND d.session_id=$3::uuid FOR UPDATE OF d`, id, claims.UserID, claims.SessionID).Scan(&inactive, &rapid, &room)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "location not found")
 		return
@@ -344,7 +344,7 @@ func (s *server) updateLocation(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "cannot update location")
 		return
 	}
-	s.publishConversationEvent(ctx, s.memberIDs(ctx, room), realtimeEvent{Type: "location.updated", ConversationID: room})
+	s.publishConversationEvent(ctx, s.memberIDs(ctx, room), realtimeEvent{Type: "location.updated", ConversationID: room, MessageID: id})
 	w.WriteHeader(204)
 }
 
@@ -356,7 +356,7 @@ func (s *server) stopLocation(w http.ResponseWriter, r *http.Request) {
 	}
 	var room int64
 	err := s.db.QueryRow(r.Context(), `UPDATE message_structured_data d SET payload=NULL,stopped_at=COALESCE(stopped_at,NOW())
- FROM messages m WHERE d.message_id=m.id AND d.message_id=$1 AND m.user_id=$2 AND m.kind='live_location' RETURNING m.conversation_id`, id, claims.UserID).Scan(&room)
+ FROM messages m WHERE d.message_id=m.id AND d.message_id=$1 AND m.user_id=$2 AND m.kind='live_location' AND chat_channel_visible(m.conversation_id,m.channel_id,$2) RETURNING m.conversation_id`, id, claims.UserID).Scan(&room)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "location not found")
 		return
@@ -365,7 +365,7 @@ func (s *server) stopLocation(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "cannot stop location")
 		return
 	}
-	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), room), realtimeEvent{Type: "location.updated", ConversationID: room})
+	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), room), realtimeEvent{Type: "location.updated", ConversationID: room, MessageID: id})
 	w.WriteHeader(204)
 }
 
