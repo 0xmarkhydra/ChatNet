@@ -22,14 +22,15 @@ const render = (locale: string, node: React.ReactNode) =>
 describe('leveled travel badges', () => {
   it.each(['vi', 'en', 'zh', 'ja', 'ko'])('lists every badge with its level and next goal in %s', (locale) => {
     const t = createUiTranslator(locale)
-    const html = render(locale, <JourneyBadges data={parseTravelPassport(raw, true)} />)
+    const html = render(locale, <JourneyBadges data={parseTravelPassport(raw, true)} onAction={() => {}} />)
     for (const code of travelBadgeCodes) {
       expect(html).toContain(t(`profile.badge_${code}`))
       expect(t(`profile.badgeRule_${code}`)).not.toContain('profile.')
     }
     expect(html).toContain(t('profile.badgeGold'))
-    expect(html).toContain('9/15')
-    expect(html).toContain('3 / 35')
+    expect(html).toContain('9 / 15')
+    expect(html).toContain(t('profile.dashBadgeUnlocked', { earned: '3', total: '35' }))
+    expect(html).toContain(t('profile.travelFilterAll'))
     expect(html).not.toContain('from_a_newer_server')
     expect(html).toContain('hoian-rays')
     expect(html).toContain('frame-5')
@@ -42,7 +43,7 @@ describe('leveled travel badges', () => {
   it('keeps the original badges when an older server sends no levels', () => {
     const data = parseTravelPassport({ ...raw, badgeLevels: undefined }, true)
     expect(data.badgeLevels).toBeNull()
-    expect(render('en', <JourneyBadges data={data} />)).toContain('1 / 5')
+    expect(render('en', <JourneyBadges data={data} onAction={() => {}} />)).toContain(createUiTranslator('en')('profile.dashBadgeUnlocked', { earned: '1', total: '5' }))
   })
   it('never keeps levels for a passport that shares only counts', () => {
     expect(parseTravelPassport({ ...raw, isOwner: false, visibility: 'counts' }, false).badgeLevels).toBeNull()
