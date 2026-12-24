@@ -20,7 +20,9 @@ import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/sovo/sovo_button.dart';
+import 'core/widgets/sovo/sovo_burst.dart';
 import 'core/widgets/sovo/sovo_empty_state.dart';
+import 'core/widgets/sovo/sovo_refresh.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/models/post_reaction.dart';
@@ -99,6 +101,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool posting = false;
   bool uploading = false;
   final _pendingReactions = <int>{};
+
+  /// When the user last turned a post's heart on, by post id.
+  final _likeBursts = <int, DateTime>{};
   String error = '';
   Timer? _searchDebounce;
   int _searchRevision = 0;
@@ -925,7 +930,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       onPatch?.call(fields);
     }
 
-    setState(() => _pendingReactions.add(id));
+    bool on(Json fields) =>
+        fields['liked'] == true ||
+        (fields['myReaction'] ?? '').toString().isNotEmpty;
+    final turningOn = !on(current) && on({...current, ...optimistic});
+    setState(() {
+      _pendingReactions.add(id);
+      _likeBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > SovoBurst.duration,
+      );
+      if (turningOn) _likeBursts[id] = DateTime.now();
+    });
+    if (turningOn) unawaited(HapticFeedback.lightImpact());
     apply(optimistic);
     try {
       final updated = object(
@@ -2659,7 +2675,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return ColoredBox(
       key: const ValueKey('feed-timeline-canvas'),
       color: canvas,
-      child: RefreshIndicator(
+      child: SovoRefresh(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
                   ? _loadCommunities()
@@ -3248,12 +3264,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         : (liked ? '👍' : '❤️'),
                                   ),
                             style: engagementStyle,
-                            icon: AppIcon(
-                              LucideIcons.heart,
-                              selected: liked || post['myReaction'] != null,
-                              color: liked || post['myReaction'] != null
-                                  ? SocoTokens.reactionLike
-                                  : muted,
+                            icon: SovoBurst(
+                              startedAt:
+                                  _likeBursts[(post['id'] as num).toInt()],
+                              color: SocoTokens.reactionLike,
+                              sparksKey: ValueKey(
+                                'feed-like-burst-${post['id']}',
+                              ),
+                              child: AppIcon(
+                                LucideIcons.heart,
+                                selected: liked || post['myReaction'] != null,
+                                color: liked || post['myReaction'] != null
+                                    ? SocoTokens.reactionLike
+                                    : muted,
+                              ),
                             ),
                             label: Text(likes > 0 ? _compactCount(likes) : ''),
                           ),
