@@ -115,6 +115,7 @@ export function ProfilePageSurface(options: Options) {
     const { session, name, apiFetch, loadProfilePosts, setActivePostId } = common;
     const { profilePosts, profilePostsBusy, profilePostsError, profileHasMore } = owners.state;
     return <TravelPageSlot key={session.sessionId} request={apiFetch} username={name}
+      displayName={owners.state.profileMedia?.displayName || session.user.displayName || name}
       sessionKey={session.sessionId} posts={profilePosts} busy={profilePostsBusy}
       error={profilePostsError} more={profileHasMore}
       onRetry={() => void loadProfilePosts(false, true)}

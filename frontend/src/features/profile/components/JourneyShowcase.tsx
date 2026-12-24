@@ -95,24 +95,24 @@ export function JourneyMedals({ codes }: { codes: string[] }) {
     <section className="order-4 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:border-0 @min-[800px]:py-5">
       <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyAwards')}</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {rows.slice(0, 3).map(({ code, label, Icon }) => (
+        {rows.slice(0, 3).map(({ code, label, Icon, tint }) => (
           <Dialog key={code}>
             <DialogTrigger asChild>
               <button
                 type="button"
                 className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-0 text-center text-ui-caption text-foreground hover:text-primary"
               >
-                <JourneyBadgeArt Icon={Icon} earned className="w-16" />
+                <JourneyBadgeArt Icon={Icon} tint={tint} earned className="w-16" />
                 {t(label)}
               </button>
             </DialogTrigger>
             <DialogContent aria-describedby={undefined}>
               <DialogTitle>{t(label)}</DialogTitle>
-              <JourneyBadgeArt Icon={Icon} earned className="mx-auto w-40" />
+              <JourneyBadgeArt Icon={Icon} tint={tint} earned className="mx-auto w-40" />
               <div className="grid grid-cols-3 gap-3">
                 {rows.map((b) => (
                   <div key={b.code} className="grid justify-items-center text-center text-ui-caption">
-                    <JourneyBadgeArt Icon={b.Icon} earned className="w-12" />
+                    <JourneyBadgeArt Icon={b.Icon} tint={b.tint} earned className="w-12" />
                     {t(b.label)}
                   </div>
                 ))}
