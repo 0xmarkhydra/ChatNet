@@ -1322,7 +1322,18 @@ extension _ChatRoom on _ChatScreenState {
       objects(message['reactions']),
       emoji,
     );
-    _setState(() => _pendingReactions[key] = optimistic);
+    final burstKey = '${message['id']}:$emoji';
+    final adding = !_visibleReactions(
+      message,
+    ).any((r) => r['mine'] == true && r['emoji'] == emoji);
+    _setState(() {
+      _pendingReactions[key] = optimistic;
+      _reactionBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > ReactionBurst.duration,
+      );
+      if (adding) _reactionBursts[burstKey] = DateTime.now();
+    });
+    if (adding) unawaited(HapticFeedback.lightImpact());
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
     try {
@@ -1333,7 +1344,10 @@ extension _ChatRoom on _ChatScreenState {
       );
       if (current()) _replaceMessage(updated);
     } catch (value) {
-      if (current()) _show(value.toString());
+      if (current()) {
+        _reactionBursts.remove(burstKey);
+        _show(value.toString());
+      }
     } finally {
       if (identical(_pendingReactions[key], optimistic)) {
         if (mounted) {
