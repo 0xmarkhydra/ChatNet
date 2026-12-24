@@ -204,18 +204,18 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind,position) VALUES($1,'fixture','secret.png','image/png',10,'image',0) RETURNING id", msg.ID).Scan(&attachment); e != nil {
 		t.Fatal(e)
 	}
-	ticket, e := url.Parse(s.mediaTicket(attachment, ids[1]))
+	ticket, e := url.Parse(s.mediaTicket(ctx, attachment, ids[1]))
 	if e != nil {
 		t.Fatal(e)
 	}
 	req(1, "GET", ticket.RequestURI(), "", 503) // authorized, no object store configured
-	denied, e := url.Parse(s.mediaTicket(attachment, ids[2]))
+	denied, e := url.Parse(s.mediaTicket(ctx, attachment, ids[2]))
 	if e != nil {
 		t.Fatal(e)
 	}
 	req(2, "GET", denied.RequestURI(), "", 404)
 	exec("UPDATE group_channels SET avatar_ref='fixture-avatar' WHERE id=$1", channel.ID)
-	avatar, e := url.Parse(s.channelAvatarTicket(channel.ID, ids[1]))
+	avatar, e := url.Parse(s.channelAvatarTicket(ctx, channel.ID, ids[1]))
 	if e != nil {
 		t.Fatal(e)
 	}

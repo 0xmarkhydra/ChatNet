@@ -169,10 +169,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if (body.Forwarded && (body.ForwardSourceMessageID == nil || *body.ForwardSourceMessageID <= 0)) || (!body.Forwarded && body.ForwardSourceMessageID != nil) {
-		httpx.Error(w, 400, "forwardSourceMessageId required only for forwarded messages")
+	if body.ForwardSourceMessageID != nil && (!body.Forwarded || *body.ForwardSourceMessageID <= 0) {
+		httpx.Error(w, 400, "invalid forwardSourceMessageId")
 		return
 	}
+	// Older clients forward by sending the text and their own re-uploaded files
+	// without naming the source. Those go through the checks of an ordinary send.
+	fromSource := body.ForwardSourceMessageID != nil
 	if !validMessageExpiry(body.ExpiresInSeconds) || (body.Forwarded && body.ExpiresInSeconds != 0) {
 		httpx.Error(w, 400, "invalid message expiry")
 		return
@@ -205,7 +208,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 
 	var attachments []mediax.Attachment
 	var err error
-	if !body.Forwarded {
+	if !fromSource {
 		attachments, err = mediax.ValidateAttachments(r.Context(), s.storage, "chat", claims.UserID, body.Attachments, mediax.MaxChatAttachments)
 		if err != nil {
 			httpx.Error(w, 400, err.Error())
@@ -275,7 +278,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "direct contact unavailable")
 		return
 	}
-	if body.Forwarded {
+	if fromSource {
 		body.Text, attachments, err = s.loadForwardSource(r.Context(), tx, *body.ForwardSourceMessageID, claims.UserID, s.isChatLockUnlocked(r.Context(), claims), body.ChannelID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, 404, "forward source unavailable")
@@ -403,7 +406,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("cannot filter message recipients: %v", visibilityErr)
 		visibleIDs = []int64{claims.UserID} // Message persisted; never notify blocked peers on failure.
 	}
-	s.signChatAttachments(&m, claims.UserID)
+	s.signChatAttachments(r.Context(), &m, claims.UserID)
 	s.publishConversationEvent(r.Context(), visibleIDs, realtimeEvent{Type: "message", ConversationID: conversationID, Message: &m})
 	s.notifyUnarchived(r.Context(), conversationID, unarchived)
 

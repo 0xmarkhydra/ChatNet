@@ -173,14 +173,14 @@ func TestP008LocalIntegration(t *testing.T) {
 		return string(body)
 	}
 
-	directLink := s.mediaTicket(directAttachment, b)
+	directLink := s.mediaTicket(ctx, directAttachment, b)
 	if got := fetch("direct authorized download", directLink, "", 200); got != "p008-media" {
 		t.Errorf("wrong content: %s", got)
 	}
 	if got := fetch("Range download", directLink, "bytes=0-3", 206); got != "p008" {
 		t.Errorf("wrong range: %s", got)
 	}
-	fetch("direct outsider denied", s.mediaTicket(directAttachment, c), "", 403)
+	fetch("direct outsider denied", s.mediaTicket(ctx, directAttachment, c), "", 403)
 	tampered, err := url.Parse(directLink)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestP008LocalIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	groupLink := s.mediaTicket(groupAttachment, c)
+	groupLink := s.mediaTicket(ctx, groupAttachment, c)
 	fetch("group member allowed", groupLink, "", 200)
 	if _, err = db.Exec(ctx, `DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, groupID, c); err != nil {
 		t.Fatal(err)

@@ -48,6 +48,9 @@ func (s *server) listGroupChannels(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "not a group member")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	rows, err := s.db.Query(r.Context(), `
 WITH rooms AS (
   SELECT 0::BIGINT id, $1::BIGINT conversation_id,
@@ -107,7 +110,7 @@ ORDER BY rooms.id LIMIT 31
 		item.OwnerAlwaysVisible = item.Private
 		if avatarRef != "" && s.storage != nil && s.storage.Configured() {
 			if item.Private {
-				item.AvatarURL = s.channelAvatarTicket(item.ID, claims.UserID)
+				item.AvatarURL = s.channelAvatarTicket(r.Context(), item.ID, claims.UserID)
 			} else {
 				item.AvatarURL, _ = s.storage.SignedGetURL(avatarRef, time.Hour)
 			}

@@ -46,6 +46,9 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	if !s.guardPlaintextDuringMLS(w, r, tx, conversationID) {
 		return
 	}
@@ -132,6 +135,9 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be recalled")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	if expiresAt != nil {
 		if err = enqueueExpiredMedia(ctx, tx, messageID, claims.UserID); err != nil {
 			httpx.Error(w, 503, "cannot queue expired media")
@@ -193,6 +199,9 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.isMember(r.Context(), conversationID, claims.UserID) {
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		return
+	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
 		return
 	}
 

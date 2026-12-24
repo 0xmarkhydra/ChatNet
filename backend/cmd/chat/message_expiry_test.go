@@ -148,7 +148,24 @@ func TestMessageExpiryIntegration(t *testing.T) {
 	call(0, "POST", base+"/messages", `{"text":"invalid","forwarded":true,"expiresInSeconds":3600}`, 400)
 	normal := post(`{"text":"ordinary","clientId":"normal"}`, 201)
 	expiry := post(ttlBody, 201)
-	call(0, "POST", base+"/messages", `{"forwarded":true,"text":"missing source"}`, 400)
+	call(0, "POST", base+"/messages", `{"forwarded":true,"forwardSourceMessageId":0,"text":"bad source"}`, 400)
+	call(0, "POST", base+"/messages", fmt.Sprintf(`{"forwardSourceMessageId":%d,"text":"not a forward"}`, normal.ID), 400)
+	call(0, "POST", base+"/messages", `{"forwarded":true}`, 400)
+	// Older clients name no source, and retry with the fingerprint stored then.
+	oldForward := `{"forwarded":true,"text":"old client","clientId":"old-forward","attachments":[]}`
+	oldSent := post(oldForward, 201)
+	if !oldSent.Forwarded || oldSent.Text != "old client" {
+		t.Fatal("bad old-client forward", oldSent)
+	}
+	var stored string
+	if err = db.QueryRow(ctx, "SELECT request_fingerprint FROM messages WHERE id=$1", oldSent.ID).Scan(&stored); err != nil || stored != messageRequestFingerprintForwarded(room, "old client", nil, nil, true, 0) {
+		t.Fatal("old-client fingerprint changed", stored, err)
+	}
+	if retry := post(oldForward, 200); retry.ID != oldSent.ID {
+		t.Fatal("old-client forward duplicated")
+	}
+	call(0, "POST", base+"/messages", strings.Replace(oldForward, "old client", "other", 1), 409)
+	call(0, "POST", base+"/messages", `{"forwarded":true,"text":"x","attachments":[{"storageRef":"s3://fixture/chatnet/chat/999999999/other.pdf","name":"other.pdf"}]}`, 400)
 	call(0, "POST", base+"/messages", fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d}`, expiry.ID), 404)
 	call(0, "POST", base+"/messages", fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d,"text":"forged"}`, normal.ID), 409)
 	forwardBody := fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d,"clientId":"forward"}`, normal.ID)
@@ -204,7 +221,7 @@ func TestMessageExpiryIntegration(t *testing.T) {
 	exec("INSERT INTO message_translations(message_id,target_language,translated_text,provider,model) VALUES($1,'en','expiry translation','fixture','fixture')", expiry.ID)
 	exec("INSERT INTO message_reactions(message_id,user_id,emoji) VALUES($1,$2,'👍')", expiry.ID, ids[1])
 	call(1, "POST", fmt.Sprintf("/api/messages/%d/report", expiry.ID), `{"reason":"fixture report"}`, 201)
-	ticket := s.mediaTicket(attachment, ids[1])
+	ticket := s.mediaTicket(ctx, attachment, ids[1])
 	if string(call(-1, "GET", ticket, "", 200)) != "fixture" {
 		t.Fatal("active media missing")
 	}

@@ -38,6 +38,9 @@ func (s *server) listMessageReactionUsers(w http.ResponseWriter, r *http.Request
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
 	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
 		return
 	}

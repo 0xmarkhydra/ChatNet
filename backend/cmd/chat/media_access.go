@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,20 +24,26 @@ import (
 // rechecked against PostgreSQL on every GET, including Range requests.
 const mediaTicketTTL = time.Hour
 
-func (s *server) mediaTicket(id, viewerID int64) string {
-	return s.chatMediaTicket("chat-media", "", id, viewerID)
+func (s *server) mediaTicket(ctx context.Context, id, viewerID int64) string {
+	return s.chatMediaTicket(ctx, "chat-media", "", id, viewerID)
 }
-func (s *server) channelAvatarTicket(id, viewerID int64) string {
-	return s.chatMediaTicket("chat-channel-avatar", "", id, viewerID) + "&kind=channel-avatar"
+func (s *server) channelAvatarTicket(ctx context.Context, id, viewerID int64) string {
+	return s.chatMediaTicket(ctx, "chat-channel-avatar", "", id, viewerID) + "&kind=channel-avatar"
 }
 
 // chatMediaTicket signs a URL for one purpose, so a ticket for one kind of
-// media cannot open another.
-func (s *server) chatMediaTicket(purpose, path string, id, viewerID int64) string {
+// media cannot open another. A ticket made for the viewer's own request also
+// names that session, because locked chats open per session.
+func (s *server) chatMediaTicket(ctx context.Context, purpose, path string, id, viewerID int64) string {
 	expiry := time.Now().UTC().Add(mediaTicketTTL).Unix()
-	signature := mediaTicketSignature(s.jwtSecret, purpose, id, viewerID, expiry)
+	session, suffix := "", ""
+	if claims, ok := authx.ClaimsFromContext(ctx); ok && claims.UserID == viewerID && claims.SessionID != "" {
+		session = authx.ChatLockSession(claims.SessionID)
+		suffix = "&session=" + session
+	}
+	signature := mediaTicketSignature(s.jwtSecret, purpose, id, viewerID, expiry, session)
 	origin := strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/")
-	return fmt.Sprintf("%s/api/media/chat/%s%d?viewer=%d&expires=%d&sig=%s", origin, path, id, viewerID, expiry, hex.EncodeToString(signature))
+	return fmt.Sprintf("%s/api/media/chat/%s%d?viewer=%d&expires=%d&sig=%s%s", origin, path, id, viewerID, expiry, hex.EncodeToString(signature), suffix)
 }
 
 func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
@@ -60,22 +67,28 @@ func (s *server) verifyChatMediaTicket(purpose string, id int64, query url.Value
 	if err != nil || expiry <= now || expiry > now+int64(mediaTicketTTL.Seconds())+1 {
 		return 0, false
 	}
+	if len(query["session"]) > 1 {
+		return 0, false
+	}
 	provided, err := hex.DecodeString(one("sig"))
 	if err != nil {
 		return 0, false
 	}
 	// Tickets signed before a JWT secret rotation stay valid until they expire.
 	for _, secret := range authx.VerificationSecrets(s.jwtSecret) {
-		if hmac.Equal(provided, mediaTicketSignature(secret, purpose, id, viewer, expiry)) {
+		if hmac.Equal(provided, mediaTicketSignature(secret, purpose, id, viewer, expiry, one("session"))) {
 			return viewer, true
 		}
 	}
 	return 0, false
 }
 
-func mediaTicketSignature(secret, purpose string, id, viewerID, expiry int64) []byte {
+func mediaTicketSignature(secret, purpose string, id, viewerID, expiry int64, session string) []byte {
 	mac := hmac.New(sha256.New, []byte("media-access-v1:"+secret))
 	_, _ = fmt.Fprintf(mac, "%s:%d:%d:%d", purpose, id, viewerID, expiry)
+	if session != "" {
+		_, _ = fmt.Fprintf(mac, ":%s", session)
+	}
 	return mac.Sum(nil)
 }
 
@@ -132,7 +145,7 @@ func (s *server) serveChatMedia(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "media access revoked or unavailable")
 		return
 	}
-	if locked {
+	if locked && !authx.ChatLockUnlocked(r.Context(), s.redis, viewer, r.URL.Query().Get("session")) {
 		httpx.JSON(w, http.StatusLocked, map[string]any{"error": "chat_locked"})
 		return
 	}
@@ -168,7 +181,7 @@ func (s *server) serveChatMedia(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) signChatAttachments(message *message, viewerID int64) {
+func (s *server) signChatAttachments(ctx context.Context, message *message, viewerID int64) {
 	if message == nil {
 		return
 	}
@@ -177,7 +190,7 @@ func (s *server) signChatAttachments(message *message, viewerID int64) {
 		// An attachment without a persisted ID must never receive a download URL.
 		item.URL = ""
 		if item.ID > 0 {
-			item.URL = s.mediaTicket(item.ID, viewerID)
+			item.URL = s.mediaTicket(ctx, item.ID, viewerID)
 		}
 	}
 }
@@ -201,7 +214,7 @@ func (s *server) servePrivateChannelAvatar(w http.ResponseWriter, r *http.Reques
 		httpx.Error(w, 404, "image not found")
 		return
 	}
-	if locked {
+	if locked && !authx.ChatLockUnlocked(r.Context(), s.redis, viewer, r.URL.Query().Get("session")) {
 		httpx.Error(w, 423, "chat_locked")
 		return
 	}

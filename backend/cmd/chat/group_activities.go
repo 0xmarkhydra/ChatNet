@@ -141,6 +141,9 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	activities := make([]groupActivity, 0)
 	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.kind,a.title,a.body,a.options,a.scheduled_at,a.remind_before_minutes,a.pinned_at,a.created_at,a.poll_multiple_choice,a.poll_anonymous,a.poll_closes_at,
         (a.poll_closed_at IS NOT NULL OR COALESCE(a.poll_closes_at<=NOW(),FALSE)),
