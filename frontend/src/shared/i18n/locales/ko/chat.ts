@@ -306,4 +306,5 @@ export default {
   "chat.lock.save": "PIN 저장",
   "chat.lock.unlock": "잠금 해제",
   "chat.lock.openButton": "잠긴 채팅",
+  "chat.lock.lockedNotice": "이 채팅은 잠겨 있습니다. 보려면 PIN을 입력하세요.",
 } as const

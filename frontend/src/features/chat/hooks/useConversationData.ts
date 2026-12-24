@@ -1,7 +1,8 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sourceCopyBundle } from '../../../shared/i18n/locale'
 import type { AppDataContext } from '../../../shared/types/api'
-import { listConversations, listGroupConversations, listMembershipIds, updateConversationReadState } from '../api/conversations'
+import { getChatLockStatus } from '../api/chatLock'
+import { findConversation, listConversations, listGroupConversations, listMembershipIds, updateConversationReadState } from '../api/conversations'
 import { hasConversationMembership } from "../lib/conversationMembershipLifecycle"
 import { loadVerifiedMembershipSnapshot } from '../lib/membershipSnapshot'
 import { appendConversationPage, loadVerifiedConversationPage } from '../lib/conversationPages'
@@ -10,7 +11,7 @@ import { CHAT_LIST_PAGE_SIZE, type Conversation, type MessageDraft } from '../ty
 type Options = AppDataContext & {
   activeConversationIdRef: RefObject<number | null>
   setMessageDrafts: Dispatch<SetStateAction<Record<number, MessageDraft>>>
-  purgeConversation: (id: number) => void
+  purgeConversation: (id: number, locked?: boolean) => void
 }
 export function useConversationData({
   session,
@@ -33,6 +34,8 @@ export function useConversationData({
   const conversationOffset = useRef(0)
   const refreshSequence = useRef(0)
   const pagingSequence = useRef(0)
+  const chatLock = useRef<{ sessionId: string; unlocked: boolean; ids: Set<number> } | null>(null)
+  const uncheckedLockIds = useRef(new Set<number>())
   const pagingOwnerSession = useRef<string | null>(null)
   const [conversationListError, setConversationListError] = useState('')
   const lastGroupSync = useRef<{ sessionId: string; membershipRevision: number; at: number } | null>(null)
@@ -114,9 +117,40 @@ export function useConversationData({
     void refreshConversations();
   }
 
-  async function refreshConversations() {
+  /** Hide chats that this session may no longer see. The server names them only while unlocked. */
+  async function applyChatLock(sessionId: string, page: Conversation[] | null, isCurrent: () => boolean) {
+    const status = await getChatLockStatus(apiFetch).catch(() => null)
+    if (!isCurrent()) return null
+    const previous = chatLock.current?.sessionId === sessionId ? chatLock.current : null
+    if (!status) return previous && !previous.unlocked ? previous.ids : new Set<number>()
+    const ids = status.unlocked ? new Set(status.lockedConversationIds) : status.enabled && previous ? previous.ids : new Set<number>()
+    const newlyHidden = new Set(previous?.unlocked && !status.unlocked ? ids : [])
+    const visible = new Set(page?.map(item => item.id))
+    // Another device may have locked a chat that this session never saw as locked.
+    if (page) for (const id of uncheckedLockIds.current) {
+      if (status.enabled && !status.unlocked && !visible.has(id)) {
+        const found = await loadVerifiedConversationPage(() => findConversation(apiFetch, id, AbortSignal.timeout(30_000)), isCurrent)
+        if (!isCurrent()) return null
+        if (!found) continue
+        if (found.length === 0) { ids.add(id); newlyHidden.add(id) }
+      }
+      uncheckedLockIds.current.delete(id)
+    }
+    if (previous && previous.unlocked !== status.unlocked) resetConversationPaging()
+    chatLock.current = { sessionId, unlocked: status.unlocked, ids }
+    if (status.unlocked) return new Set<number>()
+    // Keep every id: a cached page can still list a chat that is already locked.
+    const hidden = new Set([...ids].filter(id => !visible.has(id)))
+    for (const id of hidden) {
+      if (newlyHidden.has(id) || activeConversationIdRef.current === id) purgeConversation(id, true)
+    }
+    return hidden
+  }
+
+  async function refreshConversations(changedId?: number) {
     const sessionId = session?.sessionId
     if (!sessionId || sessionRef.current?.sessionId !== sessionId) return
+    if (changedId) uncheckedLockIds.current.add(changedId)
     const requestSequence = ++refreshSequence.current
     const isCurrent = () => sessionRef.current?.sessionId === sessionId &&
       refreshSequence.current === requestSequence
@@ -125,6 +159,8 @@ export function useConversationData({
       isCurrent,
     )
     if (!isCurrent()) return
+    const hidden = await applyChatLock(sessionId, page, isCurrent)
+    if (!hidden || !isCurrent()) return
     if (!page) {
       setConversationListError('Không tải được danh sách hội thoại từ máy chủ.')
       setStatus('Đang kết nối lại...')
@@ -136,7 +172,7 @@ export function useConversationData({
       const allowed = (item: Conversation) => hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current)
       const data = page.filter(allowed)
       const freshIds = new Set(data.map(item => item.id))
-      return [...data, ...current.filter(item => allowed(item) && !freshIds.has(item.id))]
+      return [...data, ...current.filter(item => allowed(item) && !hidden.has(item.id) && !freshIds.has(item.id))]
     })
     conversationOffset.current = Math.max(conversationOffset.current, page.length)
     if (conversationOffset.current === page.length) setHasMoreConversations(page.length === CHAT_LIST_PAGE_SIZE)
@@ -160,9 +196,8 @@ export function useConversationData({
     }
   }
 
-  function removeClearedConversation(id: number) {
-    // Invalidate pre-clear pages so an older response cannot restore the row.
-    ++refreshSequence.current
+  /** Restart paging when the set of listed conversations changes. */
+  function resetConversationPaging() {
     ++pagingSequence.current
     ++olderGroupScanSequence.current
     olderGroupScan.current = null
@@ -170,6 +205,12 @@ export function useConversationData({
     conversationOffset.current = 0
     conversationPagingBusy.current = false
     setConversationLoadingMore(false)
+  }
+
+  function removeClearedConversation(id: number) {
+    // Invalidate pre-clear pages so an older response cannot restore the row.
+    ++refreshSequence.current
+    resetConversationPaging()
     setConversations(current => current.filter(item => item.id !== id))
   }
 

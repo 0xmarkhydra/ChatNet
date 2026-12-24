@@ -29,7 +29,8 @@ function mountData(request: (url: string) => Promise<Response>) {
   function Probe({ id }: { id: string }) {
     const activeConversationIdRef = useRef<number | null>(null);
     data = useConversationData({
-      session: session(id), sessionRef, apiFetch: request,
+      session: session(id), sessionRef,
+      apiFetch: async url => url === "/api/chat-lock" ? response({ enabled: false, unlocked: false, lockedConversationIds: [] }) : request(url),
       setStatus: vi.fn(), setNotice: vi.fn(),
       activeConversationIdRef, setMessageDrafts: vi.fn(), purgeConversation: vi.fn(),
     });

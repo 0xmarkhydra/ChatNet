@@ -306,4 +306,5 @@ export default {
   "chat.lock.save": "PINを保存",
   "chat.lock.unlock": "ロック解除",
   "chat.lock.openButton": "ロックされたチャット",
+  "chat.lock.lockedNotice": "このチャットはロックされています。表示するにはPINを入力してください。",
 } as const

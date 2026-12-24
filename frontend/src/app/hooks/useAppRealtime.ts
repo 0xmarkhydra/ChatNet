@@ -288,7 +288,7 @@ export function useAppRealtime({
         revokedConversationIds.current.delete(update.conversationId)
         membershipSnapshot.current?.add(update.conversationId)
         membershipEventSequence.current += 1
-        void handlers.current.refreshConversations()
+        void handlers.current.refreshConversations(update.conversationId)
         handlers.current.refreshCategoryConversations()
         if (activeConversationIdRef.current === update.conversationId) {
           void handlers.current.refreshGroupMembers(update.conversationId)

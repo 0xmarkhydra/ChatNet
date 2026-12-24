@@ -264,6 +264,16 @@ describe('chat message pagination visit isolation', () => {
     } finally { await app.close() }
   })
 
+  it('closes a locked chat instead of reporting a connection problem', async () => {
+    const app = setup()
+    try {
+      await app.render(account('A'))
+      await act(async () => app.jobs[0].resolve(Response.json({ error: 'chat_locked' }, { status: 423 })))
+      expect(app.purgeConversation).toHaveBeenCalledExactlyOnceWith(42, true)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
   it('never shows another signed-in account cached chat messages', async () => {
     const app = setup()
     try {

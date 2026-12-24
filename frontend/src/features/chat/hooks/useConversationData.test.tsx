@@ -21,7 +21,8 @@ const session = (sessionId: string) => ({
   user: { id: 1, email: "a@example.test", username: "a", displayName: "A" },
 }) satisfies Session;
 
-function mountConversationData(request: (url: string) => Promise<Response>) {
+const noLock = { enabled: false, unlocked: false, lockedConversationIds: [] as number[] };
+function mountConversationData(request: (url: string) => Promise<Response>, lock = () => noLock) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -30,12 +31,14 @@ function mountConversationData(request: (url: string) => Promise<Response>) {
   const setNotice = vi.fn();
   const setStatus = vi.fn();
   const purgeConversation = vi.fn();
+  let activeRef!: { current: number | null };
   function Probe({ sessionId }: { sessionId: string }) {
     const activeConversationIdRef = useRef<number | null>(null);
+    activeRef = activeConversationIdRef;
     const setMessageDrafts = vi.fn();
     data = useConversationData({
       session: session(sessionId), sessionRef,
-      apiFetch: request,
+      apiFetch: async url => url === "/api/chat-lock" ? response(lock()) : request(url),
       setStatus,
       setNotice,
       activeConversationIdRef,
@@ -50,8 +53,72 @@ function mountConversationData(request: (url: string) => Promise<Response>) {
     return data;
   };
   disposers.push(() => { act(() => root.unmount()); host.remove(); });
-  return { render, get data() { return data; }, setNotice, sessionRef };
+  return { render, get data() { return data; }, setNotice, sessionRef, purgeConversation, open: (id: number) => { activeRef.current = id; } };
 }
+
+describe("useConversationData chat lock", () => {
+  const unlocked = { enabled: true, unlocked: true, lockedConversationIds: [2] };
+  const locked = { enabled: true, unlocked: false, lockedConversationIds: [] as number[] };
+
+  it("hides a locked chat when the unlock expires and shows it again after the PIN", async () => {
+    let lock = unlocked;
+    const app = mountConversationData(async url => response(
+      url.includes("type=group") ? [] : lock.unlocked ? [conversation(1), conversation(2)] : [conversation(1)]), () => lock);
+    app.render();
+    await act(async () => { await app.data.refreshConversations(); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1, 2]);
+
+    app.open(2);
+    lock = locked;
+    await act(async () => { await app.data.refreshConversations(); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1]);
+    expect(app.purgeConversation).toHaveBeenCalledExactlyOnceWith(2, true);
+
+    lock = unlocked;
+    await act(async () => { await app.data.refreshConversations(); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1, 2]);
+  });
+
+  it("still hides the chat if the first page after expiry was a cached one", async () => {
+    let lock = unlocked;
+    let first = [conversation(1), conversation(2)];
+    const app = mountConversationData(async url => response(url.includes("type=group") ? [] : first), () => lock);
+    app.render();
+    await act(async () => { await app.data.refreshConversations(); });
+    lock = locked;
+    await act(async () => { await app.data.refreshConversations(); });
+    first = [conversation(1)];
+    await act(async () => { await app.data.refreshConversations(); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1]);
+  });
+
+  it("hides a chat that another device locks, but keeps a chat that is only outside the first page", async () => {
+    let first = [conversation(1), conversation(2), conversation(3)];
+    const app = mountConversationData(async url => {
+      if (url.includes("type=group") || url.includes("&id=2")) return response([]);
+      if (url.includes("&id=3")) return response([conversation(3)]);
+      return response(first);
+    }, () => locked);
+    app.render();
+    await act(async () => { await app.data.refreshConversations(); });
+    first = [conversation(1)];
+    await act(async () => { await app.data.refreshConversations(3); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1, 2, 3]);
+    await act(async () => { await app.data.refreshConversations(2); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1, 3]);
+  });
+
+  it("keeps the list when the lock state cannot be read", async () => {
+    let first = [conversation(1), conversation(2)];
+    const app = mountConversationData(async url => response(url.includes("type=group") ? [] : first),
+      () => { throw new Error("offline"); });
+    app.render();
+    await act(async () => { await app.data.refreshConversations(); });
+    first = [conversation(1)];
+    await act(async () => { await app.data.refreshConversations(); });
+    expect(app.data.conversations.map(item => item.id)).toEqual([1, 2]);
+  });
+});
 
 describe("useConversationData request ordering", () => {
   it("does not replace a newer refresh with an older response from the same session", async () => {
