@@ -13,6 +13,7 @@ COPY backend/cmd/call/main.go /backend/cmd/call/main.go
 COPY backend/cmd/call/revocations.go /backend/cmd/call/revocations.go
 COPY backend/cmd/call/call_e2ee.go /backend/cmd/call/call_e2ee.go
 COPY backend/cmd/chat/groups.go /backend/cmd/chat/groups.go
+COPY testdata/sse/phase1.json /testdata/sse/phase1.json
 
 ARG VITE_API_URL
 ARG VITE_API_PROXY
