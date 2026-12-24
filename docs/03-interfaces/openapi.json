@@ -11149,7 +11149,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Get own export status and a five-minute download window when ready.",
+        "summary": "Get own export status: queued, ready, failed or expired.",
         "security": [
           {
             "bearerAuth": []
@@ -11186,10 +11186,6 @@
                       "type": "string",
                       "format": "date-time"
                     },
-                    "downloadUntil": {
-                      "type": "string",
-                      "format": "date-time"
-                    },
                     "sizeBytes": {
                       "type": "integer",
                       "format": "int64"
@@ -11215,6 +11211,9 @@
           "404": {
             "description": "Resource not found or unavailable"
           },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
           "503": {
             "description": "Service unavailable"
           }
@@ -11224,12 +11223,12 @@
       }
     },
     "/api/auth/data-exports/{id}/download": {
-      "get": {
-        "operationId": "auth_get_api_auth_data_exports_by_id_download",
+      "post": {
+        "operationId": "auth_post_api_auth_data_exports_by_id_download",
         "tags": [
           "auth"
         ],
-        "summary": "Download own ready export while the download window is valid.",
+        "summary": "Download own ready export after confirming the password and, when enabled, a two-factor code.",
         "security": [
           {
             "bearerAuth": []
@@ -11268,12 +11267,36 @@
           "404": {
             "description": "Resource not found or unavailable"
           },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
           "503": {
             "description": "Service unavailable"
           }
         },
         "x-chatnet-contract-status": "handler-derived",
-        "x-chatnet-source": "backend/cmd/auth/data_exports.go#downloadDataExport"
+        "x-chatnet-source": "backend/cmd/auth/data_exports.go#downloadDataExport",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "twoFactorCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/password": {
