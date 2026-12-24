@@ -1998,7 +1998,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
-                      gradient: context.sovo.bubbleOut,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
+                      ),
                     ),
                     child: coverUrl == null
                         ? null
