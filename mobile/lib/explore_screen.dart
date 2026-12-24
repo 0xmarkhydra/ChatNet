@@ -1691,7 +1691,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Colors.black87],
+                            // Scrim from the top keeps large titles at AA.
+                            colors: [Colors.black26, Colors.black87],
                           ),
                         ),
                         child: Align(

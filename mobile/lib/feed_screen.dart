@@ -2837,6 +2837,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
+  /// A count button with a visible tooltip and a spoken name ("Bình luận, 3").
+  Widget _namedEngagement(String name, Widget button) => Tooltip(
+    message: name,
+    excludeFromSemantics: true,
+    child: MergeSemantics(
+      child: Semantics(label: name, child: button),
+    ),
+  );
+
   String _compactCount(int count) {
     if (count < 1000) return '$count';
     final scaled = (count / 1000).toStringAsFixed(1);
@@ -2930,24 +2939,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                key: ValueKey('feed-post-author-${post['id']}'),
-                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-                borderRadius: BorderRadius.circular(50),
-                child: SizedBox.square(
-                  dimension: compactAuthor ? SocoTokens.touch : 40,
-                  child: Center(
-                    child: UserAvatar(
-                      name:
-                          post['authorDisplayName']?.toString().isNotEmpty ==
-                              true
-                          ? post['authorDisplayName'].toString()
-                          : post['author']?.toString() ?? '',
-                      username: post['author']?.toString(),
-                      size: compactAuthor ? 38 : 40,
-                      circular: true,
-                      showShadow: false,
-                      fetchProfileImage: !widget.api.isDemo,
+              // The avatar opens the author's profile; say whose it is.
+              Semantics(
+                button: true,
+                label: post['authorDisplayName']?.toString().isNotEmpty == true
+                    ? post['authorDisplayName'].toString()
+                    : post['author']?.toString() ?? '',
+                child: InkWell(
+                  key: ValueKey('feed-post-author-${post['id']}'),
+                  onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                  borderRadius: BorderRadius.circular(50),
+                  child: SizedBox.square(
+                    dimension: compactAuthor ? SocoTokens.touch : 40,
+                    child: Center(
+                      child: UserAvatar(
+                        name:
+                            post['authorDisplayName']?.toString().isNotEmpty ==
+                                true
+                            ? post['authorDisplayName'].toString()
+                            : post['author']?.toString() ?? '',
+                        username: post['author']?.toString(),
+                        size: compactAuthor ? 38 : 40,
+                        circular: true,
+                        showShadow: false,
+                        fetchProfileImage: !widget.api.isDemo,
+                      ),
                     ),
                   ),
                 ),
@@ -3243,9 +3259,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                         ),
                       ),
-                      Tooltip(
-                        message: tr(context, 'feed.comment'),
-                        child: TextButton.icon(
+                      // Merge so the button carries the tooltip as its name
+                      // even when the count text is empty.
+                      _namedEngagement(
+                        tr(context, 'feed.comment'),
+                        TextButton.icon(
                           key: ValueKey('feed-post-comment-${post['id']}'),
                           onPressed: () => _openPostDetail(post),
                           style: engagementStyle,
@@ -3256,9 +3274,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       ),
                     ],
-                    Tooltip(
-                      message: tr(context, 'feed.repost'),
-                      child: TextButton.icon(
+                    _namedEngagement(
+                      tr(context, 'feed.repost'),
+                      TextButton.icon(
                         key: ValueKey('feed-post-share-${post['id']}'),
                         onPressed: () => _sharePost(post),
                         style: engagementStyle,

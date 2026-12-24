@@ -451,9 +451,11 @@ class UserAvatar extends StatelessWidget {
                               size: size * .52,
                             ),
                           )
+                        // Initials are decoration: rows already speak the name.
                         : Center(
                             child: Text(
                               initials.isEmpty ? '?' : initials,
+                              semanticsLabel: '',
                               style: TextStyle(
                                 color: group
                                     ? const Color(0xFF7650DC)
@@ -480,6 +482,7 @@ class UserAvatar extends StatelessWidget {
                             : Center(
                                 child: Text(
                                   initials,
+                                  semanticsLabel: '',
                                   style: TextStyle(
                                     color: socoBlue,
                                     fontSize: size * .32,
@@ -490,6 +493,7 @@ class UserAvatar extends StatelessWidget {
                         errorBuilder: (_, _, _) => Center(
                           child: Text(
                             initials,
+                            semanticsLabel: '',
                             style: TextStyle(
                               color: socoBlue,
                               fontSize: size * .32,

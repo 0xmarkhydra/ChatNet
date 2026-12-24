@@ -4,6 +4,7 @@ import 'api.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
 import 'localization.dart';
+import 'core/theme/sovo_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/sovo/sovo_empty_state.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -250,17 +251,28 @@ class _ProfileExtrasState extends State<ProfileExtras> {
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: loading || noteBusy ? null : _editNote,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              child: Text(
-                text,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.3,
-                  fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
-                  color: empty ? socoMuted : socoNavy,
+            // At least one touch target tall; the bubble keeps its width.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: SovoSize.touch),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Text(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.3,
+                      fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
+                      color: empty ? socoMuted : socoNavy,
+                    ),
+                  ),
                 ),
               ),
             ),
