@@ -65,6 +65,7 @@ import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'features/chat/presentation/widgets/composer_translate_sheet.dart';
+import 'features/chat/presentation/widgets/translate_reveal.dart';
 
 part 'features/chat/presentation/chat_screen/chat_screen_sync.dart';
 part 'features/chat/presentation/chat_screen/chat_screen_room.dart';

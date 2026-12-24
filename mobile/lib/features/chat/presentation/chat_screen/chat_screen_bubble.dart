@@ -231,23 +231,33 @@ extension _ChatBubble on _ChatScreenState {
                                       ),
                                     ),
                                   ),
-                            child: ChatMentionText(
-                              text: deleted
-                                  ? 'Tin nhắn đã được thu hồi'
-                                  : showsTranslation
-                                  ? translated
-                                  : message['text']?.toString() ?? '',
-                              members: mentionMembers,
-                              onMemberTap: _showMentionProfile,
-                              style: TextStyle(
-                                color: mine && !deleted
-                                    ? context.sovo.onPrimary
-                                    : context.sovo.text,
-                                fontStyle: deleted
-                                    ? FontStyle.italic
-                                    : FontStyle.normal,
-                                fontSize: emojiOnly ? 34 : 14,
-                                height: emojiOnly ? 1.2 : 1.46,
+                            child: TranslateReveal(
+                              // Plays when the translation appears or the
+                              // reader switches it on or off.
+                              revealToken: showsTranslation
+                                  ? 't:$translated'
+                                  : 'original',
+                              sweepColor: mine
+                                  ? context.sovo.onPrimary
+                                  : context.sovo.primary,
+                              child: ChatMentionText(
+                                text: deleted
+                                    ? 'Tin nhắn đã được thu hồi'
+                                    : showsTranslation
+                                    ? translated
+                                    : message['text']?.toString() ?? '',
+                                members: mentionMembers,
+                                onMemberTap: _showMentionProfile,
+                                style: TextStyle(
+                                  color: mine && !deleted
+                                      ? context.sovo.onPrimary
+                                      : context.sovo.text,
+                                  fontStyle: deleted
+                                      ? FontStyle.italic
+                                      : FontStyle.normal,
+                                  fontSize: emojiOnly ? 34 : 14,
+                                  height: emojiOnly ? 1.2 : 1.46,
+                                ),
                               ),
                             ),
                           ),
@@ -360,6 +370,7 @@ extension _ChatBubble on _ChatScreenState {
             ),
             onPressed: () {
               final id = (message['id'] as num).toInt();
+              unawaited(HapticFeedback.selectionClick());
               _setState(() {
                 if (showsTranslation) {
                   _originalMessageIds.add(id);
