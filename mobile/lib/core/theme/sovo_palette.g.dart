@@ -6,22 +6,22 @@ import 'package:flutter/material.dart';
 /// in widgets; these exist so other `const` definitions (legacy aliases,
 /// theme builders) can point at the same values.
 abstract final class SovoLight {
-  static const bg = Color(0xFFF4F6FB);
+  static const bg = Color(0xFFF4F6FC);
   static const surface = Color(0xFFFFFFFF);
-  static const surface2 = Color(0xFFEEF1F7);
-  static const line = Color(0xFFE3E8F2);
-  static const text = Color(0xFF0F172A);
-  static const text2 = Color(0xFF556079);
-  static const text3 = Color(0xFF5E6A84);
+  static const surface2 = Color(0xFFEEF3FF);
+  static const line = Color(0xFFE2E8F5);
+  static const text = Color(0xFF111B33);
+  static const text2 = Color(0xFF52627E);
+  static const text3 = Color(0xFF52627E);
   static const accent = Color(0xFF2563EB);
   static const primary = Color(0xFF2563EB);
   static const onPrimary = Color(0xFFFFFFFF);
-  static const primarySoft = Color(0xFFE8EFFF);
+  static const primarySoft = Color(0xFFEDF3FF);
   static const onPrimarySoft = Color(0xFF1D4ED8);
   static const secondary = Color(0xFF7C3AED);
   static const bubbleIn = Color(0xFFFFFFFF);
-  static const badge = Color(0xFFD61F4F);
-  static const like = Color(0xFFD61F4F);
+  static const badge = Color(0xFFE11D48);
+  static const like = Color(0xFFEE416A);
   static const online = Color(0xFF16A34A);
   static const success = Color(0xFF16A34A);
   static const warning = Color(0xFFFF9F0E);
@@ -37,22 +37,22 @@ abstract final class SovoLight {
 
 /// Raw dark-theme values behind [SovoColors.dark]; see [SovoLight].
 abstract final class SovoDark {
-  static const bg = Color(0xFF0B1020);
-  static const surface = Color(0xFF141B2D);
-  static const surface2 = Color(0xFF1C2438);
-  static const line = Color(0xFF263049);
-  static const text = Color(0xFFE8ECF6);
-  static const text2 = Color(0xFFA3AEC6);
-  static const text3 = Color(0xFF8A95B0);
-  static const accent = Color(0xFF7DA2FF);
-  static const primary = Color(0xFF3366F0);
+  static const bg = Color(0xFF080D1A);
+  static const surface = Color(0xFF121B30);
+  static const surface2 = Color(0xFF192644);
+  static const line = Color(0xFF23314E);
+  static const text = Color(0xFFF4F7FC);
+  static const text2 = Color(0xFFA1B2CA);
+  static const text3 = Color(0xFFA1B2CA);
+  static const accent = Color(0xFF60A5FA);
+  static const primary = Color(0xFF2563EB);
   static const onPrimary = Color(0xFFFFFFFF);
-  static const primarySoft = Color(0xFF1E2B4F);
+  static const primarySoft = Color(0x701E3A8A);
   static const onPrimarySoft = Color(0xFFC9D8FF);
   static const secondary = Color(0xFFA78BFA);
-  static const bubbleIn = Color(0xFF1C2438);
+  static const bubbleIn = Color(0xFF17233E);
   static const badge = Color(0xFFE11D48);
-  static const like = Color(0xFFFF6B8B);
+  static const like = Color(0xFFFB7185);
   static const online = Color(0xFF4ADE80);
   static const success = Color(0xFF4ADE80);
   static const warning = Color(0xFFFBBF24);
