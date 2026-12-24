@@ -1,4 +1,4 @@
-# ChatNet / SOCO — Distributed Media Storage & Paid Re-access (RFC)
+# ChatNet / SOVO — Distributed Media Storage & Paid Re-access (RFC)
 
 **Ngày:** 16/11/2026  
 **Trạng thái:** PRODUCT DISCOVERY / ĐẶC TẢ ĐỊNH HƯỚNG — **chưa triển khai, chưa bật thu phí, chưa chứng minh độ bền**  

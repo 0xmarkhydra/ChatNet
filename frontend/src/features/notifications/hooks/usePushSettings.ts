@@ -54,6 +54,8 @@ export function usePushSettings({
   const sessionVisit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const currentVisit = useLatest(sessionVisit);
   const mountedRef = useRef(false);
+  const usedInstallPrompts = useRef(new WeakSet<InstallPromptEvent>());
+  const pendingInstallPrompts = useRef(new WeakMap<typeof sessionVisit, number>());
   const oneSignalLifetimeRef = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -69,15 +71,28 @@ export function usePushSettings({
 
   async function installApp() {
     const startedVisit = sessionVisit;
-    if (isStandalone) return;
+    if (isStandalone || !isCurrentSession(startedVisit)) return;
+    const pending = pendingInstallPrompts.current;
+    if (!installPrompt && pending.has(startedVisit)) return;
 
     if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === "accepted" && isCurrentSession(startedVisit)) {
-        setInstallPrompt(null);
+      if (usedInstallPrompts.current.has(installPrompt)) return;
+      usedInstallPrompts.current.add(installPrompt);
+      pending.set(startedVisit, (pending.get(startedVisit) ?? 0) + 1);
+      // Only this event is consumed, even if the browser has offered a new one.
+      setInstallPrompt(current => current === installPrompt ? null : current);
+      const startedUrl = window.location.href;
+      try {
+        await installPrompt.prompt();
+        await installPrompt.userChoice;
+        return;
+      } catch {
+        if (!isCurrentSession(startedVisit) || window.location.href !== startedUrl) return;
+      } finally {
+        const remaining = (pending.get(startedVisit) ?? 1) - 1;
+        if (remaining > 0) pending.set(startedVisit, remaining);
+        else pending.delete(startedVisit);
       }
-      return;
     }
 
     const isiOS = /iphone|ipad|ipod/i.test(navigator.userAgent);

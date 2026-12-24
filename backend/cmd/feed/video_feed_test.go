@@ -175,7 +175,7 @@ func TestVideoFeedIntegration(t *testing.T) {
  SELECT id,'fixture-plan-'||id,'fixture.mp4','video/mp4',12345,'video' FROM posts WHERE user_id=$1 AND content='plan fixture' AND id%10=0`, ids[1])
 	exec("ANALYZE posts")
 	exec("ANALYZE post_attachments")
-	rows, e := db.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+feedListSQL, 0, ids[0], 30, "following", "", "", int64(0), topic, false, time.Now(), 0, false, int64(0), "video")
+	rows, e := db.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+feedListSQL, 0, ids[0], 30, "following", "", "", int64(0), topic, false, time.Now(), 0, false, false, int64(0), "video")
 	if e != nil {
 		t.Fatal(e)
 	}

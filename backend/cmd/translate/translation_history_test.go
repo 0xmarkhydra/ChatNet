@@ -78,7 +78,7 @@ func TestTranslationHistoryIntegration(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]string{"output_text": "translated " + payload.Input})
 	}))
 	defer provider.Close()
-	s := &server{db: db, redis: rdb, apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "history-fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer", jwtSecret: secret}
+	s := &server{db: db, redis: rdb, ai: openAIProvider{apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "history-fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}, jwtSecret: secret}
 	mux := http.NewServeMux()
 	s.mountTranslationHistory(mux)
 	mux.Handle("POST /api/translate", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(s.translate)))
@@ -131,7 +131,7 @@ func TestTranslationHistoryIntegration(t *testing.T) {
 	translate(0, a, "different text", 409)
 	list(0, "", 1)
 	// Explicit manual history keeps neither input nor provider result in the shared translation cache.
-	if n, e := rdb.Exists(ctx, s.cacheKey("fixture alpha", "en")).Result(); e != nil || n != 0 {
+	if n, e := rdb.Exists(ctx, s.ai.info().cacheKey("fixture alpha", "en")).Result(); e != nil || n != 0 {
 		t.Fatal("history shared cache entry", n, e)
 	}
 	translate(0, b, "fixture beta", 200)

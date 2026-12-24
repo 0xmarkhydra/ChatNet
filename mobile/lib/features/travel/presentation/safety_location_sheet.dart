@@ -42,6 +42,14 @@ Future<void> showTrustedLocation(
   timeKey: 'updatedAt',
 );
 
+/// Shows a position that somebody sent in a conversation.
+Future<void> showSharedPoint(
+  BuildContext context, {
+  required String name,
+  required String label,
+  required Future<Json> Function() load,
+}) => _show(context, name, load, (_) => label, timeKey: 'updatedAt');
+
 Future<void> _show(
   BuildContext context,
   String name,

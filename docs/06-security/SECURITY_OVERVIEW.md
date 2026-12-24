@@ -1,11 +1,11 @@
 ---
 document_id: SEC-OVW-001
 title: ChatNet Security Architecture Overview
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Security Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: OWASP ASVS 5.0.0; ISO/IEC/IEEE 12207:2026
 ---
 
@@ -85,6 +85,11 @@ Security claims MUST identify:
 - [Media access control](MEDIA_ACCESS_CONTROL.md)
 - [AI/call translation privacy](AI_AND_CALL_TRANSLATION_PRIVACY.md)
 
+## Travel Passport access boundary
+
+[Feed travel reads and writes](../../backend/cmd/feed/travel_passport.go) use authenticated identity, enforce bilateral blocking on reads, and mark passport responses `no-store`. [Trips listing](../../backend/cmd/feed/travel_routes.go) additionally requires detail visibility for non-owner access and selects only explicitly shared rows for non-owners. Its authorization is in Feed, not a consequence of SPA routing. [Migration 028](../../backend/internal/database/migrations/028_travel_passport.sql) keys data by owner; these controls are source observations, not production privacy certification.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

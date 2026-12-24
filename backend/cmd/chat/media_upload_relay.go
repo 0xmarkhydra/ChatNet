@@ -20,10 +20,13 @@ import (
 // expiration. The API never accepts an arbitrary caller-selected S3 URL.
 func (s *server) mediaRelayToken(userID int64, ref string, bytes int64, contentType string, expiry time.Time) string {
 	unix := expiry.Unix()
-	payload := fmt.Sprintf("%d\n%s\n%d\n%s\n%d", userID, ref, bytes, contentType, unix)
-	mac := hmac.New(sha256.New, []byte("chatnet-media-relay-v1:"+s.jwtSecret))
-	_, _ = mac.Write([]byte(payload))
-	return strconv.FormatInt(unix, 10) + "." + hex.EncodeToString(mac.Sum(nil))
+	return strconv.FormatInt(unix, 10) + "." + hex.EncodeToString(mediaRelaySignature(s.jwtSecret, userID, ref, bytes, contentType, unix))
+}
+
+func mediaRelaySignature(secret string, userID int64, ref string, bytes int64, contentType string, unix int64) []byte {
+	mac := hmac.New(sha256.New, []byte("chatnet-media-relay-v1:"+secret))
+	_, _ = fmt.Fprintf(mac, "%d\n%s\n%d\n%s\n%d", userID, ref, bytes, contentType, unix)
+	return mac.Sum(nil)
 }
 
 func (s *server) validMediaRelayToken(userID int64, ref string, bytes int64, contentType, token string) bool {
@@ -39,9 +42,12 @@ func (s *server) validMediaRelayToken(userID int64, ref string, bytes int64, con
 	if err != nil {
 		return false
 	}
-	expected := strings.Split(s.mediaRelayToken(userID, ref, bytes, contentType, time.Unix(expiry, 0)), ".")
-	expectedSignature, _ := hex.DecodeString(expected[1])
-	return hmac.Equal(signature, expectedSignature)
+	for _, secret := range authx.VerificationSecrets(s.jwtSecret) {
+		if hmac.Equal(signature, mediaRelaySignature(secret, userID, ref, bytes, contentType, expiry)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) relayMediaUpload(w http.ResponseWriter, r *http.Request) {

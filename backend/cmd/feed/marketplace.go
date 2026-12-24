@@ -56,7 +56,7 @@ type marketOrder struct {
 
 func (s *server) mountMarketplace(mux *http.ServeMux) {
 	add := func(method, path string, h http.HandlerFunc) {
-		mux.Handle(method+" "+path, authx.Middleware(s.jwtSecret, h))
+		mux.Handle(method+" "+path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
 	add("GET", "/api/marketplace/products", s.marketProducts)
 	add("GET", "/api/marketplace/products/mine", s.marketProductsMine)

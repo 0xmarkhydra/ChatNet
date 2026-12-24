@@ -1,7 +1,10 @@
+import 'features/feed/presentation/widgets/post_extras_view.dart';
+import 'core/utils/post_extras.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -23,6 +26,7 @@ import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/presentation/widgets/post_stamp.dart';
 import 'features/feed/presentation/widgets/story_postcard.dart';
 import 'features/feed/presentation/widgets/feed_thread_parts.dart';
+import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'public_post_location.dart';
@@ -1561,14 +1565,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
-        final rawContent = post['content']?.toString() ?? '';
-        final initialText = editCheckIn.isEmpty
-            ? rawContent
-            : rawContent
-                  .replaceAll('\r\n', '\n')
-                  .split('\n')
-                  .skip(1)
-                  .join('\n');
+        final extras = PostExtras.parse(post['content']?.toString() ?? '');
+        final initialText = extras.caption;
         var editedText = initialText;
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
@@ -1731,6 +1729,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'content': [
                                         if (editCheckIn.isNotEmpty)
                                           '📍 $editCheckIn',
+                                        ...extras.headerLines,
                                         if (editedText.trim().isNotEmpty)
                                           editedText.trim(),
                                       ].join('\n'),
@@ -2796,7 +2795,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 borderRadius: BorderRadius.circular(18),
               ),
               textStyle: const TextStyle(
-                fontFamily: 'Be Vietnam Pro',
+                fontFamily: kSovoFontFamily,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -3062,12 +3061,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
       textStyle: const TextStyle(
-        fontFamily: 'Be Vietnam Pro',
+        fontFamily: kSovoFontFamily,
         fontSize: SocoTokens.label,
         fontWeight: FontWeight.w400,
       ),
     );
-    return Container(
+    final card = Container(
       key: ValueKey('feed-post-${post['id']}'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       decoration: BoxDecoration(
@@ -3215,7 +3214,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ? 20
                             : 0,
                       ),
-                      decoration: _backgroundDecoration(
+                      decoration: postBackgroundDecoration(
                         post['background']?.toString() ?? '',
                       ),
                       child: TranslatedPostText(
@@ -3243,6 +3242,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ),
                 ],
+                PostExtrasView(content: post['content']),
                 if (media.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   FeedPostMedia(
@@ -3303,10 +3303,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              original['content']?.toString() ?? '',
+                              PostExtras.parse(
+                                original['content']?.toString() ?? '',
+                              ).caption,
                               maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            PostExtrasView(content: original['content']),
                             if (objects(
                               original['attachments'],
                             ).isNotEmpty) ...[
@@ -3332,6 +3335,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
+                        // A pending like must not fall through to the card.
+                        onTap: () {},
                         onLongPress:
                             _pendingReactions.contains(
                               (post['id'] as num).toInt(),
@@ -3484,21 +3489,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ],
       ),
     );
-  }
-
-  BoxDecoration? _backgroundDecoration(String name) {
-    const gradients = <String, List<Color>>{
-      'violet': [Color(0xFF536BE9), Color(0xFFAD52D5)],
-      'blue': [Color(0xFF1D70E9), Color(0xFF19BAD1)],
-      'sunset': [Color(0xFFEC668F), Color(0xFFFEAE5E)],
-      'mint': [Color(0xFF0D9488), Color(0xFF5BAA99)],
-      'night': [Color(0xFF121D3D), Color(0xFF49527C)],
-    };
-    final colors = gradients[name];
-    if (colors == null) return null;
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(16),
-      gradient: LinearGradient(colors: colors),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => _openPostDetail(post),
+      child: card,
     );
   }
 

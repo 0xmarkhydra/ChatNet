@@ -1,3 +1,4 @@
+import { feedNotificationUpdatedEvent } from '../lib/feedNotificationEvents'
 import { useEffect, useMemo, useRef } from 'react'
 import { createOpenMentionPost } from '../utils/createOpenMentionPost'
 import { useLatest } from '../../../shared/hooks/useLatest'
@@ -64,7 +65,7 @@ export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadE
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('chatnet:sse-reconnected', refresh)
     window.addEventListener('chatnet:privacy-updated', refresh)
-    window.addEventListener('chatnet:feed-notification-updated', refresh)
+    window.addEventListener(feedNotificationUpdatedEvent, refresh)
     return () => {
       active = false
       controller.abort()
@@ -72,7 +73,7 @@ export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadE
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('chatnet:sse-reconnected', refresh)
       window.removeEventListener('chatnet:privacy-updated', refresh)
-      window.removeEventListener('chatnet:feed-notification-updated', refresh)
+      window.removeEventListener(feedNotificationUpdatedEvent, refresh)
     }
   }, [sessionId, notificationsTab, setMentions, requestRef])
 
@@ -88,7 +89,7 @@ export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadE
       setMentions(current => action === 'hide' ? current.filter(item => item.id !== id)
         : current.map(item => id === null || item.id === id
           ? { ...item, readAt: action === 'read' ? item.readAt || readAt : null } : item))
-      window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
+      window.dispatchEvent(new Event(feedNotificationUpdatedEvent))
     } catch {
       if (isCurrentVisit()) errorRef.current('Không đánh dấu được thông báo. Vui lòng thử lại.')
     }

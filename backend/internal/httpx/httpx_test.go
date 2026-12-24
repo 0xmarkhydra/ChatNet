@@ -2,6 +2,8 @@ package httpx
 
 import (
 	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -56,6 +58,41 @@ func TestCORSPreflight(t *testing.T) {
 			}
 			if !strings.Contains(response.Header().Get("Access-Control-Allow-Methods"), method) {
 				t.Fatalf("missing allowed method %s", method)
+			}
+		})
+	}
+}
+
+func TestDecodeStrictJSON(t *testing.T) {
+	type request struct {
+		Name string `json:"name"`
+	}
+	for _, tc := range []struct {
+		name, body string
+		limit      int64
+		ok         bool
+	}{
+		{"one document", `{"name":"group"}`, 128, true},
+		{"trailing whitespace", "{\"name\":\"group\"}\t \n", 128, true},
+		{"unknown field", `{"name":"group","unexpected":true}`, 128, false},
+		{"empty input", "", 128, false},
+		{"incomplete document", `{"name":`, 128, false},
+		{"second document", `{"name":"group"}{}`, 128, false},
+		{"body at limit", `{"name":"group"}`, 16, true},
+		{"body above limit", `{"name":"group"}`, 15, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := func() io.Reader {
+				req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(tc.body))
+				return http.MaxBytesReader(httptest.NewRecorder(), req.Body, tc.limit)
+			}
+			var legacy, got request
+			d := json.NewDecoder(body())
+			d.DisallowUnknownFields()
+			legacyOK := d.Decode(&legacy) == nil && d.Decode(new(any)) == io.EOF
+
+			if ok := DecodeStrictJSON(body(), &got); ok != tc.ok || ok != legacyOK || got != legacy {
+				t.Fatalf("got decode %t %+v; legacy %t %+v; expected acceptance %t", ok, got, legacyOK, legacy, tc.ok)
 			}
 		})
 	}

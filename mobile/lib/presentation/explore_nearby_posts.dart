@@ -1,3 +1,4 @@
+import '../core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../api.dart';
@@ -353,7 +354,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  post['content'].toString(),
+                  postPreviewText(post['content']),
                   maxLines: 5,
                   overflow: TextOverflow.ellipsis,
                 ),

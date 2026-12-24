@@ -16,4 +16,13 @@ desktop/.vite/
 
 # Local product planning; do not commit the consolidated roadmap.
 /SOVO_PRODUCT_ROADMAP.md
+
+# Go binaries built from backend/ with `go build ./cmd/<service>`
+/backend/auth
+/backend/call
+/backend/chat
+/backend/feed
+/backend/gateway
+/backend/translate
+/backend/seed
 .tmp/

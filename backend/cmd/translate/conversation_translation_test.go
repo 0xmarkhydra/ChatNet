@@ -64,7 +64,7 @@ func TestConversationAutomaticTranslationIntegration(t *testing.T) {
 		w.Write([]byte(`{"output_text":"fake"}`))
 	}))
 	defer provider.Close()
-	s := &server{db: db, redis: rdb, apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}
+	s := &server{db: db, redis: rdb, ai: openAIProvider{apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}}
 	token, e := authx.Sign("auto-policy", user, name, name)
 	if e != nil {
 		t.Fatal(e)

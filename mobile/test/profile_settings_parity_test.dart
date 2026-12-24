@@ -30,6 +30,22 @@ void main() {
     expect(find.text('Chưa chặn người dùng nào.'), findsOneWidget);
   });
 
+  testWidgets('who can message is chosen and sent with every privacy value', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-settings-open'));
+    await tapVisible(tester, key('profile-settings-privacy'));
+    expect(find.text('Bạn bè'), findsWidgets);
+    await tapVisible(tester, key('privacy-whoCanMessage'));
+    await tester.tap(key('who-can-message-everyone'));
+    await tester.pumpAndSettle();
+    expect(api.privacy['whoCanMessage'], 'everyone');
+    expect(api.privacy['searchableByUsername'], isTrue);
+    expect(find.text('Mọi người'), findsOneWidget);
+  });
+
   testWidgets('saved posts can be opened from profile settings', (
     tester,
   ) async {

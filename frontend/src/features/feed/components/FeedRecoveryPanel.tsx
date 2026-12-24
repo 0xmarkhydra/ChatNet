@@ -4,6 +4,7 @@ import { useSession } from '../../../shared/context/SessionContext'
 import { useApi } from '../../../shared/context/ApiContext'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { createBrowserFeedJournal, FEED_JOURNAL_MAX_AGE, type FeedJournalEntry } from '../../../shared/lib/feedCreateJournal'
+import { createSessionMutationEngine } from '../../../shared/lib/mutationEngine'
 
 type Props = {
   onConfirmed: (entry: FeedJournalEntry, response: unknown) => void
@@ -20,6 +21,7 @@ export default function FeedRecoveryPanel({ onConfirmed }: Props) {
   const latest = useLatest(visit)
   const alive = useRef(false)
   const action = useRef(false)
+  const [engine] = useState(createSessionMutationEngine)
   const [rows, setRows] = useState<FeedJournalEntry[]>([])
   const [online, setOnline] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
@@ -86,10 +88,13 @@ export default function FeedRecoveryPanel({ onConfirmed }: Props) {
     setBusy(row.key)
     setNotice(null)
     try {
-      const response = await journal().submit(row.key, apiFetch, async confirmed => {
-        const value: unknown = await confirmed.json()
-        if (!current()) throw new Error('Feed session changed')
-        onConfirmed(row, value)
+      const response = await engine.submitFeedRecovery(row.key, {
+        accountId, sessionId, request: apiFetch, isCurrent: current,
+        reconcile: async confirmed => {
+          const value: unknown = await confirmed.json()
+          if (!current()) throw new Error('Feed session changed')
+          onConfirmed(row, value)
+        },
       })
       if (!response.ok) throw new Error('Unconfirmed')
       if (current()) setNotice('confirmed')

@@ -68,3 +68,45 @@ func TestClassifyProfileOnlyAcceptsImages(t *testing.T) {
 		t.Fatal("profile video should be rejected")
 	}
 }
+
+func TestClassifyWebMPrecedenceAndLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name, scope, mime, kind string
+		limit                   int64
+	}{
+		{"video", "chat", "video/webm", "video", MaxVideoBytes},
+		{"audio", "chat", " Audio/WebM ; codecs=opus ", "audio", MaxAudioBytes},
+		{"generic defaults to video", "chat", "application/octet-stream", "video", MaxVideoBytes},
+		{"unspecified defaults to video", "chat", "", "video", MaxVideoBytes},
+		{"feed video", "feed", "video/webm", "video", MaxVideoBytes},
+		{"feed excludes audio", "feed", "audio/webm", "", 0},
+		{"story video", "story", "video/webm", "video", MaxVideoBytes},
+		{"profile excludes video", "profile", "video/webm", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, limit, err := classify(tc.scope, "clip.webm", tc.mime)
+			if kind != tc.kind || limit != tc.limit || (err != nil) != (tc.kind == "") {
+				t.Fatalf("classify = %q, %d, %v; want kind %q and limit %d", kind, limit, err, tc.kind, tc.limit)
+			}
+		})
+	}
+}
+
+func BenchmarkClassifyCommonMedia(b *testing.B) {
+	for _, tc := range []struct{ name, scope, file, mime string }{
+		{"chatJPEG", "chat", "photo.jpg", "image/jpeg"},
+		{"chatAudioWebM", "chat", "voice.webm", "audio/webm;codecs=opus"},
+		{"storyMP4", "story", "movie.mp4", "video/mp4"},
+		{"profilePNG", "profile", "avatar.png", "image/png"},
+		{"chatPDF", "chat", "document.pdf", "application/pdf"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, _, err := classify(tc.scope, tc.file, tc.mime); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

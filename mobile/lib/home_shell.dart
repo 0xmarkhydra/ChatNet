@@ -19,6 +19,7 @@ import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
+import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
@@ -793,7 +794,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ? _expandedHeaderSearch()
                 : null,
             interpretationRequest: _interpretationRequest,
-            interpretationBottomInset: compact ? 86 : 0,
+            interpretationBottomInset: compact
+                ? SocoBottomNavigationBar.height
+                : 0,
             onCategoryChanged: (category) {
               if (mounted) {
                 setState(
@@ -1349,7 +1352,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             !_mobileSearchOpen &&
             chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
-        final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
+        final navBottom = socoDockMargin(context);
         final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
         final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
@@ -1425,7 +1428,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       : null,
                                   child: KeyedSubtree(
                                     key: contentKey,
-                                    child: _screens(compact),
+                                    child: SocoNavClearance(
+                                      bottom: compact && !hideBottomNav
+                                          ? SocoBottomNavigationBar.height
+                                          : 0,
+                                      child: _screens(compact),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1492,6 +1500,43 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                 onExpand: () {
                                   if (_scrollChrome.reveal()) setState(() {});
                                 },
+                              ),
+                            ),
+                          ),
+                        // Fades the page out under the dock so rows passing
+                        // beneath it read as scrolling content, not as a bar
+                        // stuck below the navigation.
+                        if (compact && !hideBottomNav)
+                          Positioned(
+                            key: const ValueKey('floating-navigation-scrim'),
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: SocoBottomNavigationBar.height / 2,
+                            child: IgnorePointer(
+                              child: AnimatedOpacity(
+                                duration: chromeDuration,
+                                curve: chromeCurve,
+                                opacity: _chromeHidden ? 0 : 1,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: const [0, 0.55],
+                                      colors: [
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ).withValues(alpha: 0),
+                                        _shellColor(
+                                          Colors.white,
+                                          SocoDarkColors.surface,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

@@ -88,6 +88,11 @@ describe('app SSE subscription lifecycle', () => {
       return null
     }
 
+    const travelUpdated = vi.fn()
+    const feedUpdated = vi.fn()
+    window.addEventListener('chatnet:travel-updated', travelUpdated)
+    window.addEventListener('chatnet:feed-notification-updated', feedUpdated)
+
     try {
       await act(async () => root.render(<Probe account={session} refresh={first} status={statusOld} membership={syncOld} />))
       expect(FakeEventSource.instances).toHaveLength(1)
@@ -108,6 +113,20 @@ describe('app SSE subscription lifecycle', () => {
       await act(async () => document.dispatchEvent(new Event('visibilitychange')))
       expect(latest).toHaveBeenCalledTimes(3) // Conversations refresh, friends stay within their poll window.
 
+      const travelScopes = ['journal', 'wishes', 'private', 'trips', 'resources', 'posts']
+      await act(async () => {
+        for (const travelScope of travelScopes) socket.emit('update', { type: 'travel.updated', travelScope })
+        socket.emit('update', { type: 'travel.updated' })
+        socket.emit('update', { type: 'travel.updated', travelScope: 'unknown' })
+        socket.emit('update', { type: 'feed.notification.updated' })
+      })
+      expect(travelUpdated.mock.calls.map(([event]) => event.detail)).toEqual(
+        travelScopes.map(scope => ({ sessionId: session.sessionId, scope })),
+      )
+      expect(feedUpdated).toHaveBeenCalledOnce()
+      travelUpdated.mockClear()
+      feedUpdated.mockClear()
+
       // A new session closes A's subscription and rejects events from the old socket.
       const other = user('B')
       sessionRef.current = other
@@ -119,13 +138,20 @@ describe('app SSE subscription lifecycle', () => {
       await act(async () => {
         socket.emit('update', { type: 'friend.updated' })
         socket.emit('session-revoked', {})
+        socket.emit('update', { type: 'travel.updated', travelScope: 'private' })
+        socket.emit('update', { type: 'feed.notification.updated' })
         socket.onopen?.()
         socket.onerror?.()
       })
       expect(latest).toHaveBeenCalledTimes(calls)
       expect(statusNew).toHaveBeenCalledTimes(statusCalls)
       expect(expireSession).not.toHaveBeenCalled()
+      expect(travelUpdated).not.toHaveBeenCalled()
+      expect(feedUpdated).not.toHaveBeenCalled()
       const newSocket = FakeEventSource.instances[1]
+      await act(async () => newSocket.emit('update', { type: 'travel.updated', travelScope: 'private' }))
+      expect(travelUpdated).toHaveBeenCalledOnce()
+      expect(travelUpdated.mock.calls[0][0].detail).toEqual({ sessionId: other.sessionId, scope: 'private' })
       await act(async () => newSocket.onopen?.())
       expect(syncNew).toHaveBeenCalledTimes(3) // Visibility resumes membership reconciliation.
 
@@ -148,6 +174,8 @@ describe('app SSE subscription lifecycle', () => {
       expect(syncNew).toHaveBeenCalledTimes(syncCalls)
       expect(membershipSyncSequence.current).toBe(2)
     } finally {
+      window.removeEventListener('chatnet:travel-updated', travelUpdated)
+      window.removeEventListener('chatnet:feed-notification-updated', feedUpdated)
       await act(async () => root.unmount())
       host.remove()
       ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = before

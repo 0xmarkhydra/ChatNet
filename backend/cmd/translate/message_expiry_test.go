@@ -70,7 +70,7 @@ func TestExpiringMessageTranslationIntegration(t *testing.T) {
 		w.Write([]byte(`{"output_text":"fake translated"}`))
 	}))
 	defer provider.Close()
-	s := &server{db: db, redis: rdb, apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}
+	s := &server{db: db, redis: rdb, ai: openAIProvider{apiKey: "fixture", baseURL: provider.URL, model: "fixture", apiStyle: "responses", provider: "fixture", client: provider.Client(), authHeader: "Authorization", authScheme: "Bearer"}}
 	token, err := authx.Sign("translate-ttl", user, name, name)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestExpiringMessageTranslationIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM message_translations WHERE message_id=$1", id).Scan(&count); err != nil || count != 0 {
 		t.Fatal("expired translation written", count, err)
 	}
-	if exists, e := rdb.Exists(ctx, s.cacheKey(name, "en")).Result(); e != nil || exists != 0 {
+	if exists, e := rdb.Exists(ctx, s.ai.info().cacheKey(name, "en")).Result(); e != nil || exists != 0 {
 		t.Fatal("expiring text cached globally", exists, e)
 	}
 }

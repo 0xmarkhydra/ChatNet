@@ -9,15 +9,19 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
+import '../data/chat_records.dart';
 import 'group_admin_screens.dart';
 import 'group_invites_screen.dart';
+import 'group_nicknames_screen.dart';
+import 'widgets/report_sheet.dart';
 
 String _name(Json member) =>
     member['displayName']?.toString() ?? member['username']?.toString() ?? '';
 
 enum _Filter { all, admins, online }
 
-/// Members and roles of a group. Pops with `true` after leaving the group.
+/// Members and roles of a group. Pops with `true` when the group leaves the
+/// inbox: after leaving or archiving it.
 class GroupMembersScreen extends StatefulWidget {
   const GroupMembersScreen({
     super.key,
@@ -189,6 +193,24 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
   Future<void> _leaveNow() async {
     await _delete(myId);
     if (mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _archive() => _run(() async {
+    await ChatRecords(widget.api).setArchived(roomId, true);
+    if (mounted) Navigator.pop(context, true);
+  });
+
+  Future<void> _report() async {
+    final sent = await showReportSheet(
+      context,
+      title: t('chatx.reportGroup'),
+      send: (reason, details) =>
+          ChatRecords(widget.api).reportGroup(roomId, reason, details),
+    );
+    if (!sent || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(t('friend.reportSent'))));
   }
 
   Future<void> _memberActions(Json member) async {
@@ -532,6 +554,19 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
                   child: Column(
                     children: [
                       SovoRow(
+                        key: const ValueKey('group-nicknames-open'),
+                        icon: LucideIcons.pencil,
+                        color: SovoTileColors.pink,
+                        title: t('chatx.nicknames'),
+                        onTap: () => _open(
+                          GroupNicknamesScreen(
+                            api: widget.api,
+                            conversationId: roomId,
+                            groupName: groupName,
+                          ),
+                        ),
+                      ),
+                      SovoRow(
                         key: const ValueKey('group-notifications-open'),
                         icon: LucideIcons.bell,
                         title: t('groupAdmin.notifications'),
@@ -572,6 +607,27 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
                           ),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: SocoTokens.space4),
+                SovoCard(
+                  child: Column(
+                    children: [
+                      SovoRow(
+                        key: const ValueKey('group-archive'),
+                        icon: LucideIcons.archive,
+                        color: SovoTileColors.slate,
+                        title: t('chatx.archive'),
+                        onTap: busy ? null : _archive,
+                      ),
+                      SovoRow(
+                        key: const ValueKey('group-report'),
+                        icon: LucideIcons.flag,
+                        color: SovoTileColors.red,
+                        title: t('chatx.reportGroup'),
+                        onTap: _report,
+                      ),
                     ],
                   ),
                 ),

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
@@ -282,7 +284,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _changePrivacy(String key) async {
     if (privacy == null || privacyBusy || privacy![key] is! bool) return;
-    final next = {...privacy!, key: privacy![key] != true};
+    await _savePrivacy({...privacy!, key: privacy![key] != true});
+  }
+
+  Future<void> _pickWhoCanMessage() async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr(context, 'account.whoCanMessage')),
+        children: [
+          for (final value in const ['friends', 'everyone'])
+            SimpleDialogOption(
+              key: ValueKey('who-can-message-$value'),
+              onPressed: () => Navigator.pop(context, value),
+              child: Text(tr(context, 'account.who.$value')),
+            ),
+        ],
+      ),
+    );
+    if (value == null || !mounted || value == privacy?['whoCanMessage']) return;
+    await _savePrivacy({...privacy!, 'whoCanMessage': value});
+  }
+
+  Future<void> _savePrivacy(Json next) async {
     setState(() => privacyBusy = true);
     try {
       final updated = object(
@@ -730,7 +754,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 : _settingsInk(context),
                             shape: const StadiumBorder(),
                             textStyle: const TextStyle(
-                              fontFamily: 'Be Vietnam Pro',
+                              fontFamily: kSovoFontFamily,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -963,7 +987,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             onViewFriend: _openVisitor,
                           ),
                         ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: SocoNavClearance.of(context)),
+                        ),
                       ],
                     ),
                   ),
@@ -1296,6 +1322,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'allowFriendRequests',
           'showOnlineStatus',
         ]),
+        if (privacy!['whoCanMessage'] is String &&
+            _matchesSetting(tr(context, 'account.whoCanMessage')))
+          _group(tr(context, 'account.messages'), [
+            _settingRow(
+              key: const ValueKey('privacy-whoCanMessage'),
+              icon: LucideIcons.messageCircle,
+              color: SovoTileColors.blue,
+              title: tr(context, 'account.whoCanMessage'),
+              trailing: _valueTrailing(
+                tr(context, 'account.who.${privacy!['whoCanMessage']}'),
+              ),
+              onTap: privacyBusy ? null : _pickWhoCanMessage,
+            ),
+          ]),
       ],
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18),

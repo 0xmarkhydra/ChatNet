@@ -1,4 +1,6 @@
+import 'core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
@@ -473,7 +475,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final list = ListView(
       key: ValueKey('explore-scroll-$view'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SocoNavClearance.of(context)),
       children: [
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const SizedBox(height: 20),
@@ -1657,7 +1659,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         .toString(),
                   ),
                   subtitle: Text(
-                    (post['content'] ?? '').toString(),
+                    postPreviewText(post['content']),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1764,7 +1766,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         child: ListView(
           key: const ValueKey('explore-compact-all'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, SocoNavClearance.of(context)),
           children: [
             if (needle.isEmpty) ...[
               _compactShortcuts(),

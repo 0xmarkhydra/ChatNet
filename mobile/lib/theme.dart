@@ -2,6 +2,7 @@ import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/theme/soco_accent_palette.dart';
 
@@ -60,7 +61,7 @@ ThemeData buildSocoTheme({
       outlineVariant: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
-    fontFamily: 'Be Vietnam Pro',
+    fontFamily: kSovoFontFamily,
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,
@@ -112,14 +113,12 @@ ThemeData buildSocoTheme({
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        textStyle: const TextStyle(
-          fontFamily: 'Be Vietnam Pro',
-          fontWeight: FontWeight.w700,
-        ),
+        textStyle: socoButtonLabel,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        textStyle: socoButtonLabel,
         foregroundColor: accent.primary,
         minimumSize: const Size(48, 46),
         side: const BorderSide(color: Color(0xFFDCE5FB)),

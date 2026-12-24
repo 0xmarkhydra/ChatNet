@@ -1,7 +1,9 @@
+import '../../../core/utils/post_extras.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import '../../../core/widgets/sky_scene.dart';

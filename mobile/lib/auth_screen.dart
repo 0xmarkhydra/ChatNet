@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -11,6 +12,8 @@ import 'auth_copy.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
+import 'features/settings/presentation/account_recovery_screens.dart';
+import 'localization.dart' show UiTranslations;
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
@@ -20,11 +23,13 @@ class AuthScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.onAuthenticated,
     required this.onDemo,
+    this.reauthenticationRequired = false,
   });
 
   final Api api;
   final VoidCallback onAuthenticated;
   final VoidCallback onDemo;
+  final bool reauthenticationRequired;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -156,7 +161,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           'password': passwordController.text,
         }),
       );
-      await widget.api.authenticate(result);
+      if (result['twoFactorRequired'] == true) {
+        if (!await _secondStep('${result['ticket']}')) return;
+      } else {
+        await widget.api.authenticate(result);
+      }
       unawaited(_save('auth.rememberedEmail', rememberEmail ? email : null));
       passwordController.clear();
       if (mounted) widget.onAuthenticated();
@@ -173,6 +182,41 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<T?> _open<T>(Widget page) => Navigator.of(context).push<T>(
+    MaterialPageRoute(
+      builder: (_) =>
+          UiTranslations(messages: const {}, locale: locale, child: page),
+    ),
+  );
+
+  Future<bool> _secondStep(String ticket) async =>
+      await _open<bool>(
+        TwoFactorSignInScreen(api: widget.api, ticket: ticket),
+      ) ==
+      true;
+
+  Future<void> _resetPassword() async {
+    final email = await _open<String>(
+      PasswordResetScreen(api: widget.api, email: emailController.text.trim()),
+    );
+    if (email == null || !mounted) return;
+    setState(() {
+      emailController.text = email;
+      passwordController.clear();
+      error = '';
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t2(
+            'Đã đặt mật khẩu mới. Hãy đăng nhập lại.',
+            'New password saved. Sign in again.',
+          ),
+        ),
+      ),
+    );
   }
 
   static final _usernamePattern = RegExp(
@@ -272,8 +316,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       error = '';
     });
     try {
-      await ref.read(emailAuthProvider.notifier).verify(code);
+      final ticket = await ref.read(emailAuthProvider.notifier).verify(code);
       if (!mounted) return;
+      if (ticket != null) {
+        // The emailed code is spent, so a cancelled second step starts over.
+        timer?.cancel();
+        otpController.clear();
+        ref.read(emailAuthProvider.notifier).reset();
+        setState(() => verificationToken = null);
+        if (!await _secondStep(ticket) || !mounted) return;
+        ref.invalidate(sessionSnapshotProvider);
+      }
       unawaited(
         _save(
           'auth.rememberedEmail',
@@ -416,7 +469,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         side: BorderSide(color: switchMode ? context.sovo.line : line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: TextStyle(
-          fontFamily: 'Be Vietnam Pro',
+          fontFamily: kSovoFontFamily,
           fontSize:
               switchMode ||
                   MediaQuery.sizeOf(context).width < 360 ||
@@ -1018,14 +1071,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     foregroundColor: muted,
                     padding: EdgeInsets.zero,
                     textStyle: const TextStyle(
-                      fontFamily: 'Be Vietnam Pro',
+                      fontFamily: kSovoFontFamily,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
                 TextButton(
-                  onPressed: busy ? null : toggleMethod,
+                  key: const ValueKey('auth-forgot-password'),
+                  onPressed: busy ? null : _resetPassword,
                   child: Text(
                     tr('forgotPassword'),
                     style: TextStyle(
@@ -1403,6 +1457,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               parent: ClampingScrollPhysics(),
                             ),
                             slivers: [
+                              if (widget.reauthenticationRequired)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      16,
+                                      20,
+                                      0,
+                                    ),
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      child: message(
+                                        tr('sessionRevoked'),
+                                        alert: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding: EdgeInsets.fromLTRB(

@@ -22,7 +22,7 @@ func TestPostReactionsLocalIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable")
+	db, err := pgxpool.New(ctx, reactionsTestDSN())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,4 +128,13 @@ func TestPostReactionsLocalIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(1, "reactions", "❤️", 404)
+}
+
+// reactionsTestDSN prefers the disposable CI database and falls back to the
+// docker-compose database for local runs.
+func reactionsTestDSN() string {
+	if v := strings.TrimSpace(os.Getenv("CHATNET_TEST_DATABASE_URL")); v != "" {
+		return v
+	}
+	return "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
 }

@@ -52,6 +52,7 @@ func TestRegisteredSessionRoutesRejectInvalidCredentials(t *testing.T) {
 				}
 				return true
 			})
+			sessionHelpers := cachedSessionHelpers(file)
 			count := 0
 			ast.Inspect(file, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
@@ -85,15 +86,25 @@ func TestRegisteredSessionRoutesRejectInvalidCredentials(t *testing.T) {
 						t.Errorf("%s has no session middleware", pattern)
 						return true
 					}
-					selector, ok := wrapper.Fun.(*ast.SelectorExpr)
-					if !ok || selector.Sel.Name != "CachedSessionMiddleware" {
+					if helper, ok := wrapper.Fun.(*ast.Ident); ok && sessionHelpers[helper.Name] {
+						wrapper = nil
+					}
+					var selector *ast.SelectorExpr
+					if wrapper != nil {
+						selector, ok = wrapper.Fun.(*ast.SelectorExpr)
+					}
+					if wrapper == nil {
+						// A local helper that only wraps authx.CachedSessionMiddleware.
+					} else if !ok || selector.Sel.Name != "CachedSessionMiddleware" {
 						t.Errorf("%s has no cached session middleware", pattern)
 						return true
 					}
-					packageName, ok := selector.X.(*ast.Ident)
-					if !ok || packageName.Name != "authx" {
-						t.Errorf("%s uses unexpected middleware", pattern)
-						return true
+					if selector != nil {
+						packageName, ok := selector.X.(*ast.Ident)
+						if !ok || packageName.Name != "authx" {
+							t.Errorf("%s uses unexpected middleware", pattern)
+							return true
+						}
 					}
 					count++
 					t.Run(pattern, func(t *testing.T) {
@@ -127,6 +138,45 @@ func TestRegisteredSessionRoutesRejectInvalidCredentials(t *testing.T) {
 	if len(exceptions) != 0 {
 		t.Errorf("review removed or renamed route exceptions: %v", exceptions)
 	}
+}
+
+// cachedSessionHelpers finds local helpers such as
+//
+//	session := func(h http.HandlerFunc) http.Handler {
+//		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
+//	}
+//
+// whose whole body returns authx.CachedSessionMiddleware wrapping the handler.
+func cachedSessionHelpers(file *ast.File) map[string]bool {
+	helpers := map[string]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		assign, ok := node.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+			return true
+		}
+		name, ok := assign.Lhs[0].(*ast.Ident)
+		literal, isFunc := assign.Rhs[0].(*ast.FuncLit)
+		if !ok || !isFunc || len(literal.Type.Params.List) != 1 || len(literal.Type.Params.List[0].Names) != 1 || len(literal.Body.List) != 1 {
+			return true
+		}
+		ret, ok := literal.Body.List[0].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			return true
+		}
+		call, ok := ret.Results[0].(*ast.CallExpr)
+		if !ok || len(call.Args) != 4 {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		pkg, pkgOK := selector.X.(*ast.Ident)
+		handler, handlerOK := call.Args[3].(*ast.Ident)
+		if ok && pkgOK && handlerOK && pkg.Name == "authx" && selector.Sel.Name == "CachedSessionMiddleware" &&
+			handler.Name == literal.Type.Params.List[0].Names[0].Name {
+			helpers[name.Name] = true
+		}
+		return true
+	})
+	return helpers
 }
 
 func registeredTestPatterns(expr ast.Expr, values map[string][]string) []string {

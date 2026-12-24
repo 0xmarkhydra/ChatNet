@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/sovo_colors.dart';
@@ -62,7 +63,7 @@ ButtonStyle journeyPillButton(BuildContext context) {
     shape: const StadiumBorder(),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textStyle: const TextStyle(
-      fontFamily: 'Be Vietnam Pro',
+      fontFamily: kSovoFontFamily,
       fontSize: 13,
       fontWeight: FontWeight.w700,
     ),

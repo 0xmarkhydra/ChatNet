@@ -14,13 +14,15 @@ const maxStoryReferenceIDs = 50
 
 // Bound both the SQL work and the number of signed attachments per request.
 func parseStoryReferenceIDs(raw string) ([]int64, bool) {
-	parts := strings.Split(raw, ",")
-	if len(parts) > maxStoryReferenceIDs {
+	count := strings.Count(raw, ",") + 1
+	if count > maxStoryReferenceIDs {
 		return nil, false
 	}
-	ids := make([]int64, 0, len(parts))
-	seen := make(map[int64]bool, len(parts))
-	for _, part := range parts {
+	ids := make([]int64, 0, count)
+	seen := make(map[int64]bool, count)
+	for i := 0; i < count; i++ {
+		part, rest, _ := strings.Cut(raw, ",")
+		raw = rest
 		id, err := strconv.ParseInt(part, 10, 64)
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != part {
 			return nil, false

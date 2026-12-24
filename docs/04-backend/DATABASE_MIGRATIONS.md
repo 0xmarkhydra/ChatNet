@@ -1,11 +1,11 @@
 ---
 document_id: DB-MIG-001
 title: ChatNet Database Migration Process
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -19,11 +19,11 @@ Trình tự thực thi nằm trong Go, không sắp theo tên file. Các câu SQ
 
 backend/internal/database/migrate.go embeds schema.sql and a fixed list of SQL migration files at compile time. Migrate opens a PostgreSQL transaction, acquires a transaction-scoped advisory lock using the key chatnet:schema-migrations, executes the base schema and migration SQL in a defined order, then commits.
 
-A migration error aborts the operation. The database open path invokes Migrate during service initialization.
+A migration error aborts the operation. The database-backed service entrypoints invoke Migrate during initialization.
 
 ## 2. Embedded migration sequence
 
-At the source baseline `40c1f1b`, [Migrate](../../backend/internal/database/migrate.go) applies this sequence after `schema.sql`.
+At baseline 16071abb, [Migrate](../../backend/internal/database/migrate.go) executes 32 embedded migration files after [schema.sql](../../backend/internal/database/schema.sql), in this order.
 
 1. 001_conversation_categories.sql
 2. 002_default_conversation_categories.sql
@@ -45,8 +45,24 @@ At the source baseline `40c1f1b`, [Migrate](../../backend/internal/database/migr
 18. 013_e2ee_mls_relay.sql
 19. 014_e2ee_keypackage_attestation.sql
 20. 015_e2ee_pilot_consents.sql
+21. 016_text_stories.sql
+22. 017_feed_reposts.sql
+23. 018_comment_likes.sql
+24. 020_story_actions.sql
+25. 021_story_reactions.sql
+26. 022_story_views.sql
+27. 023_chat_timed_mute.sql
+28. 024_comment_attachments.sql
+29. 025_activity_notifications.sql
+30. 026_story_music.sql
+31. 027_feed_create_receipts.sql
+32. 028_travel_passport.sql
 
-Ba migration `016_text_stories.sql`, `017_feed_reposts.sql` và `018_comment_likes.sql` chỉ xuất hiện trong [commit đối chiếu mới hơn](../00-governance/BASELINE_AND_CHANGE_CONTROL.md#21-chênh-lệch-với-checkout-phát-triển), không thuộc trình tự 20 bước của baseline này.
+The legacy [backend/migrations](../../backend/migrations) directory is not consulted. Travel Passport lives in [028_travel_passport.sql](../../backend/internal/database/migrations/028_travel_passport.sql), embedded as travelPassportSQL and run after 027_feed_create_receipts.sql. The private Travel extension in open PR #493 is not part of this baseline.
+
+### Chat-only migration
+
+Chat calls [MigrateScheduledMessages](../../backend/internal/database/scheduled_messages.go) after the shared migration, before registering routes or launching the worker. It applies [019_scheduled_messages.sql](../../backend/internal/database/migrations/019_scheduled_messages.sql) in a separate transaction under the same advisory-lock key. It is not entry 19 of the shared sequence; [Chat startup](../../backend/cmd/chat/main.go) determines its position.
 
 ## 3. Ordering warning
 
@@ -76,3 +92,4 @@ These are documentation and process gaps; do not infer that the current migratio
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

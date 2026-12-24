@@ -1,3 +1,5 @@
+import 'public_post_location.dart';
+import 'features/feed/presentation/widgets/post_extras_view.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -577,11 +579,12 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                 ),
                 const SizedBox(height: SocoTokens.space1),
                 Text(
-                  post['content']?.toString() ?? '',
+                  postContentWithoutLocation(post),
                   maxLines: 8,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: sovo.text),
                 ),
+                PostExtrasView(content: post['content']),
                 for (final item in images)
                   Padding(
                     padding: const EdgeInsets.only(top: SocoTokens.space2),

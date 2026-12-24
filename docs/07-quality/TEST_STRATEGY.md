@@ -1,11 +1,11 @@
 ---
 document_id: QA-STRAT-001
 title: ChatNet Test Strategy
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: ISO/IEC/IEEE 29119-1:2022; 29119-2:2021; 29119-3:2021; 29119-4:2021
 ---
 
@@ -85,6 +85,11 @@ A screenshot proves only the captured visual state. It does not prove keyboard a
 
 Use PASS, FAIL, NOT RUN, BLOCKED or PARTIAL. Attach the tested SHA, environment, command and evidence. A previous run does not automatically apply to a later commit.
 
+## 8. Baseline risk-driven regression slice
+
+Cover persisted state and visibility on [Travel Passport](../../backend/cmd/feed/travel_privacy_integration_test.go), Story references across [chat](../../backend/cmd/chat/story_reply_test.go) and [feed](../../backend/cmd/feed/story_references_test.go), recovery after interrupted [Web mutations](../../frontend/src/features/profile/lib/travelRecovery.test.ts), and individual failure after optimistic [Flutter invitation actions](../../mobile/test/contacts_screen_parity_test.dart). Run these independently from store, hardware and external-provider acceptance.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

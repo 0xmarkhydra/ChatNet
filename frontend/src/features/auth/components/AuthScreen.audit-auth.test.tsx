@@ -53,6 +53,28 @@ afterEach(() => {
 })
 
 describe('auth screen edge cases', () => {
+  it('keeps invalid fields accessible and localized without submitting', async () => {
+    const load = vi.fn()
+    vi.stubGlobal('fetch', load)
+    const ui = await mount()
+    try {
+      const submit = ui.host.querySelector<HTMLButtonElement>('.auth-login-card button[type="submit"]')!
+      await act(async () => submit.click())
+      expect(ui.host.querySelector('#auth-email')?.getAttribute('aria-describedby')).toBe('auth-email-error')
+      expect(ui.host.querySelector('#auth-password')?.getAttribute('aria-invalid')).toBe('true')
+      expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Email là bắt buộc.')
+      await ui.fill('auth-email', 'invalid')
+      expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Nhập email hợp lệ.')
+      const select = ui.host.querySelector<HTMLSelectElement>('#auth-mobile-language')!
+      await act(async () => { select.value = 'en'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+      expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Enter a valid email address.')
+      expect(ui.host.querySelector('#auth-password-error')?.textContent).toBe('Password is required.')
+      await ui.fill('auth-email', 'qa@example.test')
+      expect(ui.host.querySelector('#auth-email-error')).toBeNull()
+      expect(load).not.toHaveBeenCalled()
+    } finally { await ui.close() }
+  })
+
   it('accepts neither an incomplete OTP nor a complete OTP after its expiry', async () => {
     vi.useFakeTimers()
     const load = vi.fn().mockResolvedValueOnce(json({ ...validOtp, expiresInSeconds: 1 }, 202))

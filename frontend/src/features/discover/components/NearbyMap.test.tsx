@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import NearbyMap from './NearbyMap'
 
+// The renderer and its worker are both outside this failure fallback harness.
+vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({ default: '/test-maplibre-worker.js' }))
 vi.mock('maplibre-gl', () => ({
   setWorkerUrl: vi.fn(),
   Map: class { constructor() { throw new Error('WebGL unavailable') } },

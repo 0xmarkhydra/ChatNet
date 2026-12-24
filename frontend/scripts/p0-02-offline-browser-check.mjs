@@ -126,10 +126,17 @@ try {
   })
 
   const openConversation = async targetPage => {
-    const row = targetPage.getByRole('navigation', { name: 'Thanh avatar và hội thoại' })
-      .getByRole('button', { name: `Mở tin nhắn ${conversation.name}`, exact: true })
+    const readyBy = Date.now() + 90_000
+    // Fresh tabs open Feed; a reload can already be at a Chat deep link.
+    if (!/^\/chat(?:\/|$)/.test(new URL(targetPage.url()).pathname)) {
+      await targetPage.getByRole('navigation', { name: 'Các khu vực' })
+        .getByRole('button', { name: 'Tin nhắn', exact: true }).click({ timeout: Math.max(1, readyBy - Date.now()) })
+    }
+    const rail = targetPage.getByRole('navigation', { name: /^(Thanh avatar và hội thoại|Cuộc trò chuyện)$/ })
+    const row = rail.getByRole('button', { name: `Mở Tin nhắn ${conversation.name}`, exact: true })
+      .or(rail.getByRole('button', { name: `Mở Cuộc trò chuyện ${conversation.name}`, exact: true }))
     // HTML commit does not mean Vite's module graph or the conversation list is ready.
-    await row.waitFor({ state: 'visible', timeout: 90_000 })
+    await row.waitFor({ state: 'visible', timeout: Math.max(1, readyBy - Date.now()) })
     await row.click({ timeout: 30_000 })
   }
 

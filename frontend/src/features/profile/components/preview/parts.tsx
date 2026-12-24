@@ -8,7 +8,7 @@ import JourneyAtlas from '../JourneyAtlas'
 const assets = import.meta.glob<string>('./images/*', { eager: true, query: '?url', import: 'default' })
 const landscapes = import.meta.glob<string>('/src/shared/assets/travel/*.webp', { eager: true, query: '?url', import: 'default' })
 export const date = (s: string) => s.split('-').reverse().join('/')
-export const card = 'rounded-[18px] border border-solid border-border-subtle bg-card shadow-ui-sm'
+export const card = 'rounded-preview-card border border-solid border-border-subtle bg-card shadow-ui-sm'
 export const field =
   'min-w-0 rounded-xl border border-solid border-border-subtle bg-muted px-3 py-2.5 text-foreground'
 export function Art({ pic, className }: { pic: string; className: string }) {
@@ -135,10 +135,10 @@ export function RouteCard({
       className={cn(
         card,
         'grid min-w-0 cursor-pointer overflow-hidden p-0 text-start text-foreground hover:border-primary/40',
-        index % 2 ? '@min-[680px]:grid-cols-[57%_43%]' : '@min-[680px]:grid-cols-[43%_57%]',
+        index % 2 ? '@preview-split:grid-cols-[57%_43%]' : '@preview-split:grid-cols-[43%_57%]',
       )}
     >
-      <div className={cn('relative min-h-48', index % 2 && '@min-[680px]:order-last')}>
+      <div className={cn('relative min-h-48', index % 2 && '@preview-split:order-last')}>
         <Art pic={item.pic} className="absolute inset-0 size-full object-cover" />
         <span className="absolute bottom-4 start-4 flex items-center gap-2 rounded-xl bg-black/55 px-3 py-2 text-sm text-white">
           <CalendarDays size={16} />
@@ -176,7 +176,7 @@ export function RouteCard({
           </svg>
           {stops.map((s, i) => (
             <span key={i} className={cn('relative grid justify-items-center gap-2 text-center', i % 2 && 'mt-12')}>
-              <span className="size-4 rounded-full border-[3px] border-solid border-current bg-card shadow-ui-sm" />
+              <span className="size-4 rounded-full border-3 border-solid border-current bg-card shadow-ui-sm" />
               <small className="line-clamp-2 text-xs text-foreground">{s}</small>
             </span>
           ))}

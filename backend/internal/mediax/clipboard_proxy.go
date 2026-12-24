@@ -15,7 +15,7 @@ import (
 const maxClipboardImageBytes int64 = 20 * 1024 * 1024
 
 var (
-	copyImagePath = regexp.MustCompile(`^/(?:[^/]+/)?chatnet/chat/[0-9]+/[0-9]{4}/[0-9]{2}/[a-fA-F0-9]{32}\.(?:png|jpg|jpeg|webp|gif|heic|heif)$`)
+	copyImagePath      = regexp.MustCompile(`^/(?:[^/]+/)?chatnet/chat/[0-9]+/[0-9]{4}/[0-9]{2}/[a-fA-F0-9]{32}\.(?:png|jpg|jpeg|webp|gif|heic|heif)$`)
 	copyImageSignature = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
 )
 

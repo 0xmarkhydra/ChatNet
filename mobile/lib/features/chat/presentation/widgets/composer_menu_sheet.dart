@@ -9,17 +9,21 @@ import '../../../../localization.dart';
 Future<String?> showComposerMenuSheet(
   BuildContext context, {
   required bool group,
+  bool cards = false,
 }) => showModalBottomSheet<String>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (context) => _ComposerMenu(group: group),
+  builder: (context) => _ComposerMenu(group: group, cards: cards),
 );
 
 class _ComposerMenu extends StatelessWidget {
-  const _ComposerMenu({required this.group});
+  const _ComposerMenu({required this.group, required this.cards});
   final bool group;
+
+  /// Positions and trips go to the general channel only.
+  final bool cards;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +31,10 @@ class _ComposerMenu extends StatelessWidget {
       ('media', 'media', LucideIcons.image, const Color(0xFF2563EB)),
       ('file', 'file', LucideIcons.fileText, const Color(0xFF0F766E)),
       ('voice', 'voice', LucideIcons.mic, const Color(0xFF6D4AEF)),
+      if (cards) ...[
+        ('location', 'location', LucideIcons.mapPin, const Color(0xFFBE185D)),
+        ('trip', 'trip', LucideIcons.map, const Color(0xFF0F766E)),
+      ],
       ('contact', 'contact', LucideIcons.contact, const Color(0xFF4338CA)),
       if (group) ...[
         (
