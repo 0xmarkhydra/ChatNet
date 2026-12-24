@@ -28,25 +28,78 @@ func (s *server) registerDataExports(mux *http.ServeMux) {
 	}
 	mux.Handle("POST /api/auth/data-exports", wrap(s.requestDataExport))
 	mux.Handle("GET /api/auth/data-exports/{id}", wrap(s.getDataExport))
-	mux.Handle("GET /api/auth/data-exports/{id}/download", wrap(s.downloadDataExport))
+	mux.Handle("POST /api/auth/data-exports/{id}/download", wrap(s.downloadDataExport))
+}
+
+// Claims allowed per export before it is reported as failed.
+const dataExportAttempts = 3
+
+// Files that would grow an archive past this size are listed as too_large and
+// left out. Chunks are stored in PostgreSQL. A variable so tests can lower it.
+var dataExportMaxBytes int64 = 256 << 20
+
+type dataExportProof struct {
+	Password      string `json:"password"`
+	TwoFactorCode string `json:"twoFactorCode"`
+}
+
+func (s *server) decodeDataExportProof(w http.ResponseWriter, r *http.Request, userID int64) (dataExportProof, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	var req dataExportProof
+	if !decodeAuthBody(w, r, &req) {
+		return req, false
+	}
+	if len(req.Password) < 1 || len(req.Password) > 72 {
+		httpx.Error(w, 400, "password required")
+		return req, false
+	}
+	return req, s.allow(w, r, "data-export-account", strconv.FormatInt(userID, 10), 10, 10*time.Minute) &&
+		s.allow(w, r, "data-export-ip", clientIP(r, s.trustedProxies), 40, 10*time.Minute)
+}
+
+// checkDataExportPassword locks the account row, so one account's requests run in turn.
+func checkDataExportPassword(w http.ResponseWriter, r *http.Request, tx pgx.Tx, claims *authx.Claims, password string) bool {
+	_, hash, err := lockTwoFactorUser(r.Context(), tx, claims.UserID)
+	if err != nil {
+		httpx.Error(w, 503, "export unavailable")
+		return false
+	}
+	active, err := authx.SessionActive(r.Context(), tx, claims)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify session")
+		return false
+	}
+	if !active || !hasPassword(hash) || bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		httpx.Error(w, 401, "incorrect verification")
+		return false
+	}
+	return true
+}
+
+func (s *server) checkDataExportTwoFactor(w http.ResponseWriter, r *http.Request, tx pgx.Tx, userID int64, code string) bool {
+	f, err := readTwoFactor(r.Context(), tx, userID)
+	if err != nil {
+		httpx.Error(w, 503, "export unavailable")
+		return false
+	}
+	if !f.enabled {
+		return true
+	}
+	if !s.allow(w, r, "2fa-account", strconv.FormatInt(userID, 10), 10, 10*time.Minute) {
+		return false
+	}
+	if err = s.consumeTwoFactorCode(r.Context(), tx, userID, f, strings.TrimSpace(code)); err != nil {
+		twoFactorCodeError(w, err)
+		return false
+	}
+	return true
 }
 
 func (s *server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	ctx := r.Context()
-	w.Header().Set("Cache-Control", "no-store")
-	var req struct {
-		Password      string `json:"password"`
-		TwoFactorCode string `json:"twoFactorCode"`
-	}
-	if !decodeAuthBody(w, r, &req) {
-		return
-	}
-	if len(req.Password) < 1 || len(req.Password) > 72 {
-		httpx.Error(w, 400, "password required")
-		return
-	}
-	if !s.allow(w, r, "data-export-account", strconv.FormatInt(claims.UserID, 10), 10, 10*time.Minute) || !s.allow(w, r, "data-export-ip", clientIP(r, s.trustedProxies), 40, 10*time.Minute) {
+	req, ok := s.decodeDataExportProof(w, r, claims.UserID)
+	if !ok {
 		return
 	}
 	tx, err := s.db.Begin(ctx)
@@ -55,22 +108,11 @@ func (s *server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	u, hash, err := lockTwoFactorUser(ctx, tx, claims.UserID)
-	if err != nil {
-		httpx.Error(w, 503, "export unavailable")
-		return
-	}
-	active, err := authx.SessionActive(ctx, tx, claims)
-	if err != nil {
-		httpx.Error(w, 503, "cannot verify session")
-		return
-	}
-	if !active || !hasPassword(hash) || bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) != nil {
-		httpx.Error(w, 401, "incorrect verification")
+	if !checkDataExportPassword(w, r, tx, claims, req.Password) {
 		return
 	}
 	var recent bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM account_data_exports WHERE user_id=$1 AND created_at>NOW()-INTERVAL '24 hours')", u.ID).Scan(&recent); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM account_data_exports WHERE user_id=$1 AND created_at>NOW()-INTERVAL '24 hours')", claims.UserID).Scan(&recent); err != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
@@ -78,22 +120,15 @@ func (s *server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 429, "one export per 24 hours")
 		return
 	}
-	f, err := readTwoFactor(ctx, tx, u.ID)
-	if err != nil {
-		httpx.Error(w, 503, "export unavailable")
+	if !s.checkDataExportTwoFactor(w, r, tx, claims.UserID, req.TwoFactorCode) {
 		return
 	}
-	if f.enabled {
-		if !s.allow(w, r, "2fa-account", strconv.FormatInt(u.ID, 10), 10, 10*time.Minute) {
-			return
-		}
-		if err = s.consumeTwoFactorCode(ctx, tx, u.ID, f, strings.TrimSpace(req.TwoFactorCode)); err != nil {
-			twoFactorCodeError(w, err)
-			return
-		}
-	}
 	var id int64
-	if err = tx.QueryRow(ctx, "INSERT INTO account_data_exports(user_id) VALUES($1) RETURNING id", u.ID).Scan(&id); err != nil || tx.Commit(ctx) != nil {
+	err = tx.QueryRow(ctx, "INSERT INTO account_data_exports(user_id) VALUES($1) RETURNING id", claims.UserID).Scan(&id)
+	if err == nil {
+		err = recordSecurityAction(ctx, tx, claims.UserID, "data_export_requested", s.requestSecurityInfo(r))
+	}
+	if err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
@@ -121,15 +156,15 @@ func (s *server) exportOwner(w http.ResponseWriter, r *http.Request) (int64, int
 }
 func (s *server) getDataExport(w http.ResponseWriter, r *http.Request) {
 	id, user, ok := s.exportOwner(w, r)
-	if !ok {
+	if !ok || !s.allow(w, r, "data-export-status", strconv.FormatInt(user, 10), 120, 10*time.Minute) {
 		return
 	}
 	var status string
-	var expires, until *time.Time
+	var expires *time.Time
 	var size int64
-	err := s.db.QueryRow(r.Context(), `UPDATE account_data_exports
- SET download_until=CASE WHEN status='ready' AND expires_at>NOW() THEN LEAST(expires_at,NOW()+INTERVAL '5 minutes') ELSE NULL END
- WHERE id=$1 AND user_id=$2 RETURNING CASE WHEN expires_at<=NOW() THEN 'expired' ELSE status END,expires_at,download_until,size_bytes`, id, user).Scan(&status, &expires, &until, &size)
+	err := s.db.QueryRow(r.Context(), `SELECT CASE WHEN expires_at<=NOW() THEN 'expired'
+ WHEN status='queued' AND attempts>=$3 AND available_at<=NOW() THEN 'failed' ELSE status END,expires_at,size_bytes
+ FROM account_data_exports WHERE id=$1 AND user_id=$2`, id, user, dataExportAttempts).Scan(&status, &expires, &size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "export not found")
 		return
@@ -141,26 +176,36 @@ func (s *server) getDataExport(w http.ResponseWriter, r *http.Request) {
 	result := map[string]any{"id": id, "status": status}
 	if status == "ready" {
 		result["expiresAt"] = expires
-		result["downloadUntil"] = until
 		result["sizeBytes"] = size
 		result["downloadUrl"] = fmt.Sprintf("/api/auth/data-exports/%d/download", id)
 	}
 	httpx.JSON(w, 200, result)
 }
+
+// A session alone must not be enough to take the whole archive, so every
+// download repeats the password and two-factor check of the request.
 func (s *server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 	id, user, ok := s.exportOwner(w, r)
 	if !ok {
 		return
 	}
+	claims, _ := authx.ClaimsFromContext(r.Context())
 	ctx := r.Context()
-	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	req, ok := s.decodeDataExportProof(w, r, user)
+	if !ok {
+		return
+	}
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
 	defer tx.Rollback(ctx)
+	if !checkDataExportPassword(w, r, tx, claims, req.Password) {
+		return
+	}
 	var size int64
-	err = tx.QueryRow(ctx, "SELECT size_bytes FROM account_data_exports WHERE id=$1 AND user_id=$2 AND status='ready' AND expires_at>NOW() AND download_until>NOW()", id, user).Scan(&size)
+	err = tx.QueryRow(ctx, "SELECT size_bytes FROM account_data_exports WHERE id=$1 AND user_id=$2 AND status='ready' AND expires_at>NOW()", id, user).Scan(&size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "export not available")
 		return
@@ -169,25 +214,28 @@ func (s *server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
-	rows, err := tx.Query(ctx, "SELECT content FROM account_data_export_chunks WHERE export_id=$1 ORDER BY part", id)
-	if err != nil {
+	if !s.checkDataExportTwoFactor(w, r, tx, user, req.TwoFactorCode) {
+		return
+	}
+	if err = recordSecurityAction(ctx, tx, user, "data_export_downloaded", s.requestSecurityInfo(r)); err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
-	defer rows.Close()
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename=chatnet-data.zip")
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(200)
-	for rows.Next() {
+	// One short query per chunk: a slow client must not hold a pooled connection.
+	for part, sent := 0, int64(0); sent < size; part++ {
 		var b []byte
-		if rows.Scan(&b) != nil {
+		if err = s.db.QueryRow(ctx, "SELECT content FROM account_data_export_chunks WHERE export_id=$1 AND part=$2", id, part).Scan(&b); err != nil {
 			return
 		}
 		if _, err = w.Write(b); err != nil {
 			return
 		}
+		sent += int64(len(b))
 	}
 }
 
@@ -316,13 +364,13 @@ func writeExportJSON(ctx context.Context, tx pgx.Tx, z *zip.Writer, name, query 
 	_, err = io.WriteString(f, "]")
 	return err
 }
-func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *objectstore.Client, user int64) error {
+func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *objectstore.Client, user int64, written *int64) error {
 	rows, err := tx.Query(ctx, exportMediaQuery, user)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	missing := map[string]bool{}
+	omitted := map[string]string{}
 	index := 0
 	for rows.Next() {
 		var ref, scope, name string
@@ -337,11 +385,17 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		}
 		response, err := store.Open(ctx, ref, "")
 		if errors.Is(err, objectstore.ErrObjectNotFound) {
-			missing[ref] = true
+			omitted[ref] = "missing"
 			continue
 		}
 		if err != nil {
 			return errors.New("export media unavailable")
+		}
+		// An unknown length (-1) cannot be checked against the limit.
+		if response.ContentLength < 0 || *written+response.ContentLength > dataExportMaxBytes {
+			response.Body.Close()
+			omitted[ref] = "too_large"
+			continue
 		}
 		index++
 		// Fixed names avoid untrusted path traversal; no ref or signed URL is exposed.
@@ -392,8 +446,8 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		}
 		first = false
 		entry := map[string]string{"name": name, "scope": scope}
-		if missing[ref] {
-			entry["status"] = "missing"
+		if status := omitted[ref]; status != "" {
+			entry["status"] = status
 		} else {
 			index++
 			entry["path"] = fmt.Sprintf("files/%08d", index)
@@ -413,66 +467,96 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 	return err
 }
 
-// A row lock plus one atomic write transaction keeps partial archives private
-// and automatically rolls back on worker crash. A separate read-only snapshot
-// streams rows without buffering the full archive or blocking inserts on its cursor.
+// The claim commits before the archive is built, so no row lock is held while
+// media streams. A failed or crashed run waits for available_at, and rows with
+// fewer attempts go first, so one bad export cannot hold up the others.
 func (s *server) processOneDataExport(ctx context.Context, store *objectstore.Client) (bool, error) {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback(ctx)
 	var id, user int64
-	err = tx.QueryRow(ctx, "SELECT id,user_id FROM account_data_exports WHERE status='queued' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1").Scan(&id, &user)
+	var attempt int
+	// The ten-minute lease outlasts the worker's five-minute timeout.
+	err := s.db.QueryRow(ctx, `UPDATE account_data_exports SET attempts=attempts+1,available_at=NOW()+INTERVAL '10 minutes'
+ WHERE id=(SELECT id FROM account_data_exports WHERE status='queued' AND attempts<$1 AND available_at<=NOW()
+ ORDER BY attempts,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,user_id,attempts`, dataExportAttempts).Scan(&id, &user, &attempt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
+	if err = s.buildDataExport(ctx, store, id, user, attempt); err == nil {
+		return true, nil
+	}
+	// The run may have failed because ctx expired; the backoff must still be saved.
+	retry, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, retryErr := s.db.Exec(retry, `UPDATE account_data_exports
+ SET available_at=NOW()+CASE WHEN attempts<$3 THEN attempts*INTERVAL '10 minutes' ELSE INTERVAL '0' END
+ WHERE id=$1 AND status='queued' AND attempts=$2`, id, attempt, dataExportAttempts)
+	return false, errors.Join(err, retryErr)
+}
+
+// One write transaction keeps partial archives private. A separate read-only
+// snapshot streams rows without buffering the full archive.
+func (s *server) buildDataExport(ctx context.Context, store *objectstore.Client, id, user int64, attempt int) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 	snapshot, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer snapshot.Rollback(ctx)
 	w := &exportChunkWriter{ctx: ctx, tx: tx, id: id, buf: make([]byte, 0, 65536)}
 	z := zip.NewWriter(w)
 	for _, q := range exportJSONQueries {
 		if err = writeExportJSON(ctx, snapshot, z, q.name, q.query, user); err != nil {
-			return false, err
+			return err
 		}
 	}
-	if err = writeExportMedia(ctx, snapshot, z, store, user); err != nil {
-		return false, err
+	if err = writeExportMedia(ctx, snapshot, z, store, user, &w.size); err != nil {
+		return err
 	}
 	if err = z.Close(); err != nil {
-		return false, err
+		return err
 	}
 	if err = w.flush(); err != nil {
-		return false, err
+		return err
 	}
 	if err = snapshot.Commit(ctx); err != nil {
-		return false, err
+		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE account_data_exports SET status='ready',size_bytes=$2,expires_at=NOW()+INTERVAL '7 days' WHERE id=$1", id, w.size); err != nil {
-		return false, err
-	}
-	return true, tx.Commit(ctx)
-}
-func (s *server) expireDataExports(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `WITH expired AS (UPDATE account_data_exports SET status='expired',download_until=NULL,size_bytes=0 WHERE status='ready' AND expires_at<=NOW() RETURNING id)
- DELETE FROM account_data_export_chunks WHERE export_id IN (SELECT id FROM expired)`)
-	return err
-}
-func (s *server) notifyDataExport(ctx context.Context, client *mailer.Client) error {
-	tx, err := s.db.Begin(ctx)
+	// The attempt number rejects a run whose lease was taken over by another worker.
+	tag, err := tx.Exec(ctx, "UPDATE account_data_exports SET status='ready',size_bytes=$2,expires_at=NOW()+INTERVAL '7 days',attempts=0,available_at=NOW() WHERE id=$1 AND status='queued' AND attempts=$3", id, w.size, attempt)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	if tag.RowsAffected() != 1 {
+		return errors.New("export claim lost")
+	}
+	// Keep one stored archive per account.
+	if _, err = tx.Exec(ctx, `WITH replaced AS (UPDATE account_data_exports SET status='expired',size_bytes=0 WHERE user_id=$1 AND id<$2 AND status='ready' RETURNING id)
+ DELETE FROM account_data_export_chunks WHERE export_id IN (SELECT id FROM replaced)`, user, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+func (s *server) expireDataExports(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `WITH expired AS (UPDATE account_data_exports SET status='expired',size_bytes=0 WHERE status='ready' AND expires_at<=NOW() RETURNING id)
+ DELETE FROM account_data_export_chunks WHERE export_id IN (SELECT id FROM expired)`)
+	return err
+}
+
+// Like the queue, the claim commits before the send and a failed email backs
+// off behind the others. It is retried until the archive expires.
+func (s *server) notifyDataExport(ctx context.Context, client *mailer.Client) error {
 	var id int64
 	var email string
-	err = tx.QueryRow(ctx, `SELECT e.id,u.email FROM account_data_exports e JOIN users u ON u.id=e.user_id WHERE e.status='ready' AND e.expires_at>NOW() AND e.notified_at IS NULL ORDER BY e.id FOR UPDATE OF e SKIP LOCKED LIMIT 1`).Scan(&id, &email)
+	err := s.db.QueryRow(ctx, `UPDATE account_data_exports e SET attempts=e.attempts+1,available_at=NOW()+(e.attempts+1)*INTERVAL '10 minutes'
+ FROM users u WHERE u.id=e.user_id AND e.id=(SELECT id FROM account_data_exports
+ WHERE status='ready' AND expires_at>NOW() AND notified_at IS NULL AND available_at<=NOW()
+ ORDER BY attempts,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING e.id,u.email`).Scan(&id, &email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -482,10 +566,8 @@ func (s *server) notifyDataExport(ctx context.Context, client *mailer.Client) er
 	if err = client.Send(ctx, mailer.Message{To: email, Subject: "Your ChatNet data export is ready", Text: "Sign in to ChatNet to download your export. It expires after 7 days."}, fmt.Sprintf("account-export-%d", id)); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE account_data_exports SET notified_at=NOW() WHERE id=$1", id); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err = s.db.Exec(ctx, "UPDATE account_data_exports SET notified_at=NOW() WHERE id=$1", id)
+	return err
 }
 
 func (s *server) runDataExportWorker(ctx context.Context, store *objectstore.Client, client *mailer.Client) {

@@ -290,6 +290,7 @@ func TestAccountDataExportIntegration(t *testing.T) {
 			return
 		}
 		fileCalls++
+		w.Header().Set("Content-Length", fmt.Sprint(len(file)))
 		w.Write(file)
 	}))
 	defer object.Close()
@@ -328,7 +329,7 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	path := fmt.Sprintf("%s/%d", base, created.ID)
 	call(0, "POST", base, req, 429)
 	call(1, "GET", path, "", 404)
-	call(1, "GET", path+"/download", "", 404)
+	call(1, "POST", path+"/download", fmt.Sprintf(`{"password":%q}`, pw), 404)
 	// Aborted archive must roll back all chunks; the original queue item remains.
 	if worked, e := s.processOneDataExport(ctx, nil); e == nil || worked {
 		t.Fatal("expected storage failure")
@@ -338,6 +339,7 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT e.status,(SELECT count(*) FROM account_data_export_chunks WHERE export_id=e.id) FROM account_data_exports e WHERE id=$1", created.ID).Scan(&status, &n); err != nil || status != "queued" || n != 0 {
 		t.Fatal(status, n, err)
 	}
+	exec("UPDATE account_data_exports SET available_at=NOW() WHERE id=$1", created.ID)
 	if worked, e := s.processOneDataExport(ctx, store); e != nil || !worked {
 		t.Fatal("restart", worked, e)
 	}
@@ -347,11 +349,25 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM account_data_export_chunks WHERE export_id=$1", created.ID).Scan(&n); err != nil || n < 3 {
 		t.Fatal("archive not chunked", n, err)
 	}
-	call(0, "GET", path+"/download", "", 404)
-	if !strings.Contains(call(0, "GET", path, "", 200).Body.String(), "downloadUntil") {
-		t.Fatal("download lease not provided")
+	// The session alone, or with only one of the two proofs, cannot download.
+	download := path + "/download"
+	call(0, "GET", download, "", 405)
+	call(0, "POST", download, "{}", 400)
+	call(0, "POST", download, `{"password":"wrong"}`, 401)
+	call(0, "POST", download, fmt.Sprintf(`{"password":%q}`, pw), 401)
+	// The code spent on the request cannot be reused for the download.
+	call(0, "POST", download, req, 401)
+	proof := func() string {
+		t.Helper()
+		exec("UPDATE user_two_factor SET last_totp_step=0 WHERE user_id=$1", ids[0])
+		return fmt.Sprintf(`{"password":%q,"twoFactorCode":%q}`, pw, totpCode(plain, time.Now().Unix()/30, 6))
 	}
-	raw := call(0, "GET", path+"/download", "", 200).Body.Bytes()
+	raw := call(0, "POST", download, proof(), 200).Body.Bytes()
+	// Only accepted requests and downloads reach the owner's security history.
+	var requested, downloaded int
+	if err = db.QueryRow(ctx, "SELECT count(*) FILTER(WHERE kind='data_export_requested'),count(*) FILTER(WHERE kind='data_export_downloaded') FROM account_security_events WHERE user_id=ANY($1::bigint[])", ids[:]).Scan(&requested, &downloaded); err != nil || requested != 1 || downloaded != 1 {
+		t.Fatal("security history", requested, downloaded, err)
+	}
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)
@@ -419,12 +435,8 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	if sent != 1 {
 		t.Fatal("duplicate notice", sent)
 	}
-	exec("UPDATE account_data_exports SET download_until=NOW()-INTERVAL '1 second' WHERE id=$1", created.ID)
-	call(0, "GET", path+"/download", "", 404)
-	call(0, "GET", path, "", 200)
-	call(0, "GET", path+"/download", "", 200)
 	exec("UPDATE account_data_exports SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", created.ID)
-	call(0, "GET", path+"/download", "", 404)
+	call(0, "POST", download, proof(), 404)
 	if !strings.Contains(call(0, "GET", path, "", 200).Body.String(), "expired") {
 		t.Fatal("expired status")
 	}

@@ -46,7 +46,29 @@ void main() {
         'east_asia',
         'ten_countries',
       ],
-      'currentTrip': {'title': 'Tokyo — Kamakura 2026', 'destination': 'Tokyo'},
+      'currentTrip': {
+        'title': 'Tokyo — Kamakura 2026',
+        'destination': 'Tokyo',
+        // Stops for the passport stamps: two behind, one today, two ahead.
+        'stages': [
+          for (final (offset, place) in [
+            (-3, 'Narita'),
+            (-1, 'Shibuya'),
+            (0, 'Tokyo'),
+            (1, 'Kamakura'),
+            (2, 'Enoshima'),
+          ])
+            {
+              'id': place,
+              'placeName': place,
+              'day': DateTime.now()
+                  .toUtc()
+                  .add(Duration(days: offset))
+                  .toIso8601String()
+                  .substring(0, 10),
+            },
+        ],
+      },
     },
   });
   api.preferences['autoTranslate'] = false;

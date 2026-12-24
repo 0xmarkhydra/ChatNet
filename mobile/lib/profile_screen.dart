@@ -713,7 +713,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     if (MediaQuery.sizeOf(context).width <= 760) {
       return Material(
-        color: _settingsUseOled(context) ? SocoDarkColors.canvas : socoCanvas,
+        color: context.sovo.bg,
         child: MobileSubtabBar(
           key: const ValueKey('profile-tabs'),
           labels: [for (final tab in tabs) tr(context, tab.$2)],
@@ -724,7 +724,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     }
     return Material(
-      color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+      color: _settingsUseOled(context) ? context.sovo.bg : Colors.white,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(
@@ -744,14 +744,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             minimumSize: const Size(0, 44),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             backgroundColor: _profileTab == tab.$1
-                                ? (_settingsUseOled(context)
-                                      ? SocoDarkColors.surfaceSoft
-                                      : socoSoftBlue)
+                                ? context.sovo.surface2
                                 : Colors.transparent,
                             foregroundColor: _profileTab == tab.$1
-                                ? (_settingsUseOled(context)
-                                      ? SocoDarkColors.accentText
-                                      : socoBlue)
+                                ? context.sovo.accent
                                 : _settingsInk(context),
                             shape: const StadiumBorder(),
                             textStyle: const TextStyle(
@@ -812,9 +808,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .map((friend) => friend.toJson())
         .toList();
     if (section == 'overview') {
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      final solidBar = dark ? SocoDarkColors.surface : Colors.white;
-      final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
+      final solidBar = context.sovo.surface;
+      final solidIcon = context.sovo.text;
       final compact = MediaQuery.sizeOf(context).width <= 760;
       final barHeight = compact ? MobilePageHeader.height : 48.0;
       final actions = <Widget>[
@@ -851,7 +846,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final city = profile?['city']?.toString() ?? '';
       final friendCount = profile?['friendCount'];
       return ColoredBox(
-        color: dark ? SocoDarkColors.canvas : socoCanvas,
+        color: context.sovo.bg,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
@@ -1499,7 +1494,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-travel'),
           icon: LucideIcons.compass,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'profile.travelJourney'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -1573,7 +1568,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-saved'),
           icon: LucideIcons.bookmark,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'settings.saved'),
           onTap: () => _changeSection('saved'),
         ),
@@ -1618,7 +1613,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match(tr(context, 'profile.appLanguage')))
         _settingRow(
           icon: LucideIcons.globe,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'profile.appLanguage'),
           trailing: _valueTrailing(
             languageName(preferences['appLocale']?.toString()),
@@ -2029,7 +2024,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 44),
                       backgroundColor: Colors.white.withValues(alpha: .92),
-                      foregroundColor: socoNavy,
+                      foregroundColor: SovoColors.light.text,
                     ),
                   ),
                 ),
