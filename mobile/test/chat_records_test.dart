@@ -195,7 +195,8 @@ void main() {
 
     test('moves the notes of this device once, oldest first', () async {
       final api = _Api();
-      final long = 'a' * 4001;
+      // Three-byte characters without a space, then words.
+      final long = '${'あ' * 1500} ${'word ' * 1000}end';
       final key = 'sovo.saved.${api.user['id']}';
       FlutterSecureStorage.setMockInitialValues({
         key: jsonEncode(['new', long, 'old']),
@@ -205,9 +206,25 @@ void main() {
       final items = objects(
         api.bodies['POST /api/conversations/saved/import']!['items'],
       );
-      expect([for (final item in items) item['text']], ['old', 'new']);
-      // The server refuses notes over 4000 bytes, so this one stays.
-      expect(jsonDecode((await api.storage.read(key: key))!), [long]);
+      final texts = [for (final item in items) '${item['text']}'];
+      expect(texts.first, 'old');
+      expect(texts.last, 'new');
+      // The server refuses notes over 4000 bytes, so the long one is split.
+      final parts = texts.sublist(1, texts.length - 1).reversed.toList();
+      expect(parts.length, greaterThan(1));
+      for (final (index, part) in parts.indexed) {
+        expect(part, startsWith('(${index + 1}/${parts.length}) '));
+        expect(utf8.encode(part).length, lessThanOrEqualTo(4000));
+      }
+      String plain(String text) => text.replaceAll(RegExp(r'\s'), '');
+      expect(
+        plain(
+          parts.map((part) => part.substring(part.indexOf(' ') + 1)).join(),
+        ),
+        plain(long),
+      );
+      expect({for (final item in items) item['id']}.length, items.length);
+      expect(await api.storage.read(key: key), isNull);
     });
 
     test('keeps the notes on the device when the server fails', () async {

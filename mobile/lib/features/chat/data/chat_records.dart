@@ -132,39 +132,63 @@ class ChatRecords {
   }
 
   /// Moves notes that older versions kept only on this device to the server.
-  /// Notes the server cannot take (too long) stay on the device.
+  /// The server takes 4000 bytes per note, so a longer one arrives in numbered
+  /// parts, the first part on top of the list.
   Future<void> importDeviceNotes() async {
     if (api.isDemo) return;
     final key = 'sovo.saved.${api.user['id']}';
     final raw = await api.storage.read(key: key);
     if (raw == null) return;
     final notes = List<String>.from(jsonDecode(raw) as List);
-    final kept = <String>[], sent = <Json>[];
+    final sent = <Json>[];
     // The newest note is first on the device, so send them from the end.
     for (final (index, note) in notes.reversed.indexed) {
       final text = note.trim();
       if (text.isEmpty) continue;
-      if (utf8.encode(text).length > 4000) {
-        kept.insert(0, note);
-      } else {
+      final parts = _noteParts(text);
+      for (var part = parts.length; part > 0; part--) {
         // The server skips an id it already has, so a retry adds no copies.
+        final id = 'device-$index-${_digest(text)}';
         sent.add({
-          'id': 'device-$index-${_digest(text)}',
-          'text': text,
+          'id': parts.length == 1 ? id : '$id-$part',
+          'text': parts.length == 1
+              ? text
+              : '($part/${parts.length}) ${parts[part - 1]}',
           'kind': 'note',
         });
       }
     }
-    for (var start = 0; start < sent.length; start += 100) {
+    // A request may hold 512 KB, and escaping can double the size of a note.
+    for (var start = 0; start < sent.length; start += 50) {
       await api.request('POST', '$_rooms/saved/import', {
-        'items': sent.skip(start).take(100).toList(),
+        'items': sent.skip(start).take(50).toList(),
       });
     }
-    if (kept.isEmpty) {
-      await api.storage.delete(key: key);
-    } else {
-      await api.storage.write(key: key, value: jsonEncode(kept));
+    await api.storage.delete(key: key);
+  }
+
+  /// Splits at a space where possible, and never inside a character.
+  static List<String> _noteParts(String text) {
+    if (utf8.encode(text).length <= 4000) return [text];
+    // Leaves room for the part number.
+    const limit = 3950;
+    final parts = <String>[], runes = text.runes.toList();
+    var start = 0;
+    while (start < runes.length) {
+      var end = start, size = 0, space = start;
+      while (end < runes.length) {
+        final char = String.fromCharCode(runes[end]);
+        size += utf8.encode(char).length;
+        if (size > limit) break;
+        end++;
+        if (char.trim().isEmpty) space = end;
+      }
+      if (end < runes.length && space > start) end = space;
+      final part = String.fromCharCodes(runes, start, end).trim();
+      if (part.isNotEmpty) parts.add(part);
+      start = end;
     }
+    return parts;
   }
 
   static String _digest(String text) => utf8
