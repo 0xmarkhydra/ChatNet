@@ -62,6 +62,17 @@ describe('journey journal and annual summary', () => {
       expect([...host.querySelectorAll('button')].some(b => b.textContent === createUiTranslator('en')('common.edit'))).toBe(false)
     } finally { await act(async () => root.unmount()); host.remove() }
   })
+  it('explains an annual recap with no data instead of an empty cover', () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const t = createUiTranslator('en')
+    act(() => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}>
+      <JourneyHighlights annual annualData={{ status: 'ready', years: [], retry() {} }} passport={passport} posts={[]} more={false} busy={false} error="" onOpen={()=>{}} onRetry={()=>{}} onMore={()=>{}} go={()=>{}}/>
+    </UiLocaleContext.Provider>))
+    expect(host.textContent).toContain(t('profile.travelEmpty'))
+    expect(host.textContent).not.toContain(t('profile.yearReplay'))
+    act(() => root.unmount())
+  })
   it.each(['vi', 'en', 'zh', 'ja', 'ko'])('uses authoritative annual counts and switches year in %s', locale => {
     const host = document.createElement('div')
     document.body.append(host)
@@ -74,8 +85,8 @@ describe('journey journal and annual summary', () => {
       </UiLocaleContext.Provider>))
       const checkins = () => [...host.querySelectorAll('strong')].find(el => el.nextElementSibling?.textContent === t('profile.travelCheckIn'))
       expect(checkins()?.textContent).toBe('27')
-      const select = host.querySelector('select')!
-      act(() => { select.value = '2025'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+      const older = [...host.querySelectorAll('button')].find(b => b.textContent === '2025')!
+      act(() => older.click())
       expect(checkins()?.textContent).toBe('13')
       const share = [...host.querySelectorAll('button')].find(b => b.textContent === t('profile.previewShare'))
       expect(share).toBeDefined()

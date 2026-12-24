@@ -1,9 +1,9 @@
 import JourneySlide from './JourneySlide'
-import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronRight, NotebookPen, Pencil, SquarePen, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, Fragment } from 'react'
+import { ChevronRight, LockKeyhole, Pencil, SquarePen, Trash2, ChevronLeft, Globe2 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
-import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiDate, formatUiNumber } from '@/shared/i18n/locale'
 import { TravelRequestError } from '../api/travelPassport'
 import type { ProfileRequest } from '../api/profile'
 import {
@@ -26,7 +26,6 @@ import hills from '@/shared/assets/travel/p4.webp'
 import lanterns from '@/shared/assets/travel/street.webp'
 import lake from '@/shared/assets/travel/p0.webp'
 import bay from '@/shared/assets/travel/p1.webp'
-import bike from '@/shared/assets/travel/bike.webp'
 
 type Draft = JournalNote & { title?: string; place?: string }
 
@@ -54,29 +53,9 @@ function illustration(entry: Draft) {
   const covers = [sunrise, lanterns, lake, hills, bay]
   return covers[entry.id.charCodeAt(0) % covers.length] ?? hills
 }
-function JournalPhoto({ src, compact = false }: { src: string; compact?: boolean }) {
-  return (
-    <div aria-hidden="true" className={compact ? 'relative my-2' : 'relative my-6'}>
-      <img
-        alt=""
-        src={src}
-        className={
-          'block w-full -rotate-1 border-7 border-solid border-white object-cover shadow-md ' +
-          (compact ? 'h-40' : 'aspect-[2.15]')
-        }
-      />
-      <span className="absolute -top-2 left-1/2 h-6 w-1/5 -translate-x-1/2 -rotate-5 bg-amber-200/60" />
-      <img
-        alt=""
-        src={bike}
-        className="absolute right-1 -bottom-2 aspect-[1.25] w-[24%] max-w-48 rotate-7 border-6 border-solid border-white object-cover shadow-lg"
-      />
-    </div>
-  )
-}
 const paper =
-  'min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-amber-50/70 bg-[repeating-linear-gradient(transparent_0_31px,var(--color-border-subtle)_31px_32px)] p-4 @min-[760px]:p-7 dark:bg-card'
-const handwriting = 'font-[family-name:Segoe_Print,Georgia,serif] italic wrap-anywhere'
+  'relative min-w-0 overflow-hidden rounded-s-ui-sm rounded-e-ui-xl border border-solid border-border-subtle bg-amber-50 py-6 pe-5 ps-12 shadow-ui-md before:absolute before:inset-y-0 before:start-6 before:w-px before:bg-red-300 @3xl:pe-9 dark:bg-card'
+const ruled = 'bg-[repeating-linear-gradient(transparent_0_31px,var(--color-border-subtle)_31px_32px)] text-lg leading-8 wrap-anywhere'
 const field = 'grid gap-1 text-ui-label font-medium'
 const input =
   'min-h-control-touch w-full min-w-0 rounded-ui-md border border-border bg-card px-3 py-2 text-foreground'
@@ -125,13 +104,13 @@ export default function JourneyNotes({
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null)
   const [query, setQuery] = useState('')
   const [remove, setRemove] = useState<{ id: string; version: string } | null>(null)
-  const start = () => {
+  const start = (note = '') => {
     setRemove(null)
     setConflict(false)
     setDraft({
       id: crypto.randomUUID(),
       day: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
-      note: '',
+      note,
       shared: false,
       updatedAt: 'new',
     })
@@ -211,41 +190,29 @@ export default function JourneyNotes({
     formatUiDate(day, locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
   const list = (
     <div className="grid min-w-0 content-start gap-1">
-      {filtered.slice(0, compact ? 2 : undefined).map((entry) => {
+      {filtered.map((entry, index) => {
         const item = unpack(entry)
-        const active = !compact && entry.id === selected?.id
+        const active = entry.id === selected?.id
+        const month = entry.day.slice(0, 7)
         return (
+          <Fragment key={entry.id}>
+          {month !== filtered[index - 1]?.day.slice(0, 7) && <h3 className="m-0 px-1 pt-3 text-ui-label font-bold text-muted-foreground">
+            {formatUiDate(entry.day, locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })}
+          </h3>}
           <button
-            key={entry.id}
             type="button"
             aria-pressed={active}
             disabled={!!draft}
             onClick={() => {
-              if (compact) onShow?.(entry.id)
-              else {
-                setSelectedId(entry.id)
-                setRemove(null)
-              }
+              setSelectedId(entry.id)
+              setRemove(null)
             }}
-            className={`flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-ui-md border-0 p-2 text-start disabled:cursor-default ${active ? 'bg-accent text-primary' : 'bg-transparent text-foreground hover:bg-muted'}`}
+            className={`flex min-h-control-touch w-full min-w-0 cursor-pointer items-center gap-3 rounded-ui-md border-0 p-2 text-start disabled:cursor-default ${active ? 'bg-accent text-primary' : 'bg-transparent text-foreground hover:bg-muted'}`}
           >
-            <img
-              alt=""
-              loading="lazy"
-              className="size-15 shrink-0 rounded-ui-md object-cover"
-              src={item.photos?.[0]?.url || illustration(item)}
-            />
-            <span className="grid min-w-0 flex-1 gap-1">
-              <strong className="truncate text-ui-body">{item.title || item.note.split('\n')[0]}</strong>
-              <span className="flex flex-wrap items-center gap-x-2 text-ui-caption text-muted-foreground">
-                <time dateTime={entry.day}>{date(entry.day)}</time>
-                {compact && <span className="rounded-full bg-muted px-2 py-0.5 text-ui-caption">
-                  {t(entry.shared ? 'common.public' : 'profile.passportPrivate')}
-                </span>}
-              </span>
-            </span>
-            <ChevronRight className="shrink-0" size={18} />
+            <time dateTime={entry.day} className="w-6 shrink-0 text-ui-section font-bold tabular-nums">{formatUiDate(entry.day, locale, { day: '2-digit', timeZone: 'UTC' })}</time>
+            <span className="min-w-0 flex-1 truncate text-ui-label">{item.title || item.note.split('\n')[0]}</span>
           </button>
+          </Fragment>
         )
       })}
     </div>
@@ -262,52 +229,71 @@ export default function JourneyNotes({
       {entries.length?<JourneySlide entries={entries.map(unpack)} date={date} cover={illustration} open={onShow}/>:<PageState data={data}/>}
     </section>
   }
-  if (compact)
+  if (compact) {
+    const latest = entries[0] && unpack(entries[0])
+    const first = latest?.note.split('\n')[0]
     return (
-      <section className="grid min-w-0 content-start gap-3 rounded-ui-xl border border-border-subtle bg-card p-4">
+      <section className="flex min-w-0 flex-col gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-5">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="m-0 text-ui-section font-bold">{t('profile.travelJournal')}</h2>
-          <Button variant="ghost" className="text-primary" onClick={() => onShow?.()}>
-            {t('profile.travelViewAll')}
-          </Button>
+          <h3 className="m-0 text-ui-body font-semibold">{t('profile.dashLatestEntry')}</h3>
+          {latest && <time className="text-ui-caption text-muted-foreground" dateTime={latest.day}>{date(latest.day)}</time>}
         </header>
-        {list}
+        {latest ? (
+          <button type="button" onClick={() => onShow?.(latest.id)} className="grid min-w-0 cursor-pointer gap-2 border-0 bg-transparent p-0 text-start text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+            <img alt="" loading="lazy" decoding="async" className="aspect-[3/1] w-full rounded-ui-lg object-cover" src={latest.photos?.[0]?.url || illustration(latest)} />
+            <strong className="truncate">{latest.title || first}</strong>
+            <span className="line-clamp-2 text-ui-label text-muted-foreground wrap-anywhere">{latest.title ? latest.note : latest.note.slice(first!.length).trim()}</span>
+          </button>
+        ) : !data.loading && !data.error && (
+          <Button variant="outline" className="justify-self-start" onClick={() => onShow?.()}><SquarePen />{t('profile.travelWrite')}</Button>
+        )}
         <PageState data={data} />
       </section>
     )
+  }
 
+  const position = filtered.findIndex((n) => n.id === page?.id)
+  const total = formatUiNumber(filtered.length, locale) + (data.cursor ? '+' : '')
+  const turn = 'flex min-h-control-touch cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-ui-label! font-semibold! text-foreground hover:text-primary'
   return (
     <section className="@container grid min-w-0 gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelJournal')}</h2>
         {!readOnly && !draft && (
-          <Button size="lg" disabled={mutation.busy} onClick={start}>
+          <Button size="lg" disabled={mutation.busy} onClick={() => start()}>
             <SquarePen />
             {t('profile.travelWrite')}
           </Button>
         )}
       </header>
+      {!readOnly && !draft && <div role="group" aria-label={t('profile.journalPrompts')} className="flex gap-2 overflow-x-auto pb-1">
+        {(['profile.journalPromptBest', 'profile.journalPromptFood', 'profile.journalPromptPeople'] as const).map((key) => (
+          <Button key={key} type="button" variant="outline" className="shrink-0 rounded-full border-dashed" disabled={mutation.busy}
+            onClick={() => start(t(key) + '\n')}>{t(key)}</Button>
+        ))}
+      </div>}
       {conflict || (draft && !draft.updatedAt) ? (
         <p role="alert">{t('profile.travelNoteConflict')}</p>
       ) : (
         (mutation.error || draftError) && <p role="alert">{t('profile.tripWriteFailed')}</p>
       )}
-      <div className="grid min-w-0 gap-4 @min-[760px]:grid-cols-[minmax(250px,28%)_minmax(0,1fr)]">
-        <aside className="grid min-w-0 content-start gap-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-3 @min-[960px]:p-5">
+      <div className="grid min-w-0 items-start gap-4 @2xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+        <aside className="grid min-w-0 content-start gap-2 rounded-ui-xl border border-solid border-border-subtle bg-card p-3">
           <SearchField
             aria-label={t('profile.previewFindEntries')}
             placeholder={t('profile.previewFindEntries')}
             value={query}
             onValueChange={setQuery}
           />
-          <div className="max-h-52 overflow-y-auto @min-[760px]:max-h-[65dvh]">{list}</div>
+          <span className="px-1 text-ui-caption text-muted-foreground">{t('profile.journalContents', { count: total })}</span>
+          <div className="max-h-52 overflow-y-auto @2xl:max-h-[65dvh]">{list}</div>
           {entries.length > 0 && !filtered.length && (
             <p className="text-ui-label text-muted-foreground">{t('profile.travelNoResults')}</p>
           )}
           <PageState data={data} />
         </aside>
         {!readOnly && draft ? (
-          <div className={paper + ' @max-[760px]:order-first'}>
+          <div className={paper + ' order-first @2xl:order-none'}>
             <form
               className="grid min-w-0 content-start gap-4"
               onSubmit={(e) => {
@@ -353,16 +339,19 @@ export default function JourneyNotes({
               {(support === false || localOnly) && (
                 <small className="text-muted-foreground">{t('profile.journalDevicePhotos')}</small>
               )}
+              {!draft.note && <div className="flex flex-wrap gap-2" role="group" aria-label={t('profile.journalPrompts')}>
+                {(['profile.journalPromptBest', 'profile.journalPromptFood', 'profile.journalPromptPeople'] as const).map((key) => (
+                  <Button key={key} type="button" size="sm" variant="outline" className="h-auto min-w-0 rounded-full whitespace-normal" disabled={mutation.busy}
+                    onClick={() => setDraft({ ...draft, note: t(key) + '\n' })}>{t(key)}</Button>
+                ))}
+              </div>}
               <label className={field}>
                 {t('profile.travelNotes')}
                 <textarea
                   required
                   rows={4}
                   maxLength={2000}
-                  className={
-                    handwriting +
-                    ' min-h-32 w-full resize-y rounded-ui-md border border-solid border-border bg-transparent px-3 py-2 text-[19px] leading-8 text-foreground'
-                  }
+                  className="min-h-32 w-full resize-y rounded-ui-md border border-solid border-border bg-transparent px-3 py-2 text-lg leading-8 text-foreground"
                   disabled={mutation.busy}
                   value={draft.note}
                   onChange={(e) => setDraft({ ...draft, note: e.target.value })}
@@ -416,12 +405,14 @@ export default function JourneyNotes({
           </div>
         ) : page ? (
           <article className={paper}>
-            <header className="flex flex-wrap items-center gap-2 text-ui-body">
-              <CalendarDays size={19} />
-              <time dateTime={page.day}>{date(page.day)}</time>
-              <span className="rounded-ui-md bg-accent px-2.5 py-1 text-ui-caption font-semibold text-primary">
-                {t(page.shared ? 'common.public' : 'profile.passportPrivate')}
-              </span>
+            <header className="flex flex-wrap items-center gap-3">
+              <time dateTime={page.day} className="flex items-center gap-3">
+                <strong className="text-5xl font-bold leading-none tabular-nums text-orange-700">{formatUiDate(page.day, locale, { day: '2-digit', timeZone: 'UTC' })}</strong>
+                <span className="grid text-ui-caption text-muted-foreground">
+                  <span>{formatUiDate(page.day, locale, { weekday: 'long', timeZone: 'UTC' })}</span>
+                  <span>{formatUiDate(page.day, locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span>
+                </span>
+              </time>
               {!readOnly && (
                 <div className="ms-auto flex flex-wrap items-center gap-1">
                   {remove?.id === page.id ? (
@@ -482,26 +473,27 @@ export default function JourneyNotes({
                 </div>
               )}
             </header>
-            <h3 className={handwriting + ' my-5 text-[clamp(26px,2.6vw,44px)] leading-tight font-medium'}>
-              {heading}
-            </h3>
-            {page.place && <JournalLocation value={page.place} />}
-            {page.photos?.some((p) => p.url) ? (
-              <JournalGallery key={page.id} photos={page.photos} place={page.place} day={page.day} />
-            ) : (
-              <JournalPhoto src={illustration(page)} />
-            )}
-            <p className={handwriting + ' m-0 text-[19px] leading-8 whitespace-pre-wrap'}>
+            <h3 className="mt-4 mb-2 text-2xl font-bold wrap-anywhere">{heading}</h3>
+            <div className="flex flex-wrap items-center gap-2 text-ui-caption">
+              {page.place && <JournalLocation value={page.place} />}
+              <span className="flex items-center gap-1 rounded-full bg-muted px-3 py-1">
+                {page.shared ? <Globe2 size={13} aria-hidden="true" /> : <LockKeyhole size={13} aria-hidden="true" />}
+                {t(page.shared ? 'common.public' : 'profile.passportPrivate')}
+              </span>
+            </div>
+            {page.photos?.some((p) => p.url) && <JournalGallery key={page.id} photos={page.photos} place={page.place} day={page.day} />}
+            <p className={ruled + ' mt-4 mb-4 min-h-32 whitespace-pre-wrap'}>
               {useFirstLine ? page.note.slice(firstLine.length).trimStart() : page.note}
             </p>
+            {filtered.length > 1 && <nav aria-label={t('profile.journalPages')} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-0 border-t border-solid border-border-subtle pt-2">
+              {filtered[position + 1] ? <button type="button" className={turn + ' justify-self-start'} onClick={() => { setSelectedId(filtered[position + 1].id); setRemove(null) }}><ChevronLeft size={16} aria-hidden="true" />{t('profile.tripPagePrevious')}</button> : <span />}
+              <span className="text-ui-caption tabular-nums text-muted-foreground">{t('profile.journalPageOf', { page: formatUiNumber(filtered.length - position, locale), total })}</span>
+              {filtered[position - 1] ? <button type="button" className={turn + ' justify-self-end'} onClick={() => { setSelectedId(filtered[position - 1].id); setRemove(null) }}>{t('profile.tripPageNext')}<ChevronRight size={16} aria-hidden="true" /></button> : <span />}
+            </nav>}
           </article>
         ) : (
           <div className={paper}>
-            <div className="flex items-center gap-3 text-primary">
-              <NotebookPen size={22} />
-              <span className={handwriting + ' text-3xl'}>{t('profile.travelJournal')}</span>
-            </div>
-            <JournalPhoto src={sunrise} />
+            <p className={ruled + ' m-0 min-h-64 text-muted-foreground'}>{t(data.loading ? 'common.loading' : entries.length ? 'profile.travelNoResults' : 'profile.journalEmptyPage')}</p>
           </div>
         )}
       </div>

@@ -12,6 +12,11 @@ export function checkInEntries(posts: Post[], publicOnly = false) {
   })
 }
 
+export function splitPlaceLabel(label: string) {
+  const [name, ...rest] = label.split(',')
+  return { name: name.trim() || label, address: rest.join(',').trim() }
+}
+
 export function matches(value: string, query: string) {
   const clean = (s: string) =>
     s

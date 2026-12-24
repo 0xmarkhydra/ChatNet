@@ -1,5 +1,6 @@
 import { MapPinned, ArrowUpRight, Images, Film, ImageOff, LayoutGrid, List } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { cn } from '@/shared/lib/utils'
+import { Fragment, useState, type ReactNode } from 'react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { Post } from '../../feed'
 import ProfileFootprintMap from './ProfileFootprintMap'
@@ -19,9 +20,12 @@ function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label
     : <><video src={url} preload="metadata" muted onError={()=>setFailedUrl(url)} className="size-full object-cover"/><span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-900/70 text-white"><Film size={16} aria-hidden="true"/></span></>
 }
 
+const MONTHS_PER_STEP = 4
+
 type LocalAlbum = ReturnType<typeof useTravelAlbum>
 type MemoryGalleryProps = {
   localAlbum?:LocalAlbum
+  tabs?: ReactNode
   entries: ReturnType<typeof checkInEntries>
   compact: boolean
   busy: boolean
@@ -29,7 +33,7 @@ type MemoryGalleryProps = {
   onOpen: (post: Post) => void
 }
 
-function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: MemoryGalleryProps) {
+function MemoryGallery({ localAlbum, tabs, entries, compact, busy, error, onOpen }: MemoryGalleryProps) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const [filter, setFilter] = useState<'all' | 'image' | 'video'>('all')
@@ -37,6 +41,7 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
   const [listView, setListView] = useState(false)
   const showList = !compact && listView
   const [selected, setSelected] = useState<string | null>(null)
+  const [months, setMonths] = useState(MONTHS_PER_STEP)
 
   const checkins = entries.flatMap(({ post, label, media: attachments }) =>
     attachments.flatMap((attachment, index) => {
@@ -51,7 +56,7 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
       }]
     }),
   )
-  const media = [...(localAlbum?.items ?? []),...checkins]
+  const media = [...(localAlbum?.items ?? []),...checkins].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
   const places = [...new Set(media.map(({ label }) => label))].sort((a, b) => a.localeCompare(b, locale))
   const effectivePlace = places.includes(place) ? place : ''
   const atPlace = media.filter(({ label }) => !effectivePlace || label === effectivePlace)
@@ -60,10 +65,25 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
   // Never keep a snapshot of media after its parent post becomes hidden or is deleted.
   if (selected !== null && activeIndex === -1) setSelected(null)
 
+  const groups = new Map<string, typeof visible>()
+  for (const item of visible) {
+    const month = item.createdAt?.slice(0, 7) ?? ''
+    groups.set(month, [...(groups.get(month) ?? []), item])
+  }
+  const actions = ({ key, post, label, item }: (typeof media)[number]) => <>
+    {!post && key.startsWith('device:') && localAlbum && !localAlbum.unavailable && <TravelMemoryAction sync id={key} name={item.name} remove={localAlbum.syncDevice}/>}
+    {!post && localAlbum && <TravelMemoryAction id={key} name={item.name} remove={localAlbum.remove}/>}
+    {post && <Button type="button" variant="secondary" size="icon" className="absolute end-2 top-2 rounded-full"
+      aria-label={t('profile.travelOpenPost') + ' · ' + label} onClick={() => onOpen(post)}>
+      <ArrowUpRight size={16} />
+    </Button>}
+  </>
+
   return <>
     {!compact && (
       <div className="flex flex-wrap items-center gap-2">
-        <div className="me-auto flex flex-wrap gap-2">
+        {tabs && <div className="me-auto">{tabs}</div>}
+        <div className={cn('flex flex-wrap gap-2', !tabs && 'me-auto')}>
           {(['all', 'image', 'video'] as const).map(kind => (
             <Button key={kind} className={filter===kind?"rounded-full text-primary":"rounded-full"} size="sm" variant={filter === kind ? 'secondary' : 'outline'}
               aria-pressed={filter === kind} onClick={() => { setSelected(null); setFilter(kind) }}>
@@ -84,14 +104,45 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
       </div>
     )}
     {visible.length === 0 && (busy || localAlbum?.loading) && <JourneyLoading><JourneyCardsSkeleton kind="memories" count={compact ? 3 : 6}/></JourneyLoading>}
-    {visible.length > 0 && (
-      <div className={compact ? 'grid gap-3 @min-[480px]:grid-flow-col @min-[480px]:auto-cols-fr' : showList ? 'grid gap-2' : 'grid grid-cols-1 gap-4 @min-[480px]:grid-cols-2 @min-[850px]:grid-cols-3'}>
-        {(compact ? visible.slice(0, 3) : visible).map(({ key, post, label, item, createdAt }) => {
-          const single = showList || (compact && visible.length === 1)
+    {visible.length > 0 && !compact && !showList && <div className="@container grid min-w-0">
+      {[...groups].slice(0, months).map(([month, items], index, list) => {
+        const year = month.slice(0, 4)
+        return <Fragment key={month}>
+          {year !== list[index - 1]?.[0].slice(0, 4) && <h3 className="m-0 pb-2 text-ui-section font-bold tabular-nums">{year}</h3>}
+          <section className="grid min-w-0 gap-3 @xl:grid-cols-[8rem_minmax(0,1fr)]">
+            <div className="relative border-0 border-s-2 border-solid border-primary/15 ps-4 pb-3">
+              <span aria-hidden="true" className="absolute -start-1.5 top-1.5 size-2.5 rounded-full bg-primary ring-4 ring-primary/10" />
+              <h4 className="m-0 text-ui-body font-bold">{formatUiDate(month + '-01', locale, { month: 'long', timeZone: 'UTC' })}</h4>
+              <p className="m-0 text-ui-label wrap-anywhere">{[...new Set(items.map(item => item.label))].join(', ')}</p>
+              <span className="text-ui-caption text-muted-foreground">{t('profile.memoryCount', { count: items.length })}</span>
+            </div>
+            <ul className="m-0 grid min-w-0 list-none grid-cols-2 content-start gap-2 p-0 pb-5 @3xl:grid-cols-4">
+              {items.map(entry => <li key={entry.key} className="min-w-0">
+                <article className="relative overflow-hidden rounded-ui-lg">
+                  <button type="button" aria-label={t('common.ui.viewMedia') + ' · ' + entry.label} title={entry.label} onClick={() => setSelected(entry.key)}
+                    className="group relative block aspect-[4/3] w-full cursor-pointer overflow-hidden border-0 bg-muted p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+                    <MemoryThumbnail url={entry.item.url} kind={entry.item.kind === 'video' ? 'video' : 'image'} label={entry.label} />
+                  </button>
+                  {actions(entry)}
+                </article>
+              </li>)}
+            </ul>
+          </section>
+        </Fragment>
+      })}
+      {groups.size > months && <Button variant="outline" className="justify-self-center" onClick={() => setMonths(value => value + MONTHS_PER_STEP)}>
+        {t('profile.memoryShowMore', { count: groups.size - months })}
+      </Button>}
+    </div>}
+    {visible.length > 0 && (compact || showList) && (
+      <div className={compact ? cn('grid grid-cols-2 gap-3', visible.length === 3 ? '@min-[760px]:grid-cols-3' : visible.length > 3 && '@min-[760px]:grid-cols-4') : 'grid gap-2'}>
+        {(compact ? visible.slice(0, 4) : visible).map((entry) => {
+          const { key, label, item, createdAt } = entry
+          const single = showList || visible.length === 1
           return <article key={key} className="relative min-w-0 overflow-hidden rounded-ui-xl bg-card">
             <button type="button" aria-label={t('common.ui.viewMedia') + ' · ' + label}
               onClick={() => setSelected(key)}
-              className={`group relative w-full ${single ? 'flex h-28 items-center gap-3 pe-14 text-start sm:h-36' : compact ? 'block h-50 @min-[480px]:h-40' : 'block aspect-[1.4]'} min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary`}>
+              className={`group relative w-full ${single ? 'flex h-28 items-center gap-3 pe-14 text-start sm:h-36' : visible.length === 2 ? 'block aspect-[2/1]' : 'block aspect-[4/3]'} min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary`}>
               <span className={single ? 'relative h-full w-[35%] max-w-48 shrink-0' : 'block size-full'}>
                 <MemoryThumbnail url={item.url} kind={item.kind === 'video' ? 'video' : 'image'} label={label} />
               </span>
@@ -104,16 +155,10 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
               ) : (
                 <span className="absolute inset-x-0 bottom-0 grid gap-1 bg-linear-to-t from-black/80 to-transparent px-4 pb-4 pt-12 text-start text-white">
                   <strong className="truncate text-ui-body font-bold">{label}</strong>
-                  {!compact && <time className="text-ui-caption" dateTime={createdAt}>{formatUiDate(createdAt, locale, { dateStyle: 'medium' })}</time>}
                 </span>
               )}
             </button>
-            {!compact && !post && key.startsWith('device:') && localAlbum && !localAlbum.unavailable && <TravelMemoryAction sync id={key} name={item.name} remove={localAlbum.syncDevice}/>}
-            {!compact && !post && localAlbum && <TravelMemoryAction id={key} name={item.name} remove={localAlbum.remove}/>}
-            {!compact && post && <Button type="button" variant="secondary" size="icon" className="absolute end-2 top-2 rounded-full"
-              aria-label={t('profile.travelOpenPost') + ' · ' + label} onClick={() => onOpen(post)}>
-              <ArrowUpRight size={16} />
-            </Button>}
+            {!compact && actions(entry)}
           </article>
         })}
       </div>
@@ -134,6 +179,8 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
 
 type Props = {
   localAlbum?:LocalAlbum
+  /** Album switcher shown on the filter row of the full gallery. */
+  tabs?: ReactNode
   showMap?: boolean
   publicOnly?: boolean
   gallery?:boolean
@@ -148,7 +195,7 @@ type Props = {
   onOpen: (post: Post) => void
 }
 
-export default function ProfileTravelPlaces({ localAlbum, posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, publicOnly=false, gallery=false, compact=false, action }: Props) {
+export default function ProfileTravelPlaces({ localAlbum, posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, publicOnly=false, gallery=false, compact=false, action, tabs }: Props) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   // Only intentional check-ins, never the publishing device's GPS location.
@@ -167,7 +214,7 @@ export default function ProfileTravelPlaces({ localAlbum, posts, busy, error, mo
       </div>
     ))}
     {gallery && !compact && !publicOnly && localAlbum?.error && <div role="alert">{t(localAlbum.unavailable?'profile.albumUnavailable':'profile.travelSaveError')} <Button variant="outline" onClick={localAlbum.reload}>{t('common.retry')}</Button></div>}
-    {gallery && <MemoryGallery localAlbum={publicOnly ? undefined : localAlbum} key={String(publicOnly)} entries={entries} compact={compact} busy={busy} error={error} onOpen={onOpen} />}
+    {gallery && <MemoryGallery tabs={tabs} localAlbum={publicOnly ? undefined : localAlbum} key={String(publicOnly)} entries={entries} compact={compact} busy={busy} error={error} onOpen={onOpen} />}
     {gallery && !compact && !publicOnly && localAlbum?.more && <Button variant="outline" disabled={localAlbum.loading} onClick={()=>void localAlbum.more?.()}>{t('profile.albumMore')}</Button>}
     {!gallery&&entries.length>0&&<ul className="m-0 grid min-w-0 list-none grid-flow-col auto-cols-[min(72%,190px)] gap-3 overflow-x-auto snap-x snap-proximity overscroll-x-contain p-0 pb-1 [scrollbar-width:none]">{entries.map(({post,label})=>{
       const image=post.attachments?.find(item=>item.kind==='image'&&Boolean(item.url?.trim()))

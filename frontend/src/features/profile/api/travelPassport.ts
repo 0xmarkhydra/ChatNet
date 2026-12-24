@@ -8,6 +8,7 @@ export type TravelVisit = { code: string; firstVisitedAt: string }
 export type TravelTrip = {
   id: string; title: string; destination: string; startDate: string; endDate: string
   stops?: { id:string; name:string }[]
+  cover?: { preset?: string; url?: string }
   shared: boolean; current: boolean; lookingForCompanion: boolean
 }
 export type TravelPassport = {
