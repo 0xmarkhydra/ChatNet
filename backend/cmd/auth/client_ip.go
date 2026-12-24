@@ -42,6 +42,16 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 		}
 		return false
 	}
+	// Temporary: without AUTH_TRUSTED_PROXY_CIDRS every user behind the gateway
+	// would share one rate limit, so take the first forwarded address from an
+	// internal peer. A client can forge it; set the CIDRs to close that gap.
+	if len(trusted) == 0 && (address.IsLoopback() || address.IsPrivate()) {
+		first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ",")
+		if client, err := netip.ParseAddr(strings.TrimSpace(first)); err == nil && client.Zone() == "" {
+			return client.Unmap().String()
+		}
+		return address.String()
+	}
 	if !isTrusted(address) {
 		return address.String()
 	}

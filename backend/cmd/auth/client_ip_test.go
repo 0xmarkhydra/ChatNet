@@ -40,8 +40,25 @@ func TestClientIPTrustedProxyChain(t *testing.T) {
 			if got := clientIP(request, trusted); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
-			if got := clientIP(request, nil); tc.name == "gateway chain" && got != "10.0.0.2" {
-				t.Fatalf("unconfigured proxy trusted: %q", got)
+		})
+	}
+}
+
+func TestClientIPWithoutTrustedProxies(t *testing.T) {
+	for _, tc := range []struct{ name, peer, forwarded, want string }{
+		{"loopback gateway", "127.0.0.1:1234", "203.0.113.9, 100.64.0.2", "203.0.113.9"},
+		{"private IPv6 gateway", "[fd12::2]:1234", "2001:db8:2::1", "2001:db8:2::1"},
+		{"other client", "127.0.0.1:1234", "203.0.113.10", "203.0.113.10"},
+		{"no header", "127.0.0.1:1234", "", "127.0.0.1"},
+		{"invalid header", "127.0.0.1:1234", "invalid", "127.0.0.1"},
+		{"public peer spoof", "198.51.100.2:1234", "203.0.113.9", "198.51.100.2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+			request.RemoteAddr = tc.peer
+			request.Header.Set("X-Forwarded-For", tc.forwarded)
+			if got := clientIP(request, nil); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
 	}
