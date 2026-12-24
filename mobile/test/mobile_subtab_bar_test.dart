@@ -201,8 +201,9 @@ void main() {
     for (final (nav, bar, tab) in [
       ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
       ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
-      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
       ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
+      // Last: scrolling to its tabs hides the bottom navigation.
+      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
     ]) {
       await tap(tester, nav);
       await settleNav(tester);

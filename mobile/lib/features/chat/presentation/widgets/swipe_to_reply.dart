@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
+import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../presentation/mobile_edge_back.dart';
 import '../../../../theme.dart';
@@ -41,6 +45,19 @@ class _SwipeToReplyState extends State<SwipeToReply> {
     }
   }
 
+  void _drag(double dx) {
+    final wasArmed = _distance >= _trigger;
+    setState(() => _distance += dx);
+    final armed = _distance >= _trigger;
+    // One tap of the motor each time the drag crosses the reply point, so
+    // the user feels when letting go will reply.
+    if (armed != wasArmed) {
+      unawaited(
+        armed ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick(),
+      );
+    }
+  }
+
   void _finish(bool commit) {
     final reply = commit && _distance >= _trigger;
     setState(() {
@@ -71,8 +88,7 @@ class _SwipeToReplyState extends State<SwipeToReply> {
                       context,
                     )
                     ..onStart = ((_) => setState(() => _dragging = true))
-                    ..onUpdate = ((details) =>
-                        setState(() => _distance += details.delta.dx))
+                    ..onUpdate = ((details) => _drag(details.delta.dx))
                     ..onEnd = ((_) => _finish(true))
                     ..onCancel = (() => _finish(false)),
                 ),
@@ -85,7 +101,16 @@ class _SwipeToReplyState extends State<SwipeToReply> {
                   alignment: Alignment.centerLeft,
                   child: Opacity(
                     opacity: (offset / _trigger).clamp(0.0, 1.0),
-                    child: const AppIcon(LucideIcons.reply, color: socoBlue),
+                    // The arrow grows a little once letting go will reply.
+                    child: AnimatedScale(
+                      key: const ValueKey('swipe-reply-icon'),
+                      scale: offset >= _trigger ? 1.25 : 1,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : SocoTokens.motionFast,
+                      curve: Curves.easeOutBack,
+                      child: const AppIcon(LucideIcons.reply, color: socoBlue),
+                    ),
                   ),
                 ),
               ),

@@ -31,6 +31,7 @@ import 'features/chat/presentation/widgets/message_pin_badge.dart';
 import 'features/chat/models/message_reaction.dart';
 import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
+import 'features/chat/presentation/widgets/reaction_burst.dart';
 import 'features/chat/presentation/widgets/seen_avatars.dart';
 import 'features/chat/presentation/widgets/swipe_to_reply.dart';
 import 'features/chat/presentation/widgets/translate_reveal.dart';
@@ -446,12 +447,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Json? generalChannel;
   List<Json> pinnedMessages = [];
   final _pinAnimationStarts = <num, DateTime>{};
+
+  /// When the user added a reaction, keyed `messageId:emoji`.
+  final _reactionBursts = <String, DateTime>{};
+
   ({Object? roomId, int epoch, num id, bool desired})? _pendingMessagePin;
   Object? _pinsLoadedRoom;
   int _pinsReadRevision = 0;
 
   void _resetPinPresentation() {
     _pinAnimationStarts.clear();
+    _reactionBursts.clear();
     _pendingMessagePin = null;
     _pinsLoadedRoom = null;
     _pinsReadRevision++;
@@ -3226,7 +3232,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       objects(message['reactions']),
       emoji,
     );
-    setState(() => _pendingReactions[key] = optimistic);
+    final burstKey = '${message['id']}:$emoji';
+    final adding = !_visibleReactions(
+      message,
+    ).any((r) => r['mine'] == true && r['emoji'] == emoji);
+    setState(() {
+      _pendingReactions[key] = optimistic;
+      _reactionBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > ReactionBurst.duration,
+      );
+      if (adding) _reactionBursts[burstKey] = DateTime.now();
+    });
+    if (adding) unawaited(HapticFeedback.lightImpact());
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
     try {
@@ -3237,7 +3254,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       if (current()) _replaceMessage(updated);
     } catch (value) {
-      if (current()) _show(value.toString());
+      if (current()) {
+        _reactionBursts.remove(burstKey);
+        _show(value.toString());
+      }
     } finally {
       if (identical(_pendingReactions[key], optimistic)) {
         if (mounted) {
@@ -7968,13 +7988,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             color: context.sovo.line,
                                           ),
                                         ),
-                                        child: Text(
-                                          '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                          semanticsLabel:
-                                              '${reaction['emoji']} ${reaction['count'] ?? 1}',
-                                          style: TextStyle(
-                                            fontSize: SocoTokens.label,
-                                            color: context.sovo.text,
+                                        child: ReactionBurst(
+                                          startedAt:
+                                              _reactionBursts['${message['id']}:${reaction['emoji']}'],
+                                          color: context.sovo.like,
+                                          child: Text(
+                                            '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
+                                            semanticsLabel:
+                                                '${reaction['emoji']} ${reaction['count'] ?? 1}',
+                                            style: TextStyle(
+                                              fontSize: SocoTokens.label,
+                                              color: context.sovo.text,
+                                            ),
                                           ),
                                         ),
                                       ),
