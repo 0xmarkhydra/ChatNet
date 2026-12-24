@@ -85,6 +85,17 @@ class TravelScreen extends StatelessWidget {
   }
 }
 
+/// Opens a trip's detail page, scrolled to [focusStageId] when given. Used by
+/// the Travel Mode banner to jump straight to today's plan.
+Future<void> openTravelTrip(
+  BuildContext context,
+  Api api,
+  Json trip, {
+  ValueChanged<int>? onOpenPost,
+  Object? focusStageId,
+}) =>
+    _openTravelTrip(context, api, trip, onOpenPost, focusStageId: focusStageId);
+
 Future<void> _openTravelTrip(
   BuildContext context,
   Api api,
