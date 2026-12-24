@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api.dart';
 import 'theme.dart';
 import 'core/widgets/soco_story_ring.dart';
+import 'core/widgets/sovo/sovo_empty_state.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
 
 enum SocoIconType {
@@ -617,45 +618,18 @@ class EmptyState extends StatelessWidget {
   final String description;
   final Widget? action;
 
+  /// Drawn by [SovoEmptyState] so every screen's empty state shares the
+  /// Sovo look in light and dark mode.
   @override
   Widget build(BuildContext context) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: context.sovo.isDark ? context.sovo.primarySoft : null,
-                  gradient: context.sovo.isDark
-                      ? null
-                      : const LinearGradient(
-                          colors: [Color(0xFFEFF4FF), Color(0xFFF2EEFF)],
-                        ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(icon, color: socoBlue, size: 30),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (action != null) ...[const SizedBox(height: 18), action!],
-            ],
-          ),
+        child: SovoEmptyState(
+          icon: icon,
+          title: title,
+          message: description,
+          action: action,
         ),
       ),
     );

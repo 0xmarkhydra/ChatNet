@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/sovo/sovo_empty_state.dart';
 import '../../../core/widgets/mobile_page_header.dart';
 import '../../../presentation/mobile_header_search.dart';
 import '../../../core/widgets/mobile_subtab_bar.dart';
@@ -489,10 +490,14 @@ class _JourneyPageState extends State<JourneyPage> {
         children: [
           if (loading) const LinearProgressIndicator(),
           if (data.errors.isNotEmpty)
-            Center(
-              child: TextButton(
-                onPressed: () => refresh(),
-                child: Text("${t('Failed')} · ${tr(context, 'common.retry')}"),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SovoErrorState(
+                key: const ValueKey('journey-load-error'),
+                compact: true,
+                title: t('Failed'),
+                retryLabel: tr(context, 'common.retry'),
+                onRetry: loading ? null : () => refresh(),
               ),
             ),
           if (current is Json)

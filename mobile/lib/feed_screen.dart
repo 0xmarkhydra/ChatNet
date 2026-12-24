@@ -19,6 +19,8 @@ import 'api.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/sovo/sovo_button.dart';
+import 'core/widgets/sovo/sovo_empty_state.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/models/post_reaction.dart';
@@ -2770,15 +2772,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   )
                 else if (_searchActive && _searching && visible.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Center(child: CircularProgressIndicator()),
+                  SliverToBoxAdapter(
+                    child: SovoLoadingState(
+                      label: tr(context, 'common.loading'),
+                    ),
                   )
                 else if (visible.isEmpty)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: EmptyState(
                       icon: Icons.dynamic_feed_outlined,
                       title: 'Chưa có bài viết',
                       description: 'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
+                      action: _searchActive
+                          ? null
+                          : SovoButton(
+                              key: const ValueKey('feed-empty-compose'),
+                              label: tr(context, 'feed.firstPost'),
+                              icon: LucideIcons.squarePen,
+                              variant: SovoButtonVariant.secondary,
+                              onPressed: _openComposer,
+                            ),
                     ),
                   )
                 else

@@ -3,6 +3,7 @@ import 'package:soco/presentation/soco_nav_clearance.dart';
 
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sovo/sovo_button.dart';
 import '../../../core/widgets/mobile_subtab_bar.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
@@ -411,9 +412,7 @@ class _MarketScreenState extends State<MarketScreen> {
       decoration: BoxDecoration(
         color: context.sovo.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: context.sovo.line,
-        ),
+        border: Border.all(color: context.sovo.line),
       ),
       child: Row(
         children: [
@@ -492,10 +491,7 @@ class _MarketScreenState extends State<MarketScreen> {
               style: TextStyle(fontSize: 13.5),
               decoration: InputDecoration(
                 hintText: tr(context, 'market.searchHint'),
-                hintStyle: TextStyle(
-                  fontSize: 13.5,
-                  color: context.sovo.text2,
-                ),
+                hintStyle: TextStyle(fontSize: 13.5, color: context.sovo.text2),
                 prefixIcon: AppIcon(
                   LucideIcons.search,
                   size: 18,
@@ -530,7 +526,9 @@ class _MarketScreenState extends State<MarketScreen> {
                       showCheckmark: false,
                       selected: selectedCategory == cat,
                       onSelected: (_) => setState(() => selectedCategory = cat),
-                      selectedColor: dark ? colors.primary : context.sovo.primary,
+                      selectedColor: dark
+                          ? colors.primary
+                          : context.sovo.primary,
                       labelStyle: TextStyle(
                         color: selectedCategory == cat
                             ? context.sovo.onPrimary
@@ -953,13 +951,17 @@ class _MarketScreenState extends State<MarketScreen> {
                 onSelected: (_) => setState(() => orderFilter = f.$1),
                 selectedColor: context.sovo.primary,
                 labelStyle: TextStyle(
-                  color: orderFilter == f.$1 ? context.sovo.onPrimary : context.sovo.text,
+                  color: orderFilter == f.$1
+                      ? context.sovo.onPrimary
+                      : context.sovo.text,
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
                 ),
                 backgroundColor: context.sovo.surface,
                 side: BorderSide(
-                  color: orderFilter == f.$1 ? context.sovo.primary : context.sovo.line,
+                  color: orderFilter == f.$1
+                      ? context.sovo.primary
+                      : context.sovo.line,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
@@ -969,11 +971,18 @@ class _MarketScreenState extends State<MarketScreen> {
         ),
         const SizedBox(height: 12),
         if (visible.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: LucideIcons.receiptText,
             title: 'Chưa có đơn hàng nào',
             description:
                 'Tạo đơn từ Giỏ hàng để theo dõi hành trình giao nhận.',
+            action: SovoButton(
+              key: const ValueKey('market-orders-empty-cart'),
+              label: tr(context, 'market.cart'),
+              icon: LucideIcons.shoppingCart,
+              variant: SovoButtonVariant.secondary,
+              onPressed: () => setState(() => section = MarketSection.cart),
+            ),
           )
         else
           for (final order in visible) _orderCard(order),
@@ -988,8 +997,16 @@ class _MarketScreenState extends State<MarketScreen> {
     final (badgeText, badgeBg, badgeFg) = isShipping
         ? ('Đang giao', context.sovo.primarySoft, context.sovo.primary)
         : isCompleted
-        ? ('Hoàn tất', context.sovo.tint(context.sovo.success), context.sovo.onTint(context.sovo.success))
-        : ('Chờ xác nhận', context.sovo.tint(context.sovo.warning), context.sovo.onTint(context.sovo.warning));
+        ? (
+            'Hoàn tất',
+            context.sovo.tint(context.sovo.success),
+            context.sovo.onTint(context.sovo.success),
+          )
+        : (
+            'Chờ xác nhận',
+            context.sovo.tint(context.sovo.warning),
+            context.sovo.onTint(context.sovo.warning),
+          );
     final price = formatMarketPrice(
       (order['amountTotal'] as num?)?.toInt() ?? 0,
       order['priceUnit']?.toString() ?? 'VND',
@@ -1112,11 +1129,17 @@ class _MarketScreenState extends State<MarketScreen> {
                 decoration: BoxDecoration(
                   color: context.sovo.tint(context.sovo.info),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: context.sovo.info.withValues(alpha: .25)),
+                  border: Border.all(
+                    color: context.sovo.info.withValues(alpha: .25),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    AppIcon(LucideIcons.truck, size: 16, color: context.sovo.info),
+                    AppIcon(
+                      LucideIcons.truck,
+                      size: 16,
+                      color: context.sovo.info,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1233,7 +1256,10 @@ class _MarketScreenState extends State<MarketScreen> {
                           SizedBox(height: 4),
                           Text(
                             tr(context, 'market.media'),
-                            style: TextStyle(fontSize: 11, color: context.sovo.accent),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.sovo.accent,
+                            ),
                           ),
                         ],
                       ),
@@ -1476,7 +1502,9 @@ class _MarketScreenState extends State<MarketScreen> {
                             child: Text(
                               tr(context, 'market.onSale'),
                               style: TextStyle(
-                                color: context.sovo.onTint(context.sovo.success),
+                                color: context.sovo.onTint(
+                                  context.sovo.success,
+                                ),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1516,7 +1544,10 @@ class _MarketScreenState extends State<MarketScreen> {
                     tooltip: tr(context, 'common.back'),
                     onPressed: () =>
                         setState(() => section = MarketSection.products),
-                    icon: AppIcon(LucideIcons.arrowLeft, color: context.sovo.text),
+                    icon: AppIcon(
+                      LucideIcons.arrowLeft,
+                      color: context.sovo.text,
+                    ),
                   ),
                   Expanded(
                     child: Text(
@@ -1547,7 +1578,10 @@ class _MarketScreenState extends State<MarketScreen> {
                     tooltip: tr(context, 'common.back'),
                     onPressed: () =>
                         setState(() => section = MarketSection.products),
-                    icon: AppIcon(LucideIcons.arrowLeft, color: context.sovo.text),
+                    icon: AppIcon(
+                      LucideIcons.arrowLeft,
+                      color: context.sovo.text,
+                    ),
                   ),
                   Expanded(
                     child: Text(
@@ -1882,7 +1916,11 @@ class _QtyStepper extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               child: Padding(
                 padding: EdgeInsets.all(6),
-                child: AppIcon(LucideIcons.plus, size: 15, color: context.sovo.accent),
+                child: AppIcon(
+                  LucideIcons.plus,
+                  size: 15,
+                  color: context.sovo.accent,
+                ),
               ),
             ),
           ),
@@ -2001,7 +2039,9 @@ class MarketProductDetailScreen extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('market-detail-canvas'),
-      backgroundColor: context.sovo.isDark ? context.sovo.bg : context.sovo.surface,
+      backgroundColor: context.sovo.isDark
+          ? context.sovo.bg
+          : context.sovo.surface,
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -2192,7 +2232,9 @@ class MarketProductDetailScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: dark ? colors.surfaceContainer : context.sovo.primarySoft,
+                      color: dark
+                          ? colors.surfaceContainer
+                          : context.sovo.primarySoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -2413,9 +2455,7 @@ class MarketShopScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: i == 0
-                              ? context.sovo.onPrimary
-                              : muted,
+                          color: i == 0 ? context.sovo.onPrimary : muted,
                         ),
                       ),
                     ),
@@ -2589,7 +2629,9 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                                     ? LucideIcons.truck
                                     : LucideIcons.package,
                                 size: 13,
-                                color: i < activeStep ? context.sovo.accent : Colors.white,
+                                color: i < activeStep
+                                    ? context.sovo.accent
+                                    : Colors.white,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -2732,7 +2774,10 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                           ),
                           Text(
                             tr(context, 'market.shipperPlate'),
-                            style: TextStyle(color: context.sovo.text2, fontSize: 11.5),
+                            style: TextStyle(
+                              color: context.sovo.text2,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ],
                       ),
@@ -2740,7 +2785,10 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                     IconButton(
                       tooltip: tr(context, 'market.callShipper'),
                       onPressed: () {},
-                      icon: AppIcon(LucideIcons.phone, color: context.sovo.info),
+                      icon: AppIcon(
+                        LucideIcons.phone,
+                        color: context.sovo.info,
+                      ),
                     ),
                     SizedBox(width: 6),
                     IconButton(
@@ -2875,7 +2923,10 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         'SL: ${order['quantity'] ?? 1} · Giá niêm yết (${order['priceUnit'] ?? 'VND'})',
-                        style: TextStyle(color: context.sovo.text2, fontSize: 12),
+                        style: TextStyle(
+                          color: context.sovo.text2,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),

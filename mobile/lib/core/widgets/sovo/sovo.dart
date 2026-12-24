@@ -5,7 +5,8 @@
 /// ```
 ///
 /// gives screens the tokens plus [SovoButton], [SovoCard], [SovoChip],
-/// [SovoListRow], [SovoSheet] / [showSovoSheet] and [SovoEmptyState].
+/// [SovoListRow], [SovoSheet] / [showSovoSheet], and the page states
+/// [SovoEmptyState], [SovoErrorState] and [SovoLoadingState].
 /// Every component follows light and dark mode through `context.sovo`.
 library;
 

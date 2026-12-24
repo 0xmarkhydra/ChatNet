@@ -81,7 +81,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('profile-open-contacts'));
-    await tester.ensureVisible(open);
+    // Centre it: scrolled to the very top, the sticky page header covers it.
+    await Scrollable.ensureVisible(tester.element(open), alignment: .5);
     await tester.pumpAndSettle();
     expect(open.hitTestable(), findsOneWidget);
     await tester.tap(open);

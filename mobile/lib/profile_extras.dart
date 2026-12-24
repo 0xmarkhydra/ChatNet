@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
+import 'localization.dart';
+import 'core/widgets/app_icon.dart';
+import 'core/widgets/sovo/sovo_empty_state.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 
 class ProfileExtras extends StatefulWidget {
@@ -13,12 +16,16 @@ class ProfileExtras extends StatefulWidget {
     required this.refreshRequest,
     this.noteOnly = false,
     this.highlightsOnly = false,
+    this.onCreateStory,
   });
   final Api api;
   final String username;
   final int refreshRequest;
   final bool noteOnly;
   final bool highlightsOnly;
+
+  /// Opens story creation from the empty highlights state (own profile).
+  final VoidCallback? onCreateStory;
   @override
   State<ProfileExtras> createState() => _ProfileExtrasState();
 }
@@ -300,9 +307,27 @@ class _ProfileExtrasState extends State<ProfileExtras> {
           ),
           if (loading) const LinearProgressIndicator(),
           if (highlightError.isNotEmpty)
-            Text(highlightError)
+            SovoErrorState(
+              key: const ValueKey('profile-highlights-error'),
+              compact: true,
+              title: highlightError,
+              retryLabel: tr(context, 'common.retry'),
+              onRetry: loading ? null : _load,
+            )
           else if (!loading && highlights.isEmpty)
-            const Text('Chưa có Tin nổi bật.')
+            SovoEmptyState(
+              key: const ValueKey('profile-highlights-empty'),
+              compact: true,
+              icon: LucideIcons.sparkles,
+              title: tr(context, 'profile.highlightsEmpty'),
+              message: widget.onCreateStory == null
+                  ? null
+                  : tr(context, 'profile.highlightsHint'),
+              actionLabel: widget.onCreateStory == null
+                  ? null
+                  : tr(context, 'profile.highlightsAdd'),
+              onAction: widget.onCreateStory,
+            )
           else if (highlights.isNotEmpty)
             SizedBox(
               height: 132,
