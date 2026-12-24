@@ -29,7 +29,8 @@ import 'feed_screen.dart';
 
 import 'package:soco/features/market/market.dart';
 
-import 'features/profile/profile.dart' show TravelScreen;
+import 'features/profile/profile.dart'
+    show TravelScreen, ActiveTrip, loadActiveTrip, openTravelTrip;
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -74,7 +75,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     searchController.addListener(_searchTextChanged);
-    unawaited(_restoreDestination());
+    unawaited(_loadActiveTrip());
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
@@ -306,6 +307,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
       if (reselectedChat) chatHomeRequest++;
       if (destination == SocoTab.profile) profileVisitRequest++;
     });
+    // Trips are edited from Hành trình and Hồ sơ; refresh the banner after.
+    if (destination == SocoTab.travel || destination == SocoTab.profile) {
+      unawaited(_loadActiveTrip());
+    }
   }
 
   bool _shellCanPop(bool compact) =>
@@ -329,32 +334,41 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  String _destination = '';
-  String get _destinationKey => 'sovo.destination.${widget.api.user['id']}';
+  /// Trip in progress; the Travel Mode banner shows only while there is one.
+  ActiveTrip? _activeTrip;
+  int _activeTripLoad = 0;
 
-  Future<void> _restoreDestination() async {
-    final key = _destinationKey;
+  Future<void> _loadActiveTrip() async {
+    final load = ++_activeTripLoad;
+    final generation = widget.api.generation;
+    ActiveTrip? trip;
     try {
-      final value = widget.api.isDemo
-          ? widget.api.user['demoDestination'] as String?
-          : await widget.api.storage.read(key: key);
-      if (mounted && key == _destinationKey && value != null) {
-        setState(() => _destination = value);
-      }
+      trip = await loadActiveTrip(widget.api);
     } catch (_) {
-      if (mounted) _showTravelError();
+      // Keep what is shown; a failed refresh should not hide a known trip.
+      return;
     }
+    if (!mounted ||
+        load != _activeTripLoad ||
+        generation != widget.api.generation) {
+      return;
+    }
+    setState(() => _activeTrip = trip);
   }
 
-  void _showTravelError() {
-    ScaffoldMessenger.of(
+  Future<void> _openActiveTrip(ActiveTrip trip) async {
+    await openTravelTrip(
       context,
-    ).showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
+      widget.api,
+      trip.trip,
+      focusStageId: trip.todayStageId,
+    );
+    if (mounted) unawaited(_loadActiveTrip());
   }
 
+  /// Travel tools. The destination comes from the trip in progress, so there
+  /// is nothing to type here any more.
   Future<void> _travelMode() async {
-    var destination = _destination;
-    final key = _destinationKey;
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -363,14 +377,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextFormField(
-              initialValue: destination,
-              maxLength: 60,
-              decoration: InputDecoration(
-                labelText: tr(context, 'travel.destination'),
-              ),
-              onChanged: (value) => destination = value.trim(),
-            ),
             ListTile(
               leading: const AppIcon(LucideIcons.languages),
               title: Text(tr(context, 'calls.ambientTab')),
@@ -386,14 +392,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
               title: Text(tr(context, 'profile.travelPassport')),
               onTap: () => Navigator.pop(context, 'passport'),
             ),
-            if (_destination.isNotEmpty)
-              TextButton(
-                onPressed: () {
-                  destination = '';
-                  Navigator.pop(context, 'save');
-                },
-                child: Text(tr(context, 'travel.stop')),
-              ),
           ],
         ),
         actions: [
@@ -401,14 +399,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onPressed: () => Navigator.pop(context),
             child: Text(tr(context, 'common.close')),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'save'),
-            child: Text(tr(context, 'common.save')),
-          ),
         ],
       ),
     );
-    if (!mounted || action == null || key != _destinationKey) return;
+    if (!mounted || action == null) return;
     if (action == 'passport') {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -423,96 +417,122 @@ class HomeShellState extends ConsumerState<HomeShell> {
     }
     if (action == 'discover') {
       _select(SocoTab.discover.index);
-      return;
-    }
-    try {
-      if (!widget.api.isDemo) {
-        await widget.api.storage.write(key: key, value: destination);
-      }
-      if (mounted && key == _destinationKey) {
-        setState(() => _destination = destination);
-      }
-    } catch (_) {
-      if (mounted) _showTravelError();
     }
   }
 
-  Widget _travelBanner() => Material(
-    clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.circular(16),
-    child: Ink(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [socoBlue, socoViolet]),
-      ),
-      child: InkWell(
-        key: const ValueKey('travel-mode'),
-        onTap: _travelMode,
-        child: SizedBox(
-          height: 50,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                const AppIcon(LucideIcons.plane, color: Colors.white, size: 16),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        [
-                          tr(context, 'travel.mode'),
-                          if (_destination.isNotEmpty) _destination,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+  /// Shown only while a trip is in progress. Tapping opens the trip on today's
+  /// plan; the trailing button keeps the travel tools (interpreter, explore,
+  /// passport) one tap away.
+  Widget _travelBanner(ActiveTrip trip) {
+    // Text and icons sit on the brand gradient in both themes.
+    const onBanner = Colors.white;
+    final day = trip.day;
+    final total = trip.total;
+    final subtitle = day != null && total != null
+        ? tr(
+            context,
+            'travel.today',
+          ).replaceAll('{day}', '$day').replaceAll('{total}', '$total')
+        : tr(context, 'travel.todayPlan');
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(16),
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [socoBlue, socoViolet]),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                key: const ValueKey('travel-mode'),
+                onTap: () => _openActiveTrip(trip),
+                child: SizedBox(
+                  height: 50,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Row(
+                      children: [
+                        const AppIcon(
+                          LucideIcons.plane,
+                          color: onBanner,
+                          size: 16,
                         ),
-                      ),
-                      if (MediaQuery.textScalerOf(context).scale(11) < 15)
-                        Text(
-                          tr(context, 'travel.tools'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                [
+                                  tr(context, 'travel.mode'),
+                                  if (trip.title.isNotEmpty) trip.title,
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: onBanner,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (MediaQuery.textScalerOf(context).scale(11) <
+                                  15)
+                                Text(
+                                  subtitle,
+                                  key: const ValueKey('travel-mode-today'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: onBanner,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                    ],
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: onBanner.withValues(alpha: .18),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              tr(context, 'travel.open'),
+                              style: const TextStyle(
+                                color: onBanner,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      tr(context, 'travel.open'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            IconButton(
+              key: const ValueKey('travel-mode-tools'),
+              tooltip: tr(context, 'travel.hub'),
+              onPressed: _travelMode,
+              icon: const AppIcon(
+                LucideIcons.ellipsisVertical,
+                color: onBanner,
+                size: 18,
+              ),
+            ),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// Like the web app, the interpreter opens as a modal over the current
   /// page, so closing it returns the user to where they were.
@@ -972,7 +992,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ),
       ),
     ],
-    banner: MediaQuery.sizeOf(context).height >= 680 ? _travelBanner() : null,
+    banner: _activeTrip != null && MediaQuery.sizeOf(context).height >= 680
+        ? _travelBanner(_activeTrip!)
+        : null,
   );
 
   Widget _contactsButton({ButtonStyle? style}) => IconButton(

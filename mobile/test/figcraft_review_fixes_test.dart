@@ -83,11 +83,13 @@ const _newKeys = [
   'chat.saveText',
   'chat.localError',
   'travel.tripsCount',
+  'travel.today',
+  'travel.todayPlan',
   'travel.passportTitle',
 ];
 
 void main() {
-  testWidgets('Travel destination, saved notes and feed filters at 390', (
+  testWidgets('Travel Mode banner, saved notes and feed filters at 390', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -103,6 +105,16 @@ void main() {
       'countriesCount': 14,
       'badges': ['first_checkin', 'ten_provinces'],
       'tripsCount': 4,
+      'currentTrip': {
+        'id': 'osaka',
+        'title': 'Osaka',
+        'startDate': DateTime.now().toUtc().toIso8601String().substring(0, 10),
+        'endDate': DateTime.now()
+            .toUtc()
+            .add(const Duration(days: 2))
+            .toIso8601String()
+            .substring(0, 10),
+      },
     };
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
@@ -112,10 +124,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(key('travel-mode'));
-    await tester.enterText(find.byType(TextFormField).last, 'Osaka');
-    await tap(find.byType(FilledButton).last);
     expect(find.textContaining('Osaka'), findsOneWidget);
+    await tap(key('travel-mode-tools'));
+    expect(find.text('Sovo Travel Hub'), findsOneWidget);
+    await tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextButton),
+      ),
+    );
     await tap(key('saved-messages'));
     await tester.enterText(find.byType(TextField).last, 'pass 123');
     await tap(key('saved-add'));
@@ -239,9 +256,12 @@ void main() {
     expect(input, findsOneWidget);
     expect(find.byKey(const ValueKey('explore-map')), findsNothing);
     expect(
-      tester.widget<EditableText>(
-        find.descendant(of: input, matching: find.byType(EditableText)),
-      ).focusNode.hasFocus,
+      tester
+          .widget<EditableText>(
+            find.descendant(of: input, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
       isTrue,
     );
     await tester.tap(find.byKey(const ValueKey('header-search-close')));
