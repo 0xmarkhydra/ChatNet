@@ -21504,7 +21504,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Queue private data export for the authenticated user, at most one per 24h.",
+        "summary": "Queue private data export for the authenticated user, at most one per 24h. Locked chats are left out.",
         "security": [
           {
             "bearerAuth": []

@@ -239,6 +239,19 @@ func (s *server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Chats behind the owner's PIN stay out of the archive, like in every chat API.
+const exportUnlockedChat = ` AND NOT EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=m.conversation_id AND cm.user_id=$1 AND cm.locked_at IS NOT NULL)`
+
+// The same notice goes into every archive, so it does not reveal whether the
+// account has locked chats.
+const exportNotice = `{
+ "vi": "Các cuộc trò chuyện đang khóa không có trong bản xuất này. Để xuất chúng, hãy mở khóa từng cuộc trò chuyện rồi yêu cầu bản xuất mới.",
+ "en": "Chats that are locked are not included in this export. To include them, remove the lock from each chat and request a new export.",
+ "zh": "此导出不包含已锁定的聊天。如需导出，请先解除每个聊天的锁定，然后重新申请导出。",
+ "ja": "ロック中のチャットはこのエクスポートに含まれません。含めるには、各チャットのロックを解除してから、もう一度エクスポートをリクエストしてください。",
+ "ko": "잠긴 채팅은 이 내보내기에 포함되지 않습니다. 포함하려면 각 채팅의 잠금을 해제한 후 내보내기를 다시 요청하세요."
+}`
+
 // Every query is an explicit field allowlist. Do not serialize whole rows;
 // future credential/session/moderation columns must not silently enter exports.
 var exportJSONQueries = []struct{ name, query string }{
@@ -248,7 +261,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"notifications", `SELECT direct_messages,group_messages,calls,friend_requests,post_activity,travel_activity,order_activity,show_preview,quiet_enabled,quiet_start,quiet_end,time_zone FROM notification_preferences WHERE user_id=$1`},
 	{"friends", `SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS friend_id,status,requested_by=$1 AS requested_by_me,created_at,updated_at FROM friend_connections WHERE user_low=$1 OR user_high=$1`},
 	{"blocks", `SELECT blocked_id,created_at FROM user_blocks WHERE blocker_id=$1`},
-	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM active_chat_messages WHERE user_id=$1 AND deleted_at IS NULL`},
+	{"messages", `SELECT id,conversation_id,CASE WHEN forwarded OR (saved_kind IS NOT NULL AND client_id IS NULL) THEN '' ELSE text END AS text,kind,forwarded,created_at,edited_at FROM active_chat_messages m WHERE user_id=$1 AND deleted_at IS NULL` + exportUnlockedChat},
 	{"posts", `SELECT id,content,visibility,created_at,updated_at,background,publish_location FROM posts WHERE user_id=$1 AND repost_of IS NULL`},
 	{"trips", `SELECT id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion,created_at,updated_at FROM travel_trips WHERE user_id=$1`},
 	{"trip_stages", `SELECT trip_id,id,day,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN note ELSE '' END AS note,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN place_id END AS place_id,version,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN name END AS name,CASE WHEN updated_by=$1 OR (updated_by IS NULL AND updated_at IS NULL) THEN starts_at END AS starts_at,done FROM travel_trip_stages WHERE user_id=$1 AND deleted_at IS NULL`},
@@ -284,7 +297,7 @@ var exportJSONQueries = []struct{ name, query string }{
 const exportMediaQuery = `SELECT DISTINCT ON (ref,scope) ref,scope,name FROM (
  SELECT avatar_ref AS ref,'profile' AS scope,'avatar' AS name FROM users WHERE id=$1
  UNION ALL SELECT cover_ref,'profile','cover' FROM users WHERE id=$1
- UNION ALL SELECT a.storage_ref,'chat',a.original_name FROM message_attachments a JOIN active_chat_messages m ON m.id=a.message_id WHERE m.user_id=$1 AND m.deleted_at IS NULL AND NOT m.forwarded
+ UNION ALL SELECT a.storage_ref,'chat',a.original_name FROM message_attachments a JOIN active_chat_messages m ON m.id=a.message_id WHERE m.user_id=$1 AND m.deleted_at IS NULL AND NOT m.forwarded` + exportUnlockedChat + `
  UNION ALL SELECT a.storage_ref,'feed',a.original_name FROM post_attachments a JOIN posts p ON p.id=a.post_id WHERE p.user_id=$1 AND p.repost_of IS NULL
  UNION ALL SELECT storage_ref,'story',original_name FROM stories WHERE user_id=$1 AND expires_at>NOW()
  UNION ALL SELECT media->>'storageRef','feed',COALESCE(media->>'name','memory') FROM travel_memories WHERE user_id=$1
@@ -510,6 +523,13 @@ func (s *server) buildDataExport(ctx context.Context, store *objectstore.Client,
 	defer snapshot.Rollback(ctx)
 	w := &exportChunkWriter{ctx: ctx, tx: tx, id: id, buf: make([]byte, 0, 65536)}
 	z := zip.NewWriter(w)
+	notice, err := z.Create("notice.json")
+	if err != nil {
+		return err
+	}
+	if _, err = io.WriteString(notice, exportNotice); err != nil {
+		return err
+	}
 	for _, q := range exportJSONQueries {
 		if err = writeExportJSON(ctx, snapshot, z, q.name, q.query, user); err != nil {
 			return err
