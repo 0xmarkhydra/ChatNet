@@ -17,5 +17,6 @@ CREATE TABLE IF NOT EXISTS account_data_export_chunks (
 );
 -- Each worker claim spends one attempt and moves available_at past its lease or
 -- backoff. A queued row with no attempts left and available_at reached has failed.
+-- Both columns restart when the archive is ready and then track the email.
 ALTER TABLE account_data_exports ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE account_data_exports ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ NOT NULL DEFAULT NOW();

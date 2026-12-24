@@ -525,7 +525,9 @@
                               "two_factor_enabled",
                               "two_factor_disabled",
                               "qr_login",
-                              "other_session_revoked"
+                              "other_session_revoked",
+                              "data_export_requested",
+                              "data_export_downloaded"
                             ]
                           },
                           "browser": {

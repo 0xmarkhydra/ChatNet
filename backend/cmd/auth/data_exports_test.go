@@ -290,6 +290,7 @@ func TestAccountDataExportIntegration(t *testing.T) {
 			return
 		}
 		fileCalls++
+		w.Header().Set("Content-Length", fmt.Sprint(len(file)))
 		w.Write(file)
 	}))
 	defer object.Close()
@@ -362,6 +363,11 @@ func TestAccountDataExportIntegration(t *testing.T) {
 		return fmt.Sprintf(`{"password":%q,"twoFactorCode":%q}`, pw, totpCode(plain, time.Now().Unix()/30, 6))
 	}
 	raw := call(0, "POST", download, proof(), 200).Body.Bytes()
+	// Only accepted requests and downloads reach the owner's security history.
+	var requested, downloaded int
+	if err = db.QueryRow(ctx, "SELECT count(*) FILTER(WHERE kind='data_export_requested'),count(*) FILTER(WHERE kind='data_export_downloaded') FROM account_security_events WHERE user_id=ANY($1::bigint[])", ids[:]).Scan(&requested, &downloaded); err != nil || requested != 1 || downloaded != 1 {
+		t.Fatal("security history", requested, downloaded, err)
+	}
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)

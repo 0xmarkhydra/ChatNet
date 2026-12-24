@@ -34,6 +34,10 @@ func (s *server) registerDataExports(mux *http.ServeMux) {
 // Claims allowed per export before it is reported as failed.
 const dataExportAttempts = 3
 
+// Files that would grow an archive past this size are listed as too_large and
+// left out. Chunks are stored in PostgreSQL. A variable so tests can lower it.
+var dataExportMaxBytes int64 = 256 << 20
+
 type dataExportProof struct {
 	Password      string `json:"password"`
 	TwoFactorCode string `json:"twoFactorCode"`
@@ -120,7 +124,11 @@ func (s *server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	if err = tx.QueryRow(ctx, "INSERT INTO account_data_exports(user_id) VALUES($1) RETURNING id", claims.UserID).Scan(&id); err != nil || tx.Commit(ctx) != nil {
+	err = tx.QueryRow(ctx, "INSERT INTO account_data_exports(user_id) VALUES($1) RETURNING id", claims.UserID).Scan(&id)
+	if err == nil {
+		err = recordSecurityAction(ctx, tx, claims.UserID, "data_export_requested", s.requestSecurityInfo(r))
+	}
+	if err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
@@ -209,7 +217,7 @@ func (s *server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 	if !s.checkDataExportTwoFactor(w, r, tx, user, req.TwoFactorCode) {
 		return
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = recordSecurityAction(ctx, tx, user, "data_export_downloaded", s.requestSecurityInfo(r)); err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "export unavailable")
 		return
 	}
@@ -356,13 +364,13 @@ func writeExportJSON(ctx context.Context, tx pgx.Tx, z *zip.Writer, name, query 
 	_, err = io.WriteString(f, "]")
 	return err
 }
-func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *objectstore.Client, user int64) error {
+func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *objectstore.Client, user int64, written *int64) error {
 	rows, err := tx.Query(ctx, exportMediaQuery, user)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	missing := map[string]bool{}
+	omitted := map[string]string{}
 	index := 0
 	for rows.Next() {
 		var ref, scope, name string
@@ -377,11 +385,17 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		}
 		response, err := store.Open(ctx, ref, "")
 		if errors.Is(err, objectstore.ErrObjectNotFound) {
-			missing[ref] = true
+			omitted[ref] = "missing"
 			continue
 		}
 		if err != nil {
 			return errors.New("export media unavailable")
+		}
+		// An unknown length (-1) cannot be checked against the limit.
+		if response.ContentLength < 0 || *written+response.ContentLength > dataExportMaxBytes {
+			response.Body.Close()
+			omitted[ref] = "too_large"
+			continue
 		}
 		index++
 		// Fixed names avoid untrusted path traversal; no ref or signed URL is exposed.
@@ -432,8 +446,8 @@ func writeExportMedia(ctx context.Context, tx pgx.Tx, z *zip.Writer, store *obje
 		}
 		first = false
 		entry := map[string]string{"name": name, "scope": scope}
-		if missing[ref] {
-			entry["status"] = "missing"
+		if status := omitted[ref]; status != "" {
+			entry["status"] = status
 		} else {
 			index++
 			entry["path"] = fmt.Sprintf("files/%08d", index)
@@ -501,7 +515,7 @@ func (s *server) buildDataExport(ctx context.Context, store *objectstore.Client,
 			return err
 		}
 	}
-	if err = writeExportMedia(ctx, snapshot, z, store, user); err != nil {
+	if err = writeExportMedia(ctx, snapshot, z, store, user, &w.size); err != nil {
 		return err
 	}
 	if err = z.Close(); err != nil {
@@ -514,12 +528,17 @@ func (s *server) buildDataExport(ctx context.Context, store *objectstore.Client,
 		return err
 	}
 	// The attempt number rejects a run whose lease was taken over by another worker.
-	tag, err := tx.Exec(ctx, "UPDATE account_data_exports SET status='ready',size_bytes=$2,expires_at=NOW()+INTERVAL '7 days' WHERE id=$1 AND status='queued' AND attempts=$3", id, w.size, attempt)
+	tag, err := tx.Exec(ctx, "UPDATE account_data_exports SET status='ready',size_bytes=$2,expires_at=NOW()+INTERVAL '7 days',attempts=0,available_at=NOW() WHERE id=$1 AND status='queued' AND attempts=$3", id, w.size, attempt)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
 		return errors.New("export claim lost")
+	}
+	// Keep one stored archive per account.
+	if _, err = tx.Exec(ctx, `WITH replaced AS (UPDATE account_data_exports SET status='expired',size_bytes=0 WHERE user_id=$1 AND id<$2 AND status='ready' RETURNING id)
+ DELETE FROM account_data_export_chunks WHERE export_id IN (SELECT id FROM replaced)`, user, id); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }
@@ -528,15 +547,16 @@ func (s *server) expireDataExports(ctx context.Context) error {
  DELETE FROM account_data_export_chunks WHERE export_id IN (SELECT id FROM expired)`)
 	return err
 }
+
+// Like the queue, the claim commits before the send and a failed email backs
+// off behind the others. It is retried until the archive expires.
 func (s *server) notifyDataExport(ctx context.Context, client *mailer.Client) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
 	var id int64
 	var email string
-	err = tx.QueryRow(ctx, `SELECT e.id,u.email FROM account_data_exports e JOIN users u ON u.id=e.user_id WHERE e.status='ready' AND e.expires_at>NOW() AND e.notified_at IS NULL ORDER BY e.id FOR UPDATE OF e SKIP LOCKED LIMIT 1`).Scan(&id, &email)
+	err := s.db.QueryRow(ctx, `UPDATE account_data_exports e SET attempts=e.attempts+1,available_at=NOW()+(e.attempts+1)*INTERVAL '10 minutes'
+ FROM users u WHERE u.id=e.user_id AND e.id=(SELECT id FROM account_data_exports
+ WHERE status='ready' AND expires_at>NOW() AND notified_at IS NULL AND available_at<=NOW()
+ ORDER BY attempts,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING e.id,u.email`).Scan(&id, &email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -546,10 +566,8 @@ func (s *server) notifyDataExport(ctx context.Context, client *mailer.Client) er
 	if err = client.Send(ctx, mailer.Message{To: email, Subject: "Your ChatNet data export is ready", Text: "Sign in to ChatNet to download your export. It expires after 7 days."}, fmt.Sprintf("account-export-%d", id)); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE account_data_exports SET notified_at=NOW() WHERE id=$1", id); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err = s.db.Exec(ctx, "UPDATE account_data_exports SET notified_at=NOW() WHERE id=$1", id)
+	return err
 }
 
 func (s *server) runDataExportWorker(ctx context.Context, store *objectstore.Client, client *mailer.Client) {
