@@ -97,6 +97,18 @@ void main() {
       expect(first.top - second.top, closeTo(76, .01));
       expect(box(0).localToGlobal(Offset(0, first.top)).dy, closeTo(0, .01));
 
+      // The painted bubble takes taps even where its child does not.
+      final inside = box(0).localToGlobal(const Offset(20, 30));
+      expect(
+        tester.hitTestOnBinding(inside).path.map((entry) => entry.target),
+        contains(box(0)),
+      );
+      final corner = box(0).localToGlobal(const Offset(1, 1));
+      expect(
+        tester.hitTestOnBinding(corner).path.map((entry) => entry.target),
+        isNot(contains(box(0))),
+      );
+
       await tester.drag(find.byType(ListView), const Offset(0, -40));
       await tester.pump();
       expect(box(1).gradientRect().top, closeTo(second.top + 40, .5));

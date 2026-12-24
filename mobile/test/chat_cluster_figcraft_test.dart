@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/chat/presentation/widgets/viewport_gradient_bubble.dart';
 import 'package:soco/widgets.dart';
 
 Finder _message(int id) => find.byKey(ValueKey('chat-message-$id'));
@@ -20,10 +21,20 @@ Finder _bubble(int id) => find.descendant(
   ),
 );
 
-BorderRadius _corners(WidgetTester tester, int id) =>
-    (tester.widget<Container>(_bubble(id)).decoration as BoxDecoration)
-            .borderRadius!
-        as BorderRadius;
+BorderRadius _corners(WidgetTester tester, int id) {
+  // Outgoing bubbles paint a slice of the screen-wide gradient instead of a
+  // decoration of their own.
+  final gradient = find.descendant(
+    of: _message(id),
+    matching: find.byType(ViewportGradientBubble),
+  );
+  if (gradient.evaluate().isNotEmpty) {
+    return tester.widget<ViewportGradientBubble>(gradient).borderRadius;
+  }
+  return (tester.widget<Container>(_bubble(id)).decoration as BoxDecoration)
+          .borderRadius!
+      as BorderRadius;
+}
 
 Json _row(DemoApi api, int id, int sender, DateTime local) => api.message(
   id,

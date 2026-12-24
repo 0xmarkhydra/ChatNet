@@ -5,6 +5,7 @@ import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/chat_mention_text.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/chat/presentation/widgets/viewport_gradient_bubble.dart';
 
 import 'support/rendered_contrast.dart';
 import 'package:soco/core/theme/dark_mode.dart';
@@ -354,6 +355,23 @@ void main() {
             (w) => w is ChatMentionText && w.text == text,
           );
           expect(content, findsOneWidget, reason: text);
+          // An outgoing bubble shows a slice of the screen-wide gradient:
+          // its text must read on every colour of it.
+          final gradient = find.ancestor(
+            of: content,
+            matching: find.byType(ViewportGradientBubble),
+          );
+          if (gradient.evaluate().isNotEmpty) {
+            final base = tester.widget<ViewportGradientBubble>(gradient).base;
+            for (final color in ViewportGradientBubble.colorsFor(base)) {
+              await readable(
+                tester.widget<ChatMentionText>(content).style.color!,
+                color,
+                '$text on $color',
+              );
+            }
+            continue;
+          }
           final bubble = find
               .ancestor(
                 of: content,

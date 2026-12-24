@@ -108,6 +108,12 @@ class RenderViewportGradientBubble extends RenderProxyBox {
     super.detach();
   }
 
+  // Like a decorated box, the whole painted bubble takes taps, not only
+  // its text, so a double tap or long press on the padding still lands.
+  @override
+  bool hitTestSelf(Offset position) =>
+      _borderRadius.toRRect(Offset.zero & size).contains(position);
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final shape = _borderRadius.toRRect(offset & size);
