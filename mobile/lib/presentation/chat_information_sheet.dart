@@ -31,6 +31,8 @@ enum ChatInfoAction {
   wallpaper,
   createChannel,
   clearHistory,
+  folder,
+  archive,
   renameChannel,
   editChannelTopic,
   channelNotifications,
@@ -486,6 +488,18 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                 builder: (detailsContext) =>
                                     ConversationDetailsScreen(
                                       conversation: conversation,
+                                      onSearch: () {
+                                        Navigator.pop(detailsContext);
+                                        choose(ChatInfoAction.search);
+                                      },
+                                      onMute: () {
+                                        Navigator.pop(detailsContext);
+                                        choose(ChatInfoAction.notifications);
+                                      },
+                                      onFolder: () {
+                                        Navigator.pop(detailsContext);
+                                        choose(ChatInfoAction.folder);
+                                      },
                                       content: [
                                         DetailsEntry(
                                           tr(
@@ -583,6 +597,11 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                         context,
                                         'ui.turnOffChatNotifications',
                                       ),
+                              ),
+                              option(
+                                ChatInfoAction.archive,
+                                LucideIcons.archive,
+                                tr(context, 'chatx.archive'),
                               ),
                             ],
                           ),

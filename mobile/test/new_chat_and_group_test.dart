@@ -64,6 +64,14 @@ void main() {
   Finder k(String key) => find.byKey(ValueKey(key));
 
   Future<void> tap(WidgetTester tester, String key) async {
+    // Rows far down the list are built only when scrolled to.
+    if (k(key).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        k(key),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await tester.ensureVisible(k(key));
     await tester.pumpAndSettle();
     await tester.tap(k(key));

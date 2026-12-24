@@ -59,6 +59,8 @@ Future<String?> showMessageContextMenu(
   required Offset position,
   required bool canCopy,
   bool canSave = false,
+  bool canForward = true,
+  bool canReport = false,
   String? selectedReaction,
   String? translationAction,
   required bool isPinned,
@@ -359,11 +361,12 @@ Future<String?> showMessageContextMenu(
                                                 LucideIcons.copy,
                                                 'copy',
                                               ),
-                                            action(
-                                              labels['forward']!,
-                                              LucideIcons.forward,
-                                              'forward',
-                                            ),
+                                            if (canForward)
+                                              action(
+                                                labels['forward']!,
+                                                LucideIcons.forward,
+                                                'forward',
+                                              ),
                                             if (translationAction != null)
                                               action(
                                                 labels[translationAction]!,
@@ -389,6 +392,13 @@ Future<String?> showMessageContextMenu(
                                               LucideIcons.listChecks,
                                               'select',
                                             ),
+                                            if (canReport)
+                                              action(
+                                                tr(context, 'chatx.report'),
+                                                LucideIcons.flag,
+                                                'report',
+                                                destructive: true,
+                                              ),
                                             if (mine)
                                               action(
                                                 tr(

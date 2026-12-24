@@ -146,6 +146,7 @@ class UserPrivacy {
     required this.searchableByEmail,
     required this.allowFriendRequests,
     required this.showOnlineStatus,
+    this.whoCanMessage,
   });
   final bool searchableByUsername;
   final bool searchableByName;
@@ -153,12 +154,16 @@ class UserPrivacy {
   final bool allowFriendRequests;
   final bool showOnlineStatus;
 
+  /// `everyone` or `friends`; null on a server without this setting.
+  final String? whoCanMessage;
+
   factory UserPrivacy.fromJson(JsonMap json) => UserPrivacy(
     searchableByUsername: requiredField<bool>(json, 'searchableByUsername'),
     searchableByName: requiredField<bool>(json, 'searchableByName'),
     searchableByEmail: requiredField<bool>(json, 'searchableByEmail'),
     allowFriendRequests: requiredField<bool>(json, 'allowFriendRequests'),
     showOnlineStatus: requiredField<bool>(json, 'showOnlineStatus'),
+    whoCanMessage: json['whoCanMessage'] as String?,
   );
 
   UserPrivacy copyWith({
@@ -173,6 +178,7 @@ class UserPrivacy {
     searchableByEmail: searchableByEmail ?? this.searchableByEmail,
     allowFriendRequests: allowFriendRequests ?? this.allowFriendRequests,
     showOnlineStatus: showOnlineStatus ?? this.showOnlineStatus,
+    whoCanMessage: whoCanMessage,
   );
   JsonMap toJson() => {
     'searchableByUsername': searchableByUsername,
@@ -180,6 +186,7 @@ class UserPrivacy {
     'searchableByEmail': searchableByEmail,
     'allowFriendRequests': allowFriendRequests,
     'showOnlineStatus': showOnlineStatus,
+    'whoCanMessage': ?whoCanMessage,
   };
 }
 

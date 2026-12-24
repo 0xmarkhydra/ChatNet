@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -5,12 +6,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../api.dart';
 
-/// CH-01h / CH-01i / CH-01j: local device Chat Lock state & PIN store.
+/// CH-01h / CH-01i / CH-01j: chat lock state and PIN.
 ///
-/// NOTE: Server-side filtering (`/api/chat-lock/*` and `423 Locked`) is not
-/// wired on the backend yet. This store provides local device UI protection
-/// persisted in [Api.storage] so locked conversations stay hidden behind a
-/// 6-digit PIN and temporary lockout after repeated failures.
+/// The server owns the PIN, the failed attempts and the locked conversations.
+/// It leaves locked conversations out of every list until this session is
+/// unlocked. Only the demo keeps the PIN on the device.
 class ChatLockState {
   const ChatLockState({
     this.hasPin = false,
@@ -22,6 +22,9 @@ class ChatLockState {
 
   final bool hasPin;
   final bool unlocked;
+
+  /// The server names these only while unlocked; after locking again the last
+  /// known ids stay, so the rooms do not flash back into the inbox.
   final Set<int> lockedRoomIds;
   final int failedAttempts;
   final DateTime? lockedUntil;
@@ -41,9 +44,22 @@ class ChatLockState {
 
   bool isRoomHidden(int roomId) =>
       hasPin && !unlocked && lockedRoomIds.contains(roomId);
+
+  ChatLockState copyWith({
+    bool? unlocked,
+    Set<int>? lockedRoomIds,
+    int? failedAttempts,
+    DateTime? lockedUntil,
+  }) => ChatLockState(
+    hasPin: hasPin,
+    unlocked: unlocked ?? this.unlocked,
+    lockedRoomIds: lockedRoomIds ?? this.lockedRoomIds,
+    failedAttempts: failedAttempts ?? this.failedAttempts,
+    lockedUntil: lockedUntil ?? this.lockedUntil,
+  );
 }
 
-enum PinCheckResult { ok, wrong, lockedOut }
+enum PinCheckResult { ok, wrong, lockedOut, failed }
 
 class ChatLockStore {
   ChatLockStore(this.api);
@@ -51,16 +67,24 @@ class ChatLockStore {
   static const storageKey = 'soco.chatlock.v1';
   static const pinLength = 6;
   static const maxAttemptsBeforeLockout = 5;
+  static const _path = '/api/chat-lock';
 
   final Api api;
   final ValueNotifier<ChatLockState> state = ValueNotifier<ChatLockState>(
     const ChatLockState(),
   );
 
+  Timer? _expiry;
+  bool _disposed = false;
+
   String? _salt;
   String? _digest;
 
-  /// Salted iterative hash (client-side only; zero external dependencies).
+  void _set(ChatLockState next) {
+    if (!_disposed) state.value = next;
+  }
+
+  /// Salted iterative hash of the demo PIN.
   static String digestPin(String salt, String pin) {
     var h1 = 0x811c9dc5;
     var h2 = 0x9e3779b9;
@@ -82,7 +106,46 @@ class ChatLockStore {
     return base64UrlEncode(bytes);
   }
 
+  /// Reads the state. Keeps the last one when the server cannot be reached.
   Future<void> load() async {
+    if (api.isDemo) return _loadDemo();
+    try {
+      await _readServer();
+    } catch (_) {
+      // Locked rooms are still left out by the server.
+    }
+  }
+
+  Future<void> _readServer() async {
+    final epoch = api.generation;
+    final data = object(await api.request('GET', _path));
+    if (epoch != api.generation) return;
+    final unlocked = data['unlocked'] == true;
+    _set(
+      ChatLockState(
+        hasPin: data['enabled'] == true,
+        unlocked: unlocked,
+        lockedRoomIds: data['enabled'] != true
+            ? const {}
+            : unlocked
+            ? {
+                for (final id in data['lockedConversationIds'] as List? ?? [])
+                  (id as num).toInt(),
+              }
+            : state.value.lockedRoomIds,
+      ),
+    );
+    _expiry?.cancel();
+    final expires = DateTime.tryParse('${data['unlockExpiresAt']}');
+    if (unlocked && expires != null && !_disposed) {
+      final left = expires.difference(DateTime.now());
+      _expiry = Timer(left.isNegative ? Duration.zero : left, () {
+        _set(state.value.copyWith(unlocked: false));
+      });
+    }
+  }
+
+  Future<void> _loadDemo() async {
     try {
       final raw = await api.storage.read(key: storageKey);
       if (raw == null || raw.isEmpty) return;
@@ -94,21 +157,20 @@ class ChatLockStore {
           .map((e) => (e as num?)?.toInt())
           .whereType<int>()
           .toSet();
-      final failed = (data['failed'] as num?)?.toInt() ?? 0;
-      final until = DateTime.tryParse(data['until']?.toString() ?? '');
-      state.value = ChatLockState(
-        hasPin: _salt != null && _digest != null,
-        unlocked: false,
-        lockedRoomIds: ids,
-        failedAttempts: failed,
-        lockedUntil: until,
+      _set(
+        ChatLockState(
+          hasPin: _salt != null && _digest != null,
+          lockedRoomIds: ids,
+          failedAttempts: (data['failed'] as num?)?.toInt() ?? 0,
+          lockedUntil: DateTime.tryParse(data['until']?.toString() ?? ''),
+        ),
       );
     } catch (_) {
       /* Keep default empty state if storage cannot be read. */
     }
   }
 
-  Future<void> _persist() async {
+  Future<void> _persistDemo() async {
     final current = state.value;
     try {
       await api.storage.write(
@@ -126,31 +188,34 @@ class ChatLockStore {
     }
   }
 
-  Future<void> setPin(
-    String pin, {
-    String password = '',
-    String currentPin = '',
-  }) async {
-    if (!api.isDemo && (password.isNotEmpty || currentPin.isNotEmpty)) {
-      try {
-        await api.request('PUT', '/api/chat-lock/pin', {
-          'pin': pin,
-          if (password.isNotEmpty) 'password': password,
-          if (currentPin.isNotEmpty) 'currentPin': currentPin,
-        });
-      } catch (_) {
-        /* Fall back to local lock when server route is unreachable. */
-      }
+  /// Creates the PIN, or replaces it. The server wants the account password.
+  /// Throws an [ApiError] when it refuses.
+  Future<void> setPin(String pin, {String password = ''}) async {
+    if (!api.isDemo) {
+      await api.request('PUT', '$_path/pin', {
+        'pin': pin,
+        'password': password,
+      });
+      _set(
+        ChatLockState(
+          hasPin: true,
+          unlocked: true,
+          lockedRoomIds: state.value.lockedRoomIds,
+        ),
+      );
+      return load();
     }
     final salt = _randomSalt();
     _salt = salt;
     _digest = digestPin(salt, pin);
-    state.value = ChatLockState(
-      hasPin: true,
-      unlocked: true,
-      lockedRoomIds: state.value.lockedRoomIds,
+    _set(
+      ChatLockState(
+        hasPin: true,
+        unlocked: true,
+        lockedRoomIds: state.value.lockedRoomIds,
+      ),
     );
-    await _persist();
+    await _persistDemo();
   }
 
   Future<PinCheckResult> unlock(String pin, {DateTime? now}) async {
@@ -158,15 +223,18 @@ class ChatLockStore {
     final current = state.value;
     if (!current.hasPin) return PinCheckResult.ok;
     if (current.isTemporarilyLocked(clock)) return PinCheckResult.lockedOut;
+    if (!api.isDemo) return _unlockServer(pin, clock);
     final salt = _salt;
     final digest = _digest;
     if (salt != null && digest != null && digestPin(salt, pin) == digest) {
-      state.value = ChatLockState(
-        hasPin: true,
-        unlocked: true,
-        lockedRoomIds: current.lockedRoomIds,
+      _set(
+        ChatLockState(
+          hasPin: true,
+          unlocked: true,
+          lockedRoomIds: current.lockedRoomIds,
+        ),
       );
-      await _persist();
+      await _persistDemo();
       return PinCheckResult.ok;
     }
     final nextFailed = current.failedAttempts + 1;
@@ -176,41 +244,51 @@ class ChatLockStore {
       final minutes = (1 << exponent.clamp(0, 10)).clamp(1, 1440);
       until = clock.add(Duration(minutes: minutes));
     }
-    state.value = ChatLockState(
-      hasPin: true,
-      unlocked: false,
-      lockedRoomIds: current.lockedRoomIds,
-      failedAttempts: nextFailed,
-      lockedUntil: until,
+    _set(
+      current.copyWith(
+        unlocked: false,
+        failedAttempts: nextFailed,
+        lockedUntil: until,
+      ),
     );
-    await _persist();
+    await _persistDemo();
     return until != null ? PinCheckResult.lockedOut : PinCheckResult.wrong;
   }
 
-  void lockNow() {
-    if (!state.value.hasPin) return;
-    if (!api.isDemo) {
-      api.request('POST', '/api/chat-lock/lock').catchError((Object _) {});
+  Future<PinCheckResult> _unlockServer(String pin, DateTime clock) async {
+    try {
+      await api.request('POST', '$_path/unlock', {'pin': pin});
+      // The ids of the locked rooms come with the next read.
+      await _readServer();
+      return PinCheckResult.ok;
+    } on ApiError catch (error) {
+      if (error.status == 403) return PinCheckResult.wrong;
+      if (error.status != 429) return PinCheckResult.failed;
+      _set(
+        state.value.copyWith(
+          unlocked: false,
+          lockedUntil: clock.add(Duration(seconds: error.retryAfter ?? 60)),
+        ),
+      );
+      return PinCheckResult.lockedOut;
     }
-    state.value = ChatLockState(
-      hasPin: true,
-      unlocked: false,
-      lockedRoomIds: state.value.lockedRoomIds,
-      failedAttempts: state.value.failedAttempts,
-      lockedUntil: state.value.lockedUntil,
-    );
   }
 
+  /// Hides the locked rooms at once. Throws when the server did not confirm.
+  Future<void> lockNow() async {
+    if (!state.value.hasPin) return;
+    _expiry?.cancel();
+    _set(state.value.copyWith(unlocked: false));
+    if (!api.isDemo) await api.request('POST', '$_path/lock');
+  }
+
+  /// Throws an [ApiError] when the server refuses; 423 asks for the PIN first.
   Future<void> toggleRoomLock(int roomId, bool lock) async {
     if (!api.isDemo) {
-      try {
-        await api.request(
-          lock ? 'PUT' : 'DELETE',
-          '/api/conversations/$roomId/lock',
-        );
-      } catch (_) {
-        /* Keep local lock state synchronized when offline. */
-      }
+      await api.request(
+        lock ? 'PUT' : 'DELETE',
+        '/api/conversations/$roomId/lock',
+      );
     }
     final next = Set<int>.from(state.value.lockedRoomIds);
     if (lock) {
@@ -218,21 +296,20 @@ class ChatLockStore {
     } else {
       next.remove(roomId);
     }
-    state.value = ChatLockState(
-      hasPin: state.value.hasPin,
-      unlocked: state.value.unlocked,
-      lockedRoomIds: next,
-      failedAttempts: state.value.failedAttempts,
-      lockedUntil: state.value.lockedUntil,
-    );
-    await _persist();
+    _set(state.value.copyWith(lockedRoomIds: next));
+    if (api.isDemo) await _persistDemo();
   }
 
-  /// Resets the PIN and returns all locked conversations to the normal inbox.
-  Future<void> resetAll() async {
+  /// Turns the lock off: every locked conversation returns to the inbox.
+  Future<void> resetAll({String password = ''}) async {
+    if (!api.isDemo) {
+      await api.request('DELETE', '$_path/pin', {'password': password});
+    }
+    _expiry?.cancel();
     _salt = null;
     _digest = null;
-    state.value = const ChatLockState();
+    _set(const ChatLockState());
+    if (!api.isDemo) return;
     try {
       await api.storage.delete(key: storageKey);
     } catch (_) {
@@ -240,5 +317,9 @@ class ChatLockStore {
     }
   }
 
-  void dispose() => state.dispose();
+  void dispose() {
+    _disposed = true;
+    _expiry?.cancel();
+    state.dispose();
+  }
 }
