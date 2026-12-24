@@ -1,0 +1,71 @@
+{
+  "description": "Sovo design tokens: the one source for mobile (Dart) and web (CSS). Edit here, then run `node scripts/sovo-tokens.mjs` to regenerate mobile/lib/core/theme/sovo_palette.g.dart and frontend/src/styles/sovo-tokens.css. Colours are #RRGGBB or #RRGGBBAA (CSS order).",
+  "color": {
+    "light": {
+      "bg": "#F4F6FB",
+      "surface": "#FFFFFF",
+      "surface2": "#EEF1F7",
+      "line": "#E3E8F2",
+      "text": "#0F172A",
+      "text2": "#556079",
+      "text3": "#5E6A84",
+      "accent": "#2563EB",
+      "primary": "#2563EB",
+      "onPrimary": "#FFFFFF",
+      "primarySoft": "#E8EFFF",
+      "onPrimarySoft": "#1D4ED8",
+      "secondary": "#7C3AED",
+      "bubbleIn": "#FFFFFF",
+      "badge": "#D61F4F",
+      "like": "#D61F4F",
+      "online": "#16A34A",
+      "success": "#16A34A",
+      "warning": "#FF9F0E",
+      "danger": "#B91C1C",
+      "info": "#14B8A6",
+      "elevatedShadow": "#2138821F"
+    },
+    "dark": {
+      "bg": "#0B1020",
+      "surface": "#141B2D",
+      "surface2": "#1C2438",
+      "line": "#263049",
+      "text": "#E8ECF6",
+      "text2": "#A3AEC6",
+      "text3": "#8A95B0",
+      "accent": "#7DA2FF",
+      "primary": "#3366F0",
+      "onPrimary": "#FFFFFF",
+      "primarySoft": "#1E2B4F",
+      "onPrimarySoft": "#C9D8FF",
+      "secondary": "#A78BFA",
+      "bubbleIn": "#1C2438",
+      "badge": "#E11D48",
+      "like": "#FF6B8B",
+      "online": "#4ADE80",
+      "success": "#4ADE80",
+      "warning": "#FBBF24",
+      "danger": "#FB7185",
+      "info": "#2DD4BF",
+      "elevatedShadow": "#00000000"
+    }
+  },
+  "gradient": {
+    "light": { "bubbleOut": ["#2563EB", "#6D4AEF"] },
+    "dark": { "bubbleOut": ["#2E5BE6", "#5B4BE0"] }
+  },
+  "space": { "1": 4, "2": 8, "3": 12, "4": 16, "5": 20, "6": 24, "8": 32 },
+  "radius": { "sm": 8, "md": 12, "lg": 16, "xl": 22, "full": 999 },
+  "control": { "sm": 36, "md": 40, "touch": 44 },
+  "icon": { "sm": 16, "md": 20, "lg": 24 },
+  "type": {
+    "caption": 12,
+    "label": 13,
+    "body": 14,
+    "subtitle": 16,
+    "section": 18,
+    "page": 20,
+    "display": 24
+  },
+  "motion": { "fast": 120, "normal": 200, "slow": 320 }
+}
