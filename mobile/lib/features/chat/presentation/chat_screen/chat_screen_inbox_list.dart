@@ -643,7 +643,7 @@ extension _ChatInboxList on _ChatScreenState {
             )
           else
             Expanded(
-              child: RefreshIndicator(
+              child: SovoRefresh(
                 onRefresh: _refresh,
                 child: ListView.builder(
                   controller: conversationListScrollController,
