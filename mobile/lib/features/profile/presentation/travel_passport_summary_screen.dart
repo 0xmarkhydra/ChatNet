@@ -882,7 +882,7 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
     restorePassportTheme(widget.api);
   }
 
-  static (String, String) _routeCode(String place) {
+  static (String?, String) _routeCode(String place) {
     const codes = {
       'tokyo': 'NRT',
       'kamakura': 'NRT',
@@ -902,8 +902,7 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
     for (final entry in codes.entries) {
       if (lower.contains(entry.key)) return (entry.value, place);
     }
-    final letters = place.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
-    return (letters.length >= 3 ? letters.substring(0, 3) : 'TRV', place);
+    return (null, place);
   }
 
   @override
@@ -951,10 +950,11 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      SovoHues.nightDeep,
-                      SovoHues.passportIndigo,
-                      SovoHues.passportViolet,
+                      SovoHues.nightPassport,
+                      SovoHues.passportNavy,
+                      SovoHues.passportPlum,
                     ],
+                    stops: [0.0, 0.55, 1.0],
                   )
                 : null,
             border: Border.all(
@@ -1170,40 +1170,68 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                   color: SovoHues.whiteA1A,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Row(
-                  spacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final (label, value) in items)
-                      Expanded(
-                        // The last label is the short one.
-                        flex: label == 'travel.badges' ? 3 : 4,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              value,
-                              maxLines: 1,
-                              style: const TextStyle(
-                                color: SkyColors.ink,
-                                fontSize: 17,
-                                height: 1.2,
-                                fontWeight: FontWeight.w700,
-                              ),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        for (final (label, value) in items)
+                          Expanded(
+                            // The last label is the short one.
+                            flex: label == 'travel.badges' ? 3 : 4,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label == 'travel.provinces' &&
+                                          counts?.provinces != null &&
+                                          (counts?.total ?? 0) > 0
+                                      ? '$value · ${(counts!.provinces! / counts.total! * 100).round()}%'
+                                      : value,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: SkyColors.ink,
+                                    fontSize: 16,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  tr(context, label),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: SkyColors.inkSoft,
+                                    fontSize: SocoTokens.caption,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              tr(context, label),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: SkyColors.inkSoft,
-                                fontSize: SocoTokens.caption,
-                                height: 1.25,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                          ),
+                      ],
+                    ),
+                    if (counts?.provinces != null &&
+                        (counts?.total ?? 0) > 0) ...[
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        key: const ValueKey('passport-card-province-progress'),
+                        value: (counts!.provinces! / counts.total!).clamp(
+                          0.0,
+                          1.0,
                         ),
+                        minHeight: 4,
+                        borderRadius: BorderRadius.circular(
+                          SocoTokens.radiusFull,
+                        ),
+                        backgroundColor: SovoHues.whiteA1A,
+                        color: accent,
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -1229,30 +1257,50 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
     );
   }
 
-  Widget _place((String, String) place, CrossAxisAlignment align) => Column(
-    crossAxisAlignment: align,
-    children: [
-      Text(
-        place.$1,
-        maxLines: 1,
-        style: const TextStyle(
-          color: SkyColors.ink,
-          fontSize: SocoTokens.page,
-          height: 1.1,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      Text(
-        place.$2,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: SkyColors.inkSoft,
-          fontSize: SocoTokens.caption,
-          height: 1.25,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    ],
-  );
+  Widget _place((String?, String) place, CrossAxisAlignment align) {
+    final code = place.$1;
+    return Column(
+      crossAxisAlignment: align,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (code != null) ...[
+          Text(
+            code,
+            maxLines: 1,
+            style: const TextStyle(
+              color: SkyColors.ink,
+              fontSize: SocoTokens.page,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text(
+            place.$2,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: SkyColors.inkSoft,
+              fontSize: SocoTokens.caption,
+              height: 1.25,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ] else
+          Text(
+            place.$2,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: align == CrossAxisAlignment.end
+                ? TextAlign.end
+                : TextAlign.start,
+            style: const TextStyle(
+              color: SkyColors.ink,
+              fontSize: SocoTokens.subtitle,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+      ],
+    );
+  }
 }

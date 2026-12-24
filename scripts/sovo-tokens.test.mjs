@@ -49,7 +49,7 @@ test('CSS names are kebab-case and alpha is kept', () => {
   const out = css(tokens);
   assert.match(out, /--sovo-on-primary-soft: #1d4ed8;/);
   assert.match(out, /--sovo-elevated-shadow: #2138821f;/);
-  assert.match(out, /:root\[data-theme="dark"\] \{[^}]*--sovo-bg: #0b1020;/);
+  assert.match(out, /:root\[data-theme="dark"\] \{[^}]*--sovo-bg: #080d1a;/);
   assert.match(out, /--sovo-space-4: 16px;/);
   assert.match(out, /--sovo-motion-normal: 200ms;/);
   assert.match(dart(tokens), /static const elevatedShadow = Color\(0x1F213882\);/);
