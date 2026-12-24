@@ -94,9 +94,12 @@ class _CoverButton extends StatelessWidget {
 }
 
 class _TripCoverBackground extends StatelessWidget {
-  const _TripCoverBackground(this.trip, {this.photo, this.heroTag});
+  const _TripCoverBackground(this.trip, {this.photo, this.heroTag, this.tint});
   final Json trip;
   final String? photo;
+
+  /// The cover's own colour, for the shade the title sits on.
+  final Color? tint;
 
   /// Shared with the trip page header, so the cover grows into it.
   final Object? heroTag;
@@ -126,16 +129,40 @@ class _TripCoverBackground extends StatelessWidget {
               ? TripCoverArt(cover: cover, fallbackUrl: photo)
               : null,
         ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x330b1020), Color(0x000b1020), Color(0xd90b1020)],
-              stops: [0, .35, 1],
+        if (tint case final tint?)
+          // A deep shade of the cover's colour, so the title stays white
+          // on a dark ground.
+          DecoratedBox(
+            key: const ValueKey('trip-cover-tint'),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  for (final alpha in [.2, 0.0, .88])
+                    HSLColor.fromColor(
+                      tint,
+                    ).withLightness(.1).toColor().withValues(alpha: alpha),
+                ],
+                stops: const [0, .35, 1],
+              ),
+            ),
+          )
+        else
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x330b1020),
+                  Color(0x000b1020),
+                  Color(0xd90b1020),
+                ],
+                stops: [0, .35, 1],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -1162,6 +1189,38 @@ class _TripDetailState extends State<_TripDetail> {
   String? cover;
   bool removing = false;
   bool get valid => mounted && epoch == widget.api.generation;
+
+  /// The cover picture's colour, which the page's primary roles take on.
+  Color? _tint;
+  String? _tintKey;
+
+  void _syncTint() {
+    final image = TripCoverArt.image(
+      _tripCover(trip['cover']),
+      fallbackUrl: cover,
+    );
+    final key = image?.$1;
+    if (key == _tintKey) return;
+    _tintKey = key;
+    if (image == null) {
+      if (_tint != null) setState(() => _tint = null);
+      return;
+    }
+    unawaited(
+      coverTint(image.$1, image.$2).then((tint) {
+        if (mounted && _tintKey == key && tint != _tint) {
+          setState(() => _tint = tint);
+        }
+      }),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTint();
+  }
+
   String get path => '$_base/me/trips/${_enc(trip['id'])}';
 
   Future<void> _editTrip() async {
@@ -1186,6 +1245,7 @@ class _TripDetailState extends State<_TripDetail> {
     );
     if (ok == true && valid && saved?.isNotEmpty == true) {
       setState(() => trip = {...trip, ...saved!, 'cover': saved!['cover']});
+      _syncTint();
     }
   }
 
@@ -1293,7 +1353,12 @@ class _TripDetailState extends State<_TripDetail> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _TripCoverBackground(trip, photo: cover, heroTag: widget.heroTag),
+          _TripCoverBackground(
+            trip,
+            photo: cover,
+            heroTag: widget.heroTag,
+            tint: _tint,
+          ),
           Padding(
             padding: EdgeInsets.fromLTRB(12, top + 8, 12, 16),
             child: Column(
@@ -1352,6 +1417,30 @@ class _TripDetailState extends State<_TripDetail> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tint = _tint;
+    final tinted = tint == null ? null : tintedSovo(context.sovo, tint);
+    return AnimatedTheme(
+      key: const ValueKey('trip-theme'),
+      // The page eases into the cover's colour once it is read.
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SovoMotion.slow,
+      data: tinted == null
+          ? theme
+          : theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(primary: tinted.primary),
+              extensions: [
+                for (final extension in theme.extensions.values)
+                  if (extension is! SovoColors) extension,
+                tinted,
+              ],
+            ),
+      child: Builder(builder: _page),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final s = context.sovo;
     final label = _tripText(context, 14, FontWeight.w700);
     final tabs = [
@@ -1419,8 +1508,10 @@ class _TripDetailState extends State<_TripDetail> {
                                         .map((a) => (a['url'] as String).trim())
                                         .where((s) => s.isNotEmpty)
                                         .firstOrNull;
-                                    if (valid && cover != next)
+                                    if (valid && cover != next) {
                                       setState(() => cover = next);
+                                      _syncTint();
+                                    }
                                   },
                           ),
                       ],
