@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import 'journey_data.dart';
+import 'passport_stamps.dart';
 import 'travel_badge_gallery.dart';
 
 /// Owner-only, read-only summary. This route does not request location or
@@ -121,6 +123,11 @@ class _TravelPassportSummaryScreenState
                         widget.api.user['demoPassport'] != null,
                   )
                 else ...[
+                  if (summary.current case final trip?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: _TripStamps(api: widget.api, trip: trip),
+                    ),
                   if (summary.partial)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -202,6 +209,45 @@ class _TravelPassportSummaryScreenState
       ),
     );
   }
+}
+
+/// The current trip's stamps, from its planned stops. Shows nothing when the
+/// stops cannot be loaded or none has a place yet.
+class _TripStamps extends StatefulWidget {
+  const _TripStamps({required this.api, required this.trip});
+
+  final Api api;
+  final Json trip;
+
+  @override
+  State<_TripStamps> createState() => _TripStampsState();
+}
+
+class _TripStampsState extends State<_TripStamps> {
+  late final Future<List<Json>> _stages = _load();
+
+  Future<List<Json>> _load() async {
+    // The demo passport carries its stops inline.
+    if (widget.api.isDemo) return objects(widget.trip['stages']);
+    final id = widget.trip['id'];
+    if (id is! String) return const [];
+    final data = JourneyData(widget.api);
+    await data.fetchStages(id);
+    return data.stages;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Json>>(
+    future: _stages,
+    builder: (context, snapshot) {
+      final stages = snapshot.data ?? const <Json>[];
+      final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+      final stamps = passportStamps(stages, today);
+      final next = nextPassportStamps(stages, today);
+      if (stamps.isEmpty && next.isEmpty) return const SizedBox.shrink();
+      return PassportStampBook(stamps: stamps, next: next, today: today);
+    },
+  );
 }
 
 class _TravelCounts {
