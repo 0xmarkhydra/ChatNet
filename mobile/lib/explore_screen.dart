@@ -1691,8 +1691,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            // Scrim from the top keeps large titles at AA.
-                            colors: [Colors.black26, Colors.black87],
+                            colors: [Colors.transparent, Colors.black87],
+                            // Starting above the banner leaves a light scrim
+                            // at the top, so large titles stay at AA.
+                            stops: [-.6, 1],
                           ),
                         ),
                         child: Align(
