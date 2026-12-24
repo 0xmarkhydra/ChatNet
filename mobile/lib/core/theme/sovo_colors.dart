@@ -83,6 +83,17 @@ class SovoColors extends ThemeExtension<SovoColors> {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// Text and icons on [primary].
+  Color get onPrimary => isDark ? SovoDark.onPrimary : SovoLight.onPrimary;
+
+  /// Violet, for accents only.
+  Color get secondary => isDark ? SovoDark.secondary : SovoLight.secondary;
+
+  /// Status fills and icons. In light mode they are too pale for small text.
+  Color get success => isDark ? SovoDark.success : SovoLight.success;
+  Color get warning => isDark ? SovoDark.warning : SovoLight.warning;
+  Color get info => isDark ? SovoDark.info : SovoLight.info;
+
   static const light = SovoColors(
     brightness: Brightness.light,
     bg: SovoLight.bg,
