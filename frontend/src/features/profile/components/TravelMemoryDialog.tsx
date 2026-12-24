@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useId, useState } from 'react'
-import { CloudUpload, Images, MapPin, Plus, Trash2, X } from 'lucide-react'
+import { CloudUpload, Images, MapPin, Plus, Trash2, X, ImagePlus } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
@@ -76,8 +76,10 @@ export function AddTravelMemory({
   deviceOnly,
   save,
   disabled,
+  outline,
 }: {
   disabled: boolean
+  outline?: boolean
   places: string[]
   deviceOnly: boolean
   save: (files: File[], place: string, deviceOnly: boolean) => Promise<void>
@@ -127,8 +129,8 @@ export function AddTravelMemory({
       }}
     >
       <DialogTrigger asChild>
-        <Button size="lg" disabled={disabled}>
-          <Plus />
+        <Button size="lg" variant={outline ? 'outline' : 'default'} disabled={disabled}>
+          {outline ? <ImagePlus /> : <Plus />}
           {t('profile.previewAddMemory')}
         </Button>
       </DialogTrigger>

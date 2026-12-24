@@ -32,11 +32,12 @@ type Props = {
   collapsible?: boolean
   header?: ReactNode
   footer?: ReactNode
+  countClassName?: string
   navDescription?: ReactNode
 }
 
 /** Shared desktop rail: existing shell geometry, hover/focus expansion and active pill. */
-export default function ExpandableSidebar({ label, navLabel, items, className, header, footer, navDescription, collapsible = true }: Props) {
+export default function ExpandableSidebar({ label, navLabel, items, className, header, footer, navDescription, countClassName, collapsible = true }: Props) {
   const activeKey = [...items].reverse().find(item => item.active)?.key ?? ''
   const navRef = useRef<HTMLElement>(null)
   const activeButtonRef = useRef<HTMLButtonElement>(null)
@@ -122,7 +123,7 @@ export default function ExpandableSidebar({ label, navLabel, items, className, h
             aria-current={active ? 'page' : undefined} ref={active ? activeButtonRef : undefined} onClick={action}>
             <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
             <span className={sidebarLabelClass}>{itemLabel}</span>
-            {count ? <b className={sidebarCountClass} aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
+            {count ? <b className={cn(sidebarCountClass, countClassName)} aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
           </Button>
         ))}
         {navDescription}

@@ -101,7 +101,7 @@ export function JourneyMedals({ data }: { data: TravelPassport }) {
         {
           code,
           label: t(item.label),
-          art: (className: string) => <JourneyBadgeArt Icon={item.Icon} earned className={className} />,
+          art: (className: string) => <JourneyBadgeArt Icon={item.Icon} tint={item.tint} earned className={className} />,
         },
       ]
     }),

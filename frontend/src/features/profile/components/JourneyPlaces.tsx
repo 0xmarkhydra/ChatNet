@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Bookmark, ChevronLeft, ChevronRight, Globe2, MapPin } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
@@ -14,6 +14,7 @@ import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/d
 import type { ProfileRequest } from '../api/profile'
 import { matches } from '../utils/travelEntries'
 import VisitedPlaces from './VisitedPlaces'
+import JourneyPlacesAtlas from './JourneyPlacesAtlas'
 import boundaries from '../assets/travel-boundaries.json'
 
 export function localValues(key: string): string[] {
@@ -33,6 +34,9 @@ export default function JourneyPlaces({
   onCheckIn,
   request,
   onOpenId,
+  footprints,
+  onFind,
+  planAction,
 }: {
   photosFor?: (destination:string)=>TravelMedia[]
   passport: TravelPassportState
@@ -41,6 +45,9 @@ export default function JourneyPlaces({
   request: ProfileRequest
   onOpenId?: (id: number) => void
   onCheckIn: () => void
+  footprints?: ReactNode
+  onFind: (name: string) => void
+  planAction?: (destination: string) => ReactNode
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale(),
@@ -69,6 +76,8 @@ export default function JourneyPlaces({
       (filter === 0 ? seen.has(v.code) : filter === 1 ? saved.includes(v.code) && !seen.has(v.code) : true) &&
       matches(v.label, search) && matches(v.label, localQuery),
   )
+  const cards = filter === 0 && passport.catalog ? shown.filter(v => v.world) : shown
+  const hideRail = filter === 0 && !!passport.catalog && !cards.length
   const counts = [options.filter(v=>seen.has(v.code)).length, options.filter(v=>saved.includes(v.code)&&!seen.has(v.code)).length, options.length]
   const detail = selectedCode ? list.get(selectedCode) : undefined
   function toggle(code: string) {
@@ -81,6 +90,15 @@ export default function JourneyPlaces({
     })
   return (
     <div className="grid min-w-0 gap-4">
+      <div role="group" aria-label={t('profile.travelPlaces')} className="flex w-fit max-w-full gap-1 overflow-x-auto [scrollbar-width:none] rounded-ui-xl border border-solid border-border-subtle bg-card p-1">
+        {(['profile.travelVisited', 'profile.travelWish', 'profile.placesExplore'] as const).map((key, j) => (
+          <Button key={key} variant="ghost" className={cn(filter === j && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground')} aria-pressed={filter === j} onClick={() => setFilter(j)}>
+            {t(key)}{j < 2 && <span className="tabular-nums">· {formatUiNumber(counts[j],locale)}</span>}
+          </Button>
+        ))}
+      </div>
+      {!search && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} onFind={onFind} planAction={planAction} />}
+      {footprints}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-xl border border-solid border-border-subtle bg-card p-3">
         <div className="flex flex-wrap gap-1">
           {(['profile.travelFilterAll', 'profile.travelMapVietnam', 'profile.travelAbroad'] as const).map(
@@ -112,24 +130,10 @@ export default function JourneyPlaces({
         </Dialog>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1">
-          {(['profile.travelVisited', 'profile.travelWish', 'profile.travelFilterAll'] as const).map((key, j) => (
-            <Button
-              key={key}
-              size="sm"
-              variant={filter === j ? 'secondary' : 'outline'} className={filter === j ? 'rounded-full text-primary' : 'rounded-full'}
-              aria-pressed={filter === j}
-              onClick={() => setFilter(j)}
-            >
-              {j === 1 && <Bookmark />}
-              {t(key)} <span className="rounded-full bg-muted px-1.5 tabular-nums text-muted-foreground">{formatUiNumber(counts[j],locale)}</span>
-            </Button>
-          ))}
-        </div>
         {!search && <div className="w-full @min-[740px]:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
       </div>
       {filter !== 1 && onOpenId && <VisitedPlaces request={request} onOpenId={onOpenId} passport={passport} region={region} search={localQuery || search} onCheckIn={onCheckIn}/>}
-      <div className="flex items-center justify-between gap-2">
+      {!hideRail && <div className="flex items-center justify-between gap-2">
         <h3 className="m-0 text-ui-section font-bold">{t(filter===0?'profile.footprint':filter===1?'profile.travelWish':'profile.previewAllDestinations')}</h3>
         <div className="flex">
           <Button
@@ -144,15 +148,15 @@ export default function JourneyPlaces({
             <ChevronRight />
           </Button>
         </div>
-      </div>
+      </div>}
       {privateData.loading && <p role="status">{t('common.loading')}</p>}
       {filter !== 0 && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
-      <div
+      {!hideRail && <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}
         className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @places-pair:auto-cols-[calc(50%-6px)] @places-trio:auto-cols-[calc((100%-24px)/3)]"
       >
-        {shown.map(({ code, label, world }) => {
+        {cards.map(({ code, label, world }) => {
           const visit = seen.get(code),
             savedHere = saved.includes(code)
           const placePhotos = photosFor?.(label) ?? []
@@ -162,7 +166,7 @@ export default function JourneyPlaces({
               className="relative min-w-0 snap-start overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"
             >
               <div className="relative isolate flex min-h-60 items-end p-4 text-white">
-                <TravelCover src={placePhotos[0]?.url} destination={label} className="absolute inset-0 -z-20 size-full" />
+                <TravelCover dark src={placePhotos[0]?.url} destination={label} className="absolute inset-0 -z-20 size-full" />
                 <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
                 <div>
                   <h3 className="m-0 text-xl font-bold"><button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-start text-inherit font-inherit after:absolute after:inset-0 after:content-['']" onClick={()=>setSelectedCode(code)}>{label}</button></h3>
@@ -199,7 +203,7 @@ export default function JourneyPlaces({
             </article>
           )
         })}
-      </div>
+      </div>}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent><DialogTitle>{t('profile.travelWish')}</DialogTitle>
           <SearchField aria-label={t('profile.travelSearch')} placeholder={t('profile.travelSearch')} value={pickerQuery} onValueChange={setPickerQuery}/>

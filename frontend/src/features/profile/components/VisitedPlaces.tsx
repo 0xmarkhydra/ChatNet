@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight, CalendarDays, ChevronDown, MapPin, MapPinned, Navigation, Search } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ChevronDown, MapPin, Navigation, Search } from 'lucide-react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
@@ -8,7 +8,8 @@ import type { Visit } from '../api/visitedPlaces'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import { useVisitedPlaces } from '../hooks/useVisitedPlaces'
 import { parsePostExtras } from '../../feed'
-import { matches } from '../utils/travelEntries'
+import { splitPlaceLabel, matches } from '../utils/travelEntries'
+import TravelCover from './TravelCover'
 
 type Actions = {request: ProfileRequest; onOpenId: (id:number) => void}
 type Props = Actions & {
@@ -59,27 +60,25 @@ function History({request,onOpenId,at}: Actions & {at:number}) {
   </div>
 }
 
-function Spot({place,area,request,onOpenId}: Actions & {place: Visit; area:string}) {
+function Spot({place,area,province,request,onOpenId}: Actions & {place: Visit; area:string; province:string}) {
   const t = useUiTranslation()
   const locale = useUiLocale()
-  const [failed, setFailed] = useState('')
   const [open, setOpen] = useState(false)
-  const photo = place.media[0]?.url
+  const { name, address } = splitPlaceLabel(place.label)
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
       <button type="button" className="group min-w-0 cursor-pointer overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card p-0 text-start text-foreground hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
         <span className="relative isolate flex aspect-[16/9] items-start justify-between overflow-hidden bg-gradient-to-br from-accent via-secondary to-primary/20 p-3">
-          {photo && failed !== photo
-            ? <img alt="" decoding="async" loading="lazy" src={photo} onError={() => setFailed(photo)}
-                className="absolute inset-0 -z-10 size-full object-cover motion-safe:transition-transform group-hover:scale-105"/>
-            : <span className="absolute inset-0 -z-10 grid place-items-center text-primary"><MapPinned size={48} strokeWidth={1.4}/></span>}
+          <TravelCover dark src={place.media[0]?.url} destination={province ? `${name}, ${province}` : name}
+            className="absolute inset-0 -z-10 size-full motion-safe:transition-transform group-hover:scale-105" />
           <span className="rounded-full bg-card/95 px-2.5 py-1 text-ui-caption font-semibold text-foreground">
             {t('profile.visitCount',{count:place.visits})}
           </span>
           <span className="grid size-7 place-items-center rounded-full bg-card/95 text-primary"><ArrowUpRight size={16}/></span>
         </span>
         <span className="grid gap-1 p-3">
-          <strong className="truncate text-ui-section">{place.label}</strong>
+          <strong className="truncate text-ui-section" title={place.label}>{name}</strong>
+          {address && <span className="truncate text-ui-caption text-muted-foreground">{address}</span>}
           <span className="flex min-w-0 items-center gap-1 text-ui-caption text-muted-foreground">
             <MapPin size={14} className="shrink-0"/><span className="truncate">{area}</span>
           </span>
@@ -116,7 +115,7 @@ export default function VisitedPlaces({request,onOpenId,passport,region,search,o
     const label = province ? country + ' › ' + province : country
     choices.set(place.country || '?',country)
     if (province) choices.set(place.province,label)
-    return {place,label}
+    return {place,label,province}
   })
   const selected = choices.has(area) ? area : ''
   const visible = spots.filter(({place,label}) =>
@@ -142,7 +141,7 @@ export default function VisitedPlaces({request,onOpenId,passport,region,search,o
       </select>
     </div>}
     {visible.length > 0 && <div className="grid min-w-0 gap-3 @min-[470px]:grid-cols-2 @min-[810px]:grid-cols-3">
-      {visible.map(({place,label})=><Spot key={place.postId} place={place} area={label} request={request} onOpenId={onOpenId}/>)}
+      {visible.map(({place,label,province})=><Spot key={place.postId} place={place} area={label} province={province} request={request} onOpenId={onOpenId}/>)}
     </div>}
     {!visible.length && page.status === 'ready' && !page.more && <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-lg bg-card p-4 text-ui-label">
       {t(recent.items.length ? 'profile.travelNoResults' : 'profile.visitEmpty')}
