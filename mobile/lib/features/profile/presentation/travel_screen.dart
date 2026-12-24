@@ -16,6 +16,7 @@ import 'journey_widgets.dart';
 import 'trip_cover_art.dart';
 import 'trip_cover_tint.dart';
 import 'trip_route_map.dart';
+import 'trip_story_recap.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
 part 'travel_trip_editor.dart';
