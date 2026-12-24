@@ -561,6 +561,45 @@ extension _ChatComposer on _ChatScreenState {
     _composerActionsExpanded = false;
   }
 
+  /// Translates the draft into another language and, if the person takes the
+  /// translation, puts it in the composer. They still press send themselves.
+  Future<void> _translateDraft() async {
+    final text = messageController.text.trim();
+    if (text.isEmpty) return;
+    final api = widget.api;
+    final epoch = api.generation;
+    final result = await showComposerTranslateSheet(
+      context,
+      text: text,
+      initialTarget:
+          _draftTranslateTarget ?? (targetLanguage == 'en' ? 'vi' : 'en'),
+      translate: (text, target) async {
+        final response = object(
+          await api.request('POST', '/api/translate', {
+            'text': text,
+            'target': target,
+          }),
+        );
+        final translated = (response['translatedText'] ?? '').toString().trim();
+        if (translated.isEmpty) throw const FormatException();
+        return translated;
+      },
+      onTargetChanged: (target) => _draftTranslateTarget = target,
+    );
+    // Replace only the draft that was translated, in the same account.
+    if (result == null ||
+        !mounted ||
+        api.generation != epoch ||
+        messageController.text.trim() != text) {
+      return;
+    }
+    messageController.value = TextEditingValue(
+      text: result,
+      selection: TextSelection.collapsed(offset: result.length),
+    );
+    _setState(() {});
+  }
+
   Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     // Below this, the mic squeezes the input; the + menu keeps every action.
@@ -671,6 +710,8 @@ extension _ChatComposer on _ChatScreenState {
                           (MediaQuery.viewInsetsOf(context).bottom > 0 ||
                               _keyboardVisible)));
               final actionsShown = !typing || _composerActionsExpanded;
+              final canTranslateDraft = _ChatScreenState._translationLetters
+                  .hasMatch(messageController.text);
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -799,18 +840,36 @@ extension _ChatComposer on _ChatScreenState {
                           horizontal: SocoTokens.space3,
                           vertical: 11,
                         ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: SocoTokens.touch,
+                        suffixIconConstraints: BoxConstraints.tightFor(
+                          width: SocoTokens.touch * (canTranslateDraft ? 2 : 1),
                           height: SocoTokens.touch,
                         ),
-                        suffixIcon: IconButton(
-                          key: const ValueKey('composer-emoji-action'),
-                          tooltip: _emojiTooltip(),
-                          style: actionStyle,
-                          onPressed: disabled
-                              ? null
-                              : () => _showComposerMenu(emojiOnly: true),
-                          icon: const AppIcon(LucideIcons.smile, size: 21),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (canTranslateDraft)
+                              IconButton(
+                                key: const ValueKey(
+                                  'composer-translate-action',
+                                ),
+                                tooltip: tr(context, 'chat.translateDraft'),
+                                style: actionStyle,
+                                onPressed: disabled ? null : _translateDraft,
+                                icon: const AppIcon(
+                                  LucideIcons.languages,
+                                  size: 21,
+                                ),
+                              ),
+                            IconButton(
+                              key: const ValueKey('composer-emoji-action'),
+                              tooltip: _emojiTooltip(),
+                              style: actionStyle,
+                              onPressed: disabled
+                                  ? null
+                                  : () => _showComposerMenu(emojiOnly: true),
+                              icon: const AppIcon(LucideIcons.smile, size: 21),
+                            ),
+                          ],
                         ),
                         border: inputBorder,
                         enabledBorder: inputBorder,
