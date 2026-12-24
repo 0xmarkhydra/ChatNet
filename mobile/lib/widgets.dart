@@ -9,6 +9,8 @@ import 'theme.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/widgets/soco_story_ring.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
+import 'core/theme/sovo_hues.dart';
+import 'core/theme/soco_tokens.dart';
 
 enum SocoIconType {
   search,
@@ -588,7 +590,7 @@ class SectionHeading extends StatelessWidget {
                   eyebrow,
                   style: const TextStyle(
                     color: socoBlue,
-                    fontSize: 12,
+                    fontSize: SocoTokens.caption,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -638,7 +640,7 @@ class EmptyState extends StatelessWidget {
                   gradient: context.sovo.isDark
                       ? null
                       : const LinearGradient(
-                          colors: [Color(0xFFEFF4FF), Color(0xFFF2EEFF)],
+                          colors: [SovoHues.washBlue, SovoHues.washViolet],
                         ),
                   borderRadius: BorderRadius.circular(20),
                 ),

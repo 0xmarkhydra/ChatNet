@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// UP-08 (SOC-005): opening an expired story from an old chat reply or a
 /// deep link shows this card. Media never plays and there is no reply or
@@ -26,7 +27,7 @@ class ExpiredStoryPage extends StatelessWidget {
         ? tr(context, 'story.expired.bodyNoName')
         : tr(context, 'story.expired.body').replaceAll('{name}', name);
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1222),
+      backgroundColor: SovoHues.nightPhoto,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -37,7 +38,7 @@ class ExpiredStoryPage extends StatelessWidget {
                 key: const ValueKey('expired-story-card'),
                 padding: const EdgeInsets.fromLTRB(21, 25, 21, 21),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF192644),
+                  color: SovoHues.nightRaised,
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Column(
@@ -49,7 +50,7 @@ class ExpiredStoryPage extends StatelessWidget {
                         width: 56,
                         height: 56,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF3B82F6),
+                          color: SovoHues.blue500,
                           shape: BoxShape.circle,
                         ),
                         child: const AppIcon(
@@ -66,7 +67,7 @@ class ExpiredStoryPage extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFF4F6FC),
+                        color: SovoHues.canvas,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -76,7 +77,7 @@ class ExpiredStoryPage extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 13,
                         height: 1.5,
-                        color: Color(0xFFA1B2CA),
+                        color: SovoHues.inkOnNight,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -84,7 +85,7 @@ class ExpiredStoryPage extends StatelessWidget {
                       key: const ValueKey('expired-story-close'),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(44),
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: SovoHues.blue600,
                       ),
                       onPressed: () => Navigator.of(context).maybePop(),
                       child: Text(tr(context, 'story.expired.close')),

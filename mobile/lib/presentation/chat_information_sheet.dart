@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
+import '../core/theme/sovo_hues.dart';
 
 enum ChatInfoAction {
   viewProfile,
@@ -332,7 +333,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                               child: AppIcon(
                                                 LucideIcons.camera,
                                                 size: 16,
-                                                color: Color(0xFF2563EB),
+                                                color: SovoHues.blue600,
                                               ),
                                             ),
                                           ),
@@ -352,7 +353,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 22,
+                                  fontSize: SocoTokens.titleSm,
                                   fontWeight: FontWeight.w700,
                                   color: SkyColors.ink,
                                 ),
@@ -362,7 +363,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               secondary,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontSize: 13,
+                                fontSize: SocoTokens.label,
                                 color: SkyColors.inkSoft,
                               ),
                             ),

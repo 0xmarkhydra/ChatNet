@@ -228,7 +228,7 @@ class _TravelBadgeGalleryState extends State<TravelBadgeGallery> {
                                 _state(id),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: SocoTokens.caption,
                                   color: context.sovo.text2,
                                 ),
                               ),

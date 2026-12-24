@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/soco_tokens.dart';
 import '../theme/sovo_colors.dart';
 import 'app_icon.dart';
+import '../theme/sovo_hues.dart';
 
 /// Bordered surface that groups the rows of a sub-screen.
 class SovoCard extends StatelessWidget {
@@ -73,15 +74,15 @@ class SovoIconTile extends StatelessWidget {
 
 /// Colours of the [SovoIconTile]s. White glyphs stay readable on all of them.
 abstract final class SovoTileColors {
-  static const blue = Color(0xFF2563EB);
-  static const violet = Color(0xFF6D3FE0);
-  static const teal = Color(0xFF0F766E);
-  static const orange = Color(0xFFC2410C);
-  static const amber = Color(0xFFA16207);
-  static const pink = Color(0xFFBE185D);
+  static const blue = SovoHues.blue600;
+  static const violet = SovoHues.tileViolet;
+  static const teal = SovoHues.teal700;
+  static const orange = SovoHues.orange700;
+  static const amber = SovoHues.yellow700;
+  static const pink = SovoHues.pink700;
   static const red = Color(0xFFBE123C);
-  static const sky = Color(0xFF0369A1);
-  static const slate = Color(0xFF475569);
+  static const sky = SovoHues.sky700;
+  static const slate = SovoHues.slate600;
 }
 
 /// Row of a [SovoCard]: coloured tile, title, supporting line and trailing.

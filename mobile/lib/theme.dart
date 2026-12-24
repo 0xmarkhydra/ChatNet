@@ -5,22 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 
 import 'core/theme/soco_accent_palette.dart';
+import 'core/theme/sovo_hues.dart';
 
 export 'core/theme/sovo_colors.dart';
 
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
-const socoBlue = Color(0xFF2563EB);
+const socoBlue = SovoHues.blue600;
 const socoViolet = Color(0xFF7C3AED);
 const socoOrange = Color(0xFFD97706);
-const socoTeal = Color(0xFF0D9488);
-const socoRed = Color(0xFFE11D48);
-const socoNavy = Color(0xFF111B33);
-const socoText = Color(0xFF111B33);
-const socoMuted = Color(0xFF52627E);
-const socoLine = Color(0xFFE2E8F5);
-const socoCanvas = Color(0xFFF4F6FC);
-const socoSurfaceMuted = Color(0xFFF7F9FE);
-const socoSoftBlue = Color(0xFFEEF3FF);
+const socoTeal = SovoHues.teal600;
+const socoRed = SovoHues.rose600;
+const socoNavy = SovoHues.navy;
+const socoText = SovoHues.navy;
+const socoMuted = SovoHues.inkMuted;
+const socoLine = SovoHues.line;
+const socoCanvas = SovoHues.canvas;
+const socoSurfaceMuted = SovoHues.surfaceMuted;
+const socoSoftBlue = SovoHues.softBlue;
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
@@ -152,12 +153,12 @@ ThemeData buildSocoTheme({
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? Colors.white
-            : const Color(0xFF64748B),
+            : SovoHues.slate500,
       ),
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? Colors.transparent
-            : const Color(0xFF64748B),
+            : SovoHues.slate500,
       ),
     ),
     snackBarTheme: SnackBarThemeData(

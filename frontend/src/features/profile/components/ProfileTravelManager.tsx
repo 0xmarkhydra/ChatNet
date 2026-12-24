@@ -25,8 +25,9 @@ function newTrip(): TravelTrip {
   return { id: crypto.randomUUID(), title: '', destination: '', startDate: '', endDate: '', shared: false, current: false, lookingForCompanion: false }
 }
 
-function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy, createOnOpen, editTrip, inline, coverSrc, coverFor, onFormClose }: {
+function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy, createOnOpen, destination, editTrip, inline, coverSrc, coverFor, onFormClose }: {
   createOnOpen?: boolean
+  destination?: string
   editTrip?: TravelTrip
   inline?: boolean
   coverSrc?: string
@@ -62,7 +63,7 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   const [discardSetup, setDiscardSetup] = useState(false)
   const [pending, setPending] = useState<TravelMutation | null>(recovery.pending)
   const [storageFailed, setStorageFailed] = useState(!recovery.journal)
-  const [draft, setDraft] = useState<TravelTrip | null>(() => recovery.pending?.kind === 'save' ? recovery.pending.trip : !recovery.pending && recovery.journal ? editTrip ?? (createOnOpen ? (setupRecovery.value?.confirmed ? null : setupRecovery.value?.trip ?? newTrip()) : null) : null)
+  const [draft, setDraft] = useState<TravelTrip | null>(() => recovery.pending?.kind === 'save' ? recovery.pending.trip : !recovery.pending && recovery.journal ? editTrip ?? (createOnOpen ? (setupRecovery.value?.confirmed ? null : setupRecovery.value?.trip ?? { ...newTrip(), destination: destination ?? '' }) : null) : null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const engine = useMemo(() => createSessionMutationEngine(), [])
   const writable = useLatest(canWrite)
@@ -329,9 +330,9 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   </div>
 }
 
-type ManagerProps = { inline?:boolean; coverSrc?:string; coverFor?:(destination:string,start:string,end:string)=>string|undefined; onFormClose?:()=>void; editTrip?:TravelTrip; compact?:boolean; createOnOpen?: boolean; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
+type ManagerProps = { inline?:boolean; coverSrc?:string; coverFor?:(destination:string,start:string,end:string)=>string|undefined; onFormClose?:()=>void; editTrip?:TravelTrip; compact?:boolean; createOnOpen?: boolean; /** Prefills a new trip. */ destination?: string; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
 
-export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen, compact, editTrip, inline, coverSrc, coverFor, onFormClose }: ManagerProps) {
+export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose }: ManagerProps) {
   const context = useContext(SessionContext)
   if (!request || !context || !sessionKey || context.session.sessionId !== sessionKey ||
       context.session.user.username.trim().toLowerCase() !== username.trim().toLowerCase()) return null
@@ -341,10 +342,11 @@ export default function ProfileTravelManager({ request, username, sessionKey, pa
     return !!current && current.sessionId === sessionKey && current.user.id === accountId &&
       current.user.username.trim().toLowerCase() === username.trim().toLowerCase()
   }
-  return <ScopedTravelManager inline={inline} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} compact={compact} createOnOpen={createOnOpen} editTrip={editTrip} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
+  return <ScopedTravelManager inline={inline} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} compact={compact} createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
 }
 
-function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen, compact, editTrip, inline, coverSrc, coverFor, onFormClose }: {
+function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose }: {
+  destination?: string
   compact?: boolean
   createOnOpen?: boolean
   editTrip?: TravelTrip
@@ -359,7 +361,7 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
   const [busy, setBusy] = useState(false)
   const [initialVisibility, setInitialVisibility] = useState<TravelVisibility>('counts')
   const canWrite = !!passport.data?.isOwner && !passport.busy && !passport.error
-  if (inline) return <TravelManagerBody inline createOnOpen={createOnOpen} editTrip={editTrip} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={passport.data?.visibility ?? 'counts'} onChanged={passport.retry} onBusy={setBusy}/>
+  if (inline) return <TravelManagerBody inline createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={passport.data?.visibility ?? 'counts'} onChanged={passport.retry} onBusy={setBusy}/>
   return <Dialog open={open} onOpenChange={next => {
     if (busy) return
     if (next && !canWrite) return
@@ -370,7 +372,7 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
     <DialogContent showCloseButton={!busy}>
       <DialogTitle>{t(editTrip ? 'common.edit' : createOnOpen ? 'profile.previewCreateTrip' : 'profile.managePassport')}</DialogTitle>
       <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>
-      {open && <TravelManagerBody createOnOpen={createOnOpen} editTrip={editTrip} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
+      {open && <TravelManagerBody createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
     </DialogContent>
   </Dialog>
 }

@@ -10,6 +10,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../localization.dart';
 import '../../../presentation/conversation_avatar.dart';
 import '../data/chat_lock_store.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// CH-01h & CH-01i: 6-digit PIN setup / unlock gate with temporary lockout.
 class ChatLockPinScreen extends StatefulWidget {
@@ -27,7 +28,7 @@ class ChatLockPinScreen extends StatefulWidget {
 }
 
 /// Readable red on the night scene.
-const _pinError = Color(0xFFFF9DB0);
+const _pinError = SovoHues.lockError;
 
 /// Smaller keys keep the whole pad visible on short phones.
 double _keySize(BuildContext context) =>
@@ -188,7 +189,7 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
     return SizedBox.square(
       dimension: _keySize(context),
       child: Material(
-        color: const Color(0x33FFFFFF),
+        color: SovoHues.whiteA33,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -225,12 +226,12 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
         : (_errorKey != null ? tr(context, _errorKey!) : null);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1230),
+      backgroundColor: SovoHues.nightScrim,
       body: Stack(
         fit: StackFit.expand,
         children: [
           const SkyBackdrop(scene: SkyScene.chat, waveHeight: 0),
-          const ColoredBox(color: Color(0x660B1230)),
+          const ColoredBox(color: SovoHues.nightScrimA66),
           SafeArea(
             child: Column(
               children: [
@@ -271,7 +272,7 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: const Color(0x33FFFFFF),
+                            color: SovoHues.whiteA33,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: errorText == null

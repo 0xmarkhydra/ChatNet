@@ -516,7 +516,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                           ),
                           child: Text(
                             emoji,
-                            style: const TextStyle(fontSize: 20),
+                            style: const TextStyle(fontSize: SocoTokens.page),
                           ),
                         ),
                         if (_reactionCount(emoji) > 0)
@@ -560,7 +560,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               child: Text(
                 tr(context, 'feed.shareSheet.chatTitle'),
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w700,
                 ),
               ),

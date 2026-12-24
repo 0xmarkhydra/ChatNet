@@ -10,6 +10,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// MSG-007 / FigCraft UP-06: invite links and pending join requests for one
 /// group, on `/api/conversations/{id}/invites` and `/join-requests`.
@@ -277,13 +278,13 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
     final bg = isDenied
-        ? (dark ? const Color(0xFF431407) : const Color(0xFFFFF7ED))
+        ? (dark ? SovoHues.orange950 : SovoHues.orange50)
         : colors.surface;
     final border = isDenied
-        ? (dark ? const Color(0xFF9A3412) : const Color(0xFFFED7AA))
+        ? (dark ? SovoHues.orange800 : SovoHues.orange200)
         : colors.outlineVariant;
     final fg = isDenied
-        ? (dark ? const Color(0xFFFDBA74) : const Color(0xFF9A3412))
+        ? (dark ? SovoHues.orange300 : SovoHues.orange800)
         : colors.onSurfaceVariant;
     return Container(
       key: isDenied ? ValueKey('group-invites-denied-${section.name}') : null,
@@ -490,16 +491,14 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
         .replaceAll('{used}', '${(link['useCount'] as num?)?.toInt() ?? 0}')
         .replaceAll('{max}', max == null ? '∞' : '$max');
     final badgeBg = active
-        ? (dark ? const Color(0xFF064E3B) : const Color(0xFFDCFCE7))
+        ? (dark ? SovoHues.emerald900 : SovoHues.green100)
         : (dark ? colors.surfaceContainer : SocoTokens.surfaceInput);
     final badgeFg = active
-        ? (dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D))
+        ? (dark ? SovoHues.green400 : SovoHues.green700)
         : colors.onSurfaceVariant;
-    final revokeBg = dark ? const Color(0xFF4C0519) : const Color(0xFFFFF1F2);
-    final revokeBorder = dark
-        ? const Color(0xFF9F1239)
-        : const Color(0xFFFECDD3);
-    final revokeFg = dark ? const Color(0xFFFB7185) : const Color(0xFFE11D48);
+    final revokeBg = dark ? SovoHues.rose950 : SovoHues.rose50;
+    final revokeBorder = dark ? SovoHues.rose800 : SovoHues.rose200;
+    final revokeFg = dark ? SovoHues.rose400 : SovoHues.rose600;
     return Container(
       key: ValueKey('group-invite-link-${link['id']}'),
       margin: const EdgeInsets.only(top: SocoTokens.space2),

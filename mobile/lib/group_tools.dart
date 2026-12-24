@@ -12,6 +12,7 @@ import 'features/chat/data/chat_records.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showSharedContent(
   BuildContext context,
@@ -448,7 +449,7 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
           return _SharedContentRow(
             key: ValueKey('chat-shared-link-$index'),
             glyph: LucideIcons.link,
-            color: const Color(0xFF2563EB),
+            color: SovoHues.blue600,
             title: item.url,
             subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
             onOpen: () =>

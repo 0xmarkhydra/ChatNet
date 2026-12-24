@@ -4,6 +4,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/sky_scene.dart';
 import '../../../../widgets.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// One 24 hour story as a tilted travel postcard on the feed scene.
 class StoryPostcard extends StatelessWidget {
@@ -14,7 +15,7 @@ class StoryPostcard extends StatelessWidget {
     required this.displayName,
     required this.onTap,
     this.media,
-    this.colors = const [Color(0xFF3949AB), Color(0xFF6C4DC5)],
+    this.colors = const [SovoHues.postcardIndigo, SovoHues.postcardViolet],
     this.text = '',
     this.tilt = 0,
     this.unseen = false,
@@ -82,7 +83,10 @@ class StoryPostcard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.center,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x000B1230), Color(0xE60B1230)],
+                        colors: [
+                          SovoHues.nightScrimA00,
+                          SovoHues.nightScrimAE6,
+                        ],
                       ),
                     ),
                   ),
@@ -139,7 +143,7 @@ class StoryPostcard extends StatelessWidget {
                         // A seen story keeps its card but loses the bright frame.
                         color: create || unseen
                             ? SkyColors.ink
-                            : const Color(0x99FFFFFF),
+                            : SovoHues.whiteA99,
                         width: create ? 1.5 : 3,
                       ),
                     ),

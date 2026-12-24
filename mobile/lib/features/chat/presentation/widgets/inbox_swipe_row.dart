@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// CH-01d: horizontal swipe left/right wrapper for an inbox conversation row.
 /// Snaps back after triggering the callback instead of dismissing the row.
@@ -77,7 +78,7 @@ class InboxSwipeRow extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: SocoTokens.space4),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF431407) : const Color(0xFFFFF7ED),
+          color: dark ? SovoHues.orange950 : SovoHues.orange50,
           borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
         ),
         child: Row(
@@ -88,14 +89,14 @@ class InboxSwipeRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: SocoTokens.label,
                 fontWeight: FontWeight.w700,
-                color: dark ? const Color(0xFFFDBA74) : const Color(0xFFB45309),
+                color: dark ? SovoHues.orange300 : SovoHues.amber700,
               ),
             ),
             const SizedBox(width: 6),
             AppIcon(
               leftIcon,
               size: 18,
-              color: dark ? const Color(0xFFFDBA74) : const Color(0xFFB45309),
+              color: dark ? SovoHues.orange300 : SovoHues.amber700,
             ),
           ],
         ),

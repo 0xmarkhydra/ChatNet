@@ -17,6 +17,7 @@ import 'core/widgets/sky_scene.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showProfileQr(
   BuildContext context, {
@@ -462,7 +463,7 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const ValueKey('profile-qr-page'),
-    backgroundColor: const Color(0xFF141A5C),
+    backgroundColor: SovoHues.skyDusk,
     body: Stack(
       children: [
         const Positioned.fill(

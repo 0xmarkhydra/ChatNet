@@ -195,11 +195,14 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                 ),
         ),
       );
-      if (item['kind'] != 'video') return media;
+      // The picture has no text, so the tile carries the spoken name.
       return Builder(
         builder: (context) => Semantics(
           button: true,
-          label: tr(context, 'media.play'),
+          label: tr(
+            context,
+            item['kind'] == 'video' ? 'media.play' : 'feed.openMedia',
+          ),
           child: media,
         ),
       );
@@ -609,40 +612,44 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: widget.onOpen,
-          child: Text.rich(
-            TextSpan(
-              text: visible,
-              children: [
-                if (canToggle)
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: InkWell(
-                        onTap: () => setState(() => original = !original),
-                        child: Text(
-                          tr(
-                            context,
-                            original
-                                ? 'feed.showTranslation'
-                                : 'feed.showOriginal',
+        // The toggle is a child node, so the tap target gets its own name.
+        Semantics(
+          label: tr(context, 'feed.openPost'),
+          child: InkWell(
+            onTap: widget.onOpen,
+            child: Text.rich(
+              TextSpan(
+                text: visible,
+                children: [
+                  if (canToggle)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: InkWell(
+                          onTap: () => setState(() => original = !original),
+                          child: Text(
+                            tr(
+                              context,
+                              original
+                                  ? 'feed.showTranslation'
+                                  : 'feed.showOriginal',
+                            ),
+                            style: linkStyle,
                           ),
-                          style: linkStyle,
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
+              style: style,
+              maxLines: widget.maxLines,
+              overflow: widget.maxLines == null
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+              textAlign: widget.colored ? TextAlign.center : TextAlign.start,
             ),
-            style: style,
-            maxLines: widget.maxLines,
-            overflow: widget.maxLines == null
-                ? TextOverflow.visible
-                : TextOverflow.ellipsis,
-            textAlign: widget.colored ? TextAlign.center : TextAlign.start,
           ),
         ),
         if (failed)

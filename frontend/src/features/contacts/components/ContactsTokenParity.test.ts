@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const theme = readFileSync(new URL('../../../styles/soco-theme.css', import.meta.url), 'utf8')
+const sovo = readFileSync(new URL('../../../styles/sovo-tokens.css', import.meta.url), 'utf8')
 
 describe('contacts and auth primary color migration', () => {
   it('retains the approved blue color in the central token', () => {
-    expect(theme).toContain('--soco-blue: #2563eb;')
+    // --soco-blue now reads the shared Sovo primary, which is still #2563eb.
+    expect(theme).toContain('--soco-blue: var(--sovo-primary);')
+    expect(sovo).toContain('--sovo-primary: #2563eb;')
   })
 
   it.each([

@@ -6,6 +6,7 @@ import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import 'trip_cover_art.dart';
+import '../../../core/theme/soco_tokens.dart';
 
 /// Shared building blocks for the Sovo journey screens (overview, trips,
 /// itinerary). Colours come from [SovoColors] so light and dark both work.
@@ -206,7 +207,7 @@ class JourneyStatTile extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: s.text2),
+                style: TextStyle(fontSize: SocoTokens.caption, color: s.text2),
               ),
             ],
           ),

@@ -1,11 +1,14 @@
 import '../../../core/utils/post_extras.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
+
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
@@ -87,6 +90,15 @@ class TravelScreen extends StatelessWidget {
     );
   }
 }
+
+/// Opens a trip's detail page, scrolled to [focusStageId] when given. Used by
+/// Travel Mode to jump straight to today's plan.
+Future<void> openTravelTrip(
+  BuildContext context,
+  Api api,
+  Json trip, {
+  Object? focusStageId,
+}) => _openTravelTrip(context, api, trip, null, focusStageId: focusStageId);
 
 Future<void> _openTravelTrip(
   BuildContext context,
@@ -352,9 +364,8 @@ class _TravelListState extends State<_TravelList> {
             builder: (_) =>
                 FractionallySizedBox(heightFactor: .92, child: editor),
           )
-        : await Navigator.of(
-            context,
-          ).push<bool>(MaterialPageRoute(builder: (_) => editor));
+        : await Navigator.of(context)
+              .push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (ok == true && _current) await _load();
   }
 
@@ -840,9 +851,9 @@ class _TravelEditorState extends State<_TravelEditor> {
         value: jsonEncode({
           ...draft,
           if (draft['photos'] is List)
-            'photos': objects(
-              draft['photos'],
-            ).map((a) => {...a}..remove('url')).toList(),
+            'photos': objects(draft['photos'])
+                .map((a) => {...a}..remove('url'))
+                .toList(),
         }),
       );
     } catch (_) {

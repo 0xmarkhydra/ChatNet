@@ -1642,7 +1642,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                 Text(
                                   translation,
                                   style: const TextStyle(
-                                    fontSize: 34,
+                                    fontSize: SocoTokens.titleXxl,
                                     height: 1.35,
                                     fontWeight: FontWeight.w700,
                                     color: SkyColors.ink,
@@ -2139,7 +2139,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             t('calls.listening'),
                             style: TextStyle(
                               color: accent,
-                              fontSize: 12,
+                              fontSize: SocoTokens.caption,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -2162,7 +2162,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                               t('calls.ambientPreview'),
                               style: TextStyle(
                                 color: colors.onSurfaceVariant,
-                                fontSize: 12,
+                                fontSize: SocoTokens.caption,
                               ),
                             ),
                           ],
@@ -2218,7 +2218,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 t(_error!),
-                style: TextStyle(color: colors.error, fontSize: 12),
+                style: TextStyle(
+                  color: colors.error,
+                  fontSize: SocoTokens.caption,
+                ),
               ),
             ),
         ],
@@ -2280,7 +2283,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: SocoTokens.caption,
                         height: 1.1,
                         fontWeight: FontWeight.w500,
                       ),
@@ -2401,7 +2404,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       Text(
                         t('calls.ambientHint'),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: SocoTokens.caption,
                           color: colors.onSurfaceVariant,
                         ),
                       ),

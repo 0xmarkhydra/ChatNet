@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/sovo_card.dart';
 import '../../../../localization.dart';
 import '../../../../presentation/conversation_avatar.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// One row of the menu under the quick preview.
 typedef ChatPeekAction = ({
@@ -31,7 +32,7 @@ Future<void> showChatPeekDialog(
   context: context,
   barrierDismissible: true,
   barrierLabel: tr(context, 'common.close'),
-  barrierColor: const Color(0x99080D1A),
+  barrierColor: SovoHues.nightCanvasA99,
   transitionDuration: MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
       : SocoTokens.motionFast,

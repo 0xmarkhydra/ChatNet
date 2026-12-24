@@ -575,7 +575,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                                 ? selected.label.split('· ').last
                                 : selected.label,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: SocoTokens.caption,
                               fontWeight: FontWeight.w700,
                               color: sovo.accent,
                             ),
@@ -691,7 +691,7 @@ class _PinView extends StatelessWidget {
         pin.label,
         maxLines: 1,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: SocoTokens.caption,
           fontWeight: FontWeight.w600,
           color: sovo.text,
         ),
@@ -742,7 +742,7 @@ class _PinView extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: SocoTokens.caption,
                   fontWeight: FontWeight.w600,
                   color: sovo.text,
                 ),

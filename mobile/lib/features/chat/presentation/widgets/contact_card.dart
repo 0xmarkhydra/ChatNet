@@ -8,6 +8,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../widgets.dart';
 import '../../models/contact_card_link.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// Card shown in place of a message that holds a contact card link.
 /// Styled to match FigCraft 03b (CC-D1 Sovo Pass).
@@ -91,14 +92,14 @@ class _ContactCardState extends State<ContactCard> {
         : Colors.white;
     final subtitleColor = isFriend
         ? (dark ? SocoDarkColors.muted : colors.onSurfaceVariant)
-        : Colors.white.withValues(alpha: 0.82);
+        : SovoHues.white.withValues(alpha: 0.82);
     final accentAction = dark ? SocoDarkColors.accentText : colors.primary;
     final dividerColor = isFriend
         ? (dark ? SocoDarkColors.line : colors.outlineVariant)
         : Colors.white12;
     final footerBg = isFriend
         ? (dark ? SocoDarkColors.surface : colors.surfaceContainerLow)
-        : (dark ? const Color(0xFF0E172A) : const Color(0xFF1F2A5E));
+        : (dark ? SovoHues.nightCard : SovoHues.cardInk);
     final radius = BorderRadius.circular(SocoTokens.radiusLg);
     final badgeText = isFriend ? _t('ui.sovoPassFriend') : 'SOVO PASS';
 
@@ -168,7 +169,7 @@ class _ContactCardState extends State<ContactCard> {
                     : const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFF293781), Color(0xFF5145E5)],
+                        colors: [SovoHues.cardIndigo, SovoHues.cardViolet],
                       ),
               ),
               child: InkWell(
@@ -192,7 +193,7 @@ class _ContactCardState extends State<ContactCard> {
                                         : colors.tertiary.withValues(
                                             alpha: 0.14,
                                           ))
-                                  : Colors.white.withValues(alpha: 0.16),
+                                  : SovoHues.white.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(
                                 SocoTokens.radiusFull,
                               ),

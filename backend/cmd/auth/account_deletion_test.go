@@ -127,22 +127,26 @@ var accountDeletionFKInventory = map[string]string{
 
 	// Observed actions from the current migrated schema, not authorization
 	// to delete or anonymize these rows before the retention policy is approved.
-	"call_translation_settings.user_id":    "c",
-	"moderation_decisions.appeal_reviewer": "n",
-	"moderation_decisions.author_id":       "c",
-	"moderation_decisions.moderator_id":    "n",
-	"place_reviews.user_id":                "c",
-	"post_views.viewer_id":                 "c",
-	"saved_custom_places.user_id":          "c",
-	"social_event_notifications.user_id":   "c",
-	"story_hidden_viewers.owner_id":        "c",
-	"story_hidden_viewers.viewer_id":       "c",
-	"translation_history.user_id":          "c",
-	"translation_history_settings.user_id": "c",
-	"travel_documents.creator_id":          "c",
-	"travel_packing_items.user_id":         "c",
-	"travel_trip_stages.updated_by":        "n",
-	"trusted_live_locations.owner_id":      "c",
+	"call_translation_settings.user_id":      "c",
+	"moderation_decisions.appeal_reviewer":   "n",
+	"moderation_decisions.author_id":         "c",
+	"moderation_decisions.moderator_id":      "n",
+	"place_reviews.user_id":                  "c",
+	"post_views.viewer_id":                   "c",
+	"saved_custom_places.user_id":            "c",
+	"scheduled_messages.user_id":             "c",
+	"social_event_notifications.user_id":     "c",
+	"story_hidden_viewers.owner_id":          "c",
+	"story_hidden_viewers.viewer_id":         "c",
+	"translation_history.user_id":            "c",
+	"translation_history_settings.user_id":   "c",
+	"travel_documents.creator_id":            "c",
+	"travel_next_poll_votes.voter_id":        "c",
+	"travel_next_polls.user_id":              "c",
+	"travel_packing_items.user_id":           "c",
+	"travel_trip_join_requests.requester_id": "c",
+	"travel_trip_stages.updated_by":          "n",
+	"trusted_live_locations.owner_id":        "c",
 }
 
 func TestAccountDeletionDraftIntegration(t *testing.T) {
@@ -161,6 +165,10 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 		if err = database.Migrate(ctx, db); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The chat service creates its queue separately from the shared schema.
+	if err = database.MigrateScheduledMessages(ctx, db); err != nil {
+		t.Fatal(err)
 	}
 	rows, err := db.Query(ctx, accountDeletionFKQuery)
 	if err != nil {

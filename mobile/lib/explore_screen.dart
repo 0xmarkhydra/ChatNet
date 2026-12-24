@@ -25,6 +25,7 @@ import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
 import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
+import 'core/theme/sovo_hues.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -808,7 +809,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: ValueKey('explore-community-card-$id'),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1F5E),
+        color: SovoHues.skyEvening,
         borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
         image: DecorationImage(
           image: AssetImage(
@@ -816,7 +817,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           fit: BoxFit.cover,
           colorFilter: const ColorFilter.mode(
-            Color(0xB3141748),
+            SovoHues.skyDuskDeepAB3,
             BlendMode.srcOver,
           ),
         ),
@@ -1168,7 +1169,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: SkyColors.ink,
-                      fontSize: 28,
+                      fontSize: SocoTokens.titleLg,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1202,7 +1203,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _mapButton() {
     final label = tr(context, 'map.openMap');
-    const ink = Color(0xFF1D4ED8);
+    const ink = SovoHues.blue700;
     // Narrow phones keep the icon only, so the title stays readable.
     if (MediaQuery.sizeOf(context).width < 360 ||
         MediaQuery.textScalerOf(context).scale(10) > 12) {

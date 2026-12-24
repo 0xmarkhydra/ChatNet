@@ -6,6 +6,7 @@ import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/sky_scene.dart';
 import '../../../../localization.dart';
 import '../journey_widgets.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// The current trip as a boarding pass.
 class ProfileTripTicket extends StatelessWidget {
@@ -68,8 +69,8 @@ class ProfileTripTicket extends StatelessWidget {
                                 color:
                                     Theme.of(context).brightness ==
                                         Brightness.dark
-                                    ? const Color(0xFF34D399)
-                                    : const Color(0xFF047857),
+                                    ? SovoHues.emerald400
+                                    : SovoHues.emerald700,
                                 fontSize: SocoTokens.caption,
                                 fontWeight: FontWeight.w600,
                               ),

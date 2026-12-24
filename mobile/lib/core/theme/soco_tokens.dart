@@ -23,7 +23,12 @@ abstract final class SocoTokens {
       subtitle = 16,
       section = 18,
       page = 20,
-      display = 24;
+      display = 24,
+      titleSm = 22,
+      titleMd = 26,
+      titleLg = 28,
+      titleXl = 30,
+      titleXxl = 34;
   static const double space1 = 4,
       space2 = 8,
       space3 = 12,

@@ -10,6 +10,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../localization.dart';
 import '../data/chat_wallpaper_prefs.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// DS-009 / FigCraft DS-17b: personal photo wallpaper with live dim & blur
 /// preview, stored locally on the device.
@@ -333,14 +334,10 @@ class _PersonalWallpaperScreenState extends State<PersonalWallpaperScreen> {
                     key: const ValueKey('wallpaper-fallback-note'),
                     padding: const EdgeInsets.all(SocoTokens.space3),
                     decoration: BoxDecoration(
-                      color: dark
-                          ? const Color(0xFF431407)
-                          : const Color(0xFFFFF7ED),
+                      color: dark ? SovoHues.orange950 : SovoHues.orange50,
                       borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
                       border: Border.all(
-                        color: dark
-                            ? const Color(0xFF9A3412)
-                            : const Color(0xFFFED7AA),
+                        color: dark ? SovoHues.orange800 : SovoHues.orange200,
                       ),
                     ),
                     child: Text(
@@ -349,9 +346,7 @@ class _PersonalWallpaperScreenState extends State<PersonalWallpaperScreen> {
                         fontSize: SocoTokens.caption,
                         height: 1.4,
                         fontWeight: FontWeight.w500,
-                        color: dark
-                            ? const Color(0xFFFDBA74)
-                            : const Color(0xFF9A3412),
+                        color: dark ? SovoHues.orange300 : SovoHues.orange800,
                       ),
                     ),
                   ),
@@ -417,7 +412,7 @@ class _PreviewBox extends StatelessWidget {
                   ),
                 ),
               ),
-            ColoredBox(color: const Color(0xFF0B1222).withValues(alpha: dim)),
+            ColoredBox(color: SovoHues.nightPhoto.withValues(alpha: dim)),
             Padding(
               padding: const EdgeInsets.all(SocoTokens.space3),
               child: Column(
@@ -432,7 +427,7 @@ class _PreviewBox extends StatelessWidget {
                         vertical: SocoTokens.space1,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xB30B1222),
+                        color: SovoHues.nightPhotoAB3,
                         borderRadius: BorderRadius.circular(
                           SocoTokens.radiusSm,
                         ),
@@ -465,7 +460,7 @@ class _PreviewBox extends StatelessWidget {
                             tr(context, 'settings.accent.previewIncoming'),
                             style: const TextStyle(
                               fontSize: SocoTokens.label,
-                              color: Color(0xFF111B33),
+                              color: SovoHues.navy,
                             ),
                           ),
                         ),

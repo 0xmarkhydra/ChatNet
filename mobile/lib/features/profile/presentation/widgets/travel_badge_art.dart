@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../models/travel_badge_models.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// The design's 5-layer badge (page 07b, BD-00): L1 base, L2 aura, L3 emblem,
 /// L4 sparkles, L5 glint. A badge that is not unlocked hides L2/L4/L5 and is
@@ -106,7 +107,7 @@ class _TravelBadgeArtState extends State<TravelBadgeArt>
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
-                      colors: [Color(0x88C4B5FD), Color(0x007C3AED)],
+                      colors: [SovoHues.violet300A88, SovoHues.violet600A00],
                     ),
                   ),
                 ),
@@ -129,7 +130,7 @@ class _TravelBadgeArtState extends State<TravelBadgeArt>
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0x4EFFFFFF), Color(0x00FFFFFF)],
+                        colors: [SovoHues.whiteA4E, SovoHues.whiteA00],
                       ),
                     ),
                   ),
@@ -157,7 +158,7 @@ class _TravelBadgeArtState extends State<TravelBadgeArt>
       child: AppIcon(
         LucideIcons.sparkle,
         size: s * 0.12,
-        color: const Color(0xFFFCE68A),
+        color: SovoHues.badgeCream,
       ),
     ),
     Positioned(
@@ -166,7 +167,7 @@ class _TravelBadgeArtState extends State<TravelBadgeArt>
       child: AppIcon(
         LucideIcons.sparkle,
         size: s * 0.09,
-        color: const Color(0xFFFACEE7),
+        color: SovoHues.badgeRose,
       ),
     ),
   ];

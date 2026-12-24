@@ -15,6 +15,7 @@ import '../travel_badge_models.dart' as catalog;
 import '../widgets/badge_sky_hero.dart';
 import '../widgets/travel_badge_art.dart';
 import '../widgets/travel_badge_card.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// Unified badge detail (page 07b, BG-02): renders pinnable passport badges,
 /// leveled travel badges, and 5-layer catalog previews in one screen.
@@ -111,7 +112,7 @@ class _TravelBadgeDetailScreenState extends State<TravelBadgeDetailScreen> {
       useSafeArea: false,
       builder: (dialogContext) => Dialog.fullscreen(
         key: const ValueKey('badge-unlock-modal'),
-        backgroundColor: const Color(0xFF141A5C),
+        backgroundColor: SovoHues.skyDusk,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -137,7 +138,7 @@ class _TravelBadgeDetailScreenState extends State<TravelBadgeDetailScreen> {
                                 tr(dialogContext, 'travel.unlockModalTitle'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
-                                  fontSize: 26,
+                                  fontSize: SocoTokens.titleMd,
                                   fontWeight: FontWeight.w700,
                                   color: SkyColors.ink,
                                 ),
@@ -160,7 +161,7 @@ class _TravelBadgeDetailScreenState extends State<TravelBadgeDetailScreen> {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(SocoTokens.touch),
                         backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF1D4ED8),
+                        foregroundColor: SovoHues.blue700,
                       ),
                       onPressed: () => Navigator.pop(dialogContext),
                       child: Text(tr(dialogContext, 'common.close')),

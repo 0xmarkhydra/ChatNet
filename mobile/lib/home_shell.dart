@@ -1,4 +1,5 @@
 import 'package:soco/core/theme/sovo_colors.dart';
+
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -22,7 +23,9 @@ import 'presentation/soco_bottom_navigation.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
+import 'features/profile/presentation/active_trip.dart';
 import 'features/profile/presentation/travel_passport_summary_screen.dart';
+import 'features/profile/presentation/travel_screen.dart' show openTravelTrip;
 import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
@@ -79,6 +82,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     super.initState();
     searchController.addListener(_searchTextChanged);
     unawaited(_restoreDestination());
+    unawaited(_loadActiveTrip());
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
@@ -311,6 +315,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
       if (reselectedChat) chatHomeRequest++;
       if (destination == SocoTab.profile) profileVisitRequest++;
     });
+    // Trips are edited from the profile, so refresh when returning to Chat.
+    if (destination == SocoTab.chat && !reselectedChat) {
+      unawaited(_loadActiveTrip());
+    }
   }
 
   bool _shellCanPop(bool compact) =>
@@ -352,9 +360,49 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   void _showTravelError() {
-    ScaffoldMessenger.of(
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
+  }
+
+  /// Trip in progress. Travel Mode shows it and opens today's plan.
+  ActiveTrip? _activeTrip;
+  int _activeTripLoad = 0;
+
+  Future<void> _loadActiveTrip() async {
+    final load = ++_activeTripLoad;
+    final generation = widget.api.generation;
+    final ActiveTrip? trip;
+    try {
+      trip = await loadActiveTrip(widget.api);
+    } catch (_) {
+      // Keep what is shown; a failed refresh should not hide a known trip.
+      return;
+    }
+    if (!mounted ||
+        load != _activeTripLoad ||
+        generation != widget.api.generation) {
+      return;
+    }
+    setState(() => _activeTrip = trip);
+  }
+
+  Future<void> _openActiveTrip(ActiveTrip trip) async {
+    await openTravelTrip(
       context,
-    ).showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
+      widget.api,
+      trip.trip,
+      focusStageId: trip.todayStageId,
+    );
+    if (mounted) unawaited(_loadActiveTrip());
+  }
+
+  String _todayLabel(ActiveTrip trip) {
+    final day = trip.day, total = trip.total;
+    if (day == null || total == null) return tr(context, 'travel.todayPlan');
+    return tr(
+      context,
+      'travel.today',
+    ).replaceAll('{day}', '$day').replaceAll('{total}', '$total');
   }
 
   Future<void> _travelMode() async {
@@ -442,64 +490,82 @@ class HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
-  /// Travel Mode on the chat scene: the destination and its tools.
-  Widget _travelRow() => Material(
-    type: MaterialType.transparency,
-    child: InkWell(
-      key: const ValueKey('travel-mode'),
-      onTap: _travelMode,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _destination.isEmpty
-                        ? tr(context, 'travel.mode')
-                        : _destination,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: SkyColors.ink,
-                      fontSize: SocoTokens.section,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
+  /// Travel Mode on the chat scene: the trip in progress, or the
+  /// destination and its tools when there is none.
+  Widget _travelRow() {
+    final trip = _activeTrip;
+    final place = trip == null ? _destination : trip.title;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: const ValueKey('travel-mode'),
+        onTap: trip == null ? _travelMode : () => _openActiveTrip(trip),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      place.isEmpty ? tr(context, 'travel.mode') : place,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SkyColors.ink,
+                        fontSize: SocoTokens.section,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  Text(
-                    tr(context, 'travel.tools'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: SkyColors.inkSoft,
-                      fontSize: SocoTokens.caption,
-                      height: 1.15,
-                      fontWeight: FontWeight.w500,
+                    Text(
+                      trip == null
+                          ? tr(context, 'travel.tools')
+                          : _todayLabel(trip),
+                      key: const ValueKey('travel-mode-subtitle'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SkyColors.inkSoft,
+                        fontSize: SocoTokens.caption,
+                        height: 1.15,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: SocoTokens.space2),
-            GlassPill(
-              tr(context, _destination.isEmpty ? 'travel.open' : 'travel.mode'),
-              icon: LucideIcons.plane,
-            ),
-            const SizedBox(width: SocoTokens.space2),
-            const AppIcon(
-              LucideIcons.chevronRight,
-              size: SocoTokens.iconMd,
-              color: SkyColors.ink,
-            ),
-          ],
+              const SizedBox(width: SocoTokens.space2),
+              GlassPill(
+                tr(context, place.isEmpty ? 'travel.open' : 'travel.mode'),
+                icon: LucideIcons.plane,
+              ),
+              const SizedBox(width: SocoTokens.space2),
+              if (trip == null)
+                const AppIcon(
+                  LucideIcons.chevronRight,
+                  size: SocoTokens.iconMd,
+                  color: SkyColors.ink,
+                )
+              else
+                IconButton(
+                  key: const ValueKey('travel-mode-tools'),
+                  tooltip: tr(context, 'travel.hub'),
+                  onPressed: _travelMode,
+                  icon: const AppIcon(
+                    LucideIcons.ellipsisVertical,
+                    size: SocoTokens.iconMd,
+                    color: SkyColors.ink,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// Like the web app, the interpreter opens as a modal over the current
   /// page, so closing it returns the user to where they were.

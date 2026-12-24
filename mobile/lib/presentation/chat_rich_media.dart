@@ -11,6 +11,7 @@ import '../features/chat/models/contact_card_link.dart';
 import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
 import '../theme.dart';
+import '../core/theme/soco_tokens.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
 bool isGiphyMedia(String value) {
@@ -500,7 +501,10 @@ class _GiphyPickerState extends State<_GiphyPicker> {
               padding: EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
-                style: TextStyle(fontSize: 12, color: socoMuted),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  color: socoMuted,
+                ),
               ),
             ),
           ],

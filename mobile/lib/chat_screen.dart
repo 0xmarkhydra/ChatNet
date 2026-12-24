@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
+
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
@@ -22,6 +23,7 @@ import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
 import 'features/chat/presentation/widgets/contact_card.dart';
+import 'features/chat/presentation/widgets/composer_translate_sheet.dart';
 import 'features/chat/presentation/widgets/contact_card_picker.dart';
 import 'features/chat/presentation/widgets/message_context_menu.dart';
 import 'features/chat/presentation/widgets/pinned_messages_sheet.dart';
@@ -88,6 +90,7 @@ import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
@@ -483,6 +486,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       active?['blockedByMe'] == true || active?['blockedByOther'] == true;
   String targetLanguage = 'vi';
   bool autoTranslate = true;
+  // Last language the person translated a draft into, for this session.
+  String? _draftTranslateTarget;
 
   /// The account settings. [targetLanguage] and [autoTranslate] are what the
   /// open conversation uses, which its own setting can change.
@@ -2012,9 +2017,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Color _folderColor(Object? name) => switch (name) {
     'indigo' => const Color(0xFF4338CA),
-    'green' => const Color(0xFF0F766E),
-    'orange' => const Color(0xFFC2410C),
-    'pink' => const Color(0xFFBE185D),
+    'green' => SovoHues.teal700,
+    'orange' => SovoHues.orange700,
+    'pink' => SovoHues.pink700,
     'slate' => const Color(0xFF475569),
     _ => const Color(0xFF2563EB),
   };
@@ -2805,6 +2810,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   static final _translationLetters = RegExp(r'\p{L}', unicode: true);
+
+  /// Translates the draft into another language and, if the person takes the
+  /// translation, puts it in the composer. They still press send themselves.
+  Future<void> _translateDraft() async {
+    final text = messageController.text.trim();
+    if (text.isEmpty) return;
+    final api = widget.api;
+    final epoch = api.generation;
+    final result = await showComposerTranslateSheet(
+      context,
+      text: text,
+      initialTarget:
+          _draftTranslateTarget ?? (targetLanguage == 'en' ? 'vi' : 'en'),
+      translate: (text, target) async {
+        final response = object(
+          await api.request('POST', '/api/translate', {
+            'text': text,
+            'target': target,
+          }),
+        );
+        final translated = (response['translatedText'] ?? '').toString().trim();
+        if (translated.isEmpty) throw const FormatException();
+        return translated;
+      },
+      onTargetChanged: (target) => _draftTranslateTarget = target,
+    );
+    // Replace only the draft that was translated, in the same account.
+    if (result == null ||
+        !mounted ||
+        api.generation != epoch ||
+        messageController.text.trim() != text) {
+      return;
+    }
+    messageController.value = TextEditingValue(
+      text: result,
+      selection: TextSelection.collapsed(offset: result.length),
+    );
+    setState(() {});
+  }
 
   bool _canTranslateMessage(Json message) {
     final text = message['text']?.toString().trim() ?? '';
@@ -3761,10 +3805,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: muted && !folderBadge
-          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
+          ? (railBadge ? SovoHues.badgeMuted : socoMuted)
           : socoBlue,
       border: railBadge
-          ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
+          ? Border.all(color: SovoHues.badgeRing, width: 1.5)
           : null,
       borderRadius: BorderRadius.circular(20),
     ),
@@ -5332,7 +5376,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           color: dark
               ? theme.scaffoldBackgroundColor
               : compactRail
-              ? const Color(0xFFF6F6F6)
+              ? SovoHues.badgeRing
               : socoCanvas,
           child: Column(
             children: [
@@ -5904,13 +5948,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF2A58C9),
+                foregroundColor: SovoHues.linkBlue,
                 backgroundColor: const Color(0xFFEDF3FF),
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFDCE6FF)),
+                  side: const BorderSide(color: SovoHues.outlineBlue),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -5970,8 +6014,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             gradient: selected
                                 ? const LinearGradient(
                                     colors: [
-                                      Color(0xFFEDF3FF),
-                                      Color(0xFFF7F5FF),
+                                      SovoHues.accentWash,
+                                      SovoHues.washLilac,
                                     ],
                                   )
                                 : null,
@@ -6003,7 +6047,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                         decoration: const BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: Color(0xFFEEF1F8),
+                                              color: SovoHues.rowLine,
                                             ),
                                           ),
                                         ),
@@ -7322,10 +7366,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
-          color: _tone(const Color(0xE6FFFFFF), (c) => c.surface2),
-          border: Border.all(
-            color: _tone(const Color(0xFFE5EAF2), (c) => c.line),
-          ),
+          color: _tone(SovoHues.whiteAE6, (c) => c.surface2),
+          border: Border.all(color: _tone(SovoHues.bubbleLine, (c) => c.line)),
           borderRadius: BorderRadius.circular(999),
           boxShadow: const [
             BoxShadow(
@@ -7338,7 +7380,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         child: Text(
           label,
           style: TextStyle(
-            color: _tone(const Color(0xFF7D8998), (c) => c.text2),
+            color: _tone(SovoHues.inkFaint, (c) => c.text2),
             fontSize: SocoTokens.caption,
           ),
         ),
@@ -7382,7 +7424,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Text(
             status,
             style: TextStyle(
-              color: _tone(const Color(0xFF536483), (c) => c.text2),
+              color: _tone(SovoHues.inkSoft, (c) => c.text2),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -8782,6 +8824,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _composerInputRow({required bool compact, required bool hasContent}) {
     // The photo shortcut makes room for the text; "+" still offers it.
     final showsMedia = !hasContent && MediaQuery.sizeOf(context).width >= 340;
+    final canTranslateDraft = _translationLetters.hasMatch(
+      messageController.text,
+    );
     final sovo = context.sovo;
     final disabled = uploading || conversationBlocked || !localReady;
     final inputBorder = OutlineInputBorder(
@@ -8846,11 +8891,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               isDense: true,
               contentPadding: const EdgeInsets.fromLTRB(14, 11, 0, 11),
               suffixIconConstraints: BoxConstraints.tightFor(
-                width: SocoTokens.touch * (showsMedia ? 2 : 1),
+                width:
+                    SocoTokens.touch *
+                    (1 + (showsMedia ? 1 : 0) + (canTranslateDraft ? 1 : 0)),
                 height: SocoTokens.touch,
               ),
               suffixIcon: Row(
                 children: [
+                  if (canTranslateDraft)
+                    IconButton(
+                      key: const ValueKey('composer-translate-action'),
+                      tooltip: tr(context, 'chat.translateDraft'),
+                      style: action(sovo.text2),
+                      onPressed: disabled ? null : _translateDraft,
+                      icon: const AppIcon(LucideIcons.languages),
+                    ),
                   IconButton(
                     key: const ValueKey('composer-emoji-action'),
                     tooltip: _emojiTooltip(),

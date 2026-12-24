@@ -9,6 +9,7 @@ import 'core/widgets/sky_scene.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showCallSurface(
   BuildContext context, {
@@ -106,7 +107,7 @@ class _CallSurfaceState extends State<_CallSurface> {
     final name = widget.conversation['name']?.toString() ?? t('conversation');
     final showVideo = widget.video && cameraOn;
     return Dialog.fullscreen(
-      backgroundColor: const Color(0xFF141A5C),
+      backgroundColor: SovoHues.skyDusk,
       child: Stack(
         children: [
           const Positioned.fill(
@@ -267,13 +268,13 @@ class _Portrait extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
-            color: Color(0x26FFFFFF),
+            color: SovoHues.whiteA26,
           ),
           child: Container(
             padding: const EdgeInsets.all(18),
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              color: Color(0x33FFFFFF),
+              color: SovoHues.whiteA33,
             ),
             child: UserAvatar(
               name: name,
@@ -293,7 +294,7 @@ class _Portrait extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: SkyColors.ink,
-            fontSize: 30,
+            fontSize: SocoTokens.titleXl,
             height: 1.25,
             fontWeight: FontWeight.w700,
           ),
@@ -452,7 +453,7 @@ class _CallButton extends StatelessWidget {
                 ? socoRed
                 : active
                 ? Colors.white
-                : const Color(0x40FFFFFF),
+                : SovoHues.whiteA40,
             side: danger || active
                 ? null
                 : const BorderSide(color: SkyColors.glassLine),

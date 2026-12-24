@@ -5,6 +5,8 @@ import '../../../feed/presentation/widgets/feed_attachment_image.dart';
 import '../../../../widgets.dart';
 import '../../../../core/widgets/profile_cover_wave_clipper.dart';
 import '../../../../core/widgets/soco_profile_avatar_frame.dart';
+import '../../../../core/theme/sovo_hues.dart';
+import '../../../../core/theme/soco_tokens.dart';
 
 /// Shared native masthead for own and visitor profiles.
 class ProfileMasthead extends StatelessWidget {
@@ -96,14 +98,14 @@ class ProfileMasthead extends StatelessWidget {
                           end: Alignment.bottomRight,
                           colors: dark
                               ? const [
-                                  Color(0xFF0B1224),
-                                  Color(0xFF162447),
-                                  Color(0xFF2E1E5C),
+                                  SovoHues.nightPassport,
+                                  SovoHues.passportNavy,
+                                  SovoHues.passportPlum,
                                 ]
                               : const [
-                                  Color(0xFF0F2046),
-                                  Color(0xFF1D3B78),
-                                  Color(0xFF3B2675),
+                                  SovoHues.passportBlue,
+                                  SovoHues.passportRoyal,
+                                  SovoHues.passportGrape,
                                 ],
                           stops: const [0.0, 0.55, 1.0],
                         ),
@@ -120,7 +122,7 @@ class ProfileMasthead extends StatelessWidget {
                                     height: 190,
                                     decoration: const BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: Color(0x2E38BDF8),
+                                      color: SovoHues.sky400A2E,
                                     ),
                                   ),
                                 ),
@@ -132,7 +134,7 @@ class ProfileMasthead extends StatelessWidget {
                                     height: 170,
                                     decoration: const BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: Color(0x30A78BFA),
+                                      color: SovoHues.violet400A30,
                                     ),
                                   ),
                                 ),
@@ -145,7 +147,7 @@ class ProfileMasthead extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white.withValues(
+                                        color: SovoHues.white.withValues(
                                           alpha: 0.08,
                                         ),
                                       ),
@@ -161,7 +163,7 @@ class ProfileMasthead extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white.withValues(
+                                        color: SovoHues.white.withValues(
                                           alpha: 0.05,
                                         ),
                                       ),
@@ -206,7 +208,7 @@ class ProfileMasthead extends StatelessWidget {
                 Text(
                   displayName,
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: SocoTokens.display,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                     height: 1.2,
@@ -246,7 +248,7 @@ class ProfileMasthead extends StatelessWidget {
                   Text(
                     friendCount!,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: SocoTokens.label,
                       fontWeight: FontWeight.w600,
                       color: colors.onSurfaceVariant,
                     ),

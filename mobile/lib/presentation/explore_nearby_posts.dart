@@ -8,6 +8,7 @@ import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
 import '../core/widgets/sovo_card.dart';
 import '../localization.dart';
+import '../core/theme/soco_tokens.dart';
 
 /// PWA ExplorePosts equivalent. Location is requested only by the search button,
 /// never publishes the user's location to the nearby-people endpoint.
@@ -334,7 +335,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                           Text(
                             tr(context, 'nearPosts.public'),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: SocoTokens.caption,
                               color: context.sovo.text2,
                             ),
                           ),

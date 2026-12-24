@@ -7,6 +7,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../localization.dart';
 import '../../../state/app_providers.dart';
 import '../../../widgets.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// Inbox stories as stops on a flight path: "Đăng tin" plus one stop per
 /// author. Sits on the chat scene, so its colours do not follow dark mode.
@@ -64,7 +65,7 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
             (size) => Path()
               ..moveTo(-10, 60)
               ..quadraticBezierTo(size.width / 2, 14, size.width + 10, 60),
-            color: const Color(0xB3FFFFFF),
+            color: SovoHues.whiteAB3,
           ),
           child: ListView.builder(
             controller: _scroll,

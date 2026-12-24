@@ -5696,6 +5696,177 @@
         "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
       }
     },
+    "/api/feed/travel/me/social": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_me_social",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/social/draft": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_social_draft",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/social/join-requests/{id}/{username}": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_social_join_requests_by_id_by_username",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/me/social/poll": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_me_social_poll",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "delete": {
+        "operationId": "feed_delete_api_feed_travel_me_social_poll",
+        "tags": [
+          "feed"
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/social": {
+      "get": {
+        "operationId": "feed_get_api_feed_travel_passports_by_username_social",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/social/join": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_passports_by_username_social_join",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/social/vote": {
+      "put": {
+        "operationId": "feed_put_api_feed_travel_passports_by_username_social_vote",
+        "tags": [
+          "feed"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "Kiểu giá trị chưa được xác minh.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+          }
+        },
+        "x-chatnet-contract-status": "route-inventory",
+        "x-chatnet-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
     "/api/feed/travel/passports/{username}/trips": {
       "get": {
         "operationId": "feed_get_api_feed_travel_passports_by_username_trips",

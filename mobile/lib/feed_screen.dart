@@ -42,6 +42,7 @@ import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
+import 'core/theme/sovo_hues.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({
@@ -1207,7 +1208,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return FeedAttachmentImage(
       attachment: object(media),
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF3949AB)),
+      errorBuilder: (_, _, _) =>
+          const ColoredBox(color: SovoHues.postcardIndigo),
     );
   }
 
@@ -2956,7 +2958,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         if (!compact && showFilters) _filters(),
                         if (widget.headerBuilder == null)
                           ColoredBox(
-                            color: const Color(0xFF2A2A7E),
+                            color: SovoHues.skyRidgeNear,
                             child: _storyTray(),
                           ),
                         _compactComposer(),
@@ -3033,6 +3035,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ),
     );
   }
+
+  /// A count button with a visible tooltip and a spoken name ("Bình luận, 3").
+  Widget _namedEngagement(String name, Widget button) => Tooltip(
+    message: name,
+    excludeFromSemantics: true,
+    child: MergeSemantics(
+      child: Semantics(label: name, child: button),
+    ),
+  );
 
   String _compactCount(int count) {
     if (count < 1000) return '$count';
@@ -3125,24 +3136,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                key: ValueKey('feed-post-author-${post['id']}'),
-                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-                borderRadius: BorderRadius.circular(50),
-                child: SizedBox.square(
-                  dimension: compactAuthor ? SocoTokens.touch : 40,
-                  child: Center(
-                    child: UserAvatar(
-                      name:
-                          post['authorDisplayName']?.toString().isNotEmpty ==
-                              true
-                          ? post['authorDisplayName'].toString()
-                          : post['author']?.toString() ?? '',
-                      username: post['author']?.toString(),
-                      size: 40,
-                      circular: true,
-                      showShadow: false,
-                      fetchProfileImage: !widget.api.isDemo,
+              // The avatar opens the author's profile; say whose it is.
+              Semantics(
+                button: true,
+                label: post['authorDisplayName']?.toString().isNotEmpty == true
+                    ? post['authorDisplayName'].toString()
+                    : post['author']?.toString() ?? '',
+                child: InkWell(
+                  key: ValueKey('feed-post-author-${post['id']}'),
+                  onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                  borderRadius: BorderRadius.circular(50),
+                  child: SizedBox.square(
+                    dimension: compactAuthor ? SocoTokens.touch : 40,
+                    child: Center(
+                      child: UserAvatar(
+                        name:
+                            post['authorDisplayName']?.toString().isNotEmpty ==
+                                true
+                            ? post['authorDisplayName'].toString()
+                            : post['author']?.toString() ?? '',
+                        username: post['author']?.toString(),
+                        size: 40,
+                        circular: true,
+                        showShadow: false,
+                        fetchProfileImage: !widget.api.isDemo,
+                      ),
                     ),
                   ),
                 ),
@@ -3335,6 +3353,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
+                        // The button inside carries the spoken name and action.
+                        excludeFromSemantics: true,
                         // A pending like must not fall through to the card.
                         onTap: () {},
                         onLongPress:
@@ -3379,12 +3399,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   await _like(post, emoji: emoji);
                                 }
                               },
-                        child: Tooltip(
-                          message: tr(
-                            context,
-                            liked ? 'feed.unlike' : 'feed.like',
-                          ),
-                          child: TextButton.icon(
+                        child: _namedEngagement(
+                          tr(context, liked ? 'feed.unlike' : 'feed.like'),
+                          TextButton.icon(
                             key: ValueKey('feed-post-like-${post['id']}'),
                             onPressed:
                                 _pendingReactions.contains(
@@ -3413,9 +3430,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                         ),
                       ),
-                      Tooltip(
-                        message: tr(context, 'feed.comment'),
-                        child: TextButton.icon(
+                      _namedEngagement(
+                        tr(context, 'feed.comment'),
+                        TextButton.icon(
                           key: ValueKey('feed-post-comment-${post['id']}'),
                           onPressed: () => _openPostDetail(post),
                           style: engagementStyle,
@@ -3426,9 +3443,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       ),
                     ],
-                    Tooltip(
-                      message: tr(context, 'feed.repost'),
-                      child: TextButton.icon(
+                    _namedEngagement(
+                      tr(context, 'feed.repost'),
+                      TextButton.icon(
                         key: ValueKey('feed-post-share-${post['id']}'),
                         onPressed: () => _sharePost(post),
                         style: engagementStyle,

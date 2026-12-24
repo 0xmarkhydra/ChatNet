@@ -44,6 +44,7 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sovo_card.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 bool _settingsUseOled(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -1781,7 +1782,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-permissions'),
           icon: LucideIcons.shieldCheck,
-          color: const Color(0xFF4F46E5),
+          color: SovoHues.indigo600,
           title: tr(context, 'settings07.permissions'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(

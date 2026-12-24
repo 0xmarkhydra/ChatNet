@@ -10,6 +10,7 @@ import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../data/safety_records.dart';
 import 'travel_widgets.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// Shows the alert that a friend sent, with the position when they shared it.
 Future<void> showSafetyAlert(
@@ -190,7 +191,10 @@ class _LocationSheetState extends State<_LocationSheet> {
                           color: Colors.white,
                           child: Text(
                             '© OpenStreetMap contributors',
-                            style: TextStyle(color: Colors.black, fontSize: 12),
+                            style: TextStyle(
+                              color: SovoHues.black,
+                              fontSize: SocoTokens.caption,
+                            ),
                           ),
                         ),
                       ),
