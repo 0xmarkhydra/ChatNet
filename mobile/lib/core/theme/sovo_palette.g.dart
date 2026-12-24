@@ -48,7 +48,7 @@ abstract final class SovoDark {
   static const primary = Color(0xFF2563EB);
   static const onPrimary = Color(0xFFFFFFFF);
   static const primarySoft = Color(0x701E3A8A);
-  static const onPrimarySoft = Color(0xFFC9D8FF);
+  static const onPrimarySoft = Color(0xFF60A5FA);
   static const secondary = Color(0xFFA78BFA);
   static const bubbleIn = Color(0xFF17233E);
   static const badge = Color(0xFFE11D48);
