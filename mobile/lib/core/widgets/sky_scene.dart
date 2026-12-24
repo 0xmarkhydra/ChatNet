@@ -30,15 +30,14 @@ enum SkyScene {
     SovoHues.skyDuskAB3,
     SovoHues.skyDuskA1A,
   ]),
-  dawn(null, [
-    SovoHues.skyZenith,
-    SovoHues.skyBlue,
-    SovoHues.violet500,
-    SovoHues.skyGlow,
+  contacts('bay', [
+    SovoHues.skyDuskAA6,
+    SovoHues.skyTwilightA47,
+    SovoHues.skyDuskA38,
   ]);
 
   const SkyScene(this.photo, this.overlay);
-  final String? photo;
+  final String photo;
   final List<Color> overlay;
 }
 
@@ -87,7 +86,6 @@ class SkyBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = scene.photo;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ExcludeSemantics(
@@ -96,14 +94,12 @@ class SkyBackdrop extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (image != null)
-                image!
-              else if (photo != null)
-                Image.asset(
-                  'assets/travel/scenes/$photo.jpg',
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                ),
+              image ??
+                  Image.asset(
+                    'assets/travel/scenes/${scene.photo}.jpg',
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -113,8 +109,6 @@ class SkyBackdrop extends StatelessWidget {
                   ),
                 ),
               ),
-              if (scene == SkyScene.dawn)
-                const CustomPaint(painter: _DawnPainter()),
             ],
           ),
         ),
@@ -167,52 +161,6 @@ class _WavePainter extends CustomPainter {
   @override
   bool shouldRepaint(_WavePainter old) =>
       old.color != color || old.height != height;
-}
-
-/// Sun and two mountain ridges, drawn on the 390 wide design grid and
-/// anchored to the bottom edge.
-class _DawnPainter extends CustomPainter {
-  const _DawnPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    double x(double v) => v * size.width / 390;
-    double y(double v) => size.height - 316 + v;
-    final sun = Offset(x(303), y(253));
-    canvas.drawCircle(
-      sun,
-      75,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [SovoHues.skyHalo, SovoHues.skyCoralA00],
-        ).createShader(Rect.fromCircle(center: sun, radius: 75)),
-    );
-    canvas.drawCircle(sun, 26, Paint()..color = SovoHues.skySun);
-    void ridge(List<(double, double)> points, Color color) {
-      final path = Path()..moveTo(0, size.height);
-      for (final (px, py) in points) {
-        path.lineTo(x(px), y(py));
-      }
-      canvas.drawPath(
-        path
-          ..lineTo(size.width, size.height)
-          ..close(),
-        Paint()..color = color,
-      );
-    }
-
-    ridge(const [
-      (0, 262), (48, 226), (84, 250), (138, 204), (190, 252), //
-      (232, 230), (286, 266), (330, 238), (390, 264),
-    ], SovoHues.skyRidge);
-    ridge(const [
-      (0, 288), (60, 252), (118, 282), (176, 248), (246, 290), //
-      (312, 262), (390, 290),
-    ], SovoHues.skyRidgeNear);
-  }
-
-  @override
-  bool shouldRepaint(_DawnPainter oldDelegate) => false;
 }
 
 /// A dotted flight path in local coordinates.

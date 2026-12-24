@@ -784,7 +784,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           children: [
             slidingControls(
               MobilePageHeader(
-                scene: primary ? SkyScene.dawn : null,
+                scene: primary ? SkyScene.contacts : null,
                 sceneHeight: tall ? 272 : 132,
                 body: FriendsSky(
                   friends: friends,
