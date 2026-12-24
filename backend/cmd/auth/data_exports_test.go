@@ -56,6 +56,8 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	var trip [2]string
 	var refs, journalRefs [2]string
 	marks := [2]string{"owner-zero-fixture", "owner-one-fixture"}
+	// Runs after the user deletes below, whose cascade queues each document file.
+	defer db.Exec(context.Background(), "DELETE FROM travel_document_file_cleanup WHERE creator_id=ANY($1::bigint[])", ids[:])
 	for i := range ids {
 		name := fmt.Sprintf("expanded_export_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name,bio) VALUES($1,$2,'!',$2,$3) RETURNING id", name+"@example.invalid", name, marks[i]).Scan(&ids[i]); err != nil {
