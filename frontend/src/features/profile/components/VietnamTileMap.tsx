@@ -39,9 +39,9 @@ export default function VietnamTileMap({ provinces, visited, wished, selected, p
         const photo = done ? photoFor(province.name) : undefined
         return <li key={province.code} className="grid min-w-0" style={{ gridColumn: tile[0] + 1, gridRow: tile[1] + 1 }}>
           <button type="button" aria-label={province.name + ' · ' + state} aria-pressed={selected === province.code} onClick={() => onSelect(province.code)}
-            className={cn('relative isolate grid min-h-11 min-w-0 cursor-pointer place-items-center overflow-hidden rounded-ui-md border-2 border-solid p-0.5 text-center text-ui-caption! font-semibold! leading-tight hover:brightness-125 focus-visible:outline-2 focus-visible:outline-white aria-pressed:outline-3 aria-pressed:outline-offset-2 aria-pressed:outline-white aria-pressed:outline-solid',
+            className={cn('relative isolate grid min-h-11 min-w-0 cursor-pointer place-items-center overflow-hidden rounded-ui-md border-2 border-solid p-0.5 text-center leading-tight hover:brightness-125 focus-visible:outline-2 focus-visible:outline-white aria-pressed:outline-3 aria-pressed:outline-offset-2 aria-pressed:outline-white aria-pressed:outline-solid',
               done ? 'border-amber-300 bg-amber-500 text-white' : want ? 'border-rose-300 bg-white/10 text-rose-200' : 'border-transparent bg-white/10 text-blue-100')}>
-            <Tile key={photo} name={province.name} photo={photo} />
+            <span className="contents text-ui-caption font-semibold"><Tile key={photo} name={province.name} photo={photo} /></span>
           </button>
         </li>
       })}

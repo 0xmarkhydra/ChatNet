@@ -48,8 +48,8 @@ export default function JourneyPlacesAtlas({ passport, privateData, photosFor, o
       <div className="grid min-w-0 gap-4">
         <div role="group" aria-label={t('profile.visitedCountries')} className="flex flex-wrap gap-2">
           {countries.map(value => <button key={value} type="button" aria-pressed={active === value} onClick={() => setCountry(value)}
-            className={cn('min-h-9 cursor-pointer rounded-full border border-solid px-4 text-ui-label! font-semibold! focus-visible:outline-2 focus-visible:outline-white', active === value ? 'border-white bg-white text-blue-950' : 'border-white/20 bg-transparent text-blue-100 hover:bg-white/10')}>
-            {names.of(value)}
+            className={cn('min-h-9 cursor-pointer rounded-full border border-solid px-4 focus-visible:outline-2 focus-visible:outline-white', active === value ? 'border-white bg-white text-blue-950' : 'border-white/20 bg-transparent text-blue-100 hover:bg-white/10')}>
+            <span className="text-ui-label font-semibold">{names.of(value)}</span>
           </button>)}
         </div>
         {vietnam && <>
