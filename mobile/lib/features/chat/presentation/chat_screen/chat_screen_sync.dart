@@ -195,6 +195,7 @@ extension _ChatSync on _ChatScreenState {
 
   void _resetPinPresentation() {
     _pinAnimationStarts.clear();
+    _reactionBursts.clear();
     _pendingMessagePin = null;
     _pinsLoadedRoom = null;
     _pinsReadRevision++;

@@ -26,6 +26,8 @@ import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'features/chat/presentation/widgets/seen_avatars.dart';
 import 'features/chat/presentation/widgets/swipe_to_reply.dart';
+import 'features/chat/presentation/widgets/reaction_burst.dart';
+import 'features/chat/presentation/widgets/viewport_gradient_bubble.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -234,6 +236,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Json? generalChannel;
   List<Json> pinnedMessages = [];
   final _pinAnimationStarts = <num, DateTime>{};
+
+  /// When the user added a reaction, keyed `messageId:emoji`.
+  final _reactionBursts = <String, DateTime>{};
   ({Object? roomId, int epoch, num id, bool desired})? _pendingMessagePin;
   Object? _pinsLoadedRoom;
   int _pinsReadRevision = 0;

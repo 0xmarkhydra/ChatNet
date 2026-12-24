@@ -30,6 +30,12 @@ extension _ChatBubble on _ChatScreenState {
     final reactions = _visibleReactions(message);
     final canInteract = !deleted && pending == null && !conversationBlocked;
     final maxBubbleWidth = MediaQuery.sizeOf(context).width * .48;
+    final bubbleRadius = BorderRadius.only(
+      topLeft: Radius.circular(!mine && joinsPrevious ? 6 : 18),
+      topRight: Radius.circular(mine && joinsPrevious ? 6 : 18),
+      bottomLeft: Radius.circular(!mine && joinsNext ? 6 : 18),
+      bottomRight: Radius.circular(mine && joinsNext ? 6 : 18),
+    );
     final isPinned = _isMessagePinned(message);
     final rawText = message['text']?.toString().trim() ?? '';
     final gif = !deleted && isGiphyMedia(rawText);
@@ -200,63 +206,54 @@ extension _ChatBubble on _ChatScreenState {
                         child: ConstrainedBox(
                           key: ValueKey('chat-bubble-width-${message['id']}'),
                           constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-                          child: Container(
-                            padding: emojiOnly
-                                ? const EdgeInsets.symmetric(vertical: 2)
-                                : const EdgeInsets.symmetric(
-                                    horizontal: 13,
-                                    vertical: 10,
-                                  ),
-                            decoration: emojiOnly
-                                ? null
-                                : BoxDecoration(
-                                    color: mine && !deleted
-                                        ? context.sovo.primary
-                                        : context.sovo.bubbleIn,
-                                    border: mine
-                                        ? null
-                                        : Border.all(color: context.sovo.line),
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: Radius.circular(
-                                        !mine && joinsPrevious ? 6 : 18,
-                                      ),
-                                      topRight: Radius.circular(
-                                        mine && joinsPrevious ? 6 : 18,
-                                      ),
-                                      bottomLeft: Radius.circular(
-                                        !mine && joinsNext ? 6 : 18,
-                                      ),
-                                      bottomRight: Radius.circular(
-                                        mine && joinsNext ? 6 : 18,
-                                      ),
+                          child: _bubbleFill(
+                            gradient: mine && !deleted && !emojiOnly,
+                            radius: bubbleRadius,
+                            child: Container(
+                              padding: emojiOnly
+                                  ? const EdgeInsets.symmetric(vertical: 2)
+                                  : const EdgeInsets.symmetric(
+                                      horizontal: 13,
+                                      vertical: 10,
                                     ),
+                              decoration: emojiOnly || (mine && !deleted)
+                                  ? null
+                                  : BoxDecoration(
+                                      color: context.sovo.bubbleIn,
+                                      border: mine
+                                          ? null
+                                          : Border.all(
+                                              color: context.sovo.line,
+                                            ),
+                                      borderRadius: bubbleRadius,
+                                    ),
+                              child: TranslateReveal(
+                                // Plays when the translation appears or the
+                                // reader switches it on or off.
+                                revealToken: showsTranslation
+                                    ? 't:$translated'
+                                    : 'original',
+                                sweepColor: mine
+                                    ? context.sovo.onPrimary
+                                    : context.sovo.primary,
+                                child: ChatMentionText(
+                                  text: deleted
+                                      ? 'Tin nhắn đã được thu hồi'
+                                      : showsTranslation
+                                      ? translated
+                                      : message['text']?.toString() ?? '',
+                                  members: mentionMembers,
+                                  onMemberTap: _showMentionProfile,
+                                  style: TextStyle(
+                                    color: mine && !deleted
+                                        ? context.sovo.onPrimary
+                                        : context.sovo.text,
+                                    fontStyle: deleted
+                                        ? FontStyle.italic
+                                        : FontStyle.normal,
+                                    fontSize: emojiOnly ? 34 : 14,
+                                    height: emojiOnly ? 1.2 : 1.46,
                                   ),
-                            child: TranslateReveal(
-                              // Plays when the translation appears or the
-                              // reader switches it on or off.
-                              revealToken: showsTranslation
-                                  ? 't:$translated'
-                                  : 'original',
-                              sweepColor: mine
-                                  ? context.sovo.onPrimary
-                                  : context.sovo.primary,
-                              child: ChatMentionText(
-                                text: deleted
-                                    ? 'Tin nhắn đã được thu hồi'
-                                    : showsTranslation
-                                    ? translated
-                                    : message['text']?.toString() ?? '',
-                                members: mentionMembers,
-                                onMemberTap: _showMentionProfile,
-                                style: TextStyle(
-                                  color: mine && !deleted
-                                      ? context.sovo.onPrimary
-                                      : context.sovo.text,
-                                  fontStyle: deleted
-                                      ? FontStyle.italic
-                                      : FontStyle.normal,
-                                  fontSize: emojiOnly ? 34 : 14,
-                                  height: emojiOnly ? 1.2 : 1.46,
                                 ),
                               ),
                             ),
@@ -300,14 +297,19 @@ extension _ChatBubble on _ChatScreenState {
                                     child: Center(
                                       widthFactor: 1,
                                       heightFactor: 1,
-                                      child: Text(
-                                        '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                        semanticsLabel:
-                                            '${reaction['emoji']} ${reaction['count'] ?? 1}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(fontSize: 13),
+                                      child: ReactionBurst(
+                                        startedAt:
+                                            _reactionBursts['${message['id']}:${reaction['emoji']}'],
+                                        color: context.sovo.like,
+                                        child: Text(
+                                          '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
+                                          semanticsLabel:
+                                              '${reaction['emoji']} ${reaction['count'] ?? 1}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(fontSize: 13),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -468,6 +470,21 @@ extension _ChatBubble on _ChatScreenState {
       ),
     );
   }
+
+  /// An outgoing bubble takes its slice of the screen-wide gradient; every
+  /// other bubble keeps its own decoration.
+  Widget _bubbleFill({
+    required bool gradient,
+    required BorderRadius radius,
+    required Widget child,
+  }) => gradient
+      ? ViewportGradientBubble(
+          key: const ValueKey('chat-bubble-gradient'),
+          base: context.sovo.primary,
+          borderRadius: radius,
+          child: child,
+        )
+      : child;
 
   Widget _attachments(List<Json> items) {
     return Padding(
