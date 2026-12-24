@@ -125,7 +125,7 @@ export function StampPage({ title, visits, start, onSelect, onAdd, note }: {
     {!visits.length && <p className="m-0 mt-1 text-ui-label text-slate-600">{note ?? t('profile.passportEmpty')}</p>}
     <div className="mt-3 grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-2">
       {visits.map((visit, i) => <button type="button" key={visit.code} onClick={() => onSelect(visit)}
-        className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-0.5 overflow-hidden border-2 bg-transparent p-1 text-center hover:rotate-0 focus-visible:outline-2 focus-visible:outline-current',
+        className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-0.5 overflow-hidden border-2 bg-transparent p-1 text-center focus-visible:outline-2 focus-visible:outline-current',
           (start + i) % 3 === 1 ? 'aspect-square h-full justify-self-center rounded-full border-double border-current' : 'rounded-ui-sm border-solid border-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
         {visit.world ? <Globe2 size={18} /> : <MapPin size={18} />}
         <strong className="line-clamp-2 max-w-full text-ui-label leading-tight">{visit.label}</strong>
