@@ -632,19 +632,24 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: context.sovo.isDark ? context.sovo.primarySoft : null,
-                  gradient: context.sovo.isDark
-                      ? null
-                      : const LinearGradient(
-                          colors: [SovoHues.washBlue, SovoHues.washViolet],
-                        ),
-                  borderRadius: BorderRadius.circular(20),
+              _Floating(
+                color: context.sovo.primarySoft,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: context.sovo.isDark
+                        ? context.sovo.primarySoft
+                        : null,
+                    gradient: context.sovo.isDark
+                        ? null
+                        : const LinearGradient(
+                            colors: [SovoHues.washBlue, SovoHues.washViolet],
+                          ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Icon(icon, color: socoBlue, size: 30),
                 ),
-                child: Icon(icon, color: socoBlue, size: 30),
               ),
               const SizedBox(height: 16),
               Text(
@@ -665,6 +670,97 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The empty-state badge breathing gently: it floats up and down a few
+/// pixels while a soft ring swells and fades behind it. Reduce motion
+/// keeps it still.
+class _Floating extends StatefulWidget {
+  const _Floating({required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  static const period = Duration(milliseconds: 2800);
+
+  @override
+  State<_Floating> createState() => _FloatingState();
+}
+
+class _FloatingState extends State<_Floating>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath;
+
+  @override
+  void initState() {
+    super.initState();
+    _breath = AnimationController(
+      vsync: this,
+      duration: _Floating.period,
+      // Reduce motion is read from MediaQuery below.
+      animationBehavior: AnimationBehavior.preserve,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _breath
+        ..stop()
+        ..value = 0;
+    } else if (!_breath.isAnimating) {
+      _breath.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Still, the badge looks exactly as it did before it learned to move.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return KeyedSubtree(
+        key: const ValueKey('sovo-empty-floating'),
+        child: widget.child,
+      );
+    }
+    return _breathing();
+  }
+
+  Widget _breathing() => AnimatedBuilder(
+    animation: _breath,
+    child: widget.child,
+    builder: (context, child) {
+      final t = Curves.easeInOut.transform(_breath.value);
+      return Stack(
+        key: const ValueKey('sovo-empty-floating'),
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Transform.scale(
+            scale: 1 + .22 * t,
+            child: Opacity(
+              opacity: .6 * (1 - t),
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: widget.color,
+                ),
+              ),
+            ),
+          ),
+          Transform.translate(offset: Offset(0, -4 * t), child: child),
+        ],
+      );
+    },
+  );
 }
 
 String displayTime(dynamic value) {

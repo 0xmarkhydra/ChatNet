@@ -35,6 +35,7 @@ import 'features/chat/presentation/widgets/reaction_burst.dart';
 import 'features/chat/presentation/widgets/seen_avatars.dart';
 import 'features/chat/presentation/widgets/swipe_to_reply.dart';
 import 'features/chat/presentation/widgets/translate_reveal.dart';
+import 'core/widgets/sovo_refresh.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -6010,7 +6011,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             )
           else
             Expanded(
-              child: RefreshIndicator(
+              child: SovoRefresh(
                 onRefresh: _refresh,
                 child: ListView.builder(
                   controller: conversationListScrollController,

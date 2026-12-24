@@ -12,6 +12,8 @@ import '../../travel/travel.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/travel_badge_level.dart';
 import 'screens/travel_badges_screen.dart';
+import 'journey_data.dart';
+import 'passport_stamps.dart';
 import 'travel_badge_gallery.dart';
 import 'widgets/profile_badge_row.dart';
 import 'widgets/profile_trip_ticket.dart';
@@ -182,6 +184,7 @@ class _TravelPassportSummaryScreenState
           if (summary.current case final trip?) ...[
             _currentTripCard(context, trip),
             const SizedBox(height: 12),
+            _TripStamps(api: widget.api, trip: trip),
           ],
           if (summary.trips != null || summary.badges != null) ...[
             _statsCard(context, summary),
@@ -777,6 +780,48 @@ class _TravelPassportSummaryScreenState
       ),
     );
   }
+}
+
+/// The current trip's stamps, from its planned stops. Shows nothing when the
+/// stops cannot be loaded or none has a place yet.
+class _TripStamps extends StatefulWidget {
+  const _TripStamps({required this.api, required this.trip});
+
+  final Api api;
+  final Json trip;
+
+  @override
+  State<_TripStamps> createState() => _TripStampsState();
+}
+
+class _TripStampsState extends State<_TripStamps> {
+  late final Future<List<Json>> _stages = _load();
+
+  Future<List<Json>> _load() async {
+    // The demo passport carries its stops inline.
+    if (widget.api.isDemo) return objects(widget.trip['stages']);
+    final id = widget.trip['id'];
+    if (id is! String) return const [];
+    final data = JourneyData(widget.api);
+    await data.fetchStages(id);
+    return data.stages;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Json>>(
+    future: _stages,
+    builder: (context, snapshot) {
+      final stages = snapshot.data ?? const <Json>[];
+      final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+      final stamps = passportStamps(stages, today);
+      final next = nextPassportStamps(stages, today);
+      if (stamps.isEmpty && next.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: SocoTokens.space2),
+        child: PassportStampBook(stamps: stamps, next: next, today: today),
+      );
+    },
+  );
 }
 
 class _TravelCounts {
