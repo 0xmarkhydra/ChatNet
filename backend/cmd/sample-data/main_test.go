@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,7 +40,7 @@ type nameDB string
 func (d nameDB) QueryRow(context.Context, string, ...any) pgx.Row { return nameRow(d) }
 
 func TestSampleRejectsNonTestDatabase(t *testing.T) {
-	for _, v := range []string{"chatnet", "postgres", "testing", "test", "production_test_"} {
+	for _, v := range []string{"chatnet", "chatnet_it", "postgres", "testing", "test", "production_test_"} {
 		if err := requireTestDatabase(context.Background(), nameDB(v)); err == nil {
 			t.Fatalf("accepted %s", v)
 		}
@@ -53,8 +55,11 @@ func TestSampleDataIntegration(t *testing.T) {
 		t.Skip("isolated PostgreSQL and Redis required")
 	}
 	password := os.Getenv("CHATNET_SAMPLE_PASSWORD")
-	if len(password) < 8 {
-		t.Fatal("set synthetic sample password via environment")
+	if password == "" {
+		password = rand.Text()
+	}
+	if len(password) < 8 || len(password) > 72 {
+		t.Fatal("sample password must be 8 to 72 bytes")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -63,8 +68,12 @@ func TestSampleDataIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err = requireTestDatabase(ctx, db); err != nil {
+	var databaseName string
+	if err = db.QueryRow(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.HasPrefix(databaseName, "test_") {
+		t.Skip("requires a database name starting with test_")
 	}
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
