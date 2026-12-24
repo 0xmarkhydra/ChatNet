@@ -71,6 +71,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profileNote?['content'], 'Chào ChatNet');
     expect(api.profileNote?['visibility'], 'friends');
+    // The demo answers after a short delay without scheduling a frame.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await tapVisible(tester, key('profile-note'));
     await tester.tap(find.widgetWithText(FilledButton, 'Xóa ghi chú'));
     await tester.pumpAndSettle();
@@ -78,6 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profileNote, isNull);
     expect(find.text('Chia sẻ suy nghĩ...'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('owner can remove a highlight without deleting its story', (

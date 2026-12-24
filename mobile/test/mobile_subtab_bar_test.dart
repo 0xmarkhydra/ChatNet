@@ -205,6 +205,7 @@ void main() {
       ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
     ]) {
       await tap(tester, nav);
+      await settleNav(tester);
       final strip = key(bar);
       expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
       expect(tester.getSize(strip).height, 46, reason: nav);

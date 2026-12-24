@@ -153,8 +153,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(key('filter-feed.followingTab'));
     expect(key('feed-row-1'), findsOneWidget);
-    await tap(key('nav-profile'));
-    expect(find.text('18 / 34'), findsOneWidget);
+    await tapAndLoad(key('nav-profile'));
+    expect(find.text('18/34'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
     await tap(key('passport-badges'));

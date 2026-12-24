@@ -98,7 +98,15 @@ Future<void> openTravelTrip(
   Api api,
   Json trip, {
   Object? focusStageId,
-}) => _openTravelTrip(context, api, trip, null, focusStageId: focusStageId);
+  Object? heroTag,
+}) => _openTravelTrip(
+  context,
+  api,
+  trip,
+  null,
+  focusStageId: focusStageId,
+  heroTag: heroTag,
+);
 
 Future<void> _openTravelTrip(
   BuildContext context,
@@ -106,6 +114,7 @@ Future<void> _openTravelTrip(
   Json row,
   ValueChanged<int>? onOpenPost, {
   Object? focusStageId,
+  Object? heroTag,
 }) async {
   final theme = Theme.of(context);
   await Navigator.of(context).push<void>(
@@ -117,6 +126,7 @@ Future<void> _openTravelTrip(
           initial: row,
           onOpenPost: onOpenPost,
           focusStageId: focusStageId,
+          heroTag: heroTag,
         ),
       ),
     ),
@@ -364,8 +374,9 @@ class _TravelListState extends State<_TravelList> {
             builder: (_) =>
                 FractionallySizedBox(heightFactor: .92, child: editor),
           )
-        : await Navigator.of(context)
-              .push<bool>(MaterialPageRoute(builder: (_) => editor));
+        : await Navigator.of(
+            context,
+          ).push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (ok == true && _current) await _load();
   }
 
@@ -851,9 +862,9 @@ class _TravelEditorState extends State<_TravelEditor> {
         value: jsonEncode({
           ...draft,
           if (draft['photos'] is List)
-            'photos': objects(draft['photos'])
-                .map((a) => {...a}..remove('url'))
-                .toList(),
+            'photos': objects(
+              draft['photos'],
+            ).map((a) => {...a}..remove('url')).toList(),
         }),
       );
     } catch (_) {

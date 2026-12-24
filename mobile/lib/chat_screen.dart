@@ -33,6 +33,7 @@ import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'features/chat/presentation/widgets/seen_avatars.dart';
 import 'features/chat/presentation/widgets/swipe_to_reply.dart';
+import 'features/chat/presentation/widgets/translate_reveal.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -7618,6 +7619,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
     onPressed: () {
       final id = (message['id'] as num).toInt();
+      unawaited(HapticFeedback.selectionClick());
       setState(() {
         if (translated) {
           _originalMessageIds.add(id);
@@ -7876,23 +7878,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       onBubble: mine && !deleted,
                                     ),
                                   ),
-                                ChatMentionText(
-                                  text: deleted
-                                      ? _t('ui.thisMessageWasRecalled')
-                                      : showsTranslation
-                                      ? translated
-                                      : message['text']?.toString() ?? '',
-                                  members: mentionMembers,
-                                  onMemberTap: _showMentionProfile,
-                                  style: TextStyle(
-                                    color: mine && !deleted
-                                        ? Colors.white
-                                        : _tone(socoText, (c) => c.text),
-                                    fontStyle: deleted
-                                        ? FontStyle.italic
-                                        : FontStyle.normal,
-                                    fontSize: emojiOnly ? 34 : 14,
-                                    height: emojiOnly ? 1.2 : 1.46,
+                                TranslateReveal(
+                                  // Plays when the translation appears or is switched.
+                                  revealToken: showsTranslation
+                                      ? 't:$translated'
+                                      : 'original',
+                                  sweepColor: mine
+                                      ? Colors.white
+                                      : context.sovo.primary,
+                                  child: ChatMentionText(
+                                    text: deleted
+                                        ? _t('ui.thisMessageWasRecalled')
+                                        : showsTranslation
+                                        ? translated
+                                        : message['text']?.toString() ?? '',
+                                    members: mentionMembers,
+                                    onMemberTap: _showMentionProfile,
+                                    style: TextStyle(
+                                      color: mine && !deleted
+                                          ? Colors.white
+                                          : _tone(socoText, (c) => c.text),
+                                      fontStyle: deleted
+                                          ? FontStyle.italic
+                                          : FontStyle.normal,
+                                      fontSize: emojiOnly ? 34 : 14,
+                                      height: emojiOnly ? 1.2 : 1.46,
+                                    ),
                                   ),
                                 ),
                                 if (canTranslate)

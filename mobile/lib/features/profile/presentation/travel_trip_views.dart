@@ -94,11 +94,21 @@ class _CoverButton extends StatelessWidget {
 }
 
 class _TripCoverBackground extends StatelessWidget {
-  const _TripCoverBackground(this.trip, {this.photo});
+  const _TripCoverBackground(this.trip, {this.photo, this.heroTag});
   final Json trip;
   final String? photo;
+
+  /// Shared with the trip page header, so the cover grows into it.
+  final Object? heroTag;
   @override
   Widget build(BuildContext context) {
+    final tag = heroTag;
+    final art = _art();
+    if (tag == null || MediaQuery.disableAnimationsOf(context)) return art;
+    return Hero(tag: tag, child: art);
+  }
+
+  Widget _art() {
     final cover = _tripCover(trip['cover']);
     final hasImage = TripCoverArt.available(cover) || photo != null;
     return Stack(
@@ -132,11 +142,18 @@ class _TripCoverBackground extends StatelessWidget {
 }
 
 class _TripBanner extends StatelessWidget {
-  const _TripBanner(this.trip, this.status, {this.photo, this.onTap});
+  const _TripBanner(
+    this.trip,
+    this.status, {
+    this.photo,
+    this.onTap,
+    this.heroTag,
+  });
   final Json trip;
   final _TripStatus status;
   final String? photo;
   final VoidCallback? onTap;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +163,7 @@ class _TripBanner extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _TripCoverBackground(trip, photo: photo),
+          _TripCoverBackground(trip, photo: photo, heroTag: heroTag),
           Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -218,10 +235,11 @@ class _TripBanner extends StatelessWidget {
 
 /// Upcoming trip card: cover with countdown, then title and dates.
 class _UpcomingTripCard extends StatelessWidget {
-  const _UpcomingTripCard(this.trip, this.today, {this.onTap});
+  const _UpcomingTripCard(this.trip, this.today, {this.onTap, this.heroTag});
   final Json trip;
   final String today;
   final VoidCallback? onTap;
+  final Object? heroTag;
   @override
   Widget build(BuildContext context) {
     final s = context.sovo;
@@ -256,7 +274,7 @@ class _UpcomingTripCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _TripCoverBackground(trip),
+                  _TripCoverBackground(trip, heroTag: heroTag),
                   PositionedDirectional(
                     start: 12,
                     top: 12,
@@ -300,9 +318,20 @@ class _UpcomingTripCard extends StatelessWidget {
   }
 }
 
+/// One tag per place a trip cover is shown, so a trip in both the banner and
+/// the list never gives two heroes the same tag.
+Object tripCoverHeroTag(String slot, Json trip) =>
+    ('trip-cover', slot, trip['id']);
+
 extension _TripListViews on _TravelListState {
-  Future<void> _openListedTrip(Json row) async {
-    await _openTravelTrip(context, widget.api, row, widget.onOpenPost);
+  Future<void> _openListedTrip(Json row, {Object? heroTag}) async {
+    await _openTravelTrip(
+      context,
+      widget.api,
+      row,
+      widget.onOpenPost,
+      heroTag: heroTag,
+    );
     if (_current) await _load();
   }
 
@@ -422,7 +451,11 @@ extension _TripListViews on _TravelListState {
                   photo: active['id'] == widget.coverTripId
                       ? widget.coverUrl
                       : null,
-                  onTap: () => _openListedTrip(active),
+                  heroTag: tripCoverHeroTag('banner', active),
+                  onTap: () => _openListedTrip(
+                    active,
+                    heroTag: tripCoverHeroTag('banner', active),
+                  ),
                 ),
               ),
             ),
@@ -454,7 +487,11 @@ extension _TripListViews on _TravelListState {
                 child: _UpcomingTripCard(
                   row,
                   today,
-                  onTap: () => _openListedTrip(row),
+                  heroTag: tripCoverHeroTag('card', row),
+                  onTap: () => _openListedTrip(
+                    row,
+                    heroTag: tripCoverHeroTag('card', row),
+                  ),
                 ),
               )
           else if (visible.isNotEmpty)
@@ -1106,11 +1143,15 @@ class _TripDetail extends StatefulWidget {
     required this.initial,
     this.onOpenPost,
     this.focusStageId,
+    this.heroTag,
   });
   final Api api;
   final Json initial;
   final ValueChanged<int>? onOpenPost;
   final Object? focusStageId;
+
+  /// The tapped card's cover tag; the header cover takes it over.
+  final Object? heroTag;
   @override
   State<_TripDetail> createState() => _TripDetailState();
 }
@@ -1252,7 +1293,7 @@ class _TripDetailState extends State<_TripDetail> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _TripCoverBackground(trip, photo: cover),
+          _TripCoverBackground(trip, photo: cover, heroTag: widget.heroTag),
           Padding(
             padding: EdgeInsets.fromLTRB(12, top + 8, 12, 16),
             child: Column(

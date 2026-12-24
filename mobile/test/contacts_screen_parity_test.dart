@@ -600,6 +600,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
 
+    // The open search covers the header actions.
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
     await selectContactSection(tester, 1);
     expect(compactSearch, findsNothing);
     expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);

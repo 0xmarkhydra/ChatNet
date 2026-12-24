@@ -141,10 +141,22 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduced =
+    _syncMotion();
+  }
+
+  @override
+  void didUpdateWidget(SocoTypingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncMotion();
+  }
+
+  /// The dots move only while someone is typing.
+  void _syncMotion() {
+    final still =
+        widget.names.isEmpty ||
         MediaQuery.disableAnimationsOf(context) ||
         (SocoMotionScope.maybeOf(context)?.value ?? false);
-    if (reduced) {
+    if (still) {
       _controller.stop();
       _controller.value = 0.5;
     } else if (!_controller.isAnimating) {
