@@ -1228,7 +1228,21 @@ class _TripDetailState extends State<_TripDetail> {
   late Json trip = {...widget.initial};
   late final int epoch = widget.api.generation;
   String? cover;
+
+  /// The trip's stops once loaded, for its story recap.
+  List<Json> _stages = const [];
   bool removing = false;
+
+  void _openStory() {
+    final story = TripStory.from(
+      trip,
+      _stages,
+      range: journeyDateRange(context, trip['startDate'], trip['endDate']),
+      dayLabel: (day) => _tripDateLabel(context, day),
+    );
+    unawaited(TripStoryRecap.open(context, story));
+  }
+
   bool get valid => mounted && epoch == widget.api.generation;
 
   /// The cover picture's colour, which the page's primary roles take on.
@@ -1420,7 +1434,61 @@ class _TripDetailState extends State<_TripDetail> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      JourneyCoverChip(_statusCaption(context, status)),
+                      Row(
+                        children: [
+                          JourneyCoverChip(_statusCaption(context, status)),
+                          // A finished trip can be replayed as a story.
+                          if (status == _TripStatus.past &&
+                              _stages.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Material(
+                                color: s.onPrimary.withValues(alpha: .18),
+                                shape: const StadiumBorder(),
+                                child: InkWell(
+                                  key: const ValueKey('trip-story-open'),
+                                  customBorder: const StadiumBorder(),
+                                  onTap: _openStory,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: SovoSize.touch,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AppIcon(
+                                            LucideIcons.circlePlay,
+                                            size: 16,
+                                            color: s.onPrimary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              tr(context, 'profile.storyOpen'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: _tripText(
+                                                context,
+                                                13,
+                                                FontWeight.w700,
+                                                color: s.onPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         (trip['title'] ?? '').toString(),
@@ -1537,6 +1605,9 @@ class _TripDetailState extends State<_TripDetail> {
                             onStagesLoaded: kind != 'stages'
                                 ? null
                                 : (rows) {
+                                    if (valid && !identical(_stages, rows)) {
+                                      setState(() => _stages = rows);
+                                    }
                                     final next = rows
                                         .expand(
                                           (stage) => objects(stage['photos']),
