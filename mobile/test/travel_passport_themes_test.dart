@@ -85,4 +85,100 @@ void main() {
       expect(find.text('ĐÀ NẴNG EDITION · 2026'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'TP-Card uses Obsidian gradient, real codes and fits 320px/1.6x',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final api = _UnknownDestApi({
+        'isOwner': true,
+        'geographyStatus': 'ready',
+        'provincesVisited': 18,
+        'provincesTotal': 34,
+        'countriesCount': 14,
+        'badges': ['first_checkin'],
+        'currentTrip': {'title': 'Autumn Trip', 'destination': 'Kyoto'},
+      });
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSocoDarkTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: TravelPassportCard(api: api, onOpen: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Kyoto'), findsOneWidget);
+      expect(find.text('KYO'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('passport-card-province-progress')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('53%'), findsOneWidget);
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(TravelPassportCard),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).gradient is LinearGradient,
+              ),
+            )
+            .first,
+      );
+      final gradient =
+          (box.decoration as BoxDecoration).gradient as LinearGradient;
+      expect(gradient.colors, const [
+        Color(0xFF0B1224),
+        Color(0xFF162447),
+        Color(0xFF2E1E5C),
+      ]);
+    },
+  );
+
+  testWidgets('TP-Card hides fake metrics when passport data is unavailable', (
+    tester,
+  ) async {
+    final api = _UnknownDestApi({'isOwner': false});
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TravelPassportCard(api: api, onOpen: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('passport-card-province-progress')),
+      findsNothing,
+    );
+    expect(find.text('18/34'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _UnknownDestApi extends DemoApi {
+  _UnknownDestApi(this.response);
+  final Json response;
+
+  @override
+  bool get isDemo => false;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async =>
+      response;
 }
