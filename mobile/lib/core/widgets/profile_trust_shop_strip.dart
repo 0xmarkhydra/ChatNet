@@ -23,6 +23,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sovo = context.sovo;
     final status = verified;
     final label = status == true
         ? tr(context, 'profile.verified')
@@ -58,34 +59,35 @@ class ProfileTrustShopStrip extends StatelessWidget {
                           height: 30,
                           padding: const EdgeInsets.symmetric(horizontal: 9),
                           decoration: BoxDecoration(
-                            color: socoSurfaceMuted,
+                            color: sovo.surface2,
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: socoLine),
+                            border: Border.all(color: sovo.line),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const AppIcon(
+                              AppIcon(
                                 LucideIcons.store,
                                 size: 13,
-                                color: socoBlue,
+                                color: sovo.accent,
                               ),
                               const SizedBox(width: 5),
                               Text(
                                 tr(context, 'profile.shop'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
+                                  color: sovo.text,
                                 ),
                               ),
                               if (showRating) ...[
                                 const SizedBox(width: 5),
-                                const SizedBox(
+                                SizedBox(
                                   height: 12,
                                   child: VerticalDivider(
                                     width: 1,
                                     thickness: 1,
-                                    color: socoLine,
+                                    color: sovo.line,
                                   ),
                                 ),
                                 const SizedBox(width: 5),
@@ -97,9 +99,10 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                 const SizedBox(width: 2),
                                 Text(
                                   rating!.toStringAsFixed(1),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
+                                    color: sovo.text,
                                   ),
                                 ),
                                 if (reviewCount != null &&
@@ -107,18 +110,18 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                   const SizedBox(width: 3),
                                   Text(
                                     '($reviewCount)',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color: socoMuted,
+                                      color: sovo.text2,
                                     ),
                                   ),
                                 ],
                               ],
                               const SizedBox(width: 3),
-                              const AppIcon(
+                              AppIcon(
                                 LucideIcons.chevronRight,
                                 size: 12,
-                                color: socoMuted,
+                                color: sovo.text2,
                               ),
                             ],
                           ),
@@ -140,12 +143,12 @@ class ProfileTrustShopStrip extends StatelessWidget {
                         ? EdgeInsets.zero
                         : const EdgeInsets.symmetric(horizontal: 9),
                     decoration: BoxDecoration(
-                      color: status ? socoSoftBlue : Colors.white,
+                      color: status ? sovo.primarySoft : sovo.surface,
                       borderRadius: BorderRadius.circular(15),
                       border: Border.all(
                         color: status
-                            ? socoBlue.withValues(alpha: .22)
-                            : socoLine,
+                            ? sovo.accent.withValues(alpha: .22)
+                            : sovo.line,
                       ),
                     ),
                     child: Row(
@@ -155,7 +158,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                         AppIcon(
                           status ? LucideIcons.shieldCheck : LucideIcons.shield,
                           size: 15,
-                          color: status ? socoBlue : socoMuted,
+                          color: status ? sovo.accent : sovo.text2,
                         ),
                         if (!hasShop) ...[
                           const SizedBox(width: 5),
@@ -164,7 +167,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: status ? socoBlue : socoMuted,
+                              color: status ? sovo.onPrimarySoft : sovo.text2,
                             ),
                           ),
                         ],
