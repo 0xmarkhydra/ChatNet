@@ -46,7 +46,7 @@ class ProfileMasthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
+    final sovo = context.sovo;
     const geometry = ProfileHeroGeometry.own;
     final avatar = KeyedSubtree(
       key: const ValueKey('profile-avatar-wrap'),
@@ -72,9 +72,7 @@ class ProfileMasthead extends StatelessWidget {
       ),
     );
     return ColoredBox(
-      color: compactOwner
-          ? Theme.of(context).scaffoldBackgroundColor
-          : colors.surface,
+      color: compactOwner ? sovo.bg : sovo.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -212,9 +210,7 @@ class ProfileMasthead extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                     height: 1.2,
-                    color: compactOwner || dark
-                        ? colors.onSurface
-                        : const Color(0xFF0F172A),
+                    color: sovo.text,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -223,10 +219,8 @@ class ProfileMasthead extends StatelessWidget {
                       ? '@$username · ${city.trim()}'
                       : '@$username',
                   style: TextStyle(
-                    color: compactOwner || dark
-                        ? colors.onSurfaceVariant
-                        : socoMuted,
-                    fontSize: 13.5,
+                    color: sovo.text2,
+                    fontSize: SocoTokens.label,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -235,10 +229,8 @@ class ProfileMasthead extends StatelessWidget {
                   Text(
                     bio,
                     style: TextStyle(
-                      fontSize: 14,
-                      color: compactOwner || dark
-                          ? colors.onSurface
-                          : const Color(0xFF334155),
+                      fontSize: SocoTokens.body,
+                      color: sovo.text,
                       height: 1.4,
                     ),
                   ),
@@ -250,7 +242,7 @@ class ProfileMasthead extends StatelessWidget {
                     style: TextStyle(
                       fontSize: SocoTokens.label,
                       fontWeight: FontWeight.w600,
-                      color: colors.onSurfaceVariant,
+                      color: sovo.text2,
                     ),
                   ),
                 ],

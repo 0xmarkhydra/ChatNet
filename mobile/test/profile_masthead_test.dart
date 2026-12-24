@@ -106,4 +106,42 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     });
   }
+
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets(
+      'DM-05b profile masthead fits 320px at 160% text in ${brightness.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: brightness == Brightness.dark
+                ? ThemeData.dark()
+                : ThemeData.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                child: ProfileMasthead(
+                  displayName: 'Minh Anh',
+                  username: 'minhanh',
+                  city: 'Tokyo',
+                  bio: 'Một ngày mới',
+                  friendCount: '64 bạn bè',
+                  fetchProfileImage: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
