@@ -627,6 +627,36 @@ extension _TripListViews on _TravelListState {
           : _tripDateLabel(context, day);
     }
 
+    // During the trip, a drawn map of the route around today: up to two
+    // stops behind, then the stops ahead, five in all.
+    final dated = [
+      for (final row in ordered)
+        if ((row['day'] ?? '').toString().isNotEmpty) row,
+    ];
+    final firstAhead = dated.indexWhere(
+      (row) => row['day'].toString().compareTo(today) >= 0,
+    );
+    final routeStart = firstAhead < 0
+        ? max(0, dated.length - 5)
+        : max(0, firstAhead - 2);
+    final routeRows = active
+        ? dated.skip(routeStart).take(5).toList()
+        : const <Json>[];
+    final routeReached = routeRows
+        .where((row) => row['day'].toString().compareTo(today) < 0)
+        .length;
+    String stopName(Json row) {
+      final place = (row['placeName'] ?? '').toString().trim();
+      final note = (row['note'] ?? '').toString().trim();
+      return place.isNotEmpty
+          ? place
+          : note.isNotEmpty
+          ? note
+          : tr(context, 'profile.travelStop');
+    }
+
+    final routeNames = [for (final row in routeRows) stopName(row)];
+
     final strip = range.isNotEmpty || days.where((d) => d.isNotEmpty).length > 1
         ? days.where((d) => d.isNotEmpty).toList()
         : const <String>[];
@@ -720,6 +750,17 @@ extension _TripListViews on _TravelListState {
               children: [
                 if (days.isEmpty && !busy && !failed)
                   _quietMessage('profile.travelNoStages'),
+                if (routeNames.length >= 2)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: TripRouteMap(
+                      stops: routeNames,
+                      reached: routeReached,
+                      label: tr(context, 'profile.travelRouteLabel')
+                          .replaceAll('{stops}', routeNames.join(', '))
+                          .replaceAll('{n}', '$routeReached'),
+                    ),
+                  ),
                 if (collapse)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
