@@ -63,6 +63,7 @@ import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'features/chat/presentation/widgets/composer_translate_sheet.dart';
 
 part 'features/chat/presentation/chat_screen/chat_screen_sync.dart';
 part 'features/chat/presentation/chat_screen/chat_screen_room.dart';
@@ -265,6 +266,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       active?['blockedByMe'] == true || active?['blockedByOther'] == true;
   String targetLanguage = 'vi';
   bool autoTranslate = true;
+  // Last language the person translated a draft into, for this session.
+  String? _draftTranslateTarget;
   String appLocale = 'auto';
   Json? friendConnection;
   Set<String> _contactFriends = const {};
