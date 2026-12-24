@@ -5,7 +5,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/events_screen.dart';
 import 'package:soco/features/interpretation/presentation/phrasebook_screen.dart';
 import 'package:soco/features/places/presentation/saved_places_screen.dart';
-import 'package:soco/features/profile/presentation/travel_badge_detail_screen.dart';
+import 'package:soco/features/profile/presentation/screens/travel_badge_detail_screen.dart';
 import 'package:soco/features/profile/presentation/travel_badge_models.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/theme.dart';
@@ -63,7 +63,7 @@ void main() {
   ) async {
     final meta = travelBadgeCatalog['all_vietnam']!;
     await tester.pumpWidget(
-      wrap(TravelBadgeDetailScreen(meta: meta, earned: true)),
+      wrap(TravelBadgeDetailScreen.catalog(meta: meta, earned: true)),
     );
     await tester.pumpAndSettle();
 
