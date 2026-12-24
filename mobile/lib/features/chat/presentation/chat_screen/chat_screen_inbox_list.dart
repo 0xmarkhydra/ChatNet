@@ -180,12 +180,19 @@ extension _ChatInboxList on _ChatScreenState {
                                 : null,
                             itemBuilder: (context, index) {
                               if (visible.isEmpty && index == 0) {
-                                return const Padding(
-                                  padding: EdgeInsets.only(top: 100),
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 100),
                                   child: EmptyState(
                                     icon: Icons.forum_outlined,
                                     title: 'Không có hội thoại',
                                     description: 'Thử tìm kiếm theo tên.',
+                                    action: SovoButton(
+                                      key: const ValueKey('inbox-empty-new'),
+                                      label: tr(context, 'chat.newMessage'),
+                                      icon: LucideIcons.squarePen,
+                                      variant: SovoButtonVariant.secondary,
+                                      onPressed: _newDirect,
+                                    ),
                                   ),
                                 );
                               }

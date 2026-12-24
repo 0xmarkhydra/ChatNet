@@ -982,6 +982,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             api: widget.api,
                             username: username,
                             refreshRequest: widget.refreshRequest,
+                            onCreateStory: _createStory,
                           ),
                           api: widget.api,
                           refreshRequest: widget.refreshRequest,
@@ -1139,6 +1140,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               username: username,
                               refreshRequest: widget.refreshRequest,
                               highlightsOnly: true,
+                              onCreateStory: _createStory,
                             )
                           : null,
                     ),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/sovo/sovo_button.dart';
 import 'core/theme/soco_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
