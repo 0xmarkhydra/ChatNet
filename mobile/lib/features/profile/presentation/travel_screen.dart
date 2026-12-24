@@ -93,8 +93,15 @@ Future<void> openTravelTrip(
   Json trip, {
   ValueChanged<int>? onOpenPost,
   Object? focusStageId,
-}) =>
-    _openTravelTrip(context, api, trip, onOpenPost, focusStageId: focusStageId);
+  Object? heroTag,
+}) => _openTravelTrip(
+  context,
+  api,
+  trip,
+  onOpenPost,
+  focusStageId: focusStageId,
+  heroTag: heroTag,
+);
 
 Future<void> _openTravelTrip(
   BuildContext context,
@@ -102,6 +109,7 @@ Future<void> _openTravelTrip(
   Json row,
   ValueChanged<int>? onOpenPost, {
   Object? focusStageId,
+  Object? heroTag,
 }) async {
   final theme = Theme.of(context);
   await Navigator.of(context).push<void>(
@@ -113,6 +121,7 @@ Future<void> _openTravelTrip(
           initial: row,
           onOpenPost: onOpenPost,
           focusStageId: focusStageId,
+          heroTag: heroTag,
         ),
       ),
     ),
