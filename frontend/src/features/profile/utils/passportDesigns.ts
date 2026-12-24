@@ -1,8 +1,9 @@
 export const PASSPORT_REGIONS = ['north', 'central', 'south'] as const
 export type PassportRegion = typeof PASSPORT_REGIONS[number]
-export type PassportDesign = { id: string; name: string; landmark: string; code: string; accent: string; region: PassportRegion; image: string }
+export type PassportDesign = { id: string; name: string; landmark: string; code: string; accent: string; region: PassportRegion; image: string; stamp: string }
 
 const images = import.meta.glob<string>('../assets/provinces/*.jpg', { eager: true, query: '?url', import: 'default' })
+const stamps = import.meta.glob<string>('../assets/stamps/*.svg', { eager: true, query: '?url', import: 'default' })
 
 /** Province code, name, landmark, airport or short code, accent colour and region. The mobile app has the same list. */
 const PROVINCES: readonly (readonly [string, string, string, string, string, PassportRegion])[] = [
@@ -43,7 +44,7 @@ const PROVINCES: readonly (readonly [string, string, string, string, string, Pas
 ]
 
 export const PASSPORT_DESIGNS: PassportDesign[] = PROVINCES.map(([id, name, landmark, code, accent, region]) =>
-  ({ id, name, landmark, code, accent, region, image: images[`../assets/provinces/${id}.jpg`] }))
+  ({ id, name, landmark, code, accent, region, image: images[`../assets/provinces/${id}.jpg`], stamp: stamps[`../assets/stamps/${id}.svg`] }))
 
 /** Undefined is the standard blue passport. */
 export const findPassportDesign = (id: string | null) => PASSPORT_DESIGNS.find(design => design.id === id)

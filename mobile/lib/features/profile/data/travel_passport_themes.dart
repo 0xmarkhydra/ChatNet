@@ -29,6 +29,9 @@ class TravelPassportTheme {
 
   String? get assetPath =>
       id == 'obsidian' ? null : 'assets/travel/provinces/$id.jpg';
+
+  String? get stampPath =>
+      id == 'obsidian' ? null : 'assets/travel/stamps/$id.svg';
 }
 
 const kTravelPassportThemes = <TravelPassportTheme>[

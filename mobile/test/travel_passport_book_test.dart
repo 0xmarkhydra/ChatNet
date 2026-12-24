@@ -129,6 +129,13 @@ void main() {
     }
   });
 
+  testWidgets('every province has a stamp drawing', (tester) async {
+    for (final theme in kTravelPassportThemes.skip(1)) {
+      final drawing = await rootBundle.loadString(theme.stampPath!);
+      expect(drawing, contains('<title>${theme.name}</title>'));
+    }
+  });
+
   test('a turning page starts and ends flat and stays above the book', () {
     for (var step = 0; step <= 50; step++) {
       final slices = leafSlices(step / 50, 300, 12);
@@ -201,7 +208,7 @@ void main() {
     await tester.pump();
     await _wait(tester);
     expect(find.text('7 / 34'), findsNothing);
-    expect(find.text('Hà Nội'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hà Nội'), findsOneWidget);
     expect(find.text('12/1/2026'), findsOneWidget);
     await _shot(tester, '08-stamps');
   });
@@ -317,7 +324,7 @@ void main() {
     expect(find.text('7 / 34'), findsNothing);
     await tester.tap(_next);
     await tester.pump();
-    expect(find.text('Hà Nội'), findsNothing);
+    expect(find.bySemanticsLabel('Hà Nội'), findsNothing);
   });
 
   testWidgets('the summary opens the book without another request', (

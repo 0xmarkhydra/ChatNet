@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
@@ -117,14 +118,13 @@ class TravelPassportBookScreen extends StatelessWidget {
         : book.partial
         ? tr(context, 'travel.summaryPartial')
         : null;
-    final names = {
-      for (final theme in kTravelPassportThemes) theme.id: theme.name,
-    };
+    final themes = {for (final theme in kTravelPassportThemes) theme.id: theme};
     List<Widget> stamps(
       String title,
       List<PassportVisit> visits,
-      String Function(String code) label,
-    ) => [
+      String Function(String code) label, [
+      String? Function(String code)? stamp,
+    ]) => [
       for (
         var start = 0;
         start == 0 || start < visits.length;
@@ -135,6 +135,7 @@ class TravelPassportBookScreen extends StatelessWidget {
           start: start,
           visits: visits.skip(start).take(_perPage).toList(),
           label: label,
+          stamp: stamp,
           note: start == 0 ? note : null,
         ),
     ];
@@ -144,7 +145,8 @@ class TravelPassportBookScreen extends StatelessWidget {
       ...stamps(
         tr(context, 'travel.vietnam'),
         book.provinces,
-        (code) => names[code] ?? code,
+        (code) => themes[code]?.name ?? code,
+        (code) => themes[code]?.stampPath,
       ),
       if (book.provincesVisited case final count?)
         _NumberPage(
@@ -503,6 +505,7 @@ class _StampPage extends StatelessWidget {
     required this.start,
     required this.visits,
     required this.label,
+    this.stamp,
     this.note,
   });
 
@@ -510,6 +513,7 @@ class _StampPage extends StatelessWidget {
   final int start;
   final List<PassportVisit> visits;
   final String Function(String code) label;
+  final String? Function(String code)? stamp;
   final String? note;
 
   @override
@@ -536,6 +540,7 @@ class _StampPage extends StatelessWidget {
                         ? _Stamp(
                             index: start + i,
                             label: label(visits[i].code),
+                            stamp: stamp?.call(visits[i].code),
                             date: visits[i].firstVisitedAt,
                           )
                         : const SizedBox.shrink(),
@@ -549,10 +554,18 @@ class _StampPage extends StatelessWidget {
 }
 
 class _Stamp extends StatelessWidget {
-  const _Stamp({required this.index, required this.label, required this.date});
+  const _Stamp({
+    required this.index,
+    required this.label,
+    required this.date,
+    this.stamp,
+  });
 
   final int index;
   final String label;
+
+  /// Drawing of a province stamp. It already contains the name.
+  final String? stamp;
   final DateTime? date;
 
   static const _inks = [
@@ -568,6 +581,34 @@ class _Stamp extends StatelessWidget {
     final color = _inks[index % 4];
     final round = index % 3 == 1;
     final day = date?.toLocal();
+    final dayText = day == null
+        ? null
+        : FittedBox(
+            child: Text(
+              tr(context, 'travel.passportDate')
+                  .replaceAll('{year}', '${day.year}')
+                  .replaceAll('{month}', '${day.month}')
+                  .replaceAll('{day}', '${day.day}'),
+              style: _small.copyWith(color: color),
+            ),
+          );
+    if (stamp case final stamp?) {
+      return Transform.rotate(
+        angle: _tilts[index % 4],
+        child: Column(
+          children: [
+            Expanded(
+              child: SvgPicture.asset(
+                stamp,
+                semanticsLabel: label,
+                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              ),
+            ),
+            ?dayText,
+          ],
+        ),
+      );
+    }
     return Center(
       child: Transform.rotate(
         angle: _tilts[index % 4],
@@ -600,16 +641,7 @@ class _Stamp extends StatelessWidget {
                   ),
                 ),
               ),
-              if (day != null)
-                FittedBox(
-                  child: Text(
-                    tr(context, 'travel.passportDate')
-                        .replaceAll('{year}', '${day.year}')
-                        .replaceAll('{month}', '${day.month}')
-                        .replaceAll('{day}', '${day.day}'),
-                    style: _small.copyWith(color: color),
-                  ),
-                ),
+              ?dayText,
             ],
           ),
         ),

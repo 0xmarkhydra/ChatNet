@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import { PASSPORT_DESIGNS } from '../utils/passportDesigns'
 import JourneyPassportBook from './JourneyPassportBook'
 
 const passport = (status = 'ready') => ({
@@ -31,6 +32,11 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('JourneyPassportBook', () => {
+  it('has one stamp drawing for each province', () => {
+    expect(new Set(PASSPORT_DESIGNS.map(design => design.stamp)).size).toBe(34)
+    expect(PASSPORT_DESIGNS.every(design => design.stamp)).toBe(true)
+  })
+
   it.each([
     ['vi', 'Mở hộ chiếu', 'Trang sau'], ['en', 'Open passport', 'Next page'], ['zh', '打开护照', '下一页'],
     ['ja', 'パスポートを開く', '次のページ'], ['ko', '여권 열기', '다음 페이지'],
@@ -41,7 +47,7 @@ describe('JourneyPassportBook', () => {
     expect(host.querySelector('[data-side=left]')?.textContent).toBe('')
     expect(host.querySelector('dl')).toBeTruthy()
     await press(next)
-    expect(button('Hà Nội')).toBeTruthy()
+    expect(button('Hà Nội')?.querySelector<HTMLElement>('[aria-hidden]')?.style.maskImage).toContain('stamps/01.svg')
     await press(next)
     expect(button('Hà Nội')).toBeUndefined()
   })

@@ -3,6 +3,7 @@ import { Globe2, MapPin, Plus } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '@/shared/ui/UserAvatar'
+import { findPassportDesign } from '../utils/passportDesigns'
 
 export type PassportVisit = { code: string; label: string; firstVisitedAt: string; world: boolean }
 
@@ -124,13 +125,24 @@ export function StampPage({ title, visits, start, onSelect, onAdd, note }: {
     <h3 className="m-0 text-ui-section font-bold">{title}</h3>
     {!visits.length && <p className="m-0 mt-1 text-ui-label text-slate-600">{note ?? t('profile.passportEmpty')}</p>}
     <div className="mt-3 grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-2">
-      {visits.map((visit, i) => <button type="button" key={visit.code} onClick={() => onSelect(visit)}
-        className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-0.5 overflow-hidden border-2 bg-transparent p-1 text-center focus-visible:outline-2 focus-visible:outline-current',
-          (start + i) % 3 === 1 ? 'aspect-square h-full justify-self-center rounded-full border-double border-current' : 'rounded-ui-sm border-solid border-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
-        {visit.world ? <Globe2 size={18} /> : <MapPin size={18} />}
-        <strong className="line-clamp-2 max-w-full text-ui-label leading-tight">{visit.label}</strong>
-        <time dateTime={visit.firstVisitedAt} className="whitespace-nowrap text-ui-caption">{date(visit.firstVisitedAt)}</time>
-      </button>)}
+      {visits.map((visit, i) => {
+        const stamp = visit.world ? undefined : findPassportDesign(visit.code)?.stamp
+        const day = <time dateTime={visit.firstVisitedAt} className="whitespace-nowrap text-ui-caption">{date(visit.firstVisitedAt)}</time>
+        // The province name is part of the drawing, which takes the ink colour through a mask.
+        if (stamp) return <button type="button" key={visit.code} onClick={() => onSelect(visit)}
+          className={cn('grid min-h-0 min-w-0 cursor-pointer grid-rows-[minmax(0,1fr)_auto] justify-items-center rounded-ui-sm border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
+          <span aria-hidden="true" className="size-full bg-current mask-contain mask-center mask-no-repeat" style={{ maskImage: `url("${stamp}")` }} />
+          <span className="sr-only">{visit.label}</span>
+          {day}
+        </button>
+        return <button type="button" key={visit.code} onClick={() => onSelect(visit)}
+          className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-0.5 overflow-hidden border-2 bg-transparent p-1 text-center focus-visible:outline-2 focus-visible:outline-current',
+            (start + i) % 3 === 1 ? 'aspect-square h-full justify-self-center rounded-full border-double border-current' : 'rounded-ui-sm border-solid border-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
+          {visit.world ? <Globe2 size={18} /> : <MapPin size={18} />}
+          <strong className="line-clamp-2 max-w-full text-ui-label leading-tight">{visit.label}</strong>
+          {day}
+        </button>
+      })}
       {onAdd && <button type="button" onClick={onAdd} className="grid min-h-0 cursor-pointer place-content-center justify-items-center gap-1 rounded-ui-sm border-2 border-dashed border-slate-300 bg-transparent p-1 text-slate-600 hover:border-blue-600 hover:text-blue-700"><Plus size={20} /><span className="text-ui-caption">{t('profile.travelCheckIn')}</span></button>}
     </div>
     {visits.length > 0 && note && <p className="m-0 mt-2 text-ui-caption text-slate-600">{note}</p>}

@@ -16,13 +16,13 @@ import '/src/styles/styles.css'
 import '/src/styles/mobile.css'
 import '/src/styles/soco-theme.css'
 import '/src/styles/soco-screens.css'
-const names = ['Hà Nội','Huế','Đà Nẵng','Lâm Đồng','Khánh Hòa','Quảng Ninh','Thành phố Hồ Chí Minh']
+const names = [['01','Hà Nội'],['46','Huế'],['48','Đà Nẵng'],['68','Lâm Đồng'],['56','Khánh Hòa'],['22','Quảng Ninh'],['79','Thành phố Hồ Chí Minh']]
 const day = i => '2026-0' + (i + 1) + '-12T00:00:00Z'
 const passport = {
   data:{geographyStatus:'ready',visibility:'private',provincesVisited:7,provincesTotal:34,countriesCount:3,
-    provinces:names.map((_,i)=>({code:String(i),firstVisitedAt:day(i)})),
+    provinces:names.map(([code],i)=>({code,firstVisitedAt:day(i)})),
     countries:['VN','JP','KR'].map((code,i)=>({code,firstVisitedAt:day(i)}))},
-  catalog:{provinces:names.map((name,i)=>({code:String(i),name}))},
+  catalog:{provinces:names.map(([code,name])=>({code,name}))},
 }
 const locale = new URLSearchParams(location.search).get('locale') ?? 'vi'
 createRoot(document.getElementById('root')).render(React.createElement(UiLocaleContext.Provider,{value:{locale}},
