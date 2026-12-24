@@ -1689,7 +1689,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       child: DecoratedBox(
                         decoration: const BoxDecoration(
                           gradient: LinearGradient(
-                            begin: Alignment.topCenter,
+                            // Starting above the banner leaves a light scrim
+                            // at the top, so large titles stay at AA.
+                            begin: Alignment(0, -2.2),
                             end: Alignment.bottomCenter,
                             colors: [Colors.transparent, Colors.black87],
                           ),

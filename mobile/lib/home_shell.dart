@@ -1018,7 +1018,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
         label: Text(
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
-        backgroundColor: socoBlue,
+        // Role pair, so the count keeps AA contrast in light and dark.
+        backgroundColor: context.sovo.primary,
+        textColor: context.sovo.onPrimary,
         child: const SocoIcon(SocoIconType.bell, size: 20),
       ),
     ),

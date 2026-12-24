@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/theme/sovo_tokens.dart';
 import '../theme.dart';
 
 /// Shared mobile header menu: the same trigger and popover in every chat view.
@@ -23,7 +24,8 @@ class MobileHeaderMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 42,
+    // One touch target, like the other header actions.
+    dimension: SovoSize.touch,
     child: PopupMenuButton<String>(
       tooltip: tooltip,
       position: PopupMenuPosition.under,
@@ -38,8 +40,8 @@ class MobileHeaderMenu extends StatelessWidget {
         foregroundColor: socoBlue,
         backgroundColor: Colors.transparent,
         hoverColor: socoSoftBlue,
-        minimumSize: const Size.square(42),
-        maximumSize: const Size.square(42),
+        minimumSize: const Size.square(SovoSize.touch),
+        maximumSize: const Size.square(SovoSize.touch),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

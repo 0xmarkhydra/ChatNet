@@ -31,9 +31,12 @@ class InboxStoriesStrip extends ConsumerWidget {
         () => story.authorDisplayName ?? story.author,
       );
     }
+    // Grow with the system text size so names never clip at 200%.
+    // Avatars with a story ring are a little taller, so leave headroom.
+    final labelHeight = MediaQuery.textScalerOf(context).scale(10) * 1.5;
     return SizedBox(
       key: const ValueKey('inbox-stories-strip'),
-      height: 92,
+      height: (12 + 56 + 4 + labelHeight).clamp(92.0, 144.0).ceilToDouble(),
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
