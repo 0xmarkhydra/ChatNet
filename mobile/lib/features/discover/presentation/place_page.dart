@@ -3,9 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import 'place_posts.dart';
 
@@ -219,12 +225,18 @@ class _PlacePageState extends State<PlacePage> {
     setState(() => selected = p['id'] as String);
   }
 
-  Widget _saveButton(Json p) => IconButton(
+  Widget _saveButton(Json p, {bool onScene = false}) => IconButton(
     tooltip: tr(
       context,
       p['saved'] == true ? 'discover.unsavePlace' : 'discover.savePlace',
     ),
     onPressed: saving ? null : () => _save(p),
+    style: onScene
+        ? null
+        : IconButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            foregroundColor: context.sovo.accent,
+          ),
     icon: AppIcon(
       p['saved'] == true ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
     ),
@@ -276,8 +288,11 @@ class _PlacePageState extends State<PlacePage> {
           ],
           onChanged: (value) => setState(() => province = value ?? ''),
         ),
+        const SizedBox(height: SocoTokens.space2),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilterChip(
               label: Text(tr(context, 'discover.savedPlaces')),
@@ -315,8 +330,13 @@ class _PlacePageState extends State<PlacePage> {
           Text(tr(context, 'discover.placeEmpty'))
         else ...[
           if (map)
-            SizedBox(
+            Container(
               height: 280,
+              margin: const EdgeInsets.only(top: SocoTokens.space3),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+              ),
               child: FlutterMap(
                 key: ValueKey(visible.map((p) => p['id']).join(',')),
                 options: MapOptions(
@@ -353,35 +373,73 @@ class _PlacePageState extends State<PlacePage> {
                       color: Colors.white,
                       child: Text(
                         '© OpenStreetMap contributors',
-                        style: TextStyle(color: Colors.black, fontSize: 11),
+                        style: TextStyle(color: Colors.black, fontSize: 12),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-          for (final p in visible)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const AppIcon(LucideIcons.mapPin),
-              title: Text(p['name'].toString()),
-              subtitle: Text(
-                [
-                  p['kind'] == 'province'
-                      ? tr(context, 'discover.province')
-                      : p['province'].toString(),
-                  if (position != null)
-                    distances[p]! < 100
-                        ? '< 100 m'
-                        : '${(distances[p]! / 1000).toStringAsFixed(1)} km',
-                ].join(' · '),
-              ),
-              trailing: widget.picker ? null : _saveButton(p),
-              onTap: () => _open(p),
+          const SizedBox(height: SocoTokens.space3),
+          SovoCard(
+            child: Column(
+              children: [
+                for (final p in visible)
+                  SovoRow(
+                    icon: p['kind'] == 'province'
+                        ? LucideIcons.map
+                        : LucideIcons.mapPin,
+                    color: p['kind'] == 'province'
+                        ? SovoTileColors.violet
+                        : SovoTileColors.blue,
+                    title: p['name'].toString(),
+                    subtitle: [
+                      p['kind'] == 'province'
+                          ? tr(context, 'discover.province')
+                          : p['province'].toString(),
+                      if (position != null)
+                        distances[p]! < 100
+                            ? '< 100 m'
+                            : '${(distances[p]! / 1000).toStringAsFixed(1)} km',
+                    ].join(' · '),
+                    trailing: widget.picker ? null : _saveButton(p),
+                    onTap: () => _open(p),
+                  ),
+              ],
             ),
+          ),
         ],
-        Text(tr(context, 'discover.placeCredits')),
+        _credits(),
       ],
+    );
+  }
+
+  Widget _credits() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: SocoTokens.space3),
+    child: Text(
+      tr(context, 'discover.placeCredits'),
+      style: TextStyle(fontSize: SocoTokens.caption, color: context.sovo.text2),
+    ),
+  );
+
+  Json? get _place =>
+      [...items, ...all].where((p) => p['id'] == selected).firstOrNull;
+
+  Future<void> _directions(Json place) async {
+    final point = _point(place);
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': '${point.latitude},${point.longitude}',
+    });
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      /* Reported below. */
+    }
+    if (opened || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr(context, 'explore.directionsError'))),
     );
   }
 
@@ -396,10 +454,7 @@ class _PlacePageState extends State<PlacePage> {
         ),
       );
     }
-    final place = [
-      ...items,
-      ...all,
-    ].where((p) => p['id'] == selected).firstOrNull;
+    final place = _place;
     if (place == null) {
       return Center(child: Text(tr(context, 'discover.placeEmpty')));
     }
@@ -410,20 +465,15 @@ class _PlacePageState extends State<PlacePage> {
       key: ValueKey(selected),
       padding: const EdgeInsets.all(16),
       children: [
-        ListTile(
-          title: Text(
-            place['name'].toString(),
-            style: Theme.of(context).textTheme.headlineSmall,
+        if (place['latitude'] is num && place['longitude'] is num)
+          FilledButton.icon(
+            key: const ValueKey('place-directions'),
+            onPressed: () => _directions(place),
+            icon: const AppIcon(LucideIcons.navigation, size: 18),
+            label: Text(tr(context, 'explore.route')),
           ),
-          subtitle: Text(
-            place['kind'] == 'province'
-                ? tr(context, 'discover.province')
-                : place['province'].toString(),
-          ),
-          trailing: _saveButton(place),
-        ),
         if (related.isNotEmpty) ...[
-          Text(tr(context, 'discover.relatedPlaces')),
+          SovoSectionTitle(tr(context, 'discover.relatedPlaces')),
           Wrap(
             spacing: 6,
             children: [
@@ -436,20 +486,39 @@ class _PlacePageState extends State<PlacePage> {
           ),
         ],
         PlacePosts(api: widget.api, id: selected!),
-        Text(tr(context, 'discover.placeCredits')),
+        _credits(),
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: selected == null || widget.initialId != null,
-    onPopInvokedWithResult: (popped, result) {
-      if (!popped && mounted) setState(() => selected = null);
-    },
-    child: Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'discover.places'))),
-      body: SafeArea(child: selected == null ? _list() : _detail()),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final place = selected == null ? null : _place;
+    return PopScope(
+      canPop: selected == null || widget.initialId != null,
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped && mounted) setState(() => selected = null);
+      },
+      child: Scaffold(
+        appBar: SkyAppBar(
+          scene: SkyScene.explore,
+          title: tr(context, 'discover.places'),
+          actions: [if (place != null) _saveButton(place, onScene: true)],
+          bodyHeight: place == null ? 0 : 84,
+          body: place == null
+              ? null
+              : SkyHeadline(
+                  title: place['name'].toString(),
+                  caption: place['kind'] == 'province'
+                      ? tr(context, 'discover.province')
+                      : place['province'].toString(),
+                ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: selected == null ? _list() : _detail(),
+        ),
+      ),
+    );
+  }
 }

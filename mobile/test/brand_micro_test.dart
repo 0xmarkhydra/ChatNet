@@ -8,11 +8,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_shad_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
-import 'package:soco/core/widgets/sovo/sovo.dart';
+import 'package:soco/core/widgets/sovo_burst.dart';
+import 'package:soco/core/widgets/sovo_refresh.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_screen.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
+import 'package:soco/widgets.dart';
 
 final _plane = find.byKey(const ValueKey('sovo-refresh-plane'));
 final _floating = find.byKey(const ValueKey('sovo-empty-floating'));
@@ -139,15 +141,15 @@ void main() {
 
   group('empty state', () {
     Widget empty() => _app(
-      const SovoEmptyState(
+      const EmptyState(
         icon: LucideIcons.inbox,
         title: 'Chưa có gì',
-        message: 'Kéo xuống để làm mới.',
+        description: 'Kéo xuống để làm mới.',
       ),
     );
 
     Offset badge(WidgetTester tester) => tester.getCenter(
-      find.descendant(of: _floating, matching: find.byType(AppIcon)),
+      find.descendant(of: _floating, matching: find.byType(Icon)),
     );
 
     testWidgets('the badge breathes gently', (tester) async {
@@ -215,7 +217,9 @@ void main() {
             data: socoShadTheme,
             child: ShadAppBuilder(child: child),
           ),
-          home: Scaffold(body: FeedScreen(api: api, query: '')),
+          home: Scaffold(
+            body: FeedScreen(api: api, query: ''),
+          ),
         ),
       ),
     );

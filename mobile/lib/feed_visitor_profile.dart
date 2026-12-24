@@ -3,11 +3,17 @@ import 'features/feed/presentation/widgets/post_extras_view.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'features/profile/profile.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
+import 'widgets.dart';
 import 'localization.dart';
 import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'core/theme/sovo_hues.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
 /// Opening it after dismissing post detail prevents stacked modal backdrops.
@@ -104,10 +110,10 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
           requests = objects(info[1]);
         });
       } catch (_) {}
-    } catch (cause) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        error = 'Không tải được hồ sơ: $cause';
+        error = tr(context, 'visitor.loadFailed');
         loading = false;
       });
     }
@@ -124,11 +130,11 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
     return 'none';
   }
 
-  void _show(String message) {
+  void _show(String key) {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ).showSnackBar(SnackBar(content: Text(tr(context, key))));
   }
 
   Future<void> _friendAction() async {
@@ -153,8 +159,8 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
         friends = objects(data[0]);
         requests = objects(data[1]);
       });
-    } catch (cause) {
-      _show('Không cập nhật được kết bạn: $cause');
+    } catch (_) {
+      _show('visitor.friendFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -172,8 +178,8 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
       if (!mounted) return;
       Navigator.of(context).pop();
       widget.onOpenConversation(room);
-    } catch (cause) {
-      _show('Không thể mở hội thoại: $cause');
+    } catch (_) {
+      _show('visitor.messageFailed');
       if (mounted) setState(() => busy = false);
     }
   }
@@ -193,41 +199,60 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
               (item['url']?.toString().isNotEmpty ?? false))
             (post, item),
     ];
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: _searchOpen
-            ? MobileHeaderSearchField(
-                inputKey: const ValueKey('visitor-header-search'),
-                controller: _searchController,
-                focusNode: _searchFocus,
-                onChanged: (_) => setState(() {}),
+    final coverUrl =
+        person?['coverUrl']?.toString() ??
+        (person?['coverSet'] == true
+            ? profileAssetUrl(
+                resolvedUsername,
+                'cover',
+                version: person?['updatedAt'],
               )
-            : const Text('Trang cá nhân'),
-        backgroundColor: Colors.white,
+            : '');
+    return Scaffold(
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: '@$resolvedUsername',
+        image: coverUrl.isEmpty
+            ? null
+            : Image.network(
+                coverUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Image.asset(
+                  'assets/travel/scenes/tokyo.jpg',
+                  fit: BoxFit.cover,
+                ),
+              ),
         actions: [
-          if (_searchOpen)
-            MobileSearchAction(
-              back: true,
-              onPressed: () => setState(_resetSearch),
-            )
-          else ...[
-            MobileSearchAction(
-              key: const ValueKey('visitor-search-open'),
-              onPressed: () {
-                setState(() => _searchOpen = true);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && _searchOpen) _searchFocus.requestFocus();
-                });
-              },
-            ),
-            IconButton(
-              tooltip: 'Làm mới hồ sơ',
-              onPressed: loading ? null : _load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
+          IconButton(
+            key: const ValueKey('visitor-search-open'),
+            tooltip: tr(context, 'common.search'),
+            isSelected: _searchOpen,
+            onPressed: () {
+              setState(() {
+                if (_searchOpen) {
+                  _resetSearch();
+                } else {
+                  _searchOpen = true;
+                }
+              });
+              if (!_searchOpen) return;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && _searchOpen) _searchFocus.requestFocus();
+              });
+            },
+            icon: AppIcon(_searchOpen ? LucideIcons.x : LucideIcons.search),
+          ),
+          IconButton(
+            tooltip: tr(context, 'visitor.refresh'),
+            onPressed: loading ? null : _load,
+            icon: const AppIcon(LucideIcons.refreshCw),
+          ),
         ],
+        bodyHeight: person == null ? 0 : 136,
+        body: person == null
+            ? null
+            : _hero(context, person, name, resolvedUsername, relation),
       ),
       body: loading && person == null
           ? const Center(child: CircularProgressIndicator())
@@ -237,289 +262,367 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(error, textAlign: TextAlign.center),
-                  TextButton(onPressed: _load, child: const Text('Thử lại')),
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(tr(context, 'common.retry')),
+                  ),
                 ],
               ),
             )
           : ListView(
               key: const ValueKey('visitor-profile-content'),
+              padding: EdgeInsets.fromLTRB(
+                SocoTokens.space4,
+                SocoTokens.space2,
+                SocoTokens.space4,
+                SocoTokens.space6 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
-                ProfileMasthead(
-                  displayName: name,
-                  online: person?['online'] == true,
-                  username: resolvedUsername,
-                  fetchProfileImage: !widget.api.isDemo,
-                  coverUrl:
-                      person?['coverUrl']?.toString() ??
-                      (person?['coverSet'] == true
-                          ? profileAssetUrl(
-                              resolvedUsername,
-                              'cover',
-                              version: person?['updatedAt'],
-                            )
-                          : null),
-                  avatarUrl:
-                      person?['avatarUrl']?.toString() ??
-                      (person?['avatarSet'] == true
-                          ? profileAssetUrl(
-                              resolvedUsername,
-                              'avatar',
-                              version: person?['updatedAt'],
-                            )
-                          : null),
-                  bio: person?['bio']?.toString() ?? '',
-                  city: person?['city']?.toString() ?? '',
-                  friendCount:
-                      person?['friendCount'] is num &&
-                          (person!['friendCount'] as num) > 0
-                      ? "${person['friendCount']} ${tr(context, 'nav.contacts')}"
-                      : null,
-                  actions: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: busy ? null : _message,
-                        icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        label: const Text('Nhắn tin'),
-                      ),
-                      if (resolvedUsername != widget.api.user['username'])
-                        OutlinedButton.icon(
-                          onPressed:
-                              busy ||
-                                  (relation == 'none' &&
-                                      person?['allowFriendRequests'] == false)
-                              ? null
-                              : _friendAction,
-                          icon: Icon(
-                            relation == 'accepted'
-                                ? Icons.person_remove_alt_1_outlined
-                                : Icons.person_add_alt_1_outlined,
-                          ),
-                          label: Text(switch (relation) {
-                            'accepted' => 'Hủy kết bạn',
-                            'incoming' => 'Chấp nhận kết bạn',
-                            'outgoing' => 'Hủy lời mời',
-                            _ => 'Kết bạn',
-                          }),
-                        ),
-                    ],
-                  ),
+                SovoSegmented<String>(
+                  items: {
+                    'posts': tr(context, 'profile.posts'),
+                    'image': tr(context, 'profile.photos'),
+                    'video': tr(context, 'profile.videos'),
+                  },
+                  value: tab,
+                  itemKey: (value) => ValueKey('visitor-tab-$value'),
+                  onChanged: (value) {
+                    if (tab == value) return;
+                    setState(() {
+                      _resetSearch();
+                      tab = value;
+                    });
+                  },
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      for (final item in [
-                        ('posts', 'Bài viết'),
-                        ('image', 'Ảnh'),
-                        ('video', 'Video'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: TextButton(
-                            key: ValueKey('visitor-tab-${item.$1}'),
-                            onPressed: () {
-                              if (tab == item.$1) return;
-                              setState(() {
-                                _resetSearch();
-                                tab = item.$1;
-                              });
-                            },
-                            style: TextButton.styleFrom(
-                              backgroundColor: tab == item.$1
-                                  ? const Color(0xFFE2ECFF)
-                                  : Colors.transparent,
-                              foregroundColor: tab == item.$1
-                                  ? socoBlue
-                                  : socoNavy,
-                              minimumSize: const Size(0, 44),
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Text(item.$2),
-                          ),
-                        ),
-                    ],
+                if (_searchOpen) ...[
+                  const SizedBox(height: SocoTokens.space3),
+                  MobileHeaderSearchField(
+                    inputKey: const ValueKey('visitor-header-search'),
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    onChanged: (_) => setState(() {}),
                   ),
-                ),
+                ],
+                const SizedBox(height: SocoTokens.space3),
                 if (tab == 'posts') ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr(context, 'profile.personalInfo'),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        for (final detail in [
-                          (Icons.location_on_outlined, person?['city']),
-                          (Icons.work_outline, person?['workplace']),
-                          (Icons.school_outlined, person?['school']),
-                        ])
-                          if (detail.$2?.toString().trim().isNotEmpty == true)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Row(
-                                children: [
-                                  Icon(detail.$1, color: socoMuted, size: 20),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: Text(detail.$2.toString())),
-                                ],
-                              ),
-                            ),
-                      ],
-                    ),
-                  ),
-                  const Divider(thickness: 6, color: socoCanvas),
+                  ..._details(context, person),
                   for (final post in visiblePosts)
-                    InkWell(
-                      key: ValueKey('visitor-post-${post['id']}'),
-                      onTap: widget.onOpenPost == null
-                          ? null
-                          : () => widget.onOpenPost!(post),
-                      child: Container(
-                        padding: const EdgeInsets.all(15),
-                        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: socoLine),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: const TextStyle(
-                                color: socoNavy,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              postContentWithoutLocation(post),
-                              maxLines: 8,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            PostExtrasView(content: post['content']),
-                            if (objects(post['attachments']).isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              for (final item in objects(post['attachments']))
-                                if (item['kind'] == 'image')
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxHeight: 440,
-                                      ),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: FeedAttachmentImage(
-                                          attachment: item,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, _, _) => const Icon(
-                                            Icons.broken_image_outlined,
-                                            color: socoMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                            ],
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Text(
-                                  '${post['likes'] ?? 0} lượt thích',
-                                  style: const TextStyle(
-                                    color: socoMuted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const Spacer(),
-                                const Icon(
-                                  Icons.open_in_new_rounded,
-                                  color: socoBlue,
-                                  size: 15,
-                                ),
-                                const SizedBox(width: 4),
-                                const Text(
-                                  'Xem bài viết',
-                                  style: TextStyle(
-                                    color: socoBlue,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    _postCard(context, post, name),
                   if (!loading && visiblePosts.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(
-                        child: Text(
-                          'Người này chưa có bài viết để hiển thị.',
-                          style: TextStyle(color: socoMuted),
-                        ),
-                      ),
-                    ),
+                    _empty(context, 'visitor.noPosts'),
                 ] else if (media.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      tab == 'image' ? 'Chưa có ảnh.' : 'Chưa có video.',
-                      textAlign: TextAlign.center,
-                    ),
+                  _empty(
+                    context,
+                    tab == 'image' ? 'visitor.noPhotos' : 'visitor.noVideos',
                   )
                 else
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: GridView.builder(
-                      key: const ValueKey('visitor-media-grid'),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            mainAxisSpacing: 6,
-                            crossAxisSpacing: 6,
+                  GridView.builder(
+                    key: const ValueKey('visitor-media-grid'),
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: SocoTokens.space1,
+                          crossAxisSpacing: SocoTokens.space1,
+                        ),
+                    itemCount: media.length,
+                    itemBuilder: (_, index) {
+                      final (post, item) = media[index];
+                      return InkWell(
+                        onTap: () => widget.onOpenPost?.call(post),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            SocoTokens.radiusMd,
                           ),
-                      itemCount: media.length,
-                      itemBuilder: (_, index) {
-                        final item = media[index];
-                        return InkWell(
-                          onTap: () => widget.onOpenPost?.call(item.$1),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: item.$2['kind'] == 'image'
-                                ? FeedAttachmentImage(
-                                    attachment: item.$2,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) =>
-                                        const Icon(Icons.broken_image_outlined),
-                                  )
-                                : const ColoredBox(
-                                    color: socoSoftBlue,
-                                    child: Center(
-                                      child: Icon(Icons.play_circle_outline),
+                          child: item['kind'] == 'image'
+                              ? _image(item, BoxFit.cover)
+                              : ColoredBox(
+                                  color: context.sovo.surface2,
+                                  child: Center(
+                                    child: AppIcon(
+                                      LucideIcons.circlePlay,
+                                      color: context.sovo.accent,
                                     ),
                                   ),
-                          ),
-                        );
-                      },
-                    ),
+                                ),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
+    );
+  }
+
+  Widget _hero(
+    BuildContext context,
+    Json person,
+    String name,
+    String username,
+    String relation,
+  ) {
+    final friendCount = person['friendCount'];
+    final lines = [
+      person['bio']?.toString().trim() ?? '',
+      [
+        person['city']?.toString().trim() ?? '',
+        if (friendCount is num && friendCount > 0)
+          tr(context, 'visitor.friends').replaceAll('{count}', '$friendCount'),
+      ].where((part) => part.isNotEmpty).join(' · '),
+    ].where((line) => line.isNotEmpty);
+    return Column(
+      children: [
+        Row(
+          children: [
+            UserAvatar(
+              name: name,
+              username: username,
+              size: 68,
+              circular: true,
+              online: person['online'] == true,
+              imageUrl:
+                  person['avatarUrl']?.toString() ??
+                  (person['avatarSet'] == true
+                      ? profileAssetUrl(
+                          username,
+                          'avatar',
+                          version: person['updatedAt'],
+                        )
+                      : null),
+              fetchProfileImage: !widget.api.isDemo,
+            ),
+            const SizedBox(width: SocoTokens.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: SkyColors.ink,
+                      fontSize: SocoTokens.page,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  for (final line in lines)
+                    Text(
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SkyColors.inkSoft,
+                        fontSize: SocoTokens.caption,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: SocoTokens.space3),
+        Row(
+          spacing: SocoTokens.space2,
+          children: [
+            if (username != widget.api.user['username'])
+              Expanded(
+                child: _heroButton(
+                  icon: relation == 'accepted' || relation == 'outgoing'
+                      ? LucideIcons.userMinus
+                      : LucideIcons.userPlus,
+                  label: tr(context, switch (relation) {
+                    'accepted' => 'friend.unfriend',
+                    'incoming' => 'visitor.accept',
+                    'outgoing' => 'explore.friendCancel',
+                    _ => 'explore.friendInvite',
+                  }),
+                  filled: relation == 'none' || relation == 'incoming',
+                  onPressed:
+                      busy ||
+                          (relation == 'none' &&
+                              person['allowFriendRequests'] == false)
+                      ? null
+                      : _friendAction,
+                ),
+              ),
+            Expanded(
+              child: _heroButton(
+                icon: LucideIcons.messageCircle,
+                label: tr(context, 'friend.message'),
+                filled: relation == 'accepted' || relation == 'outgoing',
+                onPressed: busy ? null : _message,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _heroButton({
+    required IconData icon,
+    required String label,
+    required bool filled,
+    required VoidCallback? onPressed,
+  }) {
+    final ink = filled ? SovoHues.blue700 : SkyColors.ink;
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: ink,
+        disabledForegroundColor: ink.withValues(alpha: .6),
+        backgroundColor: filled ? Colors.white : SkyColors.glassStrong,
+        side: filled ? null : const BorderSide(color: SkyColors.glassLine),
+        minimumSize: const Size(0, SocoTokens.touch),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: 'Be Vietnam Pro',
+          fontSize: SocoTokens.label,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      icon: AppIcon(icon, size: SocoTokens.iconSm),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+
+  List<Widget> _details(BuildContext context, Json? person) {
+    final rows = [
+      for (final (icon, value) in [
+        (LucideIcons.briefcase, person?['workplace']),
+        (LucideIcons.graduationCap, person?['school']),
+      ])
+        if (value?.toString().trim().isNotEmpty == true)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: SocoTokens.space1),
+            child: Row(
+              children: [
+                AppIcon(
+                  icon,
+                  color: context.sovo.text2,
+                  size: SocoTokens.iconSm,
+                ),
+                const SizedBox(width: SocoTokens.space2),
+                Expanded(
+                  child: Text(
+                    value.toString(),
+                    style: TextStyle(color: context.sovo.text),
+                  ),
+                ),
+              ],
+            ),
+          ),
+    ];
+    if (rows.isEmpty) return const [];
+    return [
+      SovoCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SocoTokens.space4,
+          vertical: SocoTokens.space2,
+        ),
+        child: Column(children: rows),
+      ),
+      const SizedBox(height: SocoTokens.space3),
+    ];
+  }
+
+  Widget _empty(BuildContext context, String key) => Padding(
+    padding: const EdgeInsets.all(SocoTokens.space6),
+    child: Text(
+      tr(context, key),
+      textAlign: TextAlign.center,
+      style: TextStyle(color: context.sovo.text2),
+    ),
+  );
+
+  Widget _image(Json item, BoxFit fit) => FeedAttachmentImage(
+    attachment: item,
+    fit: fit,
+    errorBuilder: (context, _, _) => ColoredBox(
+      color: context.sovo.surface2,
+      child: Center(
+        child: AppIcon(LucideIcons.imageOff, color: context.sovo.text3),
+      ),
+    ),
+  );
+
+  Widget _postCard(BuildContext context, Json post, String name) {
+    final sovo = context.sovo;
+    final images = objects(
+      post['attachments'],
+    ).where((item) => item['kind'] == 'image');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+      child: SovoCard(
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          key: ValueKey('visitor-post-${post['id']}'),
+          onTap: widget.onOpenPost == null
+              ? null
+              : () => widget.onOpenPost!(post),
+          child: Padding(
+            padding: const EdgeInsets.all(SocoTokens.space3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: TextStyle(
+                    color: sovo.text,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: SocoTokens.space1),
+                Text(
+                  postContentWithoutLocation(post),
+                  maxLines: 8,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: sovo.text),
+                ),
+                PostExtrasView(content: post['content']),
+                for (final item in images)
+                  Padding(
+                    padding: const EdgeInsets.only(top: SocoTokens.space2),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 440),
+                        child: _image(item, BoxFit.contain),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: SocoTokens.space2),
+                Row(
+                  children: [
+                    AppIcon(
+                      LucideIcons.heart,
+                      size: SocoTokens.iconSm,
+                      color: sovo.text2,
+                    ),
+                    const SizedBox(width: SocoTokens.space1),
+                    Text(
+                      tr(
+                        context,
+                        'visitor.likes',
+                      ).replaceAll('{count}', '${post['likes'] ?? 0}'),
+                      style: TextStyle(
+                        color: sovo.text2,
+                        fontSize: SocoTokens.caption,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

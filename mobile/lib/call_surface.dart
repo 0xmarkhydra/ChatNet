@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
+import 'core/widgets/sky_scene.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showCallSurface(
   BuildContext context, {
@@ -13,22 +18,28 @@ Future<void> showCallSurface(
   required bool video,
 }) {
   if (!api.isDemo) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Cuộc gọi trên mobile chưa được hỗ trợ.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr(context, 'callUi.unsupported'))));
     return Future<void>.value();
   }
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
+    useSafeArea: false,
     builder: (context) =>
-        _CallSurface(conversation: conversation, video: video),
+        _CallSurface(api: api, conversation: conversation, video: video),
   );
 }
 
 class _CallSurface extends StatefulWidget {
-  const _CallSurface({required this.conversation, required this.video});
+  const _CallSurface({
+    required this.api,
+    required this.conversation,
+    required this.video,
+  });
 
+  final Api api;
   final Json conversation;
   final bool video;
 
@@ -44,11 +55,29 @@ class _CallSurfaceState extends State<_CallSurface> {
   bool micOn = true;
   bool cameraOn = true;
   bool speakerOn = true;
+  List<Json> members = const [];
+
+  bool get _group => widget.conversation['type'] == 'group';
+
+  Future<void> _loadMembers() async {
+    try {
+      final loaded = objects(
+        await widget.api.request(
+          'GET',
+          '/api/conversations/${widget.conversation['id']}/members',
+        ),
+      );
+      if (mounted) setState(() => members = loaded);
+    } catch (_) {
+      // Without the members the call still shows the group portrait.
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     cameraOn = widget.video;
+    if (_group) unawaited(_loadMembers());
     connectingTimer = Timer(const Duration(milliseconds: 1200), () {
       if (!mounted) return;
       setState(() => connected = true);
@@ -74,257 +103,326 @@ class _CallSurfaceState extends State<_CallSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.conversation['name']?.toString() ?? 'Cuộc trò chuyện';
-    final group = widget.conversation['type'] == 'group';
+    String t(String key) => tr(context, 'callUi.$key');
+    final name = widget.conversation['name']?.toString() ?? t('conversation');
+    final showVideo = widget.video && cameraOn;
     return Dialog.fullscreen(
-      backgroundColor: const Color(0xFF101827),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(child: CustomPaint(painter: _CallBackdrop())),
-            Column(
+      backgroundColor: SovoHues.skyDusk,
+      child: Stack(
+        children: [
+          const Positioned.fill(
+            child: SkyBackdrop(scene: SkyScene.explore, waveHeight: 0),
+          ),
+          SafeArea(
+            child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        const Row(
-                          mainAxisSize: MainAxisSize.min,
+                const SizedBox(height: SocoTokens.space3),
+                _Pill(icon: LucideIcons.phone, label: t('preview')),
+                Expanded(
+                  child: _group && members.isNotEmpty
+                      ? _GroupStage(
+                          members: members,
+                          title: name,
+                          status: connected ? duration : t('connecting'),
+                          fetchProfileImage: !widget.api.isDemo,
+                        )
+                      : Stack(
                           children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              color: Color(0xFF63E6BE),
-                              size: 18,
-                            ),
-                            SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                'Sovo SECURE CALL',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                            Center(
+                              child: SingleChildScrollView(
+                                child: _Portrait(
+                                  name: name,
+                                  username: widget.conversation['otherUsername']
+                                      ?.toString(),
+                                  group: _group,
+                                  status: connected ? duration : t('calling'),
+                                  fetchProfileImage: !widget.api.isDemo,
                                 ),
                               ),
                             ),
+                            if (showVideo)
+                              Positioned(
+                                top: SocoTokens.space3,
+                                right: SocoTokens.space4,
+                                child: _SelfTile(
+                                  user: widget.api.user,
+                                  label: t('you'),
+                                  fetchProfileImage: !widget.api.isDemo,
+                                ),
+                              ),
                           ],
                         ),
-                        Text(
-                          connected ? duration : 'Đang kết nối...',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 880),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: widget.video && cameraOn
-                            ? _VideoStage(
-                                name: name,
-                                group: group,
-                                connected: connected,
-                              )
-                            : _AudioStage(
-                                name: name,
-                                group: group,
-                                connected: connected,
-                              ),
-                      ),
-                    ),
-                  ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                  child: Container(
-                    key: const ValueKey('call-control-dock'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xD90F172A),
-                      borderRadius: BorderRadius.circular(37),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
+                  key: const ValueKey('call-control-dock'),
+                  padding: const EdgeInsets.fromLTRB(
+                    SocoTokens.space3,
+                    SocoTokens.space3,
+                    SocoTokens.space3,
+                    SocoTokens.space5,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _CallButton(
+                        label: t(micOn ? 'micOff' : 'micOn'),
+                        icon: micOn ? LucideIcons.mic : LucideIcons.micOff,
+                        active: !micOn,
+                        onPressed: () => setState(() => micOn = !micOn),
+                      ),
+                      if (widget.video)
                         _CallButton(
-                          label: micOn ? 'Tắt mic' : 'Bật mic',
-                          icon: micOn
-                              ? Icons.mic_rounded
-                              : Icons.mic_off_rounded,
-                          active: micOn,
-                          onPressed: () => setState(() => micOn = !micOn),
+                          label: t(cameraOn ? 'cameraOff' : 'cameraOn'),
+                          icon: cameraOn
+                              ? LucideIcons.video
+                              : LucideIcons.videoOff,
+                          active: !cameraOn,
+                          onPressed: () => setState(() => cameraOn = !cameraOn),
                         ),
-                        if (widget.video)
-                          _CallButton(
-                            label: cameraOn ? 'Tắt camera' : 'Bật camera',
-                            icon: cameraOn
-                                ? Icons.videocam_rounded
-                                : Icons.videocam_off_rounded,
-                            active: cameraOn,
-                            onPressed: () =>
-                                setState(() => cameraOn = !cameraOn),
-                          ),
-                        _CallButton(
-                          label: speakerOn ? 'Loa' : 'Im lặng',
-                          icon: speakerOn
-                              ? Icons.volume_up_rounded
-                              : Icons.volume_off_rounded,
-                          active: speakerOn,
-                          onPressed: () =>
-                              setState(() => speakerOn = !speakerOn),
-                        ),
-                        if (widget.video)
-                          _CallButton(
-                            label: 'Đổi camera (không hỗ trợ trong demo)',
-                            icon: Icons.cameraswitch_rounded,
-                            onPressed: null,
-                          ),
-                        _CallButton(
-                          label: 'Kết thúc',
-                          icon: Icons.call_end_rounded,
-                          danger: true,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
+                      _CallButton(
+                        label: t(speakerOn ? 'speakerOff' : 'speakerOn'),
+                        icon: speakerOn
+                            ? LucideIcons.volume2
+                            : LucideIcons.volumeX,
+                        active: !speakerOn,
+                        onPressed: () => setState(() => speakerOn = !speakerOn),
+                      ),
+                      _CallButton(
+                        key: const ValueKey('call-end'),
+                        label: t('end'),
+                        icon: LucideIcons.phoneOff,
+                        danger: true,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _AudioStage extends StatelessWidget {
-  const _AudioStage({
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    decoration: BoxDecoration(
+      color: SkyColors.glassStrong,
+      borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          AppIcon(icon!, size: 14, color: SkyColors.ink),
+          const SizedBox(width: 6),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: SkyColors.ink,
+              fontSize: SocoTokens.caption,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Portrait extends StatelessWidget {
+  const _Portrait({
     required this.name,
+    required this.username,
     required this.group,
-    required this.connected,
+    required this.status,
+    required this.fetchProfileImage,
   });
 
   final String name;
+  final String? username;
   final bool group;
-  final bool connected;
+  final String status;
+  final bool fetchProfileImage;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space6),
+    child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        UserAvatar(name: name, size: 132, group: group, online: connected),
-        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: SovoHues.whiteA26,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: SovoHues.whiteA33,
+            ),
+            child: UserAvatar(
+              name: name,
+              username: username,
+              size: 128,
+              group: group,
+              circular: true,
+              fetchProfileImage: fetchProfileImage,
+            ),
+          ),
+        ),
+        const SizedBox(height: SocoTokens.space5),
         Text(
           name,
           textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: Colors.white,
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
+            color: SkyColors.ink,
+            fontSize: SocoTokens.titleXl,
+            height: 1.25,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: SocoTokens.space2),
         Text(
-          connected ? 'Đã kết nối' : 'Đang gọi...',
-          style: const TextStyle(color: Colors.white60, fontSize: 16),
+          status,
+          style: const TextStyle(
+            color: SkyColors.inkSoft,
+            fontSize: SocoTokens.subtitle,
+          ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
-class _VideoStage extends StatelessWidget {
-  const _VideoStage({
-    required this.name,
-    required this.group,
-    required this.connected,
+class _SelfTile extends StatelessWidget {
+  const _SelfTile({
+    required this.user,
+    required this.label,
+    required this.fetchProfileImage,
   });
 
-  final String name;
-  final bool group;
-  final bool connected;
+  final Json user;
+  final String label;
+  final bool fetchProfileImage;
 
   @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 4 / 3,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xFF1D293A),
-          border: Border.all(color: Colors.white12),
-          borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) => Container(
+    width: 96,
+    height: 128,
+    decoration: BoxDecoration(
+      color: SkyColors.glassStrong,
+      border: Border.all(color: Colors.white, width: 2),
+      borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+    ),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        UserAvatar(
+          name: user['displayName']?.toString() ?? '',
+          username: user['username']?.toString(),
+          size: 56,
+          circular: true,
+          fetchProfileImage: fetchProfileImage,
         ),
-        child: Stack(
-          children: [
-            Center(
-              child: _AudioStage(
-                name: name,
-                group: group,
-                connected: connected,
-              ),
-            ),
-            Positioned(
-              top: 14,
-              right: 14,
-              child: Container(
-                width: 92,
-                height: 128,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF26364D),
-                  border: Border.all(color: Colors.white24),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: socoBlue,
-                      child: Text(
-                        'MA',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text('Bạn', style: TextStyle(color: Colors.white70)),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        const SizedBox(height: SocoTokens.space2),
+        _Pill(label: label),
+      ],
+    ),
+  );
+}
+
+/// Two columns of participants.
+class _GroupStage extends StatelessWidget {
+  const _GroupStage({
+    required this.members,
+    required this.title,
+    required this.status,
+    required this.fetchProfileImage,
+  });
+
+  final List<Json> members;
+  final String title;
+  final String status;
+  final bool fetchProfileImage;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const SizedBox(height: SocoTokens.space3),
+      Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: SkyColors.ink,
+          fontSize: SocoTokens.page,
+          fontWeight: FontWeight.w700,
         ),
       ),
-    );
-  }
+      Text(status, style: const TextStyle(color: SkyColors.inkSoft)),
+      Expanded(
+        child: GridView.builder(
+          padding: const EdgeInsets.all(SocoTokens.space4),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: SocoTokens.space2,
+            crossAxisSpacing: SocoTokens.space2,
+          ),
+          itemCount: members.length,
+          itemBuilder: (context, index) {
+            final member = members[index];
+            final name =
+                (member['displayName'] ?? member['username'])?.toString() ?? '';
+            return Container(
+              padding: const EdgeInsets.all(SocoTokens.space2),
+              decoration: BoxDecoration(
+                color: SkyColors.glassStrong,
+                border: Border.all(color: SkyColors.glassLine),
+                borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  UserAvatar(
+                    name: name,
+                    username: member['username']?.toString(),
+                    size: 72,
+                    circular: true,
+                    fetchProfileImage: fetchProfileImage,
+                  ),
+                  const SizedBox(height: SocoTokens.space2),
+                  _Pill(label: name),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+  );
 }
 
 class _CallButton extends StatelessWidget {
   const _CallButton({
+    super.key,
     required this.label,
     required this.icon,
     required this.onPressed,
@@ -334,67 +432,49 @@ class _CallButton extends StatelessWidget {
 
   final String label;
   final IconData icon;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
+
+  /// Something is switched off, so the button stands out in white.
   final bool active;
   final bool danger;
 
   @override
-  Widget build(BuildContext context) {
-    final color = danger
-        ? socoRed
-        : active
-        ? socoBlue
-        : Colors.white12;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      label: label,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: label,
-            onPressed: onPressed,
-            icon: Icon(icon),
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(48),
-              foregroundColor: Colors.white,
-              backgroundColor: color,
-              shape: const CircleBorder(),
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        IconButton(
+          tooltip: label,
+          onPressed: onPressed,
+          icon: AppIcon(icon),
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(56),
+            foregroundColor: active ? socoNavy : Colors.white,
+            backgroundColor: danger
+                ? socoRed
+                : active
+                ? Colors.white
+                : SovoHues.whiteA40,
+            side: danger || active
+                ? null
+                : const BorderSide(color: SkyColors.glassLine),
+            shape: const CircleBorder(),
+          ),
+        ),
+        const SizedBox(height: SocoTokens.space1),
+        ExcludeSemantics(
+          child: Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: SkyColors.ink,
+              fontSize: SocoTokens.caption,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CallBackdrop extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..shader = const RadialGradient(
-        center: Alignment.topLeft,
-        radius: 1.4,
-        colors: [Color(0xFF244C88), Color(0xFF101827)],
-      ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, paint);
-    final grid = Paint()
-      ..color = Colors.white.withValues(alpha: .035)
-      ..strokeWidth = 1;
-    for (var x = 0.0; x < size.width; x += 48) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
-    for (var y = 0.0; y < size.height; y += 48) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+        ),
+      ],
+    ),
+  );
 }

@@ -2,22 +2,22 @@
  * Do not edit by hand: change the JSON and run `node scripts/sovo-tokens.mjs`.
  */
 :root {
-  --sovo-bg: #f4f6fb;
+  --sovo-bg: #f4f6fc;
   --sovo-surface: #ffffff;
-  --sovo-surface2: #eef1f7;
-  --sovo-line: #e3e8f2;
-  --sovo-text: #0f172a;
-  --sovo-text2: #556079;
-  --sovo-text3: #5e6a84;
+  --sovo-surface2: #eef3ff;
+  --sovo-line: #e2e8f5;
+  --sovo-text: #111b33;
+  --sovo-text2: #52627e;
+  --sovo-text3: #52627e;
   --sovo-accent: #2563eb;
   --sovo-primary: #2563eb;
   --sovo-on-primary: #ffffff;
-  --sovo-primary-soft: #e8efff;
+  --sovo-primary-soft: #edf3ff;
   --sovo-on-primary-soft: #1d4ed8;
   --sovo-secondary: #7c3aed;
   --sovo-bubble-in: #ffffff;
-  --sovo-badge: #d61f4f;
-  --sovo-like: #d61f4f;
+  --sovo-badge: #e11d48;
+  --sovo-like: #ee416a;
   --sovo-online: #16a34a;
   --sovo-success: #16a34a;
   --sovo-warning: #ff9f0e;
@@ -57,22 +57,22 @@
 
 /* Dark roles, ready for a web dark mode; nothing sets data-theme yet. */
 :root[data-theme="dark"] {
-  --sovo-bg: #0b1020;
-  --sovo-surface: #141b2d;
-  --sovo-surface2: #1c2438;
-  --sovo-line: #263049;
-  --sovo-text: #e8ecf6;
-  --sovo-text2: #a3aec6;
-  --sovo-text3: #8a95b0;
-  --sovo-accent: #7da2ff;
-  --sovo-primary: #3366f0;
+  --sovo-bg: #080d1a;
+  --sovo-surface: #121b30;
+  --sovo-surface2: #192644;
+  --sovo-line: #23314e;
+  --sovo-text: #f4f7fc;
+  --sovo-text2: #a1b2ca;
+  --sovo-text3: #a1b2ca;
+  --sovo-accent: #60a5fa;
+  --sovo-primary: #2563eb;
   --sovo-on-primary: #ffffff;
-  --sovo-primary-soft: #1e2b4f;
-  --sovo-on-primary-soft: #c9d8ff;
+  --sovo-primary-soft: #1e3a8a70;
+  --sovo-on-primary-soft: #60a5fa;
   --sovo-secondary: #a78bfa;
-  --sovo-bubble-in: #1c2438;
+  --sovo-bubble-in: #17233e;
   --sovo-badge: #e11d48;
-  --sovo-like: #ff6b8b;
+  --sovo-like: #fb7185;
   --sovo-online: #4ade80;
   --sovo-success: #4ade80;
   --sovo-warning: #fbbf24;

@@ -24,7 +24,7 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
 		return
 	}
-	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) || !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
 		return
 	}
 
@@ -37,7 +37,7 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 		}
 		channelID = value
 	}
-	if channelID > 0 && !s.groupChannelExists(r.Context(), conversationID, channelID) {
+	if channelID > 0 && !s.groupChannelVisible(r.Context(), conversationID, channelID, claims.UserID) {
 		httpx.Error(w, 404, "channel not found")
 		return
 	}
@@ -46,8 +46,8 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 	if kind == "" {
 		kind = "media"
 	}
-	if kind != "media" && kind != "files" && kind != "links" {
-		httpx.Error(w, http.StatusBadRequest, "kind must be media, files or links")
+	if kind != "media" && kind != "files" && kind != "links" && kind != "audio" {
+		httpx.Error(w, http.StatusBadRequest, "kind must be media, files, audio or links")
 		return
 	}
 
@@ -72,12 +72,14 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.Query(r.Context(), `
-		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,m.text,m.created_at
-		FROM messages m
+		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,m.text,m.created_at,m.expires_at
+		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
 		JOIN conversation_members viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$5
 		WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=$6 AND m.id>viewer.cleared_through_message_id
 		  AND m.deleted_at IS NULL
+		  AND (viewer.locked_at IS NULL OR $7::boolean)
+		  AND chat_channel_visible(m.conversation_id,m.channel_id,$5)
 		  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		    (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR
 		    (b.blocked_id=$5 AND b.blocker_id=m.user_id))
@@ -94,10 +96,11 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 		    ))
 		    OR
 		    ($3='links' AND m.text ~* 'https?://')
+		    OR ($3='audio' AND EXISTS(SELECT 1 FROM message_attachments ma WHERE ma.message_id=m.id AND ma.kind='audio'))
 		  )
 		ORDER BY m.id DESC
 		LIMIT $4
-	`, conversationID, before, kind, limit, claims.UserID, channelID)
+	`, conversationID, before, kind, limit, claims.UserID, channelID, s.isChatLockUnlocked(r.Context(), claims))
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load shared content")
 		return
@@ -116,6 +119,7 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 			&item.SenderDisplayName,
 			&item.Text,
 			&item.CreatedAt,
+			&item.ExpiresAt,
 		); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot read shared content")
 			return
@@ -131,10 +135,22 @@ func (s *server) listSharedContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if kind == "audio" {
+		for i := range items {
+			audio := items[i].Attachments[:0]
+			for _, a := range items[i].Attachments {
+				if a.Kind == "audio" {
+					audio = append(audio, a)
+				}
+			}
+			items[i].Attachments = audio
+		}
+	}
 	page := sharedContentPage{Items: items}
 	if len(items) == limit {
 		next := items[len(items)-1].ID
 		page.NextBefore = &next
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, page)
 }

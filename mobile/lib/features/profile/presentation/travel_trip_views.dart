@@ -209,7 +209,7 @@ class _TripBanner extends StatelessWidget {
                       style: _tripText(
                         context,
                         22,
-                        FontWeight.w800,
+                        FontWeight.w700,
                         color: Colors.white,
                       ),
                     ),
@@ -716,7 +716,7 @@ extension _TripListViews on _TravelListState {
                               style: _tripText(
                                 context,
                                 13,
-                                FontWeight.w800,
+                                FontWeight.w700,
                                 color: isToday ? Colors.white : s.text,
                               ),
                             ),
@@ -827,7 +827,7 @@ extension _TripListViews on _TravelListState {
                                           style: _tripText(
                                             context,
                                             15,
-                                            FontWeight.w800,
+                                            FontWeight.w700,
                                           ),
                                         ),
                                         if (day.isNotEmpty &&
@@ -894,7 +894,7 @@ extension _TripListViews on _TravelListState {
         ),
         _TripFooter(
           label: tr(context, 'profile.travelAddStop'),
-          icon: Icons.add,
+          icon: LucideIcons.plus,
           onPressed: writing ? null : () => _edit(),
         ),
       ],
@@ -1451,7 +1451,7 @@ class _TripDetailState extends State<_TripDetail> {
                                   onTap: _openStory,
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      minHeight: SovoSize.touch,
+                                      minHeight: SocoTokens.touch,
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
@@ -1497,7 +1497,7 @@ class _TripDetailState extends State<_TripDetail> {
                         style: _tripText(
                           context,
                           24,
-                          FontWeight.w800,
+                          FontWeight.w700,
                           color: Colors.white,
                         ),
                       ),
@@ -1534,7 +1534,7 @@ class _TripDetailState extends State<_TripDetail> {
       // The page eases into the cover's colour once it is read.
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
-          : SovoMotion.slow,
+          : SocoTokens.motionSlow,
       data: tinted == null
           ? theme
           : theme.copyWith(

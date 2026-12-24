@@ -24,10 +24,7 @@ void main() {
       'profile': 'profile-settings-open',
     };
     for (final entry in headerControls.entries) {
-      final opener = entry.key == 'contacts'
-          ? 'header-contacts'
-          : 'nav-${entry.key}';
-      await tester.tap(find.byKey(ValueKey(opener)).hitTestable());
+      await tester.tap(find.byKey(ValueKey('nav-${entry.key}')).hitTestable());
       await tester.pumpAndSettle();
 
       final header = find.byKey(const ValueKey('web-appbar'));
@@ -37,17 +34,15 @@ void main() {
       expect(dock, findsOneWidget);
       expect(
         tester.getSize(find.byKey(const ValueKey('nav-capsule'))),
-        const Size(358, 64),
+        const Size(390, 88),
       );
       expect(find.byKey(const ValueKey('header-explore')), findsNothing);
       expect(
         find
             .byKey(const ValueKey('global-interpretation-shortcut'))
             .hitTestable(),
-        // The floating interpreter button only sits over the inbox and feed.
-        entry.key == 'chat' || entry.key == 'feed'
-            ? findsOneWidget
-            : findsNothing,
+        // The floating interpreter button sits over every tab but Profile.
+        entry.key == 'profile' ? findsNothing : findsOneWidget,
       );
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);

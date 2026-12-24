@@ -67,7 +67,10 @@ void main() {
 
   testWidgets('switching conversation hides a tapped time', (tester) async {
     final api = RecordingApi();
-    api.messages[2] = [row(api, 201, 2, DateTime(2026, 1, 12, 9, 7))];
+    api.messages[2] = [
+      row(api, 201, 2, DateTime(2026, 1, 12, 9, 7)),
+      row(api, 202, 2, DateTime(2026, 1, 12, 9, 8)),
+    ];
     await openChat(tester, api);
     await tester.tap(find.text('Tin 201'));
     await tester.pump(const Duration(milliseconds: 400));

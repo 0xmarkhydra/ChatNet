@@ -1,11 +1,11 @@
 ---
 document_id: UX-STD-001
 title: Sovo Design System and Accessibility
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Product Design and Frontend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: WCAG 2.2; ISO/IEC 25010:2023
 ---
 
@@ -84,6 +84,11 @@ A new global theme, token set, icon system or component primitive requires revie
 - [Frontend standards](../engineering/FRONTEND_STANDARDS.md)
 - [UI foundation](../engineering/UI_FOUNDATION.md)
 
+### Client-level checks
+
+The Web design, Tailwind and localization checks are declared in [frontend scripts](../../frontend/package.json); Flutter accessibility evidence includes [Contacts widget and semantics cases](../../mobile/test/contacts_screen_parity_test.dart). These checks supplement rather than replace keyboard, screen-reader and real-device acceptance.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

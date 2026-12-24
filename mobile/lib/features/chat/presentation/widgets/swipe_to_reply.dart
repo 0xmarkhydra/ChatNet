@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../core/theme/sovo_tokens.dart';
+import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../presentation/mobile_edge_back.dart';
 import '../../../../theme.dart';
@@ -107,7 +107,7 @@ class _SwipeToReplyState extends State<SwipeToReply> {
                       scale: offset >= _trigger ? 1.25 : 1,
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
-                          : SovoMotion.fast,
+                          : SocoTokens.motionFast,
                       curve: Curves.easeOutBack,
                       child: const AppIcon(LucideIcons.reply, color: socoBlue),
                     ),

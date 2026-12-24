@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/sovo_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 
 /// Reveals a message's text in reading order with a light sweep whenever the
 /// text it shows changes, such as when a translation arrives or the reader
@@ -24,7 +24,7 @@ class TranslateReveal extends StatefulWidget {
   /// Colour of the band that crosses the text; the theme's primary by default.
   final Color? sweepColor;
 
-  /// How long one reveal takes: within SovoMotion, two slow steps.
+  /// How long one reveal takes: two slow steps.
   static const duration = Duration(milliseconds: 640);
 
   @override

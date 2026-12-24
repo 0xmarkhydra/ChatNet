@@ -86,7 +86,8 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byKey(const ValueKey('chat-translation-toggle-30')));
-    await tester.pump();
+    // The bubble waits for a possible double tap before it accepts one tap.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('See you tomorrow!'), findsOneWidget);
     expect(_mask, findsOneWidget);
@@ -96,7 +97,8 @@ void main() {
     expect(_mask, findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('chat-translation-toggle-30')));
-    await tester.pump();
+    // The bubble waits for a possible double tap before it accepts one tap.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('Hẹn gặp bạn ngày mai!'), findsOneWidget);
     expect(_mask, findsOneWidget);
@@ -114,7 +116,8 @@ void main() {
   ) async {
     await _openTranslatedChat(tester, DemoApi());
     await tester.tap(find.byKey(const ValueKey('chat-translation-toggle-30')));
-    await tester.pump();
+    // The bubble waits for a possible double tap before it accepts one tap.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('See you tomorrow!'), findsOneWidget);
     expect(_mask, findsNothing);

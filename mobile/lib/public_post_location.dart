@@ -1,4 +1,5 @@
 import 'core/utils/post_extras.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -7,9 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
-
 import 'core/theme/sovo_colors.dart';
-import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
@@ -217,19 +217,22 @@ String postContentWithoutLocation(Map<String, dynamic> post) {
   return extras.caption;
 }
 
-Future<bool> openPostMap(String query) => launchUrl(
-  Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': query}),
-);
-
 class PublicPostLocationLink extends StatelessWidget {
-  const PublicPostLocationLink({super.key, required this.post});
+  const PublicPostLocationLink({
+    super.key,
+    required this.post,
+    this.checkInOnly = false,
+  });
   final Map<String, dynamic> post;
+
+  /// Shows the typed check-in even when the post also has a GPS location.
+  final bool checkInOnly;
 
   @override
   Widget build(BuildContext context) {
     final location = post['publishLocation'];
     String label, query, tooltip;
-    if (post['visibility'] != 'public' || location is! Map) {
+    if (checkInOnly || post['visibility'] != 'public' || location is! Map) {
       final value = namedPostCheckIn(post);
       label = checkInDisplayName(value);
       if (label.isEmpty) return const SizedBox.shrink();
@@ -258,31 +261,59 @@ class PublicPostLocationLink extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
-    final color = context.sovo.accent;
     return Padding(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(top: 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppIcon(LucideIcons.mapPin, size: 13, color: color),
-          const SizedBox(width: 3),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: AppIcon(
+              LucideIcons.mapPin,
+              size: 14,
+              color: context.sovo.text2,
+            ),
+          ),
+          const SizedBox(width: 4),
           Flexible(
             child: Tooltip(
               message: '$label · $tooltip',
               child: Semantics(
                 link: true,
-                child: InkWell(
+                child: Material(
+                  color: context.sovo.surface2,
                   borderRadius: BorderRadius.circular(6),
-                  key: const ValueKey('post-location-name-link'),
-                  onTap: () => openPostMap(query),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    key: ValueKey(
+                      checkInOnly
+                          ? 'post-check-in-link'
+                          : 'post-location-name-link',
+                    ),
+                    onTap: () => launchUrl(
+                      Uri.https('www.google.com', '/maps/search/', {
+                        'api': '1',
+                        'query': query,
+                      }),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        checkInOnly
+                            ? '${tr(context, 'feed.checkInShort')} · $label'
+                            : label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: context.sovo.text2,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
                     ),
                   ),
                 ),

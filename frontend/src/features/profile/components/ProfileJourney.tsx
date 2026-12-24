@@ -55,6 +55,7 @@ function scopedPassport(passport: TravelPassportState, publicView: boolean): Tra
       currentTrip: null,
       trips: details ? (data.trips?.filter((trip) => trip.shared) ?? null) : null,
       badges: details ? data.badges : null,
+      badgeLevels: details ? (data.badgeLevels?.filter((badge) => badge.level > 0) ?? null) : null,
     },
   }
 }
@@ -148,7 +149,7 @@ function JourneyContent(props: Props & { preview: boolean }) {
         {hasSide && (
           <div className="contents @min-[800px]:grid @min-[800px]:overflow-hidden @min-[800px]:rounded-ui-xl @min-[800px]:border @min-[800px]:border-border-subtle @min-[800px]:bg-card">
             <JourneyFootprint data={data} open={() => setPanel('map')} />
-            <JourneyMedals codes={data.badges ?? []} />
+            <JourneyMedals data={data} />
             <JourneyRecent
               data={data}
               publicView={publicView}

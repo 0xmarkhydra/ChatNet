@@ -43,18 +43,33 @@ func Sign(secret string, userID int64, username, displayName string, sessionIDs 
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
 
+// Parse verifies raw with secret and, during a rotation installed for that
+// secret, with each retired secret still inside its handover window.
 func Parse(secret, raw string) (*Claims, error) {
+	for _, key := range VerificationSecrets(secret) {
+		claims, err := parseWith(key, raw)
+		if err == nil {
+			return claims, nil
+		}
+		if !errors.Is(err, jwt.ErrTokenSignatureInvalid) {
+			return nil, errors.New("invalid token")
+		}
+	}
+	return nil, errors.New("invalid token")
+}
+
+func parseWith(secret, raw string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(raw, &Claims{}, func(token *jwt.Token) (any, error) {
 		if token.Method != jwt.SigningMethodHS256 {
 			return nil, errors.New("unexpected signing method")
 		}
 		return []byte(secret), nil
 	}, jwt.WithExpirationRequired())
-	if err != nil || !token.Valid {
-		return nil, errors.New("invalid token")
+	if err != nil {
+		return nil, err
 	}
 	claims, ok := token.Claims.(*Claims)
-	if !ok || claims.UserID <= 0 {
+	if !token.Valid || !ok || claims.UserID <= 0 {
 		return nil, errors.New("invalid claims")
 	}
 	return claims, nil

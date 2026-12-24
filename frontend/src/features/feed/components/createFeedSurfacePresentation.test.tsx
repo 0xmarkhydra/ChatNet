@@ -39,4 +39,7 @@ it("preserves card and discussion keys, detail navigation and source-specific re
   calls.length = 0;
   createFeedSurfacePresentation({ ...options, profileTimelineVisible: false }).refreshAfterRepost();
   expect(calls).toEqual(["posts", "following", "search"]);
+  calls.length = 0;
+  createFeedSurfacePresentation({ ...options, ui: { ...options.ui, feedFilter: "all" }, profileTimelineVisible: false }).refreshAfterRepost();
+  expect(calls).toEqual(["posts", "following", "search"]);
 });

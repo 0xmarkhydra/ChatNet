@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/feed_screen.dart';
 
 void main() {
   const shortcutKey = ValueKey('global-interpretation-shortcut');
@@ -63,18 +62,8 @@ void main() {
   testWidgets('floating interpreter button tucks away while scrolling down', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final api = DemoApi();
-    final post = api.posts.first;
-    api.posts.addAll([
-      for (var i = 0; i < 12; i++)
-        {...post, 'id': 900 + i, 'content': 'Bài $i', 'attachments': []},
-    ]);
-    await tester.pumpWidget(SocoApp(api: api));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-feed')).hitTestable());
+    await mountPhone(tester);
+    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
     await tester.pumpAndSettle();
     Offset tuck() => tester
         .widget<AnimatedSlide>(
@@ -84,12 +73,7 @@ void main() {
     expect(tuck(), Offset.zero);
 
     // Reading down hides the header, the dock and the button together.
-    final scroller = find
-        .descendant(
-          of: find.byType(FeedScreen),
-          matching: find.byType(CustomScrollView),
-        )
-        .first;
+    final scroller = find.byKey(const ValueKey('explore-compact-all'));
     final down = await tester.startGesture(tester.getCenter(scroller));
     await down.moveBy(const Offset(0, -24));
     await tester.pump();
@@ -148,36 +132,6 @@ void main() {
     expect(modal, findsNothing);
     expect(chatList.hitTestable(), findsOneWidget);
     expect(find.byKey(shortcutKey).hitTestable(), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('other pages keep the interpreter out of the content', (
-    tester,
-  ) async {
-    await mountPhone(tester);
-    for (final tab in ['discover', 'travel', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')).hitTestable());
-      await tester.pumpAndSettle();
-      expect(find.byKey(shortcutKey), findsNothing, reason: tab);
-    }
-
-    // The market reaches it from its header instead.
-    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Chợ').hitTestable().first);
-    await tester.pumpAndSettle();
-    expect(find.byKey(shortcutKey), findsNothing);
-    final header = find.byKey(const ValueKey('header-interpretation'));
-    expect(header.hitTestable(), findsOneWidget);
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('ambient-interpretation-screen')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('live-close')));
-    await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   });

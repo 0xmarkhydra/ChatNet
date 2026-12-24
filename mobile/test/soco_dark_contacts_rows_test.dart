@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
-import 'package:soco/core/theme/sovo_tokens.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
@@ -45,18 +45,7 @@ void main() {
       final surface = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('contacts-compact-friends-surface')),
       );
-      final c = dark ? SovoColors.dark : SovoColors.light;
-      expect(surface.color, c.bg);
-      // The whole page follows the theme, not only the Invitations tab.
-      final page = tester.widget<Material>(
-        find
-            .descendant(
-              of: find.byType(ContactsScreen),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(page.color, c.bg);
+      expect(surface.color, dark ? SocoDarkColors.canvas : socoCanvas);
       final data = api.friends.firstWhere((item) => item['id'] == 2);
       final name = tester.widget<Text>(
         find.descendant(
@@ -72,8 +61,14 @@ void main() {
           ),
         ),
       );
-      expect(name.style?.color, c.text);
-      expect([c.success, c.text3], contains(status.style?.color));
+      expect(
+        name.style?.color,
+        dark ? SocoDarkColors.ink : SovoColors.light.text,
+      );
+      expect([
+        dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A),
+        dark ? SocoDarkColors.muted : SovoColors.light.text2,
+      ], contains(status.style?.color));
       for (final action in ['chat', 'call']) {
         final button = find.byKey(ValueKey('friend-$action-2'));
         expect(button.hitTestable(), findsOneWidget);

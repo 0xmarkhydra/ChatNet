@@ -1,0 +1,161 @@
+import { useId, type ReactNode } from 'react'
+import { Globe2, MapPin, Plus } from 'lucide-react'
+import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
+import { cn } from '@/shared/lib/utils'
+import UserAvatar from '@/shared/ui/UserAvatar'
+import { findPassportDesign } from '../utils/passportDesigns'
+
+export type PassportVisit = { code: string; label: string; firstVisitedAt: string; world: boolean }
+
+const MARK = 'M71 24C62 17 48 15 34 19C19 23 15 40 27 47C39 54 61 50 66 63C71 75 51 83 34 77C26 74 21 71 17 67'
+
+export function PassportPaper({ className, children }: { className?: string; children?: ReactNode }) {
+  return <div className={cn('absolute inset-0 flex flex-col overflow-hidden p-6 text-slate-900 in-data-[side=left]:rounded-l-ui-lg in-data-[side=right]:rounded-r-ui-lg', className ?? 'bg-slate-50')}>
+    {children}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-8 from-slate-950/20 to-transparent in-data-[side=left]:right-0 in-data-[side=left]:bg-linear-to-l in-data-[side=right]:left-0 in-data-[side=right]:bg-linear-to-r" />
+  </div>
+}
+
+export const PASSPORT_MATERIALS = ['leather', 'fabric', 'plastic'] as const
+export type PassportMaterial = typeof PASSPORT_MATERIALS[number]
+
+function CoverSurface({ material }: { material: PassportMaterial }) {
+  const id = useId()
+  if (material === 'fabric') return <div aria-hidden="true" className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgb(255_255_255/.16)_0_1px,transparent_1px_3px),repeating-linear-gradient(90deg,rgb(2_6_23/.34)_0_1px,transparent_1px_3px)]" />
+  if (material === 'plastic') return null
+  return <svg aria-hidden="true" className="absolute inset-0 size-full opacity-35 mix-blend-soft-light">
+    <filter id={id}><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="3" /><feDiffuseLighting surfaceScale="2.4" lightingColor="#fff"><feDistantLight azimuth="225" elevation="48" /></feDiffuseLighting></filter>
+    <rect width="100%" height="100%" filter={`url(#${id})`} />
+  </svg>
+}
+
+/** What both covers share. The picture runs around the spine, so the back mirrors it. */
+function CoverBase({ left, material, image, children }: { left?: boolean; material: PassportMaterial; image?: string; children: ReactNode }) {
+  return <div className={cn('absolute inset-0 overflow-hidden bg-(--cover) text-white', left ? 'rounded-l-ui-lg' : 'rounded-r-ui-lg')}>
+    {image && <>
+      <img src={image} alt="" draggable={false} className={cn('absolute inset-0 size-full object-cover', left && '-scale-x-100')} />
+      <div className="absolute inset-0 bg-[linear-gradient(color-mix(in_srgb,var(--cover)_88%,transparent),color-mix(in_srgb,var(--cover)_40%,transparent),color-mix(in_srgb,var(--cover)_88%,transparent))]" />
+    </>}
+    <CoverSurface material={material} />
+    <div aria-hidden="true" className={cn('absolute inset-y-0 w-px bg-slate-950/40 shadow-[1px_0_0_rgb(255_255_255/.14)]', left ? 'right-5' : 'left-5')} />
+    {children}
+  </div>
+}
+
+/** The inner side of a cover board. It stays empty: everything written is on paper. */
+export function CoverLining() {
+  return <PassportPaper className="bg-(--cover-edge)" />
+}
+
+function FoilMark() {
+  const id = useId()
+  return <svg aria-hidden="true" viewBox="0 0 96 96" className="size-full">
+    <defs>
+      <pattern id={id} width="2.6" height="2.6" patternUnits="userSpaceOnUse"><circle cx="1.3" cy="1.3" r="1" fill="#fff" /></pattern>
+      <mask id={`${id}-mask`}><path d={MARK} stroke={`url(#${id})`} strokeWidth="19" strokeLinecap="round" fill="none" /></mask>
+    </defs>
+    <foreignObject width="96" height="96" mask={`url(#${id}-mask)`}>
+      <div className="size-full bg-[radial-gradient(circle_at_var(--shine,var(--front-x,30%))_35%,var(--color-white),var(--color-sky-200)_30%,var(--color-blue-400)_65%,var(--color-slate-300))]" />
+    </foreignObject>
+  </svg>
+}
+
+export function PassportCover({ username, material, image }: { username: string; material: PassportMaterial; image?: string }) {
+  const t = useUiTranslation()
+  return <CoverBase material={material} image={image}>
+    <div className="absolute inset-0 flex flex-col items-center justify-between py-[9%] pl-5">
+      <strong className="px-4 text-center text-2xl font-bold uppercase leading-tight">Sovo<br />{t('profile.travelCard')}</strong>
+      <div className="w-[62%]"><FoilMark /></div>
+      <span className="max-w-[80%] truncate text-ui-caption font-semibold uppercase tracking-wider">{username}</span>
+    </div>
+  </CoverBase>
+}
+
+export function PassportBack({ material, image }: { material: PassportMaterial; image?: string }) {
+  return <CoverBase left material={material} image={image}>
+    <svg aria-hidden="true" viewBox="0 0 96 96" className={cn('absolute left-[36%] top-[40%] w-1/5', image ? 'text-white/40' : 'text-blue-950/50')}><path d={MARK} stroke="currentColor" strokeWidth="19" strokeLinecap="round" fill="none" /></svg>
+  </CoverBase>
+}
+
+export function IdentityPage({ username, provinces, countries, visibility }: { username: string; provinces: string; countries: string; visibility: string }) {
+  const t = useUiTranslation()
+  const code = username.toUpperCase().replace(/[^A-Z0-9]/g, '<')
+  return <><PassportPaper>
+    <div className="flex items-start gap-4">
+      <div className="grid aspect-[4/5] w-[44%] place-items-center border border-solid border-slate-300 bg-blue-50 shadow-[4px_4px_0_var(--color-rose-400)]"><UserAvatar name={username} username={username} size="xl" storyStatus="none" /></div>
+      <dl className="m-0 grid min-w-0 flex-1 gap-3 text-ui-caption text-slate-600">
+        {([['profile.visitedProvinces', provinces], ['profile.visitedCountries', countries]] as const).map(([key, value]) => <div key={key}><dt>{t(key)}</dt><dd className="m-0 text-ui-section font-bold tabular-nums text-slate-900">{value}</dd></div>)}
+      </dl>
+    </div>
+    <strong className="mt-6 line-clamp-2 text-2xl font-bold leading-tight text-blue-700 wrap-anywhere">{username}</strong>
+    <span className="mt-2 text-ui-caption text-slate-600">{t('profile.passportVisibility')}: {visibility}</span>
+    <div aria-hidden="true" className="mt-auto overflow-hidden whitespace-nowrap font-mono text-ui-caption leading-relaxed text-slate-500">{`P<SOVO<<${code}`.padEnd(44, '<')}<br />{code.padEnd(44, '<')}</div>
+  </PassportPaper><PassportSticker name={username} /></>
+}
+
+/** A full-colour page with one large number. */
+export function NumberPage({ tone, value, caption }: { tone: string; value: string; caption: string }) {
+  return <PassportPaper className={tone}>
+    <strong className="text-[calc(var(--page-w)*.42)] font-bold leading-none tracking-tighter tabular-nums">{value}</strong>
+    <span className="mt-3 text-ui-section font-semibold">{caption}</span>
+  </PassportPaper>
+}
+
+const INKS = ['text-blue-700', 'text-rose-700', 'text-emerald-700', 'text-violet-700']
+const TILTS = ['-rotate-6', 'rotate-3', '-rotate-3', 'rotate-6']
+
+/** The name sticker sticks out of its page. Its plain back shows once the page is turned. */
+export function PassportSticker({ name, back }: { name: string; back?: boolean }) {
+  const t = useUiTranslation()
+  return <div aria-hidden="true" className={cn('absolute bottom-[18%] w-[46%] overflow-hidden rounded-ui-sm border-2 border-solid border-white pb-1.5 text-center shadow-md', back ? '-left-5 rotate-[7deg] bg-slate-100' : '-right-5 rotate-[-7deg] bg-rose-500')}>
+    <div className={back ? 'invisible' : undefined}>
+      <span className="block py-1 text-ui-caption font-bold text-white">{t('profile.passportHello')}</span>
+      <strong className="block truncate bg-white px-2 py-2 text-ui-subtitle italic text-slate-900">{name}</strong>
+    </div>
+  </div>
+}
+
+export function StampPage({ title, visits, start, onSelect, onAdd, note }: {
+  title: string; visits: PassportVisit[]; start: number
+  onSelect: (visit: PassportVisit) => void; onAdd?: () => void; note?: string
+}) {
+  const t = useUiTranslation(), locale = useUiLocale()
+  const date = (value: string) => Number.isFinite(Date.parse(value)) ? formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : ''
+  return <PassportPaper>
+    <h3 className="m-0 text-ui-section font-bold">{title}</h3>
+    {!visits.length && <p className="m-0 mt-1 text-ui-label text-slate-600">{note ?? t('profile.passportEmpty')}</p>}
+    <div className="mt-3 grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-2">
+      {visits.map((visit, i) => {
+        const stamp = visit.world ? undefined : findPassportDesign(visit.code)?.stamp
+        const day = <time dateTime={visit.firstVisitedAt} className="whitespace-nowrap text-ui-caption">{date(visit.firstVisitedAt)}</time>
+        // The province name is part of the drawing, which takes the ink colour through a mask.
+        if (stamp) return <button type="button" key={visit.code} onClick={() => onSelect(visit)}
+          className={cn('grid min-h-0 min-w-0 cursor-pointer grid-rows-[minmax(0,1fr)_auto] justify-items-center rounded-ui-sm border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
+          <span aria-hidden="true" className="size-full bg-current mask-contain mask-center mask-no-repeat" style={{ maskImage: `url("${stamp}")` }} />
+          <span className="sr-only">{visit.label}</span>
+          {day}
+        </button>
+        return <button type="button" key={visit.code} onClick={() => onSelect(visit)}
+          className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-0.5 overflow-hidden border-2 bg-transparent p-1 text-center focus-visible:outline-2 focus-visible:outline-current',
+            (start + i) % 3 === 1 ? 'aspect-square h-full justify-self-center rounded-full border-double border-current' : 'rounded-ui-sm border-solid border-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
+          {visit.world ? <Globe2 size={18} /> : <MapPin size={18} />}
+          <strong className="line-clamp-2 max-w-full text-ui-label leading-tight">{visit.label}</strong>
+          {day}
+        </button>
+      })}
+      {onAdd && <button type="button" onClick={onAdd} className="grid min-h-0 cursor-pointer place-content-center justify-items-center gap-1 rounded-ui-sm border-2 border-dashed border-slate-300 bg-transparent p-1 text-slate-600 hover:border-blue-600 hover:text-blue-700"><Plus size={20} /><span className="text-ui-caption">{t('profile.travelCheckIn')}</span></button>}
+    </div>
+    {visits.length > 0 && note && <p className="m-0 mt-2 text-ui-caption text-slate-600">{note}</p>}
+  </PassportPaper>
+}
+
+export function formatCount(value: number | null | undefined, locale: string) {
+  return value == null ? '—' : formatUiNumber(value, locale)
+}
+
+/** Plain sheet with a pale mark, used as the back of single pages and to fill the last spread. */
+export function BlankPage() {
+  return <PassportPaper>
+    <svg aria-hidden="true" viewBox="0 0 96 96" className="m-auto w-2/5 text-slate-200"><path d={MARK} stroke="currentColor" strokeWidth="19" strokeLinecap="round" fill="none" /></svg>
+  </PassportPaper>
+}

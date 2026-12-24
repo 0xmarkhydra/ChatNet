@@ -21,16 +21,14 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('profile-passport-open')).hitTestable(),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('profile-avatar-wrap')), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('profile-owner-identity-card')),
-        matching: find.byKey(const ValueKey('profile-avatar-wrap')),
-      ),
+      find.byKey(const ValueKey('profile-owner-identity-card')),
       findsOneWidget,
     );
     for (final section in ['posts', 'image', 'video']) {
@@ -81,8 +79,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('profile-open-contacts'));
-    // Centre it: scrolled to the very top, the sticky page header covers it.
-    await Scrollable.ensureVisible(tester.element(open), alignment: .5);
+    await tester.ensureVisible(open);
     await tester.pumpAndSettle();
     expect(open.hitTestable(), findsOneWidget);
     await tester.tap(open);
@@ -91,7 +88,7 @@ void main() {
       find.byKey(const ValueKey('profile-timeline')).hitTestable(),
       findsNothing,
     );
-    expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
     // Invitations now load independently, so the route can settle before the
     // demo transport's latency timer completes.
     await tester.pump(const Duration(milliseconds: 500));

@@ -222,5 +222,19 @@ export default {
   "discover.checkoutPendingCount": "有 {v1} 个结算请求尚待确认。请查看订单，或联网后使用相同购物车重试。",
   "discover.marketplaceCachedCatalog": "正在显示设备上缓存的公开商品列表。价格和库存可能已变化，请重新联网更新。",
   "discover.reviewPendingOrders": "查看订单",
-  "discover.checkoutUnconfirmed": "结算请求尚未确认，服务器可能已收到。请检查订单；仅使用同一购物车重试以保留原请求密钥。"
+  "discover.checkoutUnconfirmed": "结算请求尚未确认，服务器可能已收到。请检查订单；仅使用同一购物车重试以保留原请求密钥。",
+  "discover.savedPlaces.title": "已保存地点",
+  "discover.savedPlaces.namePlaceholder": "地点名称",
+  "discover.savedPlaces.addressPlaceholder": "地址",
+  "discover.savedPlaces.add": "保存",
+  "discover.savedPlaces.loading": "正在加载地点...",
+  "discover.savedPlaces.empty": "暂无已保存地点。",
+  "discover.savedPlaces.delete": "删除地点",
+  "discover.savedPlaces.cat.all": "全部",
+  "discover.savedPlaces.cat.food": "餐饮",
+  "discover.savedPlaces.cat.cafe": "咖啡",
+  "discover.savedPlaces.cat.hotel": "酒店",
+  "discover.savedPlaces.cat.attraction": "景点",
+  "discover.savedPlaces.cat.shop": "购物",
+  "discover.savedPlaces.cat.other": "其他"
 } as const

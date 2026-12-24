@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/presentation/soco_nav_clearance.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 import 'package:soco/profile_screen.dart';
 
 void main() {

@@ -1,11 +1,11 @@
 ---
 document_id: VV-PLAN-001
 title: ChatNet Verification and Validation Plan
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Quality and Systems Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: IEEE 1012-2024; ISO/IEC/IEEE 29119
 ---
 
@@ -168,12 +168,17 @@ Owner ở cột 3 là đề xuất, chưa được xác nhận.
 |---|---|
 | Phạm vi và nguồn | [Baseline và chênh lệch Feed](../00-governance/BASELINE_AND_CHANGE_CONTROL.md#21-chênh-lệch-với-checkout-phát-triển). Đối chiếu chuỗi migration với `Migrate` và danh mục route bằng cặp verb/path ở baseline. |
 | Yêu cầu và ca kiểm | [SRS](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) → [ma trận](TRACEABILITY_MATRIX.md) → [checkpoint](ACCEPTANCE_CASES.md), với liên kết hai chiều giữa SRS và ma trận và phương pháp xác minh riêng. Không gộp phát hiện khi đọc mã vào kết quả chạy. |
-| Hợp đồng | [Bản ghi schema và fixture](../03-interfaces/CONTRACT_GOVERNANCE.md#5-verification-record-and-future-quality-gates). OpenAPI đối chiếu ba thao tác và kiểm kê 177 thao tác khác, AsyncAPI mô tả hai loại SSE event. Cả hai đều giới hạn phạm vi. |
-| Rủi ro còn mở | [Consent thu hồi](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements), [query bearer trên SSE](../03-interfaces/REALTIME_EVENT_CATALOG.md#5-security-and-delivery-notes), [badge trợ năng](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-acc-002) và [script CI Desktop](CI_QUALITY_GATES.md#4-current-workflow-caveats). Đây là các khoảng hở của baseline được ghi để review, không phải các lỗi tài liệu chưa xử lý. |
+| Hợp đồng | [Bản ghi schema và fixture](../03-interfaces/CONTRACT_GOVERNANCE.md#5-verification-record-and-future-quality-gates). Đối chiếu phạm vi Level A của OpenAPI và phạm vi SSE của AsyncAPI với danh mục đã ghim commit; không dùng số liệu của baseline cũ. |
+| Rủi ro còn mở | [Consent thu hồi](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements), [query bearer trên SSE](../03-interfaces/REALTIME_EVENT_CATALOG.md#5-security-and-delivery-notes), [badge trợ năng](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-acc-002) và [các cổng CI](CI_QUALITY_GATES.md). Đây là các khoảng hở của baseline được ghi để review, không phải các lỗi tài liệu chưa xử lý. |
 
 Khi review cuối, kiểm ba điều: SHA có đúng phạm vi muốn duyệt không, mỗi chính sách/đề xuất có được phân biệt với hành vi nguồn không, và các rủi ro sản phẩm còn mở có chủ phụ trách xem xét không. Không đổi trạng thái từ **NOT RUN** sang **PASS** khi chỉ duyệt nội dung.
+
+## Baseline additions for review
+
+Run supplemental cases from [Acceptance Cases](ACCEPTANCE_CASES.md#baseline-regression-additions) where the environment permits. [Travel privacy](../../backend/cmd/feed/travel_privacy_integration_test.go), [SSE recovery](../../frontend/src/app/hooks/useAppRealtime.reconnect.test.tsx), and [Flutter Contacts](../../mobile/test/contacts_screen_parity_test.dart) are baseline test sources, not results. Deployment and release acceptance remain independent.
 
 ## Lịch sử thay đổi
 
 - 1.1.0 (2026-11-19) — Thêm mức toàn vẹn 1–4 và bảng gán đề xuất, độc lập, nhiệm vụ theo giai đoạn, phân loại dị thường S1–S3 và danh sách quyết định mở.
 - 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
+- 1.1.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

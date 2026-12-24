@@ -33,13 +33,13 @@ describe('ExpandableSidebar', () => {
       const aside = host.querySelector('aside')!
       const pill = host.querySelector<HTMLElement>('.sidebar-liquid-pill')!
       expect(aside.dataset.collapsible).toBe('false')
-      expect(aside.classList.contains('w-[250px]')).toBe(true)
+      expect(aside.classList.contains('w-sidebar-expanded')).toBe(true)
       const label = host.querySelector('[aria-label="Overview"] > span')!
       expect(label.classList.contains('group-data-[collapsible=false]/sidebar:translate-x-0')).toBe(true)
       expect(label.classList.contains('group-data-[collapsible=false]/sidebar:visible')).toBe(true)
       expect(pill.style.getPropertyValue('--sidebar-pill-w')).toBe('232px')
       const overview = host.querySelector<HTMLButtonElement>('[aria-label="Overview"]')!
-      expect(overview.classList.contains('focus-visible:outline-offset-[-3px]!')).toBe(true)
+      expect(overview.classList.contains('focus-visible:outline-offset-[-3px]')).toBe(true)
       expect(overview.classList.contains('focus-visible:ring-0')).toBe(true)
       expect(overview.classList.contains('focus-visible:ring-offset-0')).toBe(true)
       expect(overview.classList.contains('focus-visible:ring-offset-2')).toBe(false)
@@ -56,8 +56,8 @@ describe('ExpandableSidebar', () => {
       expect(pill.classList.contains('is-sliding')).toBe(false)
       render('overview')
       expect(aside.dataset.collapsible).toBe('true')
-      expect(aside.classList.contains('w-[250px]')).toBe(false)
-      expect(aside.classList.contains('w-[76px]')).toBe(true)
+      expect(aside.classList.contains('w-sidebar-expanded')).toBe(false)
+      expect(aside.classList.contains('w-sidebar-rail')).toBe(true)
     } finally {
       act(() => root.unmount())
       host.remove()

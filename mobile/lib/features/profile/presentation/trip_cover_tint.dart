@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/sovo_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 
 /// WCAG contrast ratio of two opaque colours.
 double contrastRatio(Color a, Color b) {

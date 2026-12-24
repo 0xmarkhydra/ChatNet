@@ -1,4 +1,4 @@
-# ChatNet / SOCO — Bộ tài liệu bàn giao mạng lưu trữ media phân tán
+# ChatNet / SOVO — Bộ tài liệu bàn giao mạng lưu trữ media phân tán
 
 **Cập nhật:** 16/11/2026  
 **Trạng thái:** Đặc tả phục vụ phân tích và thử nghiệm — **chưa triển khai**, chưa bật tính phí, chưa được phép xóa file S3/R2 production.

@@ -11,6 +11,7 @@ import '../features/chat/models/contact_card_link.dart';
 import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
 import '../theme.dart';
+import '../core/theme/soco_tokens.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
 bool isGiphyMedia(String value) {
@@ -276,7 +277,7 @@ class _StickerPickerState extends State<_StickerPicker> {
                 child: TextField(
                   onChanged: (value) => setState(() => query = value.trim()),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: AppIcon(LucideIcons.search),
                     hintText: 'Tìm sticker...',
                   ),
                 ),
@@ -464,7 +465,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                   controller: query,
                   onChanged: (_) => _search(),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: AppIcon(LucideIcons.search),
                     hintText: 'Tìm GIF hoặc sticker...',
                   ),
                 ),
@@ -490,7 +491,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                       fit: BoxFit.contain,
                       semanticLabel: items[i]['title'],
                       errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
+                          const AppIcon(LucideIcons.imageOff),
                     ),
                   ),
                 ),
@@ -500,7 +501,10 @@ class _GiphyPickerState extends State<_GiphyPicker> {
               padding: EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
-                style: TextStyle(fontSize: 11, color: socoMuted),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  color: socoMuted,
+                ),
               ),
             ),
           ],
@@ -704,13 +708,13 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       hasRecording: wav != null,
       seconds: seconds,
       failure: failure,
-      statusIcon: Icon(
-        recording ? Icons.mic : Icons.graphic_eq,
+      statusIcon: AppIcon(
+        recording ? LucideIcons.mic : LucideIcons.audioLines,
         size: 48,
         color: recording ? Colors.red : socoBlue,
       ),
-      startIcon: const Icon(Icons.mic),
-      stopIcon: const Icon(Icons.stop),
+      startIcon: const AppIcon(LucideIcons.mic),
+      stopIcon: const AppIcon(LucideIcons.circleStop),
       onStart: _start,
       onStop: _stop,
       onPreview: _preview,

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
-import '../../../../core/widgets/sovo/sovo.dart';
 import '../../../../language_picker.dart';
 import '../../../../localization.dart';
 
@@ -17,14 +18,28 @@ Future<String?> showComposerTranslateSheet(
   required Future<String> Function(String text, String target) translate,
   ValueChanged<String>? onTargetChanged,
 }) {
-  return showSovoSheet<String>(
+  return showModalBottomSheet<String>(
     context: context,
-    title: tr(context, 'chat.translateDraft'),
-    builder: (_) => ComposerTranslatePanel(
-      text: text,
-      initialTarget: initialTarget,
-      translate: translate,
-      onTargetChanged: onTargetChanged,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: context.sovo.surface,
+    builder: (context) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          SocoTokens.space4,
+          0,
+          SocoTokens.space4,
+          SocoTokens.space4,
+        ),
+        child: ComposerTranslatePanel(
+          text: text,
+          initialTarget: initialTarget,
+          translate: translate,
+          onTargetChanged: onTargetChanged,
+        ),
+      ),
     ),
   );
 }
@@ -91,42 +106,55 @@ class _ComposerTranslatePanelState extends State<ComposerTranslatePanel> {
   @override
   Widget build(BuildContext context) {
     final c = context.sovo;
+    final secondary = TextStyle(color: c.text2, fontSize: SocoTokens.body);
     final ready = result != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Semantics(
+          header: true,
+          child: Text(
+            tr(context, 'chat.translateDraft'),
+            style: TextStyle(
+              color: c.text,
+              fontSize: SocoTokens.section,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: SocoTokens.space3),
         Text(
           widget.text,
           key: const ValueKey('composer-translate-original'),
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: SovoText.secondary(context),
+          style: secondary,
         ),
-        const SizedBox(height: SovoSpace.s3),
+        const SizedBox(height: SocoTokens.space3),
         Row(
           children: [
-            Text(
-              tr(context, 'chat.translateDraftTo'),
-              style: SovoText.meta(context),
-            ),
-            const SizedBox(width: SovoSpace.s2),
-            SovoChip(
+            Text(tr(context, 'chat.translateDraftTo'), style: secondary),
+            const SizedBox(width: SocoTokens.space2),
+            ActionChip(
               key: const ValueKey('composer-translate-language'),
-              label: languageName(target),
-              icon: LucideIcons.languages,
-              selected: true,
-              onSelected: (_) => _pickLanguage(),
+              avatar: AppIcon(
+                LucideIcons.languages,
+                size: SocoTokens.iconSm,
+                color: c.accent,
+              ),
+              label: Text(languageName(target)),
+              onPressed: _pickLanguage,
             ),
           ],
         ),
-        const SizedBox(height: SovoSpace.s3),
+        const SizedBox(height: SocoTokens.space3),
         Container(
           constraints: const BoxConstraints(minHeight: 72),
-          padding: const EdgeInsets.all(SovoSpace.s3),
+          padding: const EdgeInsets.all(SocoTokens.space3),
           decoration: BoxDecoration(
             color: c.surface2,
-            borderRadius: BorderRadius.circular(SovoRadius.md),
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
           ),
           child: failed
               ? Row(
@@ -135,14 +163,12 @@ class _ComposerTranslatePanelState extends State<ComposerTranslatePanel> {
                     Expanded(
                       child: Text(
                         tr(context, 'chat.translateDraftFailed'),
-                        style: SovoText.secondary(context),
+                        style: secondary,
                       ),
                     ),
-                    SovoButton(
-                      label: tr(context, 'common.retry'),
-                      variant: SovoButtonVariant.ghost,
-                      size: SovoButtonSize.small,
+                    TextButton(
                       onPressed: _run,
+                      child: Text(tr(context, 'common.retry')),
                     ),
                   ],
                 )
@@ -150,7 +176,10 @@ class _ComposerTranslatePanelState extends State<ComposerTranslatePanel> {
               ? SelectableText(
                   result!,
                   key: const ValueKey('composer-translate-result'),
-                  style: SovoText.paragraph(context),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: SocoTokens.subtitle,
+                  ),
                 )
               : Semantics(
                   label: tr(context, 'chat.translateDraft'),
@@ -162,25 +191,22 @@ class _ComposerTranslatePanelState extends State<ComposerTranslatePanel> {
                   ),
                 ),
         ),
-        const SizedBox(height: SovoSpace.s4),
+        const SizedBox(height: SocoTokens.space4),
         Row(
           children: [
             Expanded(
-              child: SovoButton(
+              child: OutlinedButton(
                 key: const ValueKey('composer-translate-keep'),
-                label: tr(context, 'chat.translateDraftKeep'),
-                variant: SovoButtonVariant.secondary,
-                expand: true,
                 onPressed: () => Navigator.pop(context),
+                child: Text(tr(context, 'chat.translateDraftKeep')),
               ),
             ),
-            const SizedBox(width: SovoSpace.s3),
+            const SizedBox(width: SocoTokens.space3),
             Expanded(
-              child: SovoButton(
+              child: FilledButton(
                 key: const ValueKey('composer-translate-use'),
-                label: tr(context, 'chat.translateDraftUse'),
-                expand: true,
                 onPressed: ready ? () => Navigator.pop(context, result) : null,
+                child: Text(tr(context, 'chat.translateDraftUse')),
               ),
             ),
           ],

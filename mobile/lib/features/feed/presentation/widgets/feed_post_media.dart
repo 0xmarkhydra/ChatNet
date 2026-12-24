@@ -184,7 +184,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                           attachment: widget.items[index],
                           fit: fit,
                           errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image_outlined),
+                              const AppIcon(LucideIcons.imageOff),
                         );
                       }
                       return const SizedBox(
@@ -220,8 +220,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
           ),
         ),
       );
-      // Built lazily: this media is cached from initState. The picture has
-      // no text, so the tile carries the spoken name.
+      // The picture has no text, so the tile carries the spoken name.
       return Builder(
         builder: (context) => Semantics(
           button: true,
@@ -235,24 +234,57 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     }
 
     if (items.length == 1) {
-      return Align(
-        alignment: Alignment.centerLeft,
+      return SizedBox(
+        width: double.infinity,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 440),
-          child: tile(0, BoxFit.contain),
+          constraints: const BoxConstraints(maxHeight: 380),
+          child: tile(0, BoxFit.cover),
         ),
       );
     }
     return LayoutBuilder(
       builder: (_, constraints) => SizedBox(
-        height: (constraints.maxWidth * .46).clamp(136.0, 224.0),
+        height: 224,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: SocoTokens.space2),
           itemBuilder: (_, index) => SizedBox(
-            width: constraints.maxWidth * .74,
-            child: tile(index, BoxFit.cover),
+            width: constraints.maxWidth * .85,
+            // TH-01: each slide of the peeking carousel shows "1/2".
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                tile(index, BoxFit.cover),
+                PositionedDirectional(
+                  top: SocoTokens.space2,
+                  end: SocoTokens.space2,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Container(
+                        key: ValueKey('feed-media-counter-$index'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC0F172A),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${index + 1}/${items.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -437,8 +469,8 @@ class FeedImageViewerState extends State<FeedImageViewer>
                             attachment: widget.images[_index],
                             key: ValueKey('feed-gallery-image-$_index'),
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.broken_image_outlined,
+                            errorBuilder: (_, _, _) => const AppIcon(
+                              LucideIcons.imageOff,
                               color: Colors.white70,
                               size: 64,
                             ),
@@ -634,8 +666,7 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The text lives in child nodes (the toggle is a WidgetSpan), so the
-        // tap target gets its own name.
+        // The toggle is a child node, so the tap target gets its own name.
         Semantics(
           label: tr(context, 'feed.openPost'),
           child: InkWell(

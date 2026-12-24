@@ -120,7 +120,7 @@ func ValidateAttachments(ctx context.Context, store *objectstore.Client, scope s
 
 		info, err := store.Inspect(ctx, ref)
 		if err != nil {
-			return nil, fmt.Errorf("không xác minh được file %q: %w", name, err)
+			return nil, fmt.Errorf("không xác minh được file %q", name)
 		}
 		kind, maxBytes, err := classify(scope, name, info.ContentType)
 		if err != nil {
@@ -171,6 +171,35 @@ func PreviewLabel(kind string) string {
 	}
 }
 
+// Extension-to-MIME tables are private and read-only after initialization.
+var (
+	imageExt = map[string][]string{
+		".jpg": {"image/jpeg"}, ".jpeg": {"image/jpeg"}, ".png": {"image/png"},
+		".webp": {"image/webp"}, ".gif": {"image/gif"},
+		".heic": {"image/heic"}, ".heif": {"image/heif"},
+	}
+	videoExt = map[string][]string{
+		".mp4": {"video/mp4"}, ".mov": {"video/quicktime"},
+		".m4v": {"video/x-m4v", "video/mp4"}, ".webm": {"video/webm"},
+	}
+	audioExt = map[string][]string{
+		".mp3": {"audio/mpeg", "audio/mp3"}, ".m4a": {"audio/mp4", "audio/x-m4a"},
+		".aac": {"audio/aac", "audio/x-aac"},
+		".wav": {"audio/wav", "audio/x-wav", "audio/wave"}, ".ogg": {"audio/ogg"},
+		".webm": {"audio/webm"},
+	}
+	fileExt = map[string][]string{
+		".pdf": {"application/pdf"}, ".doc": {"application/msword"},
+		".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+		".xls":  {"application/vnd.ms-excel"},
+		".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+		".ppt":  {"application/vnd.ms-powerpoint"},
+		".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+		".txt":  {"text/plain"}, ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel"},
+		".zip": {"application/zip", "application/x-zip-compressed"},
+	}
+)
+
 func classify(scope, fileName, contentType string) (string, int64, error) {
 	scope = strings.TrimSpace(strings.ToLower(scope))
 	if scope != "chat" && scope != "feed" && scope != "story" && scope != "profile" {
@@ -193,32 +222,6 @@ func classify(scope, fileName, contentType string) (string, int64, error) {
 		}
 		return false
 	}
-	imageExt := map[string][]string{
-		".jpg": {"image/jpeg"}, ".jpeg": {"image/jpeg"}, ".png": {"image/png"},
-		".webp": {"image/webp"}, ".gif": {"image/gif"},
-		".heic": {"image/heic"}, ".heif": {"image/heif"},
-	}
-	videoExt := map[string][]string{
-		".mp4": {"video/mp4"}, ".mov": {"video/quicktime"},
-		".m4v": {"video/x-m4v", "video/mp4"}, ".webm": {"video/webm"},
-	}
-	audioExt := map[string][]string{
-		".mp3": {"audio/mpeg", "audio/mp3"}, ".m4a": {"audio/mp4", "audio/x-m4a"},
-		".aac": {"audio/aac", "audio/x-aac"},
-		".wav": {"audio/wav", "audio/x-wav", "audio/wave"}, ".ogg": {"audio/ogg"},
-		".webm": {"audio/webm"},
-	}
-	fileExt := map[string][]string{
-		".pdf": {"application/pdf"}, ".doc": {"application/msword"},
-		".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
-		".xls":  {"application/vnd.ms-excel"},
-		".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
-		".ppt":  {"application/vnd.ms-powerpoint"},
-		".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
-		".txt":  {"text/plain"}, ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel"},
-		".zip": {"application/zip", "application/x-zip-compressed"},
-	}
-
 	if types, ok := imageExt[ext]; ok && allowed(types) {
 		if scope == "profile" {
 			return "image", 12 * 1024 * 1024, nil

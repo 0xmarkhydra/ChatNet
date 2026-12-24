@@ -89,7 +89,9 @@ void main() {
     await tester.tap(find.byKey(_copy));
     await tester.pumpAndSettle();
     expect(copied, uri);
-    final dialog = tester.element(find.byType(AlertDialog));
+    final dialog = tester.element(
+      find.byKey(const ValueKey('profile-qr-page')),
+    );
     Navigator.of(dialog).pop();
     await tester.pumpAndSettle();
     expect(find.byType(QrImageView), findsNothing);
@@ -105,9 +107,9 @@ void main() {
       textScale: 1.6,
       brightness: Brightness.dark,
     );
-    final card = tester.widget<DecoratedBox>(find.byKey(_card));
-    final colors = Theme.of(tester.element(find.byKey(_card))).colorScheme;
-    expect((card.decoration as BoxDecoration).color, colors.surface);
+    final card = tester.widget<Container>(find.byKey(_card));
+    // White in both themes, so every camera can read the code.
+    expect((card.decoration as BoxDecoration).color, Colors.white);
     await tester.ensureVisible(find.byKey(_copy));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(_copy)).height, greaterThanOrEqualTo(44));

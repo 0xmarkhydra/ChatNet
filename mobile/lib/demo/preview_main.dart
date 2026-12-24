@@ -24,6 +24,22 @@ void main() {
       'provincesTotal': 34,
       'countriesCount': 14,
       'tripsCount': 5,
+      'provinces': [
+        for (final (i, code) in [
+          '01',
+          '48',
+          '46',
+          '68',
+          '56',
+          '22',
+          '79',
+        ].indexed)
+          {'code': code, 'firstVisitedAt': '2026-0${i + 1}-12T00:00:00Z'},
+      ],
+      'countries': [
+        for (final (i, code) in ['VN', 'JP', 'KR', 'TH'].indexed)
+          {'code': code, 'firstVisitedAt': '2026-0${i + 2}-20T00:00:00Z'},
+      ],
       'badges': [
         'first_checkin',
         'ten_provinces',

@@ -1,0 +1,348 @@
+{
+  "viewBox": [
+    240,
+    240
+  ],
+  "stamps": [
+    {
+      "id": "01",
+      "name": "Hà Nội",
+      "code": "HAN",
+      "file": "svg/01-ha-noi.svg",
+      "shape": "circle",
+      "motif": "Khuê Văn Các (Văn Miếu – Quốc Tử Giám)",
+      "pattern": "Mây xoắn cổ Thăng Long, 3 đóa sen và gạch Văn Miếu",
+      "dateSlot": null
+    },
+    {
+      "id": "04",
+      "name": "Cao Bằng",
+      "code": "CBG",
+      "file": "svg/04-cao-bang.svg",
+      "shape": "square",
+      "motif": "Thác Bản Giốc và núi đá vôi biên giới",
+      "pattern": "Hoa văn thổ cẩm Tày – Nùng",
+      "dateSlot": null
+    },
+    {
+      "id": "08",
+      "name": "Tuyên Quang",
+      "code": "TQG",
+      "file": "svg/08-tuyen-quang.svg",
+      "shape": "pentagon",
+      "motif": "Cột cờ Lũng Cú, đỉnh núi đá Mã Pí Lèng và hoa tam giác mạch",
+      "pattern": "Hoa văn hình thoi bậc thang Mông – Lô Lô",
+      "dateSlot": null
+    },
+    {
+      "id": "11",
+      "name": "Điện Biên",
+      "code": "DIN",
+      "file": "svg/11-dien-bien.svg",
+      "shape": "hexagon",
+      "motif": "Hoa ban Tây Bắc, đèo Pha Đin và thung lũng Mường Thanh",
+      "pattern": "Hoa văn khăn piêu Thái",
+      "dateSlot": null
+    },
+    {
+      "id": "12",
+      "name": "Lai Châu",
+      "code": "LCH",
+      "file": "svg/12-lai-chau.svg",
+      "shape": "pentagon",
+      "motif": "Đỉnh Pu Ta Leng, đèo Ô Quy Hồ và chè cổ thụ",
+      "pattern": "Hoa văn zíc-zắc thổ cẩm Dao – Hà Nhì – Lự",
+      "dateSlot": null
+    },
+    {
+      "id": "14",
+      "name": "Sơn La",
+      "code": "SLA",
+      "file": "svg/14-son-la.svg",
+      "shape": "hexagon",
+      "motif": "Đồi chè Mộc Châu và hoa mận trắng",
+      "pattern": "Hoa văn mặt trời và hình thoi Thái đen",
+      "dateSlot": null
+    },
+    {
+      "id": "15",
+      "name": "Lào Cai",
+      "code": "SAP",
+      "file": "svg/15-lao-cai.svg",
+      "shape": "hexagon",
+      "motif": "Đỉnh Fansipan và ruộng bậc thang Mù Cang Chải",
+      "pattern": "Hoa văn hình thoi đồng tâm thổ cẩm Mông – Dao đỏ",
+      "dateSlot": null
+    },
+    {
+      "id": "19",
+      "name": "Thái Nguyên",
+      "code": "TNG",
+      "file": "svg/19-thai-nguyen.svg",
+      "shape": "pentagon",
+      "motif": "Búp chè Tân Cương, hồ Ba Bể và thuyền độc mộc",
+      "pattern": "Hoa văn sao và hình thoi Tày",
+      "dateSlot": null
+    },
+    {
+      "id": "20",
+      "name": "Lạng Sơn",
+      "code": "LSN",
+      "file": "svg/20-lang-son.svg",
+      "shape": "hexagon",
+      "motif": "Hoa hồi tám cánh, đỉnh Mẫu Sơn, hoa đào và ải Chi Lăng / thành nhà Mạc",
+      "pattern": "Hoa văn hình học vùng biên",
+      "dateSlot": null
+    },
+    {
+      "id": "22",
+      "name": "Quảng Ninh",
+      "code": "VDO",
+      "file": "svg/22-quang-ninh.svg",
+      "shape": "rectangle",
+      "motif": "Vịnh Hạ Long, hòn Trống Mái và thuyền buồm cánh dơi",
+      "pattern": "Sóng vịnh và góc tinh thể than đá",
+      "dateSlot": null
+    },
+    {
+      "id": "24",
+      "name": "Bắc Ninh",
+      "code": "BNH",
+      "file": "svg/24-bac-ninh.svg",
+      "shape": "circle",
+      "motif": "Nón quai thao, thuyền quan họ và hoa sen",
+      "pattern": "Mây và sóng nét tranh Đông Hồ",
+      "dateSlot": null
+    },
+    {
+      "id": "25",
+      "name": "Phú Thọ",
+      "code": "PTH",
+      "file": "svg/25-phu-tho.svg",
+      "shape": "square",
+      "motif": "Cổng Đền Hùng, trống đồng Đông Sơn và lá cọ",
+      "pattern": "Vành Đông Sơn và hoa văn cạp váy Mường",
+      "dateSlot": null
+    },
+    {
+      "id": "31",
+      "name": "Hải Phòng",
+      "code": "HPH",
+      "file": "svg/31-hai-phong.svg",
+      "shape": "circle",
+      "motif": "Hoa phượng đỏ và đảo đá vôi Cát Bà",
+      "pattern": "Sóng biển và hoa dây gốm Chu Đậu",
+      "dateSlot": null
+    },
+    {
+      "id": "33",
+      "name": "Hưng Yên",
+      "code": "HYN",
+      "file": "svg/33-hung-yen.svg",
+      "shape": "square",
+      "motif": "Gác chuông chùa Keo ba tầng mái và chùm nhãn lồng",
+      "pattern": "Hoa văn đan chiếu cói",
+      "dateSlot": null
+    },
+    {
+      "id": "37",
+      "name": "Ninh Bình",
+      "code": "NBH",
+      "file": "svg/37-ninh-binh.svg",
+      "shape": "octagon",
+      "motif": "Vòm hang Tràng An, thuyền nan và tháp Phổ Minh",
+      "pattern": "Chạm đá hoa sen và mây cổ",
+      "dateSlot": null
+    },
+    {
+      "id": "38",
+      "name": "Thanh Hóa",
+      "code": "THD",
+      "file": "svg/38-thanh-hoa.svg",
+      "shape": "octagon",
+      "motif": "Cổng đá ba vòm Thành nhà Hồ",
+      "pattern": "Vành mặt trời trống đồng, chim Lạc và răng cưa Đông Sơn",
+      "dateSlot": null
+    },
+    {
+      "id": "40",
+      "name": "Nghệ An",
+      "code": "VII",
+      "file": "svg/40-nghe-an.svg",
+      "shape": "circle",
+      "motif": "Hoa sen Làng Sen, đồi chè và lũy tre",
+      "pattern": "Hoa văn hình thoi thổ cẩm Thái Nghệ An",
+      "dateSlot": null
+    },
+    {
+      "id": "42",
+      "name": "Hà Tĩnh",
+      "code": "HTH",
+      "file": "svg/42-ha-tinh.svg",
+      "shape": "square",
+      "motif": "Dãy núi Hồng Lĩnh, sông Lam và bưởi Phúc Trạch",
+      "pattern": "Sóng nước sông Lam và góc triện",
+      "dateSlot": null
+    },
+    {
+      "id": "44",
+      "name": "Quảng Trị",
+      "code": "QTI",
+      "file": "svg/44-quang-tri.svg",
+      "shape": "square",
+      "motif": "Vòm hang Phong Nha – Sơn Đoòng, thạch nhũ và cầu Hiền Lương",
+      "pattern": "Gợn sóng sông nước và thạch nhũ",
+      "dateSlot": null
+    },
+    {
+      "id": "46",
+      "name": "Huế",
+      "code": "HUI",
+      "file": "svg/46-hue.svg",
+      "shape": "rectangle",
+      "motif": "Ngọ Môn – Lầu Ngũ Phụng và sông Hương",
+      "pattern": "Viền góc chéo, triện Pháp lam cung đình Huế và hoa sen",
+      "dateSlot": null
+    },
+    {
+      "id": "48",
+      "name": "Đà Nẵng",
+      "code": "DAD",
+      "file": "svg/48-da-nang.svg",
+      "shape": "octagon",
+      "motif": "Cầu Rồng, đèn lồng và Chùa Cầu Hội An",
+      "pattern": "Sóng sông Hàn và hoa văn chạm khắc Chăm",
+      "dateSlot": null
+    },
+    {
+      "id": "51",
+      "name": "Quảng Ngãi",
+      "code": "VCL",
+      "file": "svg/51-quang-ngai.svg",
+      "shape": "square",
+      "motif": "Mái nhà rông Kon Tum, vách đá Lý Sơn và tỏi Lý Sơn",
+      "pattern": "Thổ cẩm hình thoi Ba Na – Xơ Đăng",
+      "dateSlot": null
+    },
+    {
+      "id": "52",
+      "name": "Gia Lai",
+      "code": "PXU",
+      "file": "svg/52-gia-lai.svg",
+      "shape": "circle",
+      "motif": "Cồng chiêng Tây Nguyên, Biển Hồ và tháp Chăm Bình Định",
+      "pattern": "Thổ cẩm hình thoi Gia Rai",
+      "dateSlot": null
+    },
+    {
+      "id": "56",
+      "name": "Khánh Hòa",
+      "code": "CXR",
+      "file": "svg/56-khanh-hoa.svg",
+      "shape": "pentagon",
+      "motif": "Tháp Chăm Ponagar / Po Klong Garai, chùm nho và chim yến",
+      "pattern": "Sóng biển và hoa văn gốm Bàu Trúc",
+      "dateSlot": null
+    },
+    {
+      "id": "66",
+      "name": "Đắk Lắk",
+      "code": "BMV",
+      "file": "svg/66-dak-lak.svg",
+      "shape": "hexagon",
+      "motif": "Voi Tây Nguyên, hoa và hạt cà phê, Gành Đá Đĩa Phú Yên",
+      "pattern": "Thổ cẩm hình thoi Ê Đê",
+      "dateSlot": null
+    },
+    {
+      "id": "68",
+      "name": "Lâm Đồng",
+      "code": "DLI",
+      "file": "svg/68-lam-dong.svg",
+      "shape": "octagon",
+      "motif": "Ga Đà Lạt, rừng thông, đồi cát Mũi Né và thuyền thúng",
+      "pattern": "Hoa văn zíc-zắc thổ cẩm K'Ho",
+      "dateSlot": null
+    },
+    {
+      "id": "75",
+      "name": "Đồng Nai",
+      "code": "DNI",
+      "file": "svg/75-dong-nai.svg",
+      "shape": "square",
+      "motif": "Rừng Cát Tiên, hồ Trị An, Văn miếu Trấn Biên và đàn đá",
+      "pattern": "Hoa dây gốm Biên Hòa",
+      "dateSlot": null
+    },
+    {
+      "id": "79",
+      "name": "Hồ Chí Minh",
+      "code": "SGN",
+      "file": "svg/79-ho-chi-minh.svg",
+      "shape": "square",
+      "motif": "Chợ Bến Thành và hải đăng Vũng Tàu",
+      "pattern": "Hoa văn gạch bông Sài Gòn",
+      "dateSlot": null
+    },
+    {
+      "id": "80",
+      "name": "Tây Ninh",
+      "code": "TNH",
+      "file": "svg/80-tay-ninh.svg",
+      "shape": "pentagon",
+      "motif": "Núi Bà Đen, Tòa Thánh Tây Ninh và hoa sen",
+      "pattern": "Hoa văn hình thoi cách điệu",
+      "dateSlot": null
+    },
+    {
+      "id": "82",
+      "name": "Đồng Tháp",
+      "code": "DTH",
+      "file": "svg/82-dong-thap.svg",
+      "shape": "circle",
+      "motif": "Sếu đầu đỏ, sen Tháp Mười và xuồng chợ nổi",
+      "pattern": "Hoa văn caro khăn rằn Nam Bộ",
+      "dateSlot": null
+    },
+    {
+      "id": "86",
+      "name": "Vĩnh Long",
+      "code": "VLG",
+      "file": "svg/86-vinh-long.svg",
+      "shape": "octagon",
+      "motif": "Rặng dừa Bến Tre, lò gạch gốm Mang Thít và mái chùa Khmer Trà Vinh",
+      "pattern": "Hoa văn hoa sen Khmer",
+      "dateSlot": null
+    },
+    {
+      "id": "91",
+      "name": "An Giang",
+      "code": "AGI",
+      "file": "svg/91-an-giang.svg",
+      "shape": "hexagon",
+      "motif": "Cây thốt nốt, đồi Bảy Núi và rừng tràm Trà Sư",
+      "pattern": "Hoa văn hình thoi Chăm Châu Đốc và Khmer",
+      "dateSlot": null
+    },
+    {
+      "id": "92",
+      "name": "Cần Thơ",
+      "code": "VCA",
+      "file": "svg/92-can-tho.svg",
+      "shape": "octagon",
+      "motif": "Ghe ngo Sóc Trăng và chợ nổi Cái Răng (mắt ghe, cây bẹo treo khóm và bầu)",
+      "pattern": "Viền sò Khmer, sóng cuộn sông Hậu và họa tiết hình thoi Khmer",
+      "dateSlot": null
+    },
+    {
+      "id": "96",
+      "name": "Cà Mau",
+      "code": "CAH",
+      "file": "svg/96-ca-mau.svg",
+      "shape": "square",
+      "motif": "Mốc mũi Cà Mau hình cánh buồm, rừng đước, điện gió và đàn kìm",
+      "pattern": "Dải sóng biển phương Nam",
+      "dateSlot": null
+    }
+  ]
+}

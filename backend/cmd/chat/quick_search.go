@@ -52,6 +52,7 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	fold := searchx.FoldSQL
 	contacts, err := s.db.Query(r.Context(), `
         SELECT u.id, u.username, COALESCE(NULLIF(BTRIM(u.display_name),''),u.username)
@@ -98,9 +99,9 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 (SELECT COUNT(*) FROM conversation_members cm2 WHERE cm2.conversation_id=c.id)
             FROM conversations c
             JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$1
-            WHERE c.type='group' AND strpos(`+fold("c.name")+`, `+fold("$2")+`)>0
+            WHERE c.type='group' AND (cm.locked_at IS NULL OR $4::boolean) AND strpos(`+fold("c.name")+`, `+fold("$2")+`)>0
             ORDER BY c.id DESC LIMIT $3
-        `, claims.UserID, keyword, remaining)
+        `, claims.UserID, keyword, remaining, chatLockUnlocked)
 		if groupErr != nil {
 			httpx.Error(w, 500, "cannot search groups")
 			return
@@ -141,7 +142,7 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 COALESCE(NULLIF(BTRIM(other.display_name),''),other.username,''),
                 COALESCE(NULLIF(BTRIM(u.display_name),''),u.username),m.text,m.created_at,
         ` + fileID + `,` + fileName + `,` + fileKind + `
-            FROM messages m
+            FROM active_chat_messages m
             JOIN conversations c ON c.id=m.conversation_id
             JOIN conversation_members viewer ON viewer.conversation_id=c.id AND viewer.user_id=$1
             JOIN users u ON u.id=m.user_id
@@ -153,14 +154,14 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
                 LIMIT 1
             ) other ON c.type='direct'
         ` + attachmentJoin + `
-            WHERE m.deleted_at IS NULL AND m.id>viewer.cleared_through_message_id AND ` + match + `
+            WHERE m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$1) AND (viewer.locked_at IS NULL OR $4::boolean) AND m.id>viewer.cleared_through_message_id AND ` + match + `
               AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))
               AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$1 AND b.blocked_id=other.id) OR (b.blocked_id=$1 AND b.blocker_id=other.id)))
             ORDER BY m.id DESC LIMIT $3
         `
-		rows, queryErr := s.db.Query(r.Context(), query, claims.UserID, keyword, quickSearchLimit)
+		rows, queryErr := s.db.Query(r.Context(), query, claims.UserID, keyword, quickSearchLimit, chatLockUnlocked)
 		if queryErr != nil {
 			httpx.Error(w, 500, "cannot search chat history")
 			return

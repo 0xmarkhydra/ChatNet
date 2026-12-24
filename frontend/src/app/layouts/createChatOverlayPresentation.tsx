@@ -13,7 +13,7 @@ type GroupProps = ComponentProps<typeof GroupCreator>;
 type ShareProps = ComponentProps<typeof ChatShareDialogs>;
 type InviteProps = ComponentProps<typeof GroupInviteJoinDialog>;
 
-type Options = Pick<ShareProps, "uploadFiles" | "onPostSent"> & Pick<InviteProps, "request" | "notify"> & {
+type Options = Pick<ShareProps, "onPostSent"> & Pick<InviteProps, "request" | "notify"> & {
   panel: Pick<ReturnType<typeof useChatPanelState>, "shareTarget" | "dismissShareTarget">;
   inbox: Pick<ReturnType<typeof useChatInboxRuntime>, "conversations" | "hasMoreConversations" | "conversationLoadingMore" | "loadMoreConversations" | "refreshConversations">;
   switchTab: (tab: Tab) => void;
@@ -29,7 +29,7 @@ type Options = Pick<ShareProps, "uploadFiles" | "onPostSent"> & Pick<InviteProps
 };
 
 /** Keep share and invite navigation distinct: invitations refresh the inbox before routing. */
-export function createChatOverlayPresentation({ panel, inbox, switchTab, setTab, selectConversation, request, notify, uploadFiles, onPostSent, group }: Options) {
+export function createChatOverlayPresentation({ panel, inbox, switchTab, setTab, selectConversation, request, notify, onPostSent, group }: Options) {
   const { ownerId, workspace, contacts, friends, createGroup } = group;
   const groupCreator: GroupProps | null = workspace.newChatMode === "group" ? {
     ownerId, friends: friends.filter(friend => friend.status === "accepted"),
@@ -50,7 +50,6 @@ export function createChatOverlayPresentation({ panel, inbox, switchTab, setTab,
       hasMore={inbox.hasMoreConversations}
       loadingMore={inbox.conversationLoadingMore}
       loadMore={inbox.loadMoreConversations}
-      uploadFiles={uploadFiles}
       onDismiss={panel.dismissShareTarget}
       onOpenConversation={id => { switchTab("chat"); selectConversation(id); }}
       onPostSent={onPostSent}

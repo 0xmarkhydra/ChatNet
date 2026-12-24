@@ -1,14 +1,21 @@
 import '../../../core/utils/post_extras.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
+
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sky_app_bar.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
-import '../../../core/theme/sovo_tokens.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/theme/sovo_font.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../public_post_location.dart';
 import 'journey_page.dart';
@@ -19,6 +26,7 @@ import 'trip_route_map.dart';
 import 'trip_story_recap.dart';
 import 'journey_data.dart' show upcomingJourneyStages;
 
+part 'travel_trip_access.dart';
 part 'travel_trip_editor.dart';
 part 'travel_trip_views.dart';
 
@@ -89,19 +97,18 @@ class TravelScreen extends StatelessWidget {
 }
 
 /// Opens a trip's detail page, scrolled to [focusStageId] when given. Used by
-/// the Travel Mode banner to jump straight to today's plan.
+/// Travel Mode to jump straight to today's plan.
 Future<void> openTravelTrip(
   BuildContext context,
   Api api,
   Json trip, {
-  ValueChanged<int>? onOpenPost,
   Object? focusStageId,
   Object? heroTag,
 }) => _openTravelTrip(
   context,
   api,
   trip,
-  onOpenPost,
+  null,
   focusStageId: focusStageId,
   heroTag: heroTag,
 );
@@ -362,6 +369,8 @@ class _TravelListState extends State<_TravelList> {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
+            // The stage editor draws its own handle.
+            showDragHandle: false,
             clipBehavior: Clip.antiAlias,
             backgroundColor: context.sovo.surface,
             shape: const RoundedRectangleBorder(
@@ -384,7 +393,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'items',
@@ -404,7 +416,10 @@ class _TravelListState extends State<_TravelList> {
         context,
         MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(row['title'].toString())),
+            appBar: SkyAppBar(
+              scene: SkyScene.explore,
+              title: row['title'].toString(),
+            ),
             body: _TravelList(
               api: widget.api,
               kind: 'stages',
@@ -538,7 +553,7 @@ class _TravelListState extends State<_TravelList> {
                   : kind == 'recaps'
                   ? _recap
                   : () => _edit(),
-              icon: const Icon(Icons.add),
+              icon: const AppIcon(LucideIcons.plus),
               label: Text(
                 tr(
                   context,
@@ -636,7 +651,7 @@ class _TravelListState extends State<_TravelList> {
                                       height: 80,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) =>
-                                          const Icon(Icons.broken_image),
+                                          const AppIcon(LucideIcons.imageOff),
                                     ),
                               ],
                             ),
@@ -1076,9 +1091,11 @@ class _TravelEditorState extends State<_TravelEditor> {
     if (kind == 'trips') return _buildTripEditor();
     if (kind == 'stages' && !widget.shared) return _buildStageEditor();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          tr(context, kind == 'recaps' ? 'profile.travelRecap' : 'common.edit'),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: tr(
+          context,
+          kind == 'recaps' ? 'profile.travelRecap' : 'common.edit',
         ),
       ),
       body: ListView(
@@ -1146,10 +1163,7 @@ class _TravelEditorState extends State<_TravelEditor> {
               ListTile(
                 title: Text(a['name'].toString()),
                 trailing: IconButton(
-                  tooltip: MaterialLocalizations.of(
-                    context,
-                  ).deleteButtonTooltip,
-                  icon: const Icon(Icons.close),
+                  icon: const AppIcon(LucideIcons.x),
                   onPressed: busy
                       ? null
                       : () => change(

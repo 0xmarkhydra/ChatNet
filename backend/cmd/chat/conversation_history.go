@@ -25,9 +25,9 @@ func (s *server) clearConversationHistory(w http.ResponseWriter, r *http.Request
 		UPDATE conversation_members cm
 		SET history_hidden=TRUE,
 		    cleared_through_message_id=GREATEST(cm.cleared_through_message_id,
-		    COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=cm.conversation_id),0)),
+		    COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=cm.conversation_id AND chat_channel_visible(m.conversation_id,m.channel_id,$2)),0)),
 		    last_read_message_id=GREATEST(cm.last_read_message_id,
-		    COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=cm.conversation_id),0))
+		    COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=cm.conversation_id AND chat_channel_visible(m.conversation_id,m.channel_id,$2)),0))
 		WHERE cm.conversation_id=$1 AND cm.user_id=$2
 		RETURNING cm.cleared_through_message_id
 	`, conversationID, claims.UserID).Scan(&cutoff)

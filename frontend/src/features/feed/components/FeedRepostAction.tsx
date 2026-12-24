@@ -1,5 +1,5 @@
 import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
-import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Copy, Forward, MessageCircle, Quote, Repeat2, Send, Share } from 'lucide-react'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../../../shared/ui/dropdown-menu'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
@@ -9,6 +9,8 @@ import { parsePostExtras } from '../utils/postExtras'
 import { Button } from '../../../shared/ui/button'
 import type { ApiRequest } from '../../../shared/types/api'
 import { publishRepost, undoRepost } from '../api/posts'
+import { createSessionMutationEngine } from '../../../shared/lib/mutationEngine'
+import { isUncertainPostMutationFailure, PostMutationHttpError, readAuthoritativePostAfterFailure } from '../utils/postMutationReconciliation'
 import { postShareUrl } from '../utils/postSharing'
 import type { Post } from '../types'
 import { postActionClassName } from './postCardStyles'
@@ -38,6 +40,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const mutation = useRef(false)
+  const repostMutations = useMemo(() => createSessionMutationEngine(), [])
   const [quote, setQuote] = useState(false)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
@@ -67,6 +70,43 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
     }
   }
 
+  function showFailure(message: string) {
+    setError(message)
+    if (!dialog.current?.isConnected) onFeedback(message, 'error')
+  }
+
+  /**
+   * The repost may have committed before its reply was lost. A quick repost
+   * and an undo can be checked with the post's own GET; a quote cannot, and
+   * resending it could publish a duplicate, so the user is asked to check.
+   */
+  async function settleUncertain(kind: 'quick' | 'quote' | 'undo'): Promise<boolean> {
+    if (kind === 'quote') {
+      onChanged?.()
+      showFailure(trUi('feed.quoteMaybePosted'))
+      return true
+    }
+    const confirmed = await repostMutations.reconcile({
+      method: kind === 'undo' ? 'DELETE' : 'POST',
+      path: `/api/posts/${post.id}/repost`,
+      isCurrent: () => mounted.current,
+      read: () => readAuthoritativePostAfterFailure(request, post.id),
+      commit: () => {},
+    }).catch(() => null)
+    if (!confirmed || !mounted.current) return false
+    if (Boolean(confirmed.myRepostId) !== (kind !== 'undo')) {
+      showFailure(trUi('feed.repostUnconfirmed'))
+      return true
+    }
+    if (kind === 'undo' && removedId) onRemoved?.(removedId)
+    onUpdated({ ...post, myRepostId: confirmed.myRepostId, repostCount: confirmed.repostCount })
+    onChanged?.()
+    setOpen(false)
+    setDraft('')
+    onFeedback(trUi('feed.repostVerified'), 'success')
+    return true
+  }
+
   async function submit(kind: 'quick' | 'quote' | 'undo') {
     if (mutation.current || !canRepost) return
     mutation.current = true
@@ -75,13 +115,13 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
     try {
       if (kind === 'undo') {
         const response = await undoRepost(request, post.id)
-        if (!response.ok) throw new Error('Không thể bỏ đăng lại. Vui lòng thử lại.')
+        if (!response.ok) throw new PostMutationHttpError(response.status, 'Không thể bỏ đăng lại. Vui lòng thử lại.')
         if (!mounted.current) return
         if (removedId) onRemoved?.(removedId)
         onUpdated({ ...post, myRepostId: undefined, repostCount: Math.max(0, (post.repostCount ?? 0) - 1) })
       } else {
         const response = await publishRepost(request, post.id, kind, kind === 'quote' ? draft.trim() : '')
-        if (!response.ok) throw new Error(response.status === 404
+        if (!response.ok) throw new PostMutationHttpError(response.status, response.status === 404
           ? 'Bài viết gốc không còn khả dụng.'
           : 'Không thể đăng lại bài viết. Vui lòng thử lại.')
         const updated = await response.json() as Post
@@ -93,6 +133,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
       setDraft('')
       onFeedback(kind === 'undo' ? 'Đã bỏ đăng lại.' : kind === 'quote' ? 'Đã đăng bài trích dẫn.' : 'Đã đăng lại bài viết.', 'success')
     } catch (cause) {
+      if (mounted.current && isUncertainPostMutationFailure(cause) && await settleUncertain(kind)) return
       const message = cause instanceof Error ? cause.message : 'Không thể thực hiện thao tác.'
       setError(message)
       if (!dialog.current?.isConnected) onFeedback(message, 'error')

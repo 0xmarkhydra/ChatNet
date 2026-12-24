@@ -4,7 +4,11 @@ import 'package:geolocator/geolocator.dart';
 import '../api.dart';
 import '../widgets.dart';
 import '../media_viewer.dart';
-import '../theme.dart';
+import '../core/theme/sovo_colors.dart';
+import '../core/widgets/app_icon.dart';
+import '../core/widgets/sovo_card.dart';
+import '../localization.dart';
+import '../core/theme/soco_tokens.dart';
 
 /// PWA ExplorePosts equivalent. Location is requested only by the search button,
 /// never publishes the user's location to the nearby-people endpoint.
@@ -60,7 +64,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
         lon = 106.7009;
       } else {
         if (!await Geolocator.isLocationServiceEnabled()) {
-          throw const ApiError('Dịch vụ vị trí đang tắt.');
+          throw const ApiError('nearPosts.locationOff');
         }
         var permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
@@ -68,7 +72,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
         }
         if (permission == LocationPermission.denied ||
             permission == LocationPermission.deniedForever) {
-          throw const ApiError('Cần quyền vị trí để tìm bài viết gần bạn.');
+          throw const ApiError('nearPosts.locationDenied');
         }
         final position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -80,7 +84,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
         lon = position.longitude;
       }
       if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) {
-        throw const ApiError('Tọa độ không hợp lệ.');
+        throw const ApiError('nearPosts.failed');
       }
       if (!mounted || attempt != revision) return;
       setState(() {
@@ -135,7 +139,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   rawCursor['id'] is! int ||
                   (rawCursor['id'] as int) < 1 ||
                   !validDistance(rawCursor['distanceMeters'])))) {
-        throw const FormatException('Dữ liệu bài viết gần đây không hợp lệ.');
+        throw const FormatException('nearPosts.failed');
       }
       final seen = posts.map((p) => p['id']).toSet();
       final valid = objects(result['posts'])
@@ -156,7 +160,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
       });
     } catch (_) {
       if (mounted && attempt == revision) {
-        setState(() => error = 'Không tải được bài viết công khai.');
+        setState(() => error = 'nearPosts.failed');
       }
     } finally {
       if (mounted && attempt == revision) setState(() => loading = false);
@@ -176,30 +180,34 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Card(
+      SovoCard(
+        padding: const EdgeInsets.all(16),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.location_on_outlined, color: socoBlue),
+                  AppIcon(LucideIcons.mapPin, color: context.sovo.accent),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Bài viết quanh bạn',
+                          tr(context, 'nearPosts.title'),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          'Bài viết công khai gần nhất',
-                          style: TextStyle(color: socoMuted, fontSize: 12),
+                          tr(context, 'nearPosts.subtitle'),
+                          style: TextStyle(
+                            color: context.sovo.text2,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -207,7 +215,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   if (widget.preview && latitude != null)
                     TextButton(
                       onPressed: widget.onViewAll,
-                      child: const Text('Xem tất cả'),
+                      child: Text(tr(context, 'explore.viewAll')),
                     ),
                 ],
               ),
@@ -235,19 +243,19 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   FilledButton.icon(
                     key: const ValueKey('explore-locate-posts'),
                     onPressed: locating ? null : _locate,
-                    icon: const Icon(Icons.my_location_rounded, size: 17),
+                    icon: const AppIcon(LucideIcons.locateFixed, size: 17),
                     label: Text(
                       latitude == null
-                          ? 'Tìm bài viết gần bạn'
-                          : 'Cập nhật vị trí',
+                          ? tr(context, 'nearPosts.find')
+                          : tr(context, 'nearPosts.update'),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Chỉ tìm bài viết công khai. Vị trí của bạn dùng để tìm kiếm, không đăng lên hồ sơ.',
-                style: TextStyle(fontSize: 12, color: socoMuted),
+              Text(
+                tr(context, 'nearPosts.privacy'),
+                style: TextStyle(fontSize: 12, color: context.sovo.text2),
               ),
             ],
           ),
@@ -261,38 +269,44 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
           ),
         ),
       if (error.isNotEmpty)
-        Card(
+        SovoCard(
+          padding: const EdgeInsets.all(12),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
-                Text(error),
+                Text(tr(context, error)),
                 TextButton(
                   onPressed: () => latitude == null
                       ? _locate()
                       : _load(append: failedAppend),
-                  child: const Text('Thử lại'),
+                  child: Text(tr(context, 'ui.retry')),
                 ),
               ],
             ),
           ),
         ),
       if (!locating && !loading && error.isEmpty && visiblePosts.isEmpty)
-        Card(
+        SovoCard(
+          padding: const EdgeInsets.all(20),
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.zero,
             child: Text(
               latitude == null
-                  ? 'Chọn bán kính và dùng vị trí để khám phá bài viết công khai quanh bạn.'
-                  : 'Không có bài viết công khai trong bán kính $radius km.',
+                  ? tr(context, 'nearPosts.hint')
+                  : tr(
+                      context,
+                      'nearPosts.none',
+                    ).replaceFirst('{km}', '$radius'),
               textAlign: TextAlign.center,
             ),
           ),
         ),
       for (final post in (widget.preview ? visiblePosts.take(3) : visiblePosts))
-        Card(
+        SovoCard(
+          padding: const EdgeInsets.all(14),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -316,11 +330,14 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                                 post['author'].toString(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          const Text(
-                            'Công khai',
-                            style: TextStyle(fontSize: 11, color: socoMuted),
+                          Text(
+                            tr(context, 'nearPosts.public'),
+                            style: TextStyle(
+                              fontSize: SocoTokens.caption,
+                              color: context.sovo.text2,
+                            ),
                           ),
                         ],
                       ),
@@ -328,10 +345,10 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                     Flexible(
                       child: Text(
                         (post['distanceMeters'] as int) < 100
-                            ? 'Dưới 100 m'
+                            ? '< 100 m'
                             : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
                         textAlign: TextAlign.end,
-                        style: const TextStyle(color: socoBlue),
+                        style: TextStyle(color: context.sovo.accent),
                       ),
                     ),
                   ],
@@ -359,8 +376,8 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   onPressed: widget.onOpenPost == null
                       ? null
                       : () => widget.onOpenPost!(post['id'] as int),
-                  icon: const Icon(Icons.arrow_forward),
-                  label: const Text('Xem bài viết'),
+                  icon: const AppIcon(LucideIcons.arrowRight),
+                  label: Text(tr(context, 'nearPosts.open')),
                 ),
               ],
             ),
@@ -369,7 +386,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
       if (!widget.preview && cursor != null && !loading && error.isEmpty)
         OutlinedButton(
           onPressed: () => _load(append: true),
-          child: const Text('Tải thêm bài viết'),
+          child: Text(tr(context, 'nearPosts.more')),
         ),
     ],
   );

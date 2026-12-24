@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../api.dart';
+import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../theme.dart';
 
@@ -36,6 +37,7 @@ class MarketProductImage extends StatelessWidget {
       uri.hasScheme ? path : url.toString(),
       fit: fit,
       excludeFromSemantics: true,
+      frameBuilder: DarkImageGuard.frame,
       errorBuilder: (_, _, _) => placeholder,
     );
   }

@@ -63,11 +63,12 @@ try {
       })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      await page.goto(origin + '/chat')
+      // Vite compiles modules on first use (60+ s on a cold cache); HTML commit is not readiness, so wait for the row.
+      await page.goto(origin + '/chat', { waitUntil: 'commit' })
       const compact = width <= 760
       const rail = page.locator(compact ? '.conversation-avatar-rail' : '.desktop-conversation-rail')
       const row = rail.locator(compact ? '.conversation-avatar-rail-item' : '.desktop-conversation-rail-row button').first()
-      await row.waitFor({ state: 'visible', timeout: 12000 })
+      await row.waitFor({ state: 'visible', timeout: 90000 })
       assert.equal(await rail.isVisible(), true, 'Current conversation rail must be visible at ' + width)
       const tabs = rail.locator('.chat-inbox-folder-tabs')
       await tabs.locator('button').nth(5).waitFor({ state: 'attached' })

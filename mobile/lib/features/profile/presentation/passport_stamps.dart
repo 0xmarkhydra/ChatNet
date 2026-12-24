@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../api.dart';
-import '../../../core/theme/sovo_tokens.dart';
+import '../../../core/theme/soco_dark_theme.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/theme/sovo_hues.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 
@@ -24,6 +27,13 @@ class PassportStamp {
   String get shortDate =>
       day.length < 10 ? '' : '${day.substring(8, 10)}·${day.substring(5, 7)}';
 }
+
+// Darker than the fill roles, so small text reads on a light page.
+Color _roseText(SovoColors s) => s.isDark ? s.like : s.badge;
+Color _greenText(SovoColors s) =>
+    s.isDark ? SocoDarkColors.emeraldText : SovoHues.green700;
+Color _tealText(SovoColors s) =>
+    s.isDark ? SocoDarkColors.greenText : SovoHues.teal700;
 
 String _place(Json stage) => (stage['placeName'] ?? '').toString().trim();
 
@@ -169,15 +179,21 @@ class _PassportStampBookState extends State<PassportStampBook>
       (widget.stamps.length / PassportStampBook.perPage).ceil(),
     );
     final fresh = _fresh;
-    final cover = HSLColor.fromColor(s.primary).withLightness(.18).toColor();
-    final onCover = HSLColor.fromColor(s.primary).withLightness(.88).toColor();
+    // The same navy as the passport booklet above it.
+    const cover = SovoHues.passportNavy, onCover = SovoHues.whiteAE6;
     return Container(
       key: const ValueKey('passport-book'),
-      padding: const EdgeInsets.all(SovoSpace.s4),
+      padding: const EdgeInsets.all(SocoTokens.space4),
       decoration: BoxDecoration(
         color: cover,
-        borderRadius: BorderRadius.circular(SovoRadius.xl),
-        boxShadow: SovoShadow.floating(context),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+        boxShadow: [
+          BoxShadow(
+            color: context.sovo.elevatedShadow,
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,8 +206,11 @@ class _PassportStampBookState extends State<PassportStampBook>
                     context,
                     'travel.stampPage',
                   ).replaceAll('{n}', '$pageNumber'),
-                  style: SovoText.meta(
-                    context,
+                  style: TextStyle(
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    color: context.sovo.text2,
                   ).copyWith(color: onCover, letterSpacing: 1.4),
                 ),
               ),
@@ -201,19 +220,22 @@ class _PassportStampBookState extends State<PassportStampBook>
                   'travel.stampCount',
                 ).replaceAll('{n}', '${widget.stamps.length}'),
                 key: const ValueKey('passport-stamp-count'),
-                style: SovoText.meta(
-                  context,
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  fontWeight: FontWeight.w500,
+                  height: 1.35,
+                  color: context.sovo.text2,
                 ).copyWith(color: onCover, fontWeight: FontWeight.w700),
               ),
             ],
           ),
-          const SizedBox(height: SovoSpace.s3),
+          const SizedBox(height: SocoTokens.space3),
           Container(
             constraints: const BoxConstraints(minHeight: 236),
-            padding: const EdgeInsets.all(SovoSpace.s3),
+            padding: const EdgeInsets.all(SocoTokens.space3),
             decoration: BoxDecoration(
               color: s.surface,
-              borderRadius: BorderRadius.circular(SovoRadius.lg),
+              borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
             ),
             child: page.isEmpty
                 ? Center(
@@ -228,7 +250,7 @@ class _PassportStampBookState extends State<PassportStampBook>
                   )
                 : Wrap(
                     alignment: WrapAlignment.spaceEvenly,
-                    runSpacing: SovoSpace.s2,
+                    runSpacing: SocoTokens.space2,
                     children: [
                       for (final (i, stamp) in page.indexed)
                         FractionallySizedBox(
@@ -239,12 +261,12 @@ class _PassportStampBookState extends State<PassportStampBook>
                                     animation: _stamp,
                                     builder: (context, child) => _Landing(
                                       t: _stamp.value,
-                                      color: s.like,
+                                      color: _roseText(s),
                                       child: child!,
                                     ),
                                     child: _StampMark(
                                       stamp: stamp,
-                                      color: s.like,
+                                      color: _roseText(s),
                                       shape: 0,
                                       angle: -.14,
                                       fresh: true,
@@ -257,8 +279,8 @@ class _PassportStampBookState extends State<PassportStampBook>
                                     color: [
                                       s.accent,
                                       s.secondary,
-                                      s.success,
-                                      s.info,
+                                      _greenText(s),
+                                      _tealText(s),
                                     ][i % 4],
                                     shape: i % 3,
                                     angle: _angleFor(stamp, i),
@@ -288,10 +310,15 @@ class _PassportStampBookState extends State<PassportStampBook>
           child: Text(
             title,
             key: const ValueKey('passport-stamp-title'),
-            style: SovoText.sectionTitle(context),
+            style: TextStyle(
+              fontSize: SocoTokens.section,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+              color: context.sovo.text,
+            ),
           ),
         ),
-        const SizedBox(height: SovoSpace.s3),
+        const SizedBox(height: SocoTokens.space3),
         Semantics(
           container: true,
           label: [
@@ -330,7 +357,9 @@ class _PassportStampBookState extends State<PassportStampBook>
                     }),
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: still ? 0 : _tilt),
-                duration: _dragging || still ? Duration.zero : SovoMotion.slow,
+                duration: _dragging || still
+                    ? Duration.zero
+                    : SocoTokens.motionSlow,
                 curve: Curves.easeOutBack,
                 builder: (context, tilt, child) => Transform(
                   key: const ValueKey('passport-tilt'),
@@ -347,25 +376,28 @@ class _PassportStampBookState extends State<PassportStampBook>
           ),
         ),
         if (widget.next.isNotEmpty) ...[
-          const SizedBox(height: SovoSpace.s5),
+          const SizedBox(height: SocoTokens.space5),
           Text(
             tr(context, 'travel.nextStamps'),
-            style: SovoText.labelStyle(
-              context,
+            style: TextStyle(
+              fontSize: SocoTokens.label,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+              color: context.sovo.text,
             ).copyWith(color: context.sovo.text2),
           ),
-          const SizedBox(height: SovoSpace.s2),
+          const SizedBox(height: SocoTokens.space2),
           Row(
             children: [
               for (final (i, stamp) in widget.next.indexed) ...[
-                if (i > 0) const SizedBox(width: SovoSpace.s2),
+                if (i > 0) const SizedBox(width: SocoTokens.space2),
                 Expanded(
                   child: _NextStamp(
                     key: ValueKey('passport-next-$i'),
                     stamp: stamp,
                     color: i.isEven
                         ? context.sovo.secondary
-                        : context.sovo.success,
+                        : _greenText(context.sovo),
                   ),
                 ),
               ],
@@ -462,17 +494,23 @@ class _StampMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = fresh ? 112.0 : 96.0;
-    final label = SovoText.meta(context).copyWith(
-      color: color,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 1.2,
-      height: 1.1,
-    );
+    final label =
+        TextStyle(
+          fontSize: SocoTokens.caption,
+          fontWeight: FontWeight.w500,
+          height: 1.35,
+          color: context.sovo.text2,
+        ).copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+          height: 1.1,
+        );
     final body = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (fresh)
-          AppIcon(LucideIcons.plane, size: SovoSize.iconSm, color: color),
+          AppIcon(LucideIcons.plane, size: SocoTokens.iconSm, color: color),
         Text(
           stamp.place.toUpperCase(),
           maxLines: 1,
@@ -482,10 +520,16 @@ class _StampMark extends StatelessWidget {
         ),
         Text(
           stamp.shortDate,
-          style: SovoText.labelStyle(context).copyWith(
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+          style:
+              TextStyle(
+                fontSize: SocoTokens.label,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                color: context.sovo.text,
+              ).copyWith(
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
         ),
       ],
     );
@@ -497,14 +541,14 @@ class _StampMark extends StatelessWidget {
           key: ValueKey('passport-stamp-${stamp.key}'),
           width: shape == 1 ? size * 1.15 : size,
           height: shape == 0 ? size : size * .7,
-          padding: const EdgeInsets.symmetric(horizontal: SovoSpace.s2),
+          padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space2),
           alignment: Alignment.center,
           decoration: shape == 2
               ? null
               : BoxDecoration(
                   border: Border.all(color: color, width: fresh ? 4 : 3),
                   borderRadius: BorderRadius.circular(
-                    shape == 0 ? SovoRadius.full : SovoRadius.md,
+                    shape == 0 ? SocoTokens.radiusFull : SocoTokens.radiusMd,
                   ),
                 ),
           child: shape == 2
@@ -561,13 +605,16 @@ class _Slot extends StatelessWidget {
       painter: _DashedOval(context.sovo.line),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(SovoSpace.s3),
+          padding: const EdgeInsets.all(SocoTokens.space3),
           child: Text(
             label,
             key: const ValueKey('passport-stamp-slot'),
             textAlign: TextAlign.center,
-            style: SovoText.labelStyle(
-              context,
+            style: TextStyle(
+              fontSize: SocoTokens.label,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+              color: context.sovo.text,
             ).copyWith(color: context.sovo.text2),
           ),
         ),
@@ -587,12 +634,12 @@ class _NextStamp extends StatelessWidget {
     final initials = stamp.place.characters.take(2).toString().toUpperCase();
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: SovoSpace.s3,
-        vertical: SovoSpace.s2,
+        horizontal: SocoTokens.space3,
+        vertical: SocoTokens.space2,
       ),
       decoration: BoxDecoration(
         color: context.sovo.surface,
-        borderRadius: SovoRadius.card,
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
         border: Border.all(color: context.sovo.line),
       ),
       child: Row(
@@ -605,14 +652,17 @@ class _NextStamp extends StatelessWidget {
               child: Center(
                 child: Text(
                   initials,
-                  style: SovoText.meta(
-                    context,
-                  ).copyWith(color: color, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    color: context.sovo.text2,
+                  ).copyWith(color: color, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: SovoSpace.s2),
+          const SizedBox(width: SocoTokens.space2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -621,9 +671,22 @@ class _NextStamp extends StatelessWidget {
                   stamp.place,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SovoText.labelStyle(context),
+                  style: TextStyle(
+                    fontSize: SocoTokens.label,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                    color: context.sovo.text,
+                  ),
                 ),
-                Text(stamp.shortDate, style: SovoText.meta(context)),
+                Text(
+                  stamp.shortDate,
+                  style: TextStyle(
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    color: context.sovo.text2,
+                  ),
+                ),
               ],
             ),
           ),

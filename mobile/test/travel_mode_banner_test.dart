@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/features/profile/profile.dart';
+import 'package:soco/features/profile/presentation/active_trip.dart';
 
 String _day(int offset) => DateTime.now()
     .toUtc()
@@ -116,24 +116,32 @@ void main() {
     expect(active.day, isNull);
   });
 
-  testWidgets('Travel Mode banner is hidden without a trip in progress', (
+  testWidgets('Travel Mode opens the travel tools without a trip in progress', (
     tester,
   ) async {
     await _openApp(tester);
-    expect(find.byKey(const ValueKey('travel-mode')), findsNothing);
+    expect(find.byKey(const ValueKey('travel-mode-tools')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('travel-mode')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sovo Travel Hub'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _closeApp(tester);
   });
 
-  testWidgets('banner shows the trip and today, and opens the trip', (
+  testWidgets('Travel Mode shows the trip and today, and opens the trip', (
     tester,
   ) async {
     await _openApp(tester, trip: _trip());
     final banner = find.byKey(const ValueKey('travel-mode'));
     expect(banner, findsOneWidget);
-    expect(find.text('Travel Mode · Hạ Long'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('travel-mode-today'))).data,
+      find.descendant(of: banner, matching: find.text('Hạ Long')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('travel-mode-subtitle')))
+          .data,
       'Hôm nay · ngày 2/5',
     );
 
@@ -143,7 +151,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.byType(TextButton),
+        matching: find.text('Đóng'),
       ),
     );
     await tester.pumpAndSettle();

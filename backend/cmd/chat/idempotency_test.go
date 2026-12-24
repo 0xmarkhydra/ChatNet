@@ -149,17 +149,21 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := authx.Middleware("test", http.HandlerFunc(s.createMessage))
-	send := func(clientID, body string) (int, message) {
+	sendVia := func(h http.Handler, clientID, body string) (int, message) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/conversations/%d/messages", conversationID),
 			strings.NewReader(fmt.Sprintf(`{"clientId":%q,"text":%q}`, clientID, body)))
 		r.SetPathValue("id", fmt.Sprint(conversationID))
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+		h.ServeHTTP(w, r)
 		var m message
 		_ = json.Unmarshal(w.Body.Bytes(), &m)
 		return w.Code, m
+	}
+
+	send := func(clientID, body string) (int, message) {
+		return sendVia(handler, clientID, body)
 	}
 
 	// Subscribe as user B before user A sends: this verifies the real Redis fanout.
@@ -205,6 +209,60 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 	if status, _ := send(clientID, "different text"); status != http.StatusConflict {
 		t.Fatalf("client ID collision should be 409, got %d", status)
 	}
+
+	// The handlers publish synchronously. A unique marker on the same Redis
+	// channel bounds the observation without guessing how long to sleep.
+	expectNoPeerFanout := func(t *testing.T, marker string, messageID int64) {
+		t.Helper()
+		deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if err := rdb.Publish(deadline, userChannel(users[1]), marker).Err(); err != nil {
+			t.Fatalf("publish fixture marker: %v", err)
+		}
+		for {
+			select {
+			case event, ok := <-events:
+				if !ok || event == nil {
+					t.Fatal("peer fixture subscription closed")
+				}
+				if event.Payload == marker {
+					return
+				}
+				var update realtimeEvent
+				if json.Unmarshal([]byte(event.Payload), &update) == nil && update.Type == "message" &&
+					update.Message != nil && update.Message.ID == messageID {
+					t.Fatalf("unexpected repeat peer fanout for message %d", messageID)
+				}
+			case <-deadline.Done():
+				t.Fatal("peer did not receive the fixture marker")
+			}
+		}
+	}
+	expectNoPeerFanout(t, "retry-fanout-end-"+clientID, original.ID)
+
+	t.Run("publish failure leaves the message committed", func(t *testing.T) {
+		failedRedis := redis.NewClient(&redis.Options{Addr: redisAddr})
+		if err := failedRedis.Close(); err != nil {
+			t.Fatalf("close isolated publish client: %v", err)
+		}
+		failedPublisher := &server{db: db, redis: failedRedis, push: onesignalx.New("", "")}
+		failedHandler := authx.Middleware("test", http.HandlerFunc(failedPublisher.createMessage))
+		failedClientID := "publish-failure-" + clientID
+		const text = "persist despite publication failure"
+		status, created := sendVia(failedHandler, failedClientID, text)
+		if status != http.StatusCreated || created.ID <= 0 || created.ClientID != failedClientID {
+			t.Fatalf("create with closed Redis client: status=%d message=%+v", status, created)
+		}
+		var savedID int64
+		if err := db.QueryRow(ctx, "SELECT id FROM messages WHERE user_id=$1 AND client_id=$2",
+			users[0], failedClientID).Scan(&savedID); err != nil || savedID != created.ID {
+			t.Fatalf("message not persisted after publication failure: id=%d err=%v", savedID, err)
+		}
+		if status, receipt := send(failedClientID, text); status != http.StatusOK || receipt.ID != created.ID {
+			t.Fatalf("retry against healthy Redis must reuse receipt: status=%d message=%+v", status, receipt)
+		}
+		expectNoPeerFanout(t, "failed-publish-end-"+clientID, created.ID)
+	})
 
 	// Lost HTTP ACK can arrive after the original has been edited/recalled.
 	// The immutable request fingerprint must still identify the original POST.
@@ -330,7 +388,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatalf("changed Story reference must conflict: %d", code)
 		}
 		peerToken, err := authx.Sign("test", users[1], "peer", "Peer")
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		readHistory := func(actorToken string) message {
 			t.Helper()
 			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages", conversationID), nil)
@@ -343,7 +403,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 				t.Fatalf("history: %d %s", res.Code, res.Body.String())
 			}
 			for _, item := range history {
-				if item.ID == original.ID { return item }
+				if item.ID == original.ID {
+					return item
+				}
 			}
 			t.Fatal("Story reply missing from history")
 			return message{}
@@ -362,7 +424,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || receipt.ReplyToStoryID == nil || *receipt.ReplyToStoryID != peerStory {
 			t.Fatalf("replay after expiry must return original receipt: %d %+v", code, receipt)
 		}
-		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", peerStory); err != nil { t.Fatal(err) }
+		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", peerStory); err != nil {
+			t.Fatal(err)
+		}
 		if item := readHistory(peerToken); item.ReplyToStoryID == nil || *item.ReplyToStoryID != peerStory {
 			t.Fatal("deleted Story must not delete historical reply reference")
 		}
@@ -370,18 +434,28 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatalf("replay after Story deletion failed: %d %+v", code, receipt)
 		}
 		for _, pair := range [][2]int64{{users[0], users[1]}, {users[1], users[0]}} {
-			if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil { t.Fatal(err) }
+			if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil {
+				t.Fatal(err)
+			}
 			code, _ := sendStory(token, secondStory, fmt.Sprintf("blocked-%d-%s", pair[0], clientID))
-			if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil { t.Fatal(err) }
-			if code != http.StatusForbidden { t.Fatalf("blocked direct reply must fail: %d", code) }
+			if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil {
+				t.Fatal(err)
+			}
+			if code != http.StatusForbidden {
+				t.Fatalf("blocked direct reply must fail: %d", code)
+			}
 		}
 		recall := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/messages/%d", original.ID), nil)
 		recall.SetPathValue("id", fmt.Sprint(original.ID))
 		recall.Header.Set("Authorization", "Bearer "+token)
 		res := httptest.NewRecorder()
 		authx.Middleware("test", http.HandlerFunc(s.deleteMessage)).ServeHTTP(res, recall)
-		if res.Code != http.StatusOK { t.Fatalf("recall: %d %s", res.Code, res.Body.String()) }
-		if item := readHistory(peerToken); !item.Deleted || item.ReplyToStoryID != nil { t.Fatalf("recalled Story reference exposed: %+v", item) }
+		if res.Code != http.StatusOK {
+			t.Fatalf("recall: %d %s", res.Code, res.Body.String())
+		}
+		if item := readHistory(peerToken); !item.Deleted || item.ReplyToStoryID != nil {
+			t.Fatalf("recalled Story reference exposed: %+v", item)
+		}
 		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || !receipt.Deleted || receipt.ReplyToStoryID != nil {
 			t.Fatalf("recalled Story reply receipt: %d %+v", code, receipt)
 		}

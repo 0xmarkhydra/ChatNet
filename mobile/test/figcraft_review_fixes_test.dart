@@ -83,13 +83,11 @@ const _newKeys = [
   'chat.saveText',
   'chat.localError',
   'travel.tripsCount',
-  'travel.today',
-  'travel.todayPlan',
   'travel.passportTitle',
 ];
 
 void main() {
-  testWidgets('Travel Mode banner, saved notes and feed filters at 390', (
+  testWidgets('Travel destination, saved notes and feed filters at 390', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -105,16 +103,6 @@ void main() {
       'countriesCount': 14,
       'badges': ['first_checkin', 'ten_provinces'],
       'tripsCount': 4,
-      'currentTrip': {
-        'id': 'osaka',
-        'title': 'Osaka',
-        'startDate': DateTime.now().toUtc().toIso8601String().substring(0, 10),
-        'endDate': DateTime.now()
-            .toUtc()
-            .add(const Duration(days: 2))
-            .toIso8601String()
-            .substring(0, 10),
-      },
     };
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
@@ -124,25 +112,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(key('travel-mode'));
+    await tester.enterText(find.byType(TextFormField).last, 'Osaka');
+    await tap(find.byType(FilledButton).last);
     expect(find.textContaining('Osaka'), findsOneWidget);
-    await tap(key('travel-mode-tools'));
-    expect(find.text('Sovo Travel Hub'), findsOneWidget);
-    await tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextButton),
-      ),
-    );
-    await tap(key('saved-messages'));
-    await tester.enterText(find.byType(TextField).last, 'pass 123');
-    await tap(key('saved-add'));
-    expect(find.text('pass 123'), findsWidgets);
-    await tap(find.byType(CloseButton).last);
+    // The demo answers after a short delay without scheduling a frame.
+    Future<void> tapAndLoad(Finder item) async {
+      await tap(item);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await tapAndLoad(key('saved-messages'));
+    await tester.enterText(key('saved-note-field'), 'pass 123');
+    await tapAndLoad(key('saved-add'));
     expect(find.text('pass 123'), findsOneWidget);
-    await tap(key('saved-messages'));
-    await tap(find.byTooltip('Xóa ghi chú'));
-    await tap(find.byType(CloseButton).last);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
+    await tapAndLoad(key('saved-messages'));
+    expect(find.text('pass 123'), findsOneWidget);
+    await tapAndLoad(find.byTooltip('Xóa ghi chú'));
     expect(find.text('pass 123'), findsNothing);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
     await tap(key('nav-feed'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
@@ -161,8 +153,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(key('filter-feed.followingTab'));
     expect(key('feed-row-1'), findsOneWidget);
-    await tap(key('nav-profile'));
-    expect(find.text('18 / 34'), findsOneWidget);
+    await tapAndLoad(key('nav-profile'));
+    expect(find.text('18/34 · 53%'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
     await tap(key('passport-badges'));
@@ -232,7 +224,7 @@ void main() {
     },
   );
 
-  testWidgets('SOCCO-186 standalone Explore opens search inside the header', (
+  testWidgets('SOCCO-186 standalone Explore keeps the map-only header', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -246,28 +238,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('explore-search'));
-    expect(search.hitTestable(), findsOneWidget);
-    expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
-    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
-    await tester.tap(search);
-    await tester.pumpAndSettle();
-    final input = find.byKey(const ValueKey('explore-compact-search'));
-    expect(input, findsOneWidget);
-    expect(find.byKey(const ValueKey('explore-map')), findsNothing);
-    expect(
-      tester
-          .widget<EditableText>(
-            find.descendant(of: input, matching: find.byType(EditableText)),
-          )
-          .focusNode
-          .hasFocus,
-      isTrue,
-    );
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
-    expect(input, findsNothing);
-    expect(search.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-search')), findsNothing);
     expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
   });
 
@@ -302,9 +273,13 @@ void main() {
     expect(error, findsOneWidget);
     final reads = api.suggestionReads;
     api.failSuggestions = false;
-    await tester.tap(
-      find.descendant(of: error, matching: find.byType(OutlinedButton)),
+    final retry = find.descendant(
+      of: error,
+      matching: find.byType(OutlinedButton),
     );
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(api.suggestionReads, reads + 1);
     expect(error, findsNothing);

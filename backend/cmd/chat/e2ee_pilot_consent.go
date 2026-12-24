@@ -39,7 +39,7 @@ func (s *server) approveMLSPilot(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var typ string
 	if err = tx.QueryRow(r.Context(), `
-    SELECT type FROM conversations WHERE id=$1 FOR UPDATE
+    SELECT CASE WHEN saved_owner_id IS NOT NULL THEN 'saved' ELSE type END FROM conversations WHERE id=$1 FOR UPDATE
   `, conversationID).Scan(&typ); err != nil || typ != "direct" {
 		httpx.Error(w, http.StatusForbidden, "pilot consent requires direct conversation")
 		return
@@ -91,7 +91,7 @@ func (s *server) getMLSPilotConsents(w http.ResponseWriter, r *http.Request) {
 	}
 	var typ string
 	if err := s.db.QueryRow(r.Context(), `
-    SELECT c.type FROM conversations c
+    SELECT CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END FROM conversations c
     JOIN conversation_members cm ON cm.conversation_id=c.id
     WHERE c.id=$1 AND cm.user_id=$2
   `, conversationID, claims.UserID).Scan(&typ); err != nil || typ != "direct" {

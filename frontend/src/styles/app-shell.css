@@ -1,7 +1,4 @@
 /* Compact desktop navigation: a 76px fixed rail expands over (never shifts) page content. */
-.app-page-heading {
-  display: none;
-}
 
 @media (min-width: 761px) {
   .modern-shell.app-layout {
@@ -114,7 +111,6 @@
 }
 
 @media (max-width: 760px) {
-  .app-page-heading { display: none !important; }
   .modern-shell.app-layout > .chatnet-appbar .app-header-account {
     flex: 0 0 44px;
     width: 44px;

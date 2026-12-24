@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/widgets/sovo/sovo_burst.dart';
+import '../../../../core/widgets/sovo_burst.dart';
 
 /// A chat reaction the user has just added: the shared [SovoBurst].
 class ReactionBurst extends StatelessWidget {

@@ -69,7 +69,7 @@ class ComposerMentionSuggestions extends StatelessWidget {
                         '@',
                         style: TextStyle(
                           color: colors.onSecondaryContainer,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     )

@@ -80,10 +80,10 @@ void main() {
       final link = find.byKey(const ValueKey('post-location-name-link'));
       expect(link, findsOneWidget);
       expect(
-        find.descendant(of: link, matching: find.byType(AppIcon)),
+        find.descendant(of: link, matching: find.byIcon(LucideIcons.mapPin)),
         findsNothing,
       );
-      expect(find.byType(AppIcon), findsOneWidget);
+      expect(find.byIcon(LucideIcons.mapPin), findsOneWidget);
       expect(find.text(name), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

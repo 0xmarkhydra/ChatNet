@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:flutter/widgets.dart';
 
+import '../core/widgets/sky_scene.dart';
+
 /// Interactive back navigation, started at the left edge of an inline chat.
 /// The previous pane stays mounted, preserving its list and scroll position.
 class MobileSwipeBack extends StatefulWidget {
@@ -135,6 +137,8 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
           builder: (context, _) {
             final progress = hasConversation ? _progress.value : 0.0;
             return ClipRect(
+              // Both scenes continue behind the status bar.
+              clipper: SkySlotClipper(skyTopInset(context)),
               child: Stack(
                 fit: StackFit.expand,
                 children: [

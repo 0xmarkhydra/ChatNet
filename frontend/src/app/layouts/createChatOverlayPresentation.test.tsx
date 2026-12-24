@@ -24,7 +24,7 @@ it("preserves share props and refreshes the inbox before navigating from an invi
     switchTab: tab => { events.push("switch:" + tab); },
     setTab: tab => { events.push("set:" + tab); },
     selectConversation: id => { events.push("conversation:" + id); },
-    request: vi.fn(), notify: vi.fn(), uploadFiles: vi.fn(), onPostSent: vi.fn(),
+    request: vi.fn(), notify: vi.fn(), onPostSent: vi.fn(),
   });
   expect(overlays.groupCreator?.friends.map(friend => friend.id)).toEqual([1]);
   expect(overlays.groupCreator?.query).toBe("alice");

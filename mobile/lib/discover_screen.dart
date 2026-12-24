@@ -8,6 +8,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/app_icon.dart';
 import 'nearby_places.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -408,11 +411,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final sovo = context.sovo;
     final peopleMode = mode == _NearbyMode.people;
     final visiblePeople = _visiblePeople;
     final visiblePlaces = _visiblePlaces;
     return ColoredBox(
-      color: socoCanvas,
+      color: sovo.bg,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 30),
         children: [
@@ -430,16 +434,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           child: Text(
                             tr(context, 'explore.near'),
                             style: TextStyle(
-                              color: socoNavy,
+                              color: sovo.text,
                               fontSize: 24,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                         if (peopleMode) ...[
                           Text(
                             tr(context, 'explore.visibility'),
-                            style: TextStyle(fontSize: 12, color: socoMuted),
+                            style: TextStyle(fontSize: 12, color: sovo.text2),
                           ),
                           Switch(
                             key: const ValueKey('nearby-visibility-switch'),
@@ -458,7 +462,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         children: [
                           _ModeButton(
                             selected: peopleMode,
-                            icon: Icons.people_outline_rounded,
+                            icon: LucideIcons.users,
                             label: tr(context, 'explore.nearPeople'),
                             onTap: () {
                               if (mode == _NearbyMode.people) return;
@@ -472,7 +476,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           const SizedBox(width: 18),
                           _ModeButton(
                             selected: !peopleMode,
-                            icon: Icons.location_on_outlined,
+                            icon: LucideIcons.mapPin,
                             label: tr(context, 'explore.places'),
                             onTap: () {
                               if (mode == _NearbyMode.places) return;
@@ -486,7 +490,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         ],
                       ),
                     ),
-                    const Divider(height: 1),
+                    Divider(height: 1, color: sovo.line),
                     const SizedBox(height: 15),
                     LayoutBuilder(
                       builder: (context, constraints) {
@@ -523,15 +527,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                             longitude == null,
                                       ),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(color: socoLine),
+                            backgroundColor: sovo.surface,
+                            foregroundColor: sovo.text,
+                            side: BorderSide(color: sovo.line),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
                             ),
                           ),
                           icon: scanning
-                              ? const _ProgressIcon(color: socoBlue)
-                              : const Icon(Icons.refresh_rounded, size: 21),
+                              ? _ProgressIcon(color: context.sovo.accent)
+                              : const AppIcon(LucideIcons.refreshCw, size: 21),
                         );
                         return Row(
                           children: [
@@ -547,17 +552,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       const SizedBox(height: 15),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.shield_outlined,
-                            color: Color(0xFF748579),
+                          AppIcon(
+                            LucideIcons.shieldCheck,
+                            color: context.sovo.text2,
                             size: 17,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               tr(context, 'explore.privacy'),
                               style: TextStyle(
-                                color: Color(0xFF6C7E72),
+                                color: context.sovo.text2,
                                 fontSize: 13,
                               ),
                             ),
@@ -579,10 +584,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                               '{n}',
                               visiblePlaces.length.toString(),
                             ),
-                      style: const TextStyle(
-                        color: socoNavy,
+                      style: TextStyle(
+                        color: sovo.text,
                         fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -610,7 +615,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           )
         else if (!active && visible.isEmpty)
           EmptyState(
-            icon: Icons.people_outline_rounded,
+            icon: LucideIcons.users,
             title: tr(context, 'explore.findPeople'),
             description: tr(context, 'explore.visibleOnly'),
             action: FilledButton(
@@ -624,7 +629,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           )
         else if (visible.isEmpty)
           EmptyState(
-            icon: Icons.people_outline_rounded,
+            icon: LucideIcons.users,
             title: widget.query.trim().isEmpty
                 ? tr(context, 'explore.noPeople')
                 : tr(context, 'explore.noResult'),
@@ -651,7 +656,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   context,
                   'explore.radiusChanged',
                 ).replaceAll('{km}', scannedPeopleRadius.toString()),
-                style: const TextStyle(color: socoMuted, fontSize: 12),
+                style: TextStyle(color: context.sovo.text2, fontSize: 13),
               ),
             ),
           _resultPanel(
@@ -705,16 +710,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final entry in nearbyCategories.entries)
+              for (final id in nearbyCategories.keys)
                 Padding(
                   padding: const EdgeInsets.only(right: 7),
                   child: ChoiceChip(
-                    label: Text(entry.value),
-                    selected: category == entry.key,
+                    label: Text(tr(context, 'nearby.cat.$id')),
+                    selected: category == id,
                     onSelected: scanning
                         ? null
                         : (_) {
-                            setState(() => category = entry.key);
+                            setState(() => category = id);
                             if (placesLocated) _loadPlaces();
                           },
                   ),
@@ -725,12 +730,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         const SizedBox(height: 10),
         if (!placesLocated && !scanning)
           EmptyState(
-            icon: Icons.map_outlined,
+            icon: LucideIcons.map,
             title: tr(context, 'explore.findPlaces'),
             description: tr(context, 'explore.allow'),
             action: FilledButton.icon(
               onPressed: () => _loadPlaces(locate: true),
-              icon: const Icon(Icons.my_location_rounded),
+              icon: const AppIcon(LucideIcons.locateFixed),
               label: Text(tr(context, 'explore.current')),
             ),
           )
@@ -752,12 +757,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 segments: [
                   ButtonSegment(
                     value: false,
-                    icon: Icon(Icons.list_rounded),
+                    icon: AppIcon(LucideIcons.list),
                     tooltip: tr(context, 'explore.list'),
                   ),
                   ButtonSegment(
                     value: true,
-                    icon: Icon(Icons.map_outlined),
+                    icon: AppIcon(LucideIcons.map),
                     tooltip: tr(context, 'explore.map'),
                   ),
                 ],
@@ -834,7 +839,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(8),
                         child: Material(
-                          color: Colors.white,
+                          color: context.sovo.surface,
                           elevation: 2,
                           borderRadius: BorderRadius.circular(11),
                           child: Column(
@@ -845,7 +850,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 tooltip: tr(context, 'explore.home'),
                                 onPressed: () =>
                                     _centerMap(LatLng(latitude!, longitude!)),
-                                icon: const Icon(Icons.my_location_rounded),
+                                icon: const AppIcon(LucideIcons.locateFixed),
                               ),
                               IconButton(
                                 key: const ValueKey('nearby-map-zoom-in'),
@@ -856,7 +861,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                       .clamp(3, 19)
                                       .toDouble(),
                                 ),
-                                icon: const Icon(Icons.add_rounded),
+                                icon: const AppIcon(LucideIcons.plus),
                               ),
                               IconButton(
                                 key: const ValueKey('nearby-map-zoom-out'),
@@ -867,7 +872,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                       .clamp(3, 19)
                                       .toDouble(),
                                 ),
-                                icon: const Icon(Icons.remove_rounded),
+                                icon: const AppIcon(LucideIcons.minus),
                               ),
                             ],
                           ),
@@ -882,7 +887,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           padding: EdgeInsets.all(3),
                           child: Text(
                             '© OpenStreetMap',
-                            style: TextStyle(fontSize: 10),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF0F172A),
+                            ),
                           ),
                         ),
                       ),
@@ -895,7 +903,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ],
           if (!scanning && error.isEmpty && visible.isEmpty)
             EmptyState(
-              icon: Icons.search_off_rounded,
+              icon: LucideIcons.searchX,
               title: tr(context, 'explore.noPlaces'),
               description: tr(context, 'explore.adjust'),
             )
@@ -921,8 +929,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       );
                     },
                     leading: CircleAvatar(
-                      backgroundColor: socoSoftBlue,
-                      foregroundColor: socoBlue,
+                      backgroundColor: context.sovo.primarySoft,
+                      foregroundColor: context.sovo.accent,
                       child: Text('${index + 1}'),
                     ),
                     title: Text(
@@ -930,7 +938,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
-                      '${nearbyCategories[visible[index]['category']] ?? visible[index]['kind']}'
+                      '${nearbyCategories.containsKey(visible[index]['category']) ? tr(context, 'nearby.cat.${visible[index]['category']}') : visible[index]['kind']}'
                       ' · ${_distanceLabel(context, (visible[index]['distanceKm'] as num?)?.toDouble())}'
                       '${_placeDetails(visible[index])}',
                       maxLines: 3,
@@ -938,7 +946,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     trailing: IconButton(
                       tooltip: tr(context, 'explore.route'),
                       onPressed: () => _directions(visible[index]),
-                      icon: const Icon(Icons.navigation_outlined),
+                      icon: const AppIcon(LucideIcons.navigation),
                     ),
                   ),
               ],
@@ -950,10 +958,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Widget _resultPanel({required List<Widget> children}) {
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(16),
+        color: context.sovo.surface,
+        border: Border.all(color: context.sovo.line),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -968,12 +977,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       padding: const EdgeInsets.only(top: 10),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, color: Color(0xFFBE123C)),
+          AppIcon(
+            LucideIcons.circleAlert,
+            color: Theme.of(context).colorScheme.error,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               error,
-              style: const TextStyle(color: Color(0xFFBE123C)),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
@@ -997,6 +1009,8 @@ class _ModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeColor = context.sovo.accent;
+    final inactiveColor = context.sovo.text2;
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -1005,23 +1019,23 @@ class _ModeButton extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: selected ? socoBlue : Colors.transparent,
+              color: selected ? activeColor : Colors.transparent,
               width: 2,
             ),
           ),
         ),
         child: Row(
           children: [
-            Icon(
+            AppIcon(
               icon,
               size: 19,
-              color: selected ? socoBlue : const Color(0xFF7D8BA4),
+              color: selected ? activeColor : inactiveColor,
             ),
             const SizedBox(width: 7),
             Text(
               label,
               style: TextStyle(
-                color: selected ? socoBlue : const Color(0xFF7D8BA4),
+                color: selected ? activeColor : inactiveColor,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -1048,20 +1062,29 @@ class _RadiusDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('nearby-radius'),
-      width: 80,
+      width: 84,
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
+        color: context.sovo.surface,
+        border: Border.all(color: context.sovo.line),
         borderRadius: BorderRadius.circular(14),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<double>(
           value: value,
           isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
-          style: const TextStyle(color: Color(0xFF37517D), fontSize: 14),
+          dropdownColor: context.sovo.surface,
+          icon: AppIcon(
+            LucideIcons.chevronDown,
+            size: 19,
+            color: context.sovo.text2,
+          ),
+          style: TextStyle(
+            color: context.sovo.text,
+            fontFamily: 'Be Vietnam Pro',
+            fontSize: 14,
+          ),
           items: [
             for (final item in values)
               DropdownMenuItem(
@@ -1148,7 +1171,7 @@ class _PlaceMarker extends StatelessWidget {
             '$index',
             style: const TextStyle(
               color: Colors.white,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),

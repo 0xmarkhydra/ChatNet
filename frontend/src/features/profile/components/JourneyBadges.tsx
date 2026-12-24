@@ -1,43 +1,71 @@
-import { useState } from 'react'
-import { useUiTranslation, formatUiNumber, useUiLocale } from '@/shared/i18n/locale'
+import { useState, type ReactNode } from 'react'
+import { useUiTranslation, formatUiNumber, useUiLocale, type UiCopyKey } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { badgeStyles } from './ProfileTravelCollection'
 import JourneyBadgeArt from './JourneyBadgeArt'
+import TravelBadgeArt from './TravelBadgeArt'
 import { travelBadgeProgress } from '../utils/travelBadgeProgress'
+import { travelBadgeCodes, travelBadges, travelLevelNames, type TravelBadge, type TravelBadgeCode } from '../utils/travelBadgeLevels'
 import type { TravelPassport } from '../api/travelPassport'
+
+type Item = {
+  code: string; label: UiCopyKey; done: boolean; status: UiCopyKey
+  step: { current: number; total: number } | null; art: (className: string) => ReactNode
+  leveled?: { code: TravelBadgeCode; badge?: TravelBadge }
+}
 
 const categories = [
   { label: 'profile.placesExplore', codes: ['first_checkin', 'ten_provinces', 'all_vietnam', 'three_countries'] },
   { label: 'profile.travelTrips', codes: ['five_shared_trips'] },
 ] as const
+const options = ['profile.travelFilterAll', 'profile.travelUnlocked', 'profile.travelLocked'] as const
 
 export default function JourneyBadges({ data, onAction }: { data: TravelPassport; onAction: (code: string) => void }) {
   const t = useUiTranslation(), locale = useUiLocale()
+  const [filter, setFilter] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
-  const all = Array.from(badgeStyles)
-  const earned = new Set(data.badges ?? [])
-  const count = all.filter(([code]) => earned.has(code)).length
   const number = (n: number) => formatUiNumber(n, locale)
-  const detail = selected ? badgeStyles.get(selected) : undefined
-  const progress = selected ? travelBadgeProgress(selected, data) : null
-  const near = all.flatMap(([code, style]) => {
-    const step = earned.has(code) ? null : travelBadgeProgress(code, data)
-    return step && step.current > 0 ? [{ code, ...style, ...step }] : []
-  }).sort((a, b) => b.current / b.total - a.current / a.total).slice(0, 3)
   const title = <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelBadges')}</h2>
   if (data.badges == null) return <>{title}<p className="rounded-ui-lg bg-card p-4 text-ui-label text-muted-foreground">{t('profile.badgesUnavailable')}</p></>
+  const earned = new Set(data.badges)
+  const levels = new Map(travelBadges(data).map((badge) => [badge.code, badge]))
+  const leveled = data.badgeLevels ? travelBadgeCodes.map((code): Item => {
+    const badge = levels.get(code), level = badge?.level ?? 0, goal = badge?.goals[level]
+    return {
+      code, label: `profile.badge_${code}`, done: level > 0, status: level ? travelLevelNames[level - 1] : 'profile.travelLocked',
+      step: badge && goal ? { current: badge.value, total: goal } : null,
+      art: (className) => <TravelBadgeArt code={code} level={level} className={className}/>, leveled: { code, badge },
+    }
+  }) : []
+  const originals = Array.from(badgeStyles, ([code, { Icon, label, shape, tint }]): Item => {
+    const done = earned.has(code), step = done ? null : travelBadgeProgress(code, data)
+    return {
+      code, label, done, status: done ? 'profile.travelUnlocked' : 'profile.travelLocked', step,
+      art: (className) => <JourneyBadgeArt Icon={Icon} shape={shape} tint={tint} earned={done || !!step && step.current > 0} className={className}/>,
+    }
+  })
+  const all = [...leveled, ...originals]
+  const detail = all.find((item) => item.code === selected)
+  const near = originals.flatMap(({ step, ...item }) => step && step.current > 0 ? [{ ...item, ...step }] : [])
+    .sort((a, b) => b.current / b.total - a.current / a.total).slice(0, 3)
+  const sections = [
+    { label: null, items: leveled },
+    ...categories.map(({ label, codes }) => ({ label, items: originals.filter((item) => (codes as readonly string[]).includes(item.code)) })),
+  ].map((section) => ({ ...section, items: section.items.filter((item) => !filter || item.done === (filter === 1)) }))
+    .filter((section) => section.items.length)
   return <section className="@container grid min-w-0 gap-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       {title}
-      <span className="text-ui-label tabular-nums text-muted-foreground">{t('profile.dashBadgeUnlocked', { earned: number(count), total: number(all.length) })}</span>
+      <span className="text-ui-label tabular-nums text-muted-foreground">{t('profile.dashBadgeUnlocked', { earned: number(all.filter((item) => item.done).length), total: number(all.length) })}</span>
     </header>
-    {near.length > 0 && <section className="grid gap-3">
+    <div className="flex flex-wrap gap-2">{options.map((key, i) => <Button key={key} className={filter === i ? 'rounded-full text-primary' : 'rounded-full'} variant={filter === i ? 'secondary' : 'outline'} aria-pressed={filter === i} onClick={() => setFilter(i)}>{t(key)}</Button>)}</div>
+    {filter !== 1 && near.length > 0 && <section className="grid gap-3">
       <h3 className="m-0 text-ui-section font-bold">{t('profile.badgesAlmost')}</h3>
       <ul className="m-0 grid list-none gap-3 p-0 @xl:grid-cols-2 @3xl:grid-cols-3">
-        {near.map(({ code, Icon, shape, tint, label, current, total }) => <li key={code} className="flex min-w-0 items-center gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
+        {near.map(({ code, art, label, current, total }) => <li key={code} className="flex min-w-0 items-center gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
           <button type="button" aria-label={t(label)} onClick={() => setSelected(code)} className="shrink-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary">
-            <JourneyBadgeArt Icon={Icon} shape={shape} tint={tint} earned className="w-14" />
+            {art('w-14')}
           </button>
           <div className="grid min-w-0 flex-1 justify-items-start gap-1.5">
             <strong className="text-ui-body wrap-anywhere">{t(label)}</strong>
@@ -48,27 +76,43 @@ export default function JourneyBadges({ data, onAction }: { data: TravelPassport
         </li>)}
       </ul>
     </section>}
-    {categories.map(category => <section key={category.label} className="grid gap-3">
-      <h3 className="m-0 text-ui-section font-bold">{t(category.label)}</h3>
+    {sections.map(({ label: heading, items }) => <section key={heading ?? 'levels'} className="grid gap-3">
+      {heading && <h3 className="m-0 text-ui-section font-bold">{t(heading)}</h3>}
       <ul className="m-0 grid list-none grid-cols-2 gap-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-5 @xl:grid-cols-4 @3xl:grid-cols-6">
-        {category.codes.map(code => {
-          const { Icon, label, shape, tint } = badgeStyles.get(code)!
-          const done = earned.has(code), step = travelBadgeProgress(code, data)
-          const started = done || !!step && step.current > 0
-          return <li key={code} className="grid min-w-0">
-            <button type="button" onClick={() => setSelected(code)} className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-1 text-center text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
-              <JourneyBadgeArt Icon={Icon} shape={shape} tint={tint} earned={started} className="w-20" />
-              <strong className="text-ui-label wrap-anywhere">{t(label)}</strong>
-              <span className="text-ui-caption tabular-nums text-muted-foreground">
-                {done ? t('profile.travelUnlocked') : step ? number(step.current) + ' / ' + number(step.total) : t('profile.travelLocked')}
-              </span>
-            </button>
-          </li>
-        })}
+        {items.map(({ code, label, status, step, art, done }) => <li key={code} className="grid min-w-0">
+          <button type="button" onClick={() => setSelected(code)} className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-1 text-center text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+            {art('w-20')}
+            <strong className="text-ui-label wrap-anywhere">{t(label)}</strong>
+            {(done || !step) && <span className="text-ui-caption text-muted-foreground">{t(status)}</span>}
+            {step && <span className="text-ui-caption tabular-nums text-muted-foreground">{number(step.current)} / {number(step.total)}</span>}
+          </button>
+        </li>)}
       </ul>
     </section>)}
+    {!sections.length && <p className="text-center text-muted-foreground">{t('profile.travelNoResults')}</p>}
     <Dialog open={Boolean(detail)} onOpenChange={v=>{if(!v)setSelected(null)}}>
-      {detail && selected && <DialogContent aria-describedby={undefined}><DialogTitle>{t(detail.label)}</DialogTitle><div className="grid justify-items-center gap-4"><JourneyBadgeArt Icon={detail.Icon} shape={detail.shape} tint={detail.tint} earned={earned.has(selected) || !!progress && progress.current > 0} className="w-44"/><strong>{t(earned.has(selected)?'profile.travelUnlocked':'profile.travelLocked')}</strong>{progress&&<><progress aria-label={t(detail.label)} value={progress.current} max={progress.total} className="h-2 w-full accent-primary"/><span>{number(progress.current)} / {number(progress.total)}</span></>}</div></DialogContent>}
+      {detail && <DialogContent aria-describedby={undefined} className="max-h-[92dvh] overflow-y-auto"><DialogTitle>{t(detail.label)}</DialogTitle><div className="grid justify-items-center gap-4">
+        {detail.art('w-44')}
+        <strong>{t(detail.status)}</strong>
+        {detail.step&&<><progress aria-label={t(detail.label)} value={detail.step.current} max={detail.step.total} className="h-2 w-full accent-primary"/><span className="tabular-nums">{number(detail.step.current)} / {number(detail.step.total)}</span></>}
+        {detail.leveled?.badge?.level === 5 && <span className="text-ui-label text-success">{t('profile.badgeMaxLevel')}</span>}
+        {detail.leveled && <LevelGuide {...detail.leveled}/>}
+      </div></DialogContent>}
     </Dialog>
   </section>
+}
+
+function LevelGuide({ code, badge }: { code: TravelBadgeCode; badge?: TravelBadge }) {
+  const t = useUiTranslation(), locale = useUiLocale()
+  return <div className="grid w-full min-w-0 gap-3 text-ui-label">
+    <div className="grid gap-1"><strong>{t('profile.badgeCondition')}</strong><p className="m-0 wrap-anywhere">{t(`profile.badgeRule_${code}`)}</p></div>
+    {badge && <ol className="m-0 grid list-none grid-cols-5 gap-1 p-0">
+      {badge.goals.map((goal, index) => <li key={goal} className="grid min-w-0 content-start justify-items-center gap-1 text-center text-ui-caption">
+        <TravelBadgeArt code={code} level={index + 1} className={badge.level > index ? 'w-full max-w-16' : 'w-full max-w-16 opacity-45 grayscale'}/>
+        <strong className="tabular-nums">{formatUiNumber(goal, locale)}</strong>
+        <span className="wrap-anywhere text-muted-foreground">{t(travelLevelNames[index])}</span>
+      </li>)}
+    </ol>}
+    <p className="m-0 text-ui-caption text-muted-foreground">{t('profile.badgeEvidence')}</p>
+  </div>
 }

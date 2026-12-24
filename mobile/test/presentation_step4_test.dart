@@ -193,7 +193,7 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('header-contacts')));
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     final discovery = find.byKey(const ValueKey('contacts-tab-4'));
     await tester.ensureVisible(discovery);
@@ -236,7 +236,6 @@ void main() {
           home: Scaffold(
             bottomNavigationBar: StatefulBuilder(
               builder: (context, rebuild) => SocoBottomNavigationBar(
-                compact: true,
                 selected: selected,
                 unreadTotal: 120,
                 onSelected: (tab) => rebuild(() => selected = tab),
@@ -248,7 +247,7 @@ void main() {
       final indicator = find.byKey(const ValueKey('nav-selection-indicator'));
       expect(indicator, findsOneWidget);
       expect(find.text('99+'), findsOneWidget);
-      expect(find.byKey(const ValueKey('nav-contacts')), findsNothing);
+      expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
       final start = tester.getCenter(indicator).dx;
 
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
@@ -269,8 +268,7 @@ void main() {
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
       final pill = tester.getRect(indicator);
       expect(pill.center.dx, closeTo(feed.center.dx, .5));
-      expect(pill.width, closeTo(feed.width, .5));
-      expect(pill.height, closeTo(54, .5));
+      expect(pill.size, const Size(48, 48));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

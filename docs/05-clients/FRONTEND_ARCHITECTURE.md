@@ -1,11 +1,11 @@
 ---
 document_id: WEB-ARC-001
 title: ChatNet Frontend Architecture
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Web Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -101,6 +101,11 @@ The frontend package exposes:
 
 See [Test strategy](../07-quality/TEST_STRATEGY.md) and [CI gates](../07-quality/CI_QUALITY_GATES.md).
 
+### Current feature boundaries
+
+The [authenticated shell](../../frontend/src/app/AuthedApp.tsx) delegates session/runtime and feature presentation. Chat's [outbox reconciliation](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.ts) consumes server receipts; the [realtime hook](../../frontend/src/app/hooks/useAppRealtime.ts) supplies connection and resynchronization behavior. Profile owns the [Travel Passport client](../../frontend/src/features/profile/api/travelPassport.ts), while the backend contract remains authoritative.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

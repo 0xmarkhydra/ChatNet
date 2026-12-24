@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +29,8 @@ void main() {
     expect(message(201).hitTestable(), findsNothing);
 
     await tester.tap(quote);
+    // The bubble also listens for a double tap, so a single tap waits for it.
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
 
     expect(message(201).hitTestable(), findsOneWidget);

@@ -164,7 +164,7 @@ void main() {
         final empty = find.text(
           compact
               ? 'No connection suggestions yet. Try scanning in Nearby.'
-              : 'Chưa có gợi ý kết nối',
+              : 'No suggestions yet',
         );
         expect(api.suggestionReads, 1);
         expect(error, findsOneWidget);
@@ -172,6 +172,7 @@ void main() {
         expect(find.textContaining(_SuggestionsRetryApi.marker), findsNothing);
         final retry = find.widgetWithText(OutlinedButton, 'Try again');
         await tester.ensureVisible(retry);
+        await tester.pumpAndSettle();
         await tester.tap(retry);
         await tester.tap(retry);
         final readsWhilePending = api.suggestionReads;

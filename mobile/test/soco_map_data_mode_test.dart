@@ -90,10 +90,13 @@ void main() {
         if (demo) {
           expect(sample, findsOneWidget);
           expect(sampleFilter, findsOneWidget);
-          final chip = tester.widget<ChoiceChip>(sampleFilter);
           if (dark) {
-            expect(chip.backgroundColor, SocoDarkColors.surface);
-            expect(chip.selectedColor, SocoDarkColors.primary);
+            final chips = ChipTheme.of(tester.element(sampleFilter));
+            expect(chips.color?.resolve({}), SocoDarkColors.surface);
+            expect(
+              chips.color?.resolve({WidgetState.selected}),
+              SocoDarkColors.primary,
+            );
             final locate = tester.widget<IconButton>(
               find.descendant(
                 of: find.byKey(const ValueKey('map-locate')),

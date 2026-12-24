@@ -14,13 +14,15 @@ const maxStoryReferenceIDs = 50
 
 // Bound both the SQL work and the number of signed attachments per request.
 func parseStoryReferenceIDs(raw string) ([]int64, bool) {
-	parts := strings.Split(raw, ",")
-	if len(parts) > maxStoryReferenceIDs {
+	count := strings.Count(raw, ",") + 1
+	if count > maxStoryReferenceIDs {
 		return nil, false
 	}
-	ids := make([]int64, 0, len(parts))
-	seen := make(map[int64]bool, len(parts))
-	for _, part := range parts {
+	ids := make([]int64, 0, count)
+	seen := make(map[int64]bool, count)
+	for i := 0; i < count; i++ {
+		part, rest, _ := strings.Cut(raw, ",")
+		raw = rest
 		id, err := strconv.ParseInt(part, 10, 64)
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != part {
 			return nil, false
@@ -53,7 +55,7 @@ func (s *server) listStoryReferences(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE s.id=ANY($1::bigint[]) AND s.expires_at>NOW() AND `+storyNotBlockedSQL+`
+		WHERE s.id=ANY($1::bigint[]) AND s.expires_at>NOW() AND `+storyViewerAllowedSQL+`
 		ORDER BY s.id`, ids, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story references")
@@ -71,7 +73,7 @@ func (s *server) listStoryReferences(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)

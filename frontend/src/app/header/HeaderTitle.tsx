@@ -72,6 +72,6 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     (p.tab === "chat" && p.desktopSection === "groups" && p.groupWorkspaceMode !== "list") ||
     (p.tab === "profile" && (p.profileEditing || p.profileSettings));
   return (
-    <HeaderHeading title={heading} subtitle={showSubtitle ? (p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]) : undefined} />
+    <HeaderHeading title={heading} className="hidden" subtitle={showSubtitle ? (p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]) : undefined} />
   );
 }

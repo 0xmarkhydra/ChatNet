@@ -28,6 +28,49 @@ func TestCommentPageInvalidParameters(t *testing.T) {
 	}
 }
 
+func TestCommentPageFinalize(t *testing.T) {
+	stamp := time.UnixMicro(1234567).UTC()
+	threadReplies := 3
+	items := []comment{
+		{ID: 21, CreatedAt: stamp, Content: "first"},
+		{ID: 18, CreatedAt: stamp, Content: "boundary", Likes: 5, ThreadReplyCount: &threadReplies},
+		{ID: 11, CreatedAt: stamp, Content: "lookahead"},
+	}
+	focused := comment{ID: 99, Content: "focused"}
+	for _, tt := range []struct {
+		name       string
+		items      []comment
+		root       int64
+		engagement bool
+		wantCount  int
+		wantCursor string
+	}{
+		{name: "empty", items: items[:0]},
+		{name: "short", items: items[:1], wantCount: 1},
+		{name: "exact limit", items: items[:2], wantCount: 2},
+		{name: "root with timestamp tie", items: items, wantCount: 2, wantCursor: "1234567.18"},
+		{name: "reply", items: items, root: 40, wantCount: 2, wantCursor: "18"},
+		{name: "engagement", items: items, engagement: true, wantCount: 2, wantCursor: "8.1234567.18"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			page := commentPage{Items: tt.items, TotalCount: 10, RootCount: 4, Focused: &focused}
+			finishCommentPage(&page, 2, tt.root, tt.engagement)
+			if page.Items == nil || len(page.Items) != tt.wantCount || page.HasMore != (tt.wantCursor != "") || page.NextCursor != tt.wantCursor {
+				t.Fatalf("items=%d, hasMore=%t, cursor=%q; want non-nil items=%d, hasMore=%t, cursor=%q",
+					len(page.Items), page.HasMore, page.NextCursor, tt.wantCount, tt.wantCursor != "", tt.wantCursor)
+			}
+			for i, item := range page.Items {
+				if item.ID != items[i].ID || item.Content != items[i].Content {
+					t.Errorf("item %d = (ID %d, %q), want (ID %d, %q)", i, item.ID, item.Content, items[i].ID, items[i].Content)
+				}
+			}
+			if page.TotalCount != 10 || page.RootCount != 4 || page.Focused != &focused || page.Focused.ID != 99 {
+				t.Errorf("counts or focus changed: total=%d, roots=%d, focus=%+v", page.TotalCount, page.RootCount, page.Focused)
+			}
+		})
+	}
+}
+
 func TestCommentPagesIntegration(t *testing.T) {
 	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if uri == "" {

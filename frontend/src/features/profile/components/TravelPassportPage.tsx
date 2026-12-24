@@ -14,6 +14,7 @@ import {
   Bookmark,
 } from 'lucide-react'
 import JourneyBadges from './JourneyBadges'
+import { earnedTravelBadges } from '../utils/travelBadgeLevels'
 import JourneyHighlights, { journeyEvents } from './JourneyHighlights'
 import { FootprintPlaces, groupFootprints } from './JourneyOverview'
 import JourneyDashboard from './JourneyDashboard'
@@ -170,7 +171,7 @@ function TravelPassportBody({
     trips: query.trim() || tripPages.busy || tripPages.error || tripPages.cursor ? undefined : tripPages.trips.length,
     memories: allMedia ? mediaCount : undefined,
     timeline: complete(notes) ? notes.items.length : undefined,
-    badges: data?.badges?.filter(code => badgeStyles.has(code)).length,
+    badges: data?.badges ? data.badges.filter(code => badgeStyles.has(code)).length + earnedTravelBadges(data).length : undefined,
   }
   // Albums live under Memories; the old ?tab=collections links keep working.
   const section = tab === 'collections' ? 'memories' : tab
@@ -215,11 +216,11 @@ function TravelPassportBody({
         }
       />
       <div ref={pane} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-        <div className="mx-auto grid w-full max-w-[1420px] @container grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
-          <div className="grid min-w-0 items-start gap-3 @min-[960px]:grid-cols-[250px_minmax(0,1fr)] @min-[960px]:gap-4">
+        <div className="mx-auto grid w-full max-w-355 @container grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
+          <div className="grid min-w-0 items-start gap-3 @journey-desktop:grid-cols-[250px_minmax(0,1fr)] @journey-desktop:gap-4">
           <nav
             aria-label={t('profile.travelJourney')}
-            className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-xl border border-solid border-border-subtle bg-card p-1.5 [scrollbar-width:none] @min-[960px]:hidden"
+            className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-xl border border-solid border-border-subtle bg-card p-1.5 [scrollbar-width:none] @journey-desktop:hidden"
           >
             {tabs
               .filter((v) => v.id !== 'passport' && v.id !== 'collections')
@@ -239,9 +240,9 @@ function TravelPassportBody({
                 </Button>
               ))}
           </nav>
-          <div className="relative hidden w-[250px] @min-[960px]:sticky @min-[960px]:top-3 @min-[960px]:z-20 @min-[960px]:block">
+          <div className="relative hidden w-sidebar-expanded @journey-desktop:sticky @journey-desktop:top-3 @journey-desktop:z-20 @journey-desktop:block">
             <ExpandableSidebar collapsible={false} label={t('profile.travelJourney')} navLabel={t('profile.travelJourney')}
-              className="relative! inset-auto! z-20! [&_.app-sidebar-link:not(.is-active)]:text-foreground before:rounded-ui-lg before:border before:border-border-subtle"
+              className="relative inset-auto z-20 [&_.app-sidebar-link:not(.is-active)]:text-foreground before:rounded-ui-lg before:border before:border-border-subtle"
               header={<div className="mb-3 flex min-w-0 items-center gap-3 border-0 border-b border-solid border-border-subtle px-2 pb-4"><UserAvatar name={displayName} username={username} size="lg" storyStatus="none"/><div className="min-w-0"><strong dir="auto" className="block truncate text-ui-section" title={displayName}>{displayName}</strong><span className="block truncate text-ui-caption text-muted-foreground">@{username}</span></div></div>}
               countClassName="left-auto right-3 top-1/2 -translate-y-1/2 bg-muted text-muted-foreground"
               items={tabs.filter(v => v.id !== 'passport' && v.id !== 'collections').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, count: counts[id], active: section === id && !query.trim(), action: () => go(id)}))} />

@@ -118,6 +118,7 @@ void main() {
               name: name,
               time: time,
               visibility: null,
+              stacked: true,
               onAuthorTap: () => authorClicks++,
               onTimeTap: () => timeClicks++,
             ),
@@ -161,13 +162,14 @@ void main() {
       matching: find.byType(FeedPostAuthorLine),
     );
     final authorLine = tester.widget<FeedPostAuthorLine>(row);
+    expect(authorLine.stacked, isFalse);
     expect(tester.getSize(avatar).width, greaterThanOrEqualTo(44));
     expect(tester.getSize(options).width, greaterThanOrEqualTo(44));
     expect(
       tester.getSize(
         find.descendant(of: avatar, matching: find.byType(UserAvatar)),
       ),
-      const Size.square(38),
+      const Size.square(40),
     );
     final timestamp = find.descendant(
       of: row,

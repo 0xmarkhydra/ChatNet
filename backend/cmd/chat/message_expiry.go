@@ -1,0 +1,244 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"sort"
+	"time"
+
+	"chatnet/internal/mediax"
+	"github.com/jackc/pgx/v5"
+)
+
+func validMessageExpiry(seconds int) bool {
+	return seconds == 0 || seconds == 3600 || seconds == 86400 || seconds == 604800
+}
+func withExpiryFingerprint(base string, seconds int) string {
+	if seconds == 0 {
+		return base
+	}
+	digest := sha256.Sum256([]byte(fmt.Sprintf("expires:%d:%s", seconds, base)))
+	return hex.EncodeToString(digest[:])
+}
+
+func lockExpiryMedia(ctx context.Context, tx pgx.Tx, ref string) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('chatnet:expiry-media:' || $1::text,0))", ref)
+	return err
+}
+
+var errExpiredMedia = errors.New("expired attachment cannot be reused")
+
+func checkExpiryMedia(ctx context.Context, tx pgx.Tx, attachments []mediax.Attachment) error {
+	refs := make([]string, 0, len(attachments))
+	for _, a := range attachments {
+		refs = append(refs, a.StorageRef)
+	}
+	sort.Strings(refs)
+	for _, ref := range refs {
+		if err := lockExpiryMedia(ctx, tx, ref); err != nil {
+			return err
+		}
+		var unavailable bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM expired_message_media WHERE storage_ref=$1 AND state IN ('pending','deleted'))", ref).Scan(&unavailable); err != nil {
+			return err
+		}
+		if unavailable {
+			return errExpiredMedia
+		}
+	}
+	return nil
+}
+
+func enqueueExpiredMedia(ctx context.Context, tx pgx.Tx, id, owner int64) error {
+	_, err := tx.Exec(ctx, `INSERT INTO expired_message_media(storage_ref,owner_id)
+ SELECT DISTINCT storage_ref,$2::bigint FROM message_attachments WHERE message_id=$1 ORDER BY storage_ref
+ ON CONFLICT(storage_ref) DO UPDATE SET state='pending',owner_id=EXCLUDED.owner_id
+ WHERE expired_message_media.state='shared'`, id, owner)
+	return err
+}
+
+// Logical expiry is enforced by active_chat_messages before this worker runs.
+// Keep only the immutable retry/ordering metadata, never the message body.
+func (s *server) purgeOneExpiredMessage(ctx context.Context) (bool, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var id, owner int64
+	err = tx.QueryRow(ctx, `SELECT id,user_id FROM messages WHERE expires_at<=statement_timestamp() AND expiry_purged_at IS NULL ORDER BY expires_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err = enqueueExpiredMedia(ctx, tx, id, owner); err != nil {
+		return false, err
+	}
+	for _, q := range []string{"DELETE FROM message_pins WHERE message_id=$1", "DELETE FROM message_attachments WHERE message_id=$1", "DELETE FROM message_translations WHERE message_id=$1", "DELETE FROM message_reactions WHERE message_id=$1", "DELETE FROM message_structured_data WHERE message_id=$1"} {
+		if _, err = tx.Exec(ctx, q, id); err != nil {
+			return false, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE messages SET text='',deleted_at=COALESCE(deleted_at,NOW()),edited_at=NULL,reply_to_message_id=NULL,reply_to_story_id=NULL,saved_source_id=NULL,expiry_purged_at=NOW() WHERE id=$1`, id); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// The durable notification marker survives a worker restart between scrub and
+// publish. A duplicate expiry event is safe; offline clients also filter expiresAt.
+func (s *server) notifyOneExpiredMessage(ctx context.Context) (bool, error) {
+	if s.redis == nil {
+		return false, errors.New("realtime unavailable")
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var id, room, owner int64
+	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id FROM messages WHERE expiry_purged_at IS NOT NULL AND expiry_notified_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &room, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	recipients, err := s.visibleRecipients(ctx, owner, s.memberIDs(ctx, room))
+	if err != nil {
+		return false, err
+	}
+	channel, ok := s.channelForMessage(ctx, id)
+	if !ok {
+		return false, errors.New("cannot verify expired channel")
+	}
+	recipients = s.channelRecipients(ctx, room, channel, recipients)
+	raw, _ := json.Marshal(realtimeEvent{Type: "message.expired", ConversationID: room, MessageID: id})
+	for _, user := range recipients {
+		if err = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", user), raw).Err(); err != nil {
+			return false, err
+		}
+	}
+	if _, err = tx.Exec(ctx, "UPDATE messages SET expiry_notified_at=NOW() WHERE id=$1", id); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// S3 deletion is idempotent. Only the sender's own chat object can be removed;
+// a shared reference must survive. A tombstone prevents reusing a deleted ref.
+func (s *server) deleteOneExpiredMedia(ctx context.Context) (bool, error) {
+	if s.storage == nil || !s.storage.Configured() {
+		return false, nil
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var ref string
+	var owner int64
+	err = tx.QueryRow(ctx, "SELECT storage_ref,owner_id FROM expired_message_media WHERE state='pending' ORDER BY created_at,storage_ref FOR UPDATE SKIP LOCKED LIMIT 1").Scan(&ref, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err = lockExpiryMedia(ctx, tx, ref); err != nil {
+		return false, err
+	}
+	var referenced bool
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM message_attachments WHERE storage_ref=$1)", ref).Scan(&referenced); err != nil {
+		return false, err
+	}
+	state := "shared"
+	if !referenced {
+		state = "unowned"
+		if s.storage.Owns(ref, "chat", owner) {
+			if err = s.storage.Delete(ctx, ref); err != nil {
+				return false, errors.New("expired media deletion failed")
+			}
+			state = "deleted"
+		}
+	}
+	if _, err = tx.Exec(ctx, "UPDATE expired_message_media SET state=$2 WHERE storage_ref=$1", ref, state); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+func (s *server) runMessageExpiry(ctx context.Context) {
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		for _, work := range []func(context.Context) (bool, error){s.purgeOneExpiredMessage, s.notifyOneExpiredMessage, s.deleteOneExpiredMedia} {
+			for range 32 {
+				op, cancel := context.WithTimeout(ctx, 5*time.Second)
+				done, err := work(op)
+				cancel()
+				if err != nil {
+					log.Printf("message expiry worker failed: %T", err)
+					break
+				}
+				if !done {
+					break
+				}
+			}
+		}
+	}
+}
+func withForwardSourceFingerprint(base string, sourceID *int64) string {
+	if sourceID == nil {
+		return base
+	}
+	digest := sha256.Sum256([]byte(fmt.Sprintf("forward-source:%d:%s", *sourceID, base)))
+	return hex.EncodeToString(digest[:])
+}
+
+// A forward that names its source is a server-side copy of an accessible
+// ordinary message; the client cannot change its text or files.
+// Never copy any message with a configured TTL, even while it remains visible.
+func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool, destinationChannel int64) (string, []mediax.Attachment, error) {
+	var text string
+	err := tx.QueryRow(ctx, `SELECT m.text FROM active_chat_messages m
+ JOIN conversations c ON c.id=m.conversation_id
+ JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
+ WHERE m.id=$1 AND m.deleted_at IS NULL AND m.expires_at IS NULL AND m.kind='text'
+ AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $3::boolean)
+ AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)
+ AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (COALESCE(m.channel_id,0)=$4 OR NOT EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private))
+ AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
+ AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
+ (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocked_id=$2 AND b.blocker_id=peer.user_id)
+ WHERE peer.conversation_id=c.id AND peer.user_id<>$2))
+ FOR SHARE OF m,cm`, sourceID, viewer, unlocked, destinationChannel).Scan(&text)
+	if err != nil {
+		return "", nil, err
+	}
+	rows, err := tx.Query(ctx, "SELECT storage_ref,original_name,content_type,size_bytes,kind FROM message_attachments WHERE message_id=$1 ORDER BY position,id FOR SHARE", sourceID)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	attachments := []mediax.Attachment{}
+	for rows.Next() {
+		var a mediax.Attachment
+		if err = rows.Scan(&a.StorageRef, &a.Name, &a.ContentType, &a.SizeBytes, &a.Kind); err != nil {
+			return "", nil, err
+		}
+		attachments = append(attachments, a)
+	}
+	return text, attachments, rows.Err()
+}

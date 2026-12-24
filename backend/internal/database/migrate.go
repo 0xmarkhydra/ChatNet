@@ -143,6 +143,177 @@ var topicDomainSQL string
 //go:embed migrations/035_community_reports.sql
 var communityReportsSQL string
 
+//go:embed migrations/040_chat_lock.sql
+var chatLockSQL string
+
+//go:embed migrations/041_saved_places.sql
+var savedPlacesSQL string
+
+//go:embed migrations/042_social_events.sql
+var socialEventsSQL string
+
+//go:embed migrations/043_post_thread_parts.sql
+var postThreadPartsSQL string
+
+//go:embed migrations/044_travel_pinned_badge.sql
+var travelPinnedBadgeSQL string
+
+//go:embed migrations/045_notification_preferences.sql
+var notificationPreferencesSQL string
+
+//go:embed migrations/046_group_permissions.sql
+var groupPermissionsSQL string
+
+//go:embed migrations/047_two_factor.sql
+var twoFactorSQL string
+
+//go:embed migrations/048_password_changed_at.sql
+var passwordChangedAtSQL string
+
+//go:embed migrations/049_group_nicknames.sql
+var groupNicknamesSQL string
+
+//go:embed migrations/050_group_mention_all.sql
+var groupMentionAllSQL string
+
+//go:embed migrations/051_group_reminders.sql
+var groupRemindersSQL string
+
+//go:embed migrations/052_group_polls.sql
+var groupPollsSQL string
+
+//go:embed migrations/053_conversation_archives.sql
+var conversationArchivesSQL string
+
+//go:embed migrations/054_direct_message_privacy.sql
+var directMessagePrivacySQL string
+
+//go:embed migrations/055_user_follows.sql
+var userFollowsSQL string
+
+//go:embed migrations/056_saved_collections.sql
+var savedCollectionsSQL string
+
+//go:embed migrations/057_saved_messages.sql
+var savedMessagesSQL string
+
+//go:embed migrations/058_message_reports.sql
+var messageReportsSQL string
+
+//go:embed migrations/059_silent_messages.sql
+var silentMessagesSQL string
+
+//go:embed migrations/060_expiring_messages.sql
+var expiringMessagesSQL string
+
+//go:embed migrations/061_structured_messages.sql
+var structuredMessagesSQL string
+
+//go:embed migrations/063_call_callback_reminders.sql
+var callbackRemindersSQL string
+
+//go:embed migrations/065_call_translation_settings.sql
+var callTranslationSettingsSQL string
+
+//go:embed migrations/066_travel_expenses.sql
+var travelExpensesSQL string
+
+//go:embed migrations/067_travel_settlements.sql
+var travelSettlementsSQL string
+
+//go:embed migrations/068_travel_documents.sql
+var travelDocumentsSQL string
+
+//go:embed migrations/069_travel_packing.sql
+var travelPackingSQL string
+
+//go:embed migrations/070_travel_stage_versioning.sql
+var travelStageVersioningSQL string
+
+//go:embed migrations/071_trusted_contacts.sql
+var trustedContactsSQL string
+
+//go:embed migrations/072_safety_alerts.sql
+var safetyAlertsSQL string
+
+//go:embed migrations/073_trusted_live_locations.sql
+var trustedLiveLocationsSQL string
+
+//go:embed migrations/076_post_insights.sql
+var postInsightsSQL string
+
+//go:embed migrations/077_story_hidden_viewers.sql
+var storyHiddenViewersSQL string
+
+//go:embed migrations/078_market_order_lifecycle.sql
+var marketOrderLifecycleSQL string
+
+//go:embed migrations/079_account_data_exports.sql
+var accountDataExportsSQL string
+
+//go:embed migrations/080_account_deletion.sql
+var accountDeletionSQL string
+
+//go:embed migrations/081_split_saved_places.sql
+var splitSavedPlacesSQL string
+
+//go:embed migrations/082_travel_collection_visibility.sql
+var travelCollectionVisibilitySQL string
+
+//go:embed migrations/083_market_product_details.sql
+var marketProductDetailsSQL string
+
+//go:embed migrations/084_market_storefront.sql
+var marketStorefrontSQL string
+
+//go:embed migrations/085_place_reviews.sql
+var placeReviewsSQL string
+
+//go:embed migrations/086_private_group_channels.sql
+var privateGroupChannelsSQL string
+
+//go:embed migrations/087_group_reports.sql
+var groupReportsSQL string
+
+//go:embed migrations/088_conversation_translation.sql
+var conversationTranslationSQL string
+
+//go:embed migrations/089_moderation_appeals.sql
+var moderationAppealsSQL string
+
+//go:embed migrations/090_translation_history.sql
+var translationHistorySQL string
+
+//go:embed migrations/091_travel_stage_details.sql
+var travelStageDetailsSQL string
+
+//go:embed migrations/092_travel_journal_trip.sql
+var travelJournalTripSQL string
+
+//go:embed migrations/093_travel_notifications.sql
+var travelNotificationsSQL string
+
+//go:embed migrations/094_market_order_notifications.sql
+var marketOrderNotificationsSQL string
+
+//go:embed migrations/095_social_event_details.sql
+var socialEventDetailsSQL string
+
+//go:embed migrations/096_social_event_notifications.sql
+var socialEventNotificationsSQL string
+
+//go:embed migrations/097_market_product_reports.sql
+var marketProductReportsSQL string
+
+//go:embed migrations/098_account_security_history.sql
+var accountSecurityHistorySQL string
+
+//go:embed migrations/100_friend_request_read.sql
+var friendRequestReadSQL string
+
+//go:embed migrations/099_notification_indexes.sql
+var notificationIndexesSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -288,6 +459,178 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, tripPlacesSQL); err != nil {
 		return fmt.Errorf("apply trip places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, chatLockSQL); err != nil {
+		return fmt.Errorf("apply chat lock migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, savedPlacesSQL); err != nil {
+		return fmt.Errorf("apply saved places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, socialEventsSQL); err != nil {
+		return fmt.Errorf("apply social events migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, postThreadPartsSQL); err != nil {
+		return fmt.Errorf("apply social events migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPinnedBadgeSQL); err != nil {
+		return fmt.Errorf("apply social events migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, notificationPreferencesSQL); err != nil {
+		return fmt.Errorf("apply notification preferences migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupPermissionsSQL); err != nil {
+		return fmt.Errorf("apply group permissions migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, twoFactorSQL); err != nil {
+		return fmt.Errorf("apply two-factor migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, passwordChangedAtSQL); err != nil {
+		return fmt.Errorf("apply password changed at migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupNicknamesSQL); err != nil {
+		return fmt.Errorf("apply group nicknames migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupMentionAllSQL); err != nil {
+		return fmt.Errorf("apply group mention-all migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupRemindersSQL); err != nil {
+		return fmt.Errorf("apply group reminders migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupPollsSQL); err != nil {
+		return fmt.Errorf("apply group polls migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, conversationArchivesSQL); err != nil {
+		return fmt.Errorf("apply conversation archives migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, directMessagePrivacySQL); err != nil {
+		return fmt.Errorf("apply direct message privacy migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, userFollowsSQL); err != nil {
+		return fmt.Errorf("apply user follows migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, savedCollectionsSQL); err != nil {
+		return fmt.Errorf("apply saved collections migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, savedMessagesSQL); err != nil {
+		return fmt.Errorf("apply saved messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, messageReportsSQL); err != nil {
+		return fmt.Errorf("apply message reports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, silentMessagesSQL); err != nil {
+		return fmt.Errorf("apply silent messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, structuredMessagesSQL); err != nil {
+		return fmt.Errorf("apply structured messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, callbackRemindersSQL); err != nil {
+		return fmt.Errorf("migration 063 call callback reminders: %w", err)
+	}
+	if _, err = tx.Exec(ctx, callTranslationSettingsSQL); err != nil {
+		return fmt.Errorf("migration 065 call translation settings: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelExpensesSQL); err != nil {
+		return fmt.Errorf("apply travel expenses migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelSettlementsSQL); err != nil {
+		return fmt.Errorf("apply travel settlements migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelDocumentsSQL); err != nil {
+		return fmt.Errorf("migration 068 travel documents: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPackingSQL); err != nil {
+		return fmt.Errorf("migration 069 travel packing: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelStageVersioningSQL); err != nil {
+		return fmt.Errorf("migration 070 travel stage versioning: %w", err)
+	}
+	if _, err = tx.Exec(ctx, trustedContactsSQL); err != nil {
+		return fmt.Errorf("apply trusted contacts migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, safetyAlertsSQL); err != nil {
+		return fmt.Errorf("apply safety alerts migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, trustedLiveLocationsSQL); err != nil {
+		return fmt.Errorf("migration 073 trusted live locations: %w", err)
+	}
+	if _, err = tx.Exec(ctx, postInsightsSQL); err != nil {
+		return fmt.Errorf("migration 076 post insights: %w", err)
+	}
+	if _, err = tx.Exec(ctx, storyHiddenViewersSQL); err != nil {
+		return fmt.Errorf("migration 077 story hidden viewers: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketOrderLifecycleSQL); err != nil {
+		return fmt.Errorf("migration 078 market order lifecycle: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountDataExportsSQL); err != nil {
+		return fmt.Errorf("apply account data exports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountDeletionSQL); err != nil {
+		return fmt.Errorf("apply account deletion migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, splitSavedPlacesSQL); err != nil {
+		return fmt.Errorf("migration 081 split saved places: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelCollectionVisibilitySQL); err != nil {
+		return fmt.Errorf("migration 082 travel collection visibility: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketProductDetailsSQL); err != nil {
+		return fmt.Errorf("migration 083 marketplace product details: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketStorefrontSQL); err != nil {
+		return fmt.Errorf("migration 084 marketplace storefront: %w", err)
+	}
+	if _, err = tx.Exec(ctx, placeReviewsSQL); err != nil {
+		return fmt.Errorf("migration 085 place reviews: %w", err)
+	}
+	if _, err = tx.Exec(ctx, privateGroupChannelsSQL); err != nil {
+		return fmt.Errorf("migration 086 private group channels: %w", err)
+	}
+	if _, err = tx.Exec(ctx, groupReportsSQL); err != nil {
+		return fmt.Errorf("migration 087 group reports: %w", err)
+	}
+	if _, err = tx.Exec(ctx, conversationTranslationSQL); err != nil {
+		return fmt.Errorf("migration 088 conversation translation: %w", err)
+	}
+	if _, err = tx.Exec(ctx, moderationAppealsSQL); err != nil {
+		return fmt.Errorf("migration 089 moderation appeals: %w", err)
+	}
+	// The expiry view must see all additive message columns.
+	if _, err = tx.Exec(ctx, translationHistorySQL); err != nil {
+		return fmt.Errorf("migration 090 translation history: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelStageDetailsSQL); err != nil {
+		return fmt.Errorf("migration 091 travel stage details: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelJournalTripSQL); err != nil {
+		return fmt.Errorf("migration 092 travel journal trip: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelNotificationsSQL); err != nil {
+		return fmt.Errorf("migration 093 travel notifications: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketOrderNotificationsSQL); err != nil {
+		return fmt.Errorf("migration 094 market order notifications: %w", err)
+	}
+	if _, err = tx.Exec(ctx, socialEventDetailsSQL); err != nil {
+		return fmt.Errorf("migration 095 social event details: %w", err)
+	}
+	if _, err = tx.Exec(ctx, socialEventNotificationsSQL); err != nil {
+		return fmt.Errorf("migration 096 social event notifications: %w", err)
+	}
+	if _, err = tx.Exec(ctx, marketProductReportsSQL); err != nil {
+		return fmt.Errorf("migration 097 market product reports: %w", err)
+	}
+	if _, err = tx.Exec(ctx, accountSecurityHistorySQL); err != nil {
+		return fmt.Errorf("migration 098 account security history: %w", err)
+	}
+	if _, err = tx.Exec(ctx, notificationIndexesSQL); err != nil {
+		return fmt.Errorf("migration 099 notification indexes: %w", err)
+	}
+	if _, err = tx.Exec(ctx, friendRequestReadSQL); err != nil {
+		return fmt.Errorf("migration 100 friend request read: %w", err)
+	}
+	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
+		return fmt.Errorf("apply expiring messages migration: %w", err)
 	}
 	if _, err = tx.Exec(ctx, travelSocialSQL); err != nil {
 		return fmt.Errorf("apply travel social migration: %w", err)

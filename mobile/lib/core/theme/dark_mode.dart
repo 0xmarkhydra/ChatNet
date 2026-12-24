@@ -27,6 +27,13 @@ void _applyAppearance(SocoAppearance value) {
   };
 }
 
+const ColorFilter darkModeFilter = ColorFilter.matrix(<double>[
+  0.574, -1.43, -0.144, 0, 255, //
+  -0.426, -0.43, -0.144, 0, 255, //
+  -0.426, -1.43, 0.856, 0, 255, //
+  0, 0, 0, 1, 0, //
+]);
+
 Future<void> loadDarkMode(Api api) async {
   try {
     final stored = await api.storage.read(key: _storageKey);
@@ -59,12 +66,14 @@ Future<void> setAppearance(Api api, SocoAppearance value) async {
 Future<void> setDarkMode(Api api, bool value) =>
     setAppearance(api, value ? SocoAppearance.dark : SocoAppearance.light);
 
-/// Keeps [darkModeNotifier] in step with the device when the person chose
-/// [SocoAppearance.system]. Screens draw dark mode from SovoColors; nothing
-/// here recolours the tree.
 class DarkModeScope extends StatefulWidget {
-  const DarkModeScope({super.key, required this.child});
+  const DarkModeScope({
+    super.key,
+    required this.child,
+    this.legacyFilter = true,
+  });
   final Widget child;
+  final bool legacyFilter;
   @override
   State<DarkModeScope> createState() => _DarkModeScopeState();
 }
@@ -91,5 +100,52 @@ class _DarkModeScopeState extends State<DarkModeScope>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => _DarkRenderMode(
+    legacyFilter: widget.legacyFilter,
+    child: widget.legacyFilter
+        ? ValueListenableBuilder<bool>(
+            valueListenable: darkModeNotifier,
+            builder: (context, dark, _) => dark
+                ? ColorFiltered(
+                    colorFilter: darkModeFilter,
+                    child: widget.child,
+                  )
+                : widget.child,
+          )
+        : widget.child,
+  );
+}
+
+class _DarkRenderMode extends InheritedWidget {
+  const _DarkRenderMode({required this.legacyFilter, required super.child});
+
+  final bool legacyFilter;
+
+  @override
+  bool updateShouldNotify(_DarkRenderMode oldWidget) =>
+      oldWidget.legacyFilter != legacyFilter;
+}
+
+/// Wrap photos and avatars so they are not recoloured in dark mode.
+class DarkImageGuard extends StatelessWidget {
+  const DarkImageGuard({super.key, required this.child});
+
+  static Widget frame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool synchronous,
+  ) => frame == null && !synchronous ? child : DarkImageGuard(child: child);
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final mode = context.dependOnInheritedWidgetOfExactType<_DarkRenderMode>();
+    if (mode?.legacyFilter == false) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: darkModeNotifier,
+      builder: (context, dark, _) => dark
+          ? ColorFiltered(colorFilter: darkModeFilter, child: child)
+          : child,
+    );
+  }
 }

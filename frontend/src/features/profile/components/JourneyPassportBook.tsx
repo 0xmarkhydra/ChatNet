@@ -1,11 +1,30 @@
-import { useState } from 'react'
-import { BookOpen, Globe2, MapPin, Plus, Stamp } from 'lucide-react'
-import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
-import UserAvatar from '@/shared/ui/UserAvatar'
+import { useState, type CSSProperties } from 'react'
+import { Globe2, MapPin, MapPinPlus } from 'lucide-react'
+import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import { coverColours, findPassportDesign } from '../utils/passportDesigns'
 import { journeyEvents } from './JourneyHighlights'
+import PassportBook3D from './PassportBook3D'
+import PassportDesignPicker from './PassportDesignPicker'
+import { BlankPage, CoverLining, formatCount, IdentityPage, NumberPage, PASSPORT_MATERIALS, PassportBack, PassportCover, PassportPaper, PassportSticker, StampPage, type PassportMaterial } from './PassportPages'
+
+const PER_PAGE = 6
+const GLOSS = { leather: { strength: 0.34, radius: 0.95 }, fabric: { strength: 0.1, radius: 1.2 }, plastic: { strength: 0.72, radius: 0.6 } }
+const MATERIAL_KEY = 'chatnet-passport-material'
+const DESIGN_KEY = 'chatnet-passport-design'
+const MATERIAL_KEYS = { leather: 'profile.passportLeather', fabric: 'profile.passportFabric', plastic: 'profile.passportPlastic' } as const
+
+function saved(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+function save(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+  } catch { /* optional */ }
+}
 
 export default function JourneyPassportBook({ passport, username, onCheckIn, onPlaces }: {
   passport: TravelPassportState
@@ -15,15 +34,63 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
 }) {
   const t = useUiTranslation(), locale = useUiLocale()
   const [selected, setSelected] = useState<string | null>(null)
+  const [material, setMaterial] = useState<PassportMaterial>(() => PASSPORT_MATERIALS.find(option => option === saved(MATERIAL_KEY)) ?? 'leather')
+  const [design, setDesign] = useState(() => findPassportDesign(saved(DESIGN_KEY)))
+  const choose = (option: PassportMaterial) => {
+    setMaterial(option)
+    save(MATERIAL_KEY, option)
+  }
   const data = passport.data
   const events = journeyEvents(passport, locale)
   const domestic = events.filter(v => !v.world)
   const international = events.filter(v => v.world)
   const abroad = international.filter(v => v.code !== "VN")
   const active = events.find(v => (v.world ? 'world:' : 'vn:') + v.code === selected)
-  const number = (n: number | null | undefined) => n == null ? '—' : formatUiNumber(n, locale)
   const date = (value: string) => Number.isFinite(Date.parse(value)) ? formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : ''
-  return <section className="grid min-w-0 gap-4">
+  const ready = data?.geographyStatus === 'ready'
+  const note = ready ? undefined : t(data?.geographyStatus === 'partial' ? 'profile.travelPartial' : 'profile.travelUnavailable')
+  const provinces = formatCount(data?.provincesVisited, locale)
+  const countries = formatCount(data?.countriesCount, locale)
+  const visibility = t(data?.visibility === 'details' ? 'profile.passportDetails' : data?.visibility === 'counts' ? 'profile.passportCounts' : 'profile.passportPrivate')
+
+  const pages: React.ReactNode[] = []
+  const stamps = (key: 'profile.travelMapVietnam' | 'profile.travelMapWorld', visits: typeof events) => {
+    // The check-in tile takes the first free place.
+    const count = Math.max(1, Math.ceil((visits.length + (ready ? 1 : 0)) / PER_PAGE))
+    for (let i = 0; i < count; i++) {
+      const start = i * PER_PAGE
+      pages.push(<StampPage key={key + i} title={t(key)} start={start} visits={visits.slice(start, start + PER_PAGE)}
+        onSelect={v => setSelected((v.world ? 'world:' : 'vn:') + v.code)} onAdd={ready && i === count - 1 ? onCheckIn : undefined}
+        note={i ? undefined : note} />)
+    }
+  }
+  pages.push(<IdentityPage key="identity" username={username} countries={countries} visibility={visibility}
+    provinces={`${provinces} / ${formatCount(data?.provincesTotal, locale)}`} />)
+  stamps('profile.travelMapVietnam', domestic)
+  pages.push(<NumberPage key="provinces" tone="bg-rose-400" value={provinces} caption={t('profile.visitedProvinces')} />)
+  pages.push(<NumberPage key="countries" tone="bg-amber-400" value={countries} caption={t('profile.visitedCountries')} />)
+  stamps('profile.travelMapWorld', international)
+  const actions = <>
+    <Button size="lg" className="w-full bg-white text-blue-800 hover:bg-blue-50" onClick={onCheckIn}><MapPinPlus />{t('profile.travelCheckIn')}</Button>
+    <Button size="lg" variant="outline" className="w-full border-white/50 bg-transparent text-white hover:bg-white/15 hover:text-white" onClick={onPlaces}><Globe2 />{t('profile.footprint')}</Button>
+  </>
+  // The last page always faces the back cover: the book adds a blank page before it when needed.
+  pages.push(<PassportPaper key="next" className="bg-blue-700 text-white">
+    <strong className="text-[2rem] font-bold leading-tight">{t('profile.passportWhereNext')}</strong>
+    <div className="mt-auto grid gap-3">{actions}</div>
+  </PassportPaper>)
+
+  return <section style={coverColours(design) as CSSProperties} className="grid min-w-0 grid-cols-1 gap-4">
+    <PassportBook3D pages={pages} label={t('profile.travelCard')} covers={{ front: <PassportCover username={username} material={material} image={design?.image} />, back: <PassportBack material={material} image={design?.image} />, lining: <CoverLining /> }}
+      tab={{ front: <PassportSticker name={username} />, back: <PassportSticker name={username} back /> }}
+      gloss={GLOSS[material]} blank={<BlankPage />} />
+    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+      <PassportDesignPicker design={design} onChange={id => { setDesign(findPassportDesign(id)); save(DESIGN_KEY, id) }} />
+      <div role="group" aria-label={t('profile.passportMaterial')} className="flex flex-wrap items-center justify-center gap-2">
+        <span className="text-ui-label font-semibold">{t('profile.passportMaterial')}</span>
+        {PASSPORT_MATERIALS.map(option => <Button key={option} variant={option === material ? 'default' : 'outline'} aria-pressed={option === material} onClick={() => choose(option)}>{t(MATERIAL_KEYS[option])}</Button>)}
+      </div>
+    </div>
     {abroad.length > 0 && <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-ui-section font-bold">{t('profile.travelAbroad')}</h3>
@@ -37,34 +104,6 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
         </button>)}
       </div>
     </div>}
-    <div className="grid min-w-0 overflow-hidden rounded-ui-xl border-4 border-solid border-slate-700 bg-slate-800 p-1.5 shadow-ui-md sm:p-2.5">
-      <div className="grid min-w-0 gap-px overflow-hidden rounded-ui-md bg-amber-900/25 @min-[740px]:grid-cols-2">
-        <div className="relative isolate grid min-w-0 content-start gap-5 bg-[#fbf4e3] p-5 text-slate-800 sm:p-7 dark:bg-slate-900 dark:text-slate-100">
-          <div className="pointer-events-none absolute inset-0 -z-10 opacity-[.08] bg-[repeating-linear-gradient(135deg,transparent_0px,transparent_10px,currentColor_11px,transparent_12px)]"/>
-          <div className="flex items-center gap-2 border-0 border-b border-solid border-current/15 pb-3"><BookOpen size={22}/><h2 className="m-0 text-ui-section font-bold">{t('profile.travelCard')}</h2></div>
-          <div className="flex min-w-0 items-center gap-4"><UserAvatar name={username} username={username} size="xl" storyStatus="none"/><div className="min-w-0"><strong className="block truncate text-ui-display">{username}</strong><span className="block truncate text-ui-label opacity-70">@{username}</span></div></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-ui-md border border-solid border-current/15 p-3"><MapPin size={18}/><strong className="block text-2xl font-bold tabular-nums">{number(data?.provincesVisited)} / {number(data?.provincesTotal)}</strong><span className="text-ui-caption">{t('profile.visitedProvinces')}</span></div>
-            <div className="rounded-ui-md border border-solid border-current/15 p-3"><Globe2 size={18}/><strong className="block text-2xl font-bold tabular-nums">{number(data?.countriesCount)}</strong><span className="text-ui-caption">{t('profile.visitedCountries')}</span></div>
-          </div>
-          <div className="text-ui-label opacity-70">{t('profile.passportVisibility')}: {t(data?.visibility==='details'?'profile.passportDetails':data?.visibility==='counts'?'profile.passportCounts':'profile.passportPrivate')}</div>
-          <Button variant="outline" onClick={onPlaces}><Globe2/>{t('profile.footprint')}</Button>
-        </div>
-        <div className="relative isolate grid min-w-0 content-start gap-4 bg-[#fff9eb] p-5 text-slate-800 sm:p-7 dark:bg-slate-900 dark:text-slate-100">
-          <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(146,94,30,.08)_100%)]"/>
-          {([{ key:'profile.travelMapVietnam', visits:domestic },{ key:'profile.travelMapWorld',visits:international }] as const).map(({key,visits})=><div key={key} className="grid min-w-0 gap-3">
-            <h3 className="m-0 flex items-center gap-2 border-0 border-b border-solid border-current/15 pb-2 text-ui-section font-bold"><Stamp size={19}/>{t(key)}</h3>
-            <div className="grid grid-cols-2 gap-3 @min-[920px]:grid-cols-3">
-              {visits.map(v=><button type="button" key={v.code} onClick={()=>setSelected((v.world?'world:':'vn:')+v.code)} className="grid min-w-0 -rotate-2 cursor-pointer justify-items-center gap-1 rounded-ui-sm border-2 border-dashed border-current bg-transparent p-2 text-center text-teal-700 dark:text-teal-300 hover:rotate-0 motion-reduce:transform-none">
-                {v.world?<Globe2 size={24}/>:<MapPin size={24}/>}<strong className="text-ui-label wrap-anywhere">{v.label}</strong><time dateTime={v.firstVisitedAt} className="text-ui-caption">{date(v.firstVisitedAt)}</time>
-              </button>)}
-              {data?.geographyStatus==='ready'&&<button type="button" onClick={onCheckIn} aria-label={t('profile.travelCheckIn')} className="grid min-h-24 cursor-pointer place-items-center gap-1 rounded-ui-sm border-2 border-dashed border-current/25 bg-transparent p-2 text-current/60"><Plus size={24}/><span className="text-ui-caption">{t('profile.travelCheckIn')}</span></button>}
-            </div>
-          </div>)}
-          {data?.geographyStatus!=='ready'&&<p className="m-0 text-ui-caption">{t(data?.geographyStatus==='partial'?'profile.travelPartial':'profile.travelUnavailable')}</p>}
-        </div>
-      </div>
-    </div>
     <Dialog open={Boolean(active)} onOpenChange={open=>{if(!open)setSelected(null)}}>
       {active&&<DialogContent><DialogTitle>{active.label}</DialogTitle><p>{t('profile.travelFirstRecorded',{date:date(active.firstVisitedAt)})}</p><Button onClick={()=>{setSelected(null);onPlaces()}}><MapPin/>{t('profile.travelPlaces')}</Button></DialogContent>}
     </Dialog>

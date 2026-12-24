@@ -1,11 +1,11 @@
 ---
 document_id: QA-TRACE-001
 title: Ma trận truy vết của ChatNet
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 29148:2018; ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -86,6 +86,17 @@ Mỗi hàng nối mã [SRS](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md
 
 Chỉ cập nhật kết quả khi có SHA, môi trường, checkpoint thực sự đã chạy và bằng chứng đã lọc. Khi chỉ một phần checkpoint của ca được thực hiện, ghi kết quả riêng từng checkpoint và không suy ra PASS cho cả ca. Các quyết định phát hành hoặc tích hợp còn mở được ghi trong SRS.
 
+## Baseline supplemental trace slice
+
+The following new regression evidence does not create or change SRS requirement IDs.
+
+| Area | Source | Candidate check | State |
+|---|---|---|---|
+| Travel visibility | [Travel routes](../../backend/cmd/feed/travel_routes.go), [privacy integration](../../backend/cmd/feed/travel_privacy_integration_test.go) | `TC-TRAVEL-BASELINE` in [acceptance cases](ACCEPTANCE_CASES.md#baseline-regression-additions) | NOT RUN |
+| Contacts presence and invitation consistency | [Presence implementation](../../backend/cmd/chat/presence.go), [Flutter cases](../../mobile/test/contacts_screen_parity_test.dart) | `TC-CONTACTS-PRESENCE` in [acceptance cases](ACCEPTANCE_CASES.md#baseline-regression-additions) | NOT RUN |
+| Chat receipt reconciliation | [Web outbox test](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.test.tsx) | `TC-CHAT-RECONCILE` in [acceptance cases](ACCEPTANCE_CASES.md#baseline-regression-additions) | NOT RUN |
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Một hàng và một checkpoint riêng cho mỗi ID.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

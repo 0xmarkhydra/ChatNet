@@ -1,0 +1,44 @@
+# Chính sách tương thích và phát hành mobile
+
+Trạng thái DRAFT, cần Product và Engineering duyệt. SOCCO-255, ARC-019, ARC-020, REL-016. Nguồn `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`.
+
+## Phiên bản hỗ trợ và ngừng hỗ trợ
+
+`mobile/pubspec.yaml` hiện khai báo `1.0.0+1`. Đề xuất `1.0.0` là min supported version cho phạm vi pilot đầu tiên, chỉ có hiệu lực sau nghiệm thu artifact và phê duyệt release. Build number phân biệt artifact cùng phiên bản. Chưa xác nhận bản store nào đang chạy trên thiết bị thật.
+
+- Server công bố phiên bản tối thiểu theo nền tảng và capability của hợp đồng. Header phiên bản client và contract đọc capability là đề xuất, cần đặc tả trong S09. Client cũ thiếu metadata được coi là legacy, giữ hành vi hợp đồng đã công bố. Không dùng phiên bản client để thay thế xác thực hoặc phân quyền.
+- Quy trình deprecation đề xuất: công bố hợp đồng thay thế và phiên bản đích, chạy hai hợp đồng song song, cảnh báo người dùng và đo tỷ lệ client còn dùng đường cũ. Thời gian hỗ trợ đề xuất tối thiểu 90 ngày từ thông báo, trừ ngoại lệ bảo mật được duyệt. Gỡ đường cũ sau khi Product/Engineering xác nhận rollout và rollback.
+- Khi bị chặn nâng cấp, giữ dữ liệu cục bộ, nháp và thao tác chưa ACK. Client hiển thị yêu cầu cập nhật, cho phép đăng xuất và luồng khôi phục tài khoản. Không phát lại mutation sang contract mới nếu chưa xác minh tương thích.
+
+## Ma trận tương thích API
+
+| Client / backend | Backend cũ | Backend mới |
+| --- | --- | --- |
+| Client cũ, không có capability | Hành vi baseline | Giữ method, path, auth, payload và mã lỗi cũ. Trường thêm phải tùy chọn. Không đòi header mới cho luồng hiện hữu |
+| Client mới | Fallback luồng cũ nếu hợp đồng tương thích. Feature mới không có capability thì tắt. Không gửi payload mới vào đường cũ khi có nguy cơ đổi ngữ nghĩa | Dùng capability đã xác nhận; vẫn xử lý response thiếu trường tùy chọn và mã lỗi hợp đồng |
+| Client offline hoặc reconnect | Giữ pending theo phiên và contract đã tạo | Đọc lại capability trước retry. Giữ idempotency key, không phát lại khi trạng thái chưa xác nhận |
+| Client dưới min approved | Trạng thái hỗ trợ theo policy của server đang chạy | Hiển thị yêu cầu cập nhật, ngừng thao tác không còn được hỗ trợ theo policy đã duyệt |
+
+Thay đổi breaking cần contract mới và migration kiểu expand/contract. Trước khi loại trường hoặc route cũ, kiểm thử đọc/ghi trên schema cả trước và sau migration. Khi rollback backend, schema và dữ liệu phải còn tương thích với artifact trước. Nếu không, dừng và thực hiện forward recovery theo runbook đã nghiệm thu. Tham chiếu [Contract governance](../../03-interfaces/CONTRACT_GOVERNANCE.md) và [Release management](../../08-operations/RELEASE_MANAGEMENT.md).
+
+## Kill switch theo module
+
+Tên module dưới đây là phạm vi điều khiển đề xuất, chưa phải tên biến cấu hình trong repo. Gate server bảo vệ capability có ảnh hưởng dữ liệu, client cập nhật UI từ policy đã xác thực. Mất kết nối policy không tự mở feature mới. Gate không được làm mất dữ liệu, bypass auth hoặc tự giảm mức mã hóa.
+
+| Module | Khi tắt | Rollback / khôi phục |
+| --- | --- | --- |
+| Auth và session | Tắt đăng ký/luồng mới riêng nếu cần; giữ đăng nhập legacy, đăng xuất, recovery | Khôi phục auth contract đã nghiệm thu, kiểm token và thu hồi phiên |
+| Chat, group, attachment | Tắt capability mới, giữ đọc và gửi legacy nếu an toàn; giữ pending | Khôi phục contract, kiểm idempotency, ACK và SSE trước mở lại |
+| E2EE và khóa hội thoại | Tắt khởi tạo mới; chặn thao tác E2EE không an toàn, giữ ciphertext | Khôi phục client tương thích hoặc forward recovery, không downgrade |
+| Gọi và AI/phiên dịch | Tắt bắt đầu phiên mới; dừng gửi nội dung tới provider theo consent | Kiểm quyền, consent và ticket trước mở lại |
+| Feed, Story, Community | Tắt tạo/tương tác mới, duy trì đọc nếu hợp đồng an toàn | Giữ nháp, xác minh journal và ACK trước retry |
+| Khám phá, vị trí, bản đồ | Tắt lấy và chia sẻ vị trí mới; giữ dữ liệu đã xác minh theo quyền riêng tư | Kiểm consent, quyền OS và thời hạn chia sẻ |
+| Chợ | Tắt checkout mới; giữ đọc đơn và trạng thái đã xác nhận | Đối soát order và idempotency trước mở lại |
+| Hồ sơ, cá nhân hóa, cài đặt | Tắt thao tác mới theo capability; giữ đọc, privacy và account recovery | Kiểm quyền sở hữu và cache theo phiên |
+| Du lịch và companion | Tắt tạo mới, gợi ý và chia sẻ; giữ đọc dữ liệu được phép | Kiểm membership, consent và expiry trước mở lại |
+
+## Nghiệm thu và rollback
+
+Mỗi rollout ghi SHA, artifact digest, schema, module, cohort, phiên bản tối thiểu và người duyệt. Chạy fixture theo bốn tổ hợp client cũ/mới và backend cũ/mới, gồm offline, lỗi, đổi phiên và replay. Mô phỏng policy bật/tắt mỗi module, xác minh UI và request server tương ứng. Diễn tập rollback với dữ liệu thử nghiệm, giữ bản ghi pending và đối chiếu số lượng trước/sau. Dừng rollout khi có lỗi tương thích ảnh hưởng dữ liệu hoặc quyền. Chỉ mở lại sau khi QA và owner xác nhận.
+
+Runtime, device, migration, rollout và rollback thực tế đều NOT RUN. Không có quyết định nâng min version hoặc gỡ contract trong đợt tài liệu này.

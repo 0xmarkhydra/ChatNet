@@ -136,6 +136,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls[1], contains('offset=80'));
       expect(find.text('Trip'), findsOneWidget);
+      await tester.ensureVisible(find.byType(ExpansionTile));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(ExpansionTile));
       await tester.pumpAndSettle();
       final send = find.widgetWithText(TextButton, 'Gửi góp ý');
@@ -145,6 +147,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'A new name');
       await tester.pump();
       await tester.ensureVisible(send);
+      await tester.pumpAndSettle();
       await tester.tap(send);
       await tester.pumpAndSettle();
       expect(api.calls.last, 'PUT /api/feed/places/wd-Q25281/feedback');

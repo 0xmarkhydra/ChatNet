@@ -2,17 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'sovo_palette.g.dart';
 
-// SovoLight / SovoDark are generated from design/tokens/sovo.tokens.json,
-// the source shared with the web app (scripts/sovo-tokens.mjs).
-export 'sovo_palette.g.dart';
-
 /// Role-based colour tokens for the Sovo design direction (Dec 2026).
 ///
 /// Every colour is named by what it does (background, surface, secondary
 /// text...), and each role has a real light and dark value, so dark mode no
 /// longer needs the whole-screen colour inversion. Read them with
-/// `context.sovo`. This is the only place app colours are defined; older
-/// names (`socoBlue`, `SocoDarkColors`, `SocoTokens` colours) point here.
+/// `context.sovo`.
 @immutable
 class SovoColors extends ThemeExtension<SovoColors> {
   const SovoColors({
@@ -26,19 +21,13 @@ class SovoColors extends ThemeExtension<SovoColors> {
     required this.text3,
     required this.accent,
     required this.primary,
-    required this.onPrimary,
     required this.primarySoft,
     required this.onPrimarySoft,
-    required this.secondary,
     required this.bubbleIn,
     required this.bubbleOut,
     required this.badge,
     required this.like,
     required this.online,
-    required this.success,
-    required this.warning,
-    required this.danger,
-    required this.info,
     required this.elevatedShadow,
   });
 
@@ -68,20 +57,10 @@ class SovoColors extends ThemeExtension<SovoColors> {
   /// Accent text and icons, links.
   final Color accent;
 
-  /// Primary button fill and unread badge.
+  /// Primary button fill and unread badge; white text on top.
   final Color primary;
-
-  /// Text and icons on [primary].
-  final Color onPrimary;
-
-  /// Soft primary fill (selected chips, tinted icon backgrounds).
   final Color primarySoft;
-
-  /// Text and icons on [primarySoft].
   final Color onPrimarySoft;
-
-  /// Secondary brand colour (violet), for promotional accents only.
-  final Color secondary;
 
   /// Incoming message bubble.
   final Color bubbleIn;
@@ -98,31 +77,22 @@ class SovoColors extends ThemeExtension<SovoColors> {
   /// Online dot only, never text.
   final Color online;
 
-  /// Done, verified, positive amounts.
-  final Color success;
-
-  /// Pending, needs attention.
-  final Color warning;
-
-  /// Destructive actions and errors.
-  final Color danger;
-
-  /// Neutral highlights (travel, info chips).
-  final Color info;
-
   /// Shadow for floating elements (tab bar, sheets). Transparent in dark,
   /// where a lighter surface replaces the shadow.
   final Color elevatedShadow;
 
   bool get isDark => brightness == Brightness.dark;
 
-  /// A soft fill of a status role ([success], [warning], [info], [danger]),
-  /// for pills and notices.
-  Color tint(Color role) => role.withValues(alpha: isDark ? .18 : .12);
+  /// Text and icons on [primary].
+  Color get onPrimary => isDark ? SovoDark.onPrimary : SovoLight.onPrimary;
 
-  /// Readable text or icon colour on [tint] of the same role: the role moved
-  /// toward the main text colour, so it stays legible in light and dark.
-  Color onTint(Color role) => Color.lerp(role, text, .45)!;
+  /// Violet, for accents only.
+  Color get secondary => isDark ? SovoDark.secondary : SovoLight.secondary;
+
+  /// Status fills and icons. In light mode they are too pale for small text.
+  Color get success => isDark ? SovoDark.success : SovoLight.success;
+  Color get warning => isDark ? SovoDark.warning : SovoLight.warning;
+  Color get info => isDark ? SovoDark.info : SovoLight.info;
 
   static const light = SovoColors(
     brightness: Brightness.light,
@@ -135,20 +105,14 @@ class SovoColors extends ThemeExtension<SovoColors> {
     text3: SovoLight.text3,
     accent: SovoLight.accent,
     primary: SovoLight.primary,
-    onPrimary: SovoLight.onPrimary,
     primarySoft: SovoLight.primarySoft,
     onPrimarySoft: SovoLight.onPrimarySoft,
-    secondary: SovoLight.secondary,
     bubbleIn: SovoLight.bubbleIn,
-    bubbleOut: SovoLight.bubbleOut,
     badge: SovoLight.badge,
     like: SovoLight.like,
     online: SovoLight.online,
-    success: SovoLight.success,
-    warning: SovoLight.warning,
-    danger: SovoLight.danger,
-    info: SovoLight.info,
     elevatedShadow: SovoLight.elevatedShadow,
+    bubbleOut: SovoLight.bubbleOut,
   );
 
   static const dark = SovoColors(
@@ -162,20 +126,14 @@ class SovoColors extends ThemeExtension<SovoColors> {
     text3: SovoDark.text3,
     accent: SovoDark.accent,
     primary: SovoDark.primary,
-    onPrimary: SovoDark.onPrimary,
     primarySoft: SovoDark.primarySoft,
     onPrimarySoft: SovoDark.onPrimarySoft,
-    secondary: SovoDark.secondary,
     bubbleIn: SovoDark.bubbleIn,
-    bubbleOut: SovoDark.bubbleOut,
     badge: SovoDark.badge,
     like: SovoDark.like,
     online: SovoDark.online,
-    success: SovoDark.success,
-    warning: SovoDark.warning,
-    danger: SovoDark.danger,
-    info: SovoDark.info,
     elevatedShadow: SovoDark.elevatedShadow,
+    bubbleOut: SovoDark.bubbleOut,
   );
 
   static SovoColors of(Brightness brightness) =>
@@ -193,19 +151,13 @@ class SovoColors extends ThemeExtension<SovoColors> {
     Color? text3,
     Color? accent,
     Color? primary,
-    Color? onPrimary,
     Color? primarySoft,
     Color? onPrimarySoft,
-    Color? secondary,
     Color? bubbleIn,
     Gradient? bubbleOut,
     Color? badge,
     Color? like,
     Color? online,
-    Color? success,
-    Color? warning,
-    Color? danger,
-    Color? info,
     Color? elevatedShadow,
   }) => SovoColors(
     brightness: brightness ?? this.brightness,
@@ -218,19 +170,13 @@ class SovoColors extends ThemeExtension<SovoColors> {
     text3: text3 ?? this.text3,
     accent: accent ?? this.accent,
     primary: primary ?? this.primary,
-    onPrimary: onPrimary ?? this.onPrimary,
     primarySoft: primarySoft ?? this.primarySoft,
     onPrimarySoft: onPrimarySoft ?? this.onPrimarySoft,
-    secondary: secondary ?? this.secondary,
     bubbleIn: bubbleIn ?? this.bubbleIn,
     bubbleOut: bubbleOut ?? this.bubbleOut,
     badge: badge ?? this.badge,
     like: like ?? this.like,
     online: online ?? this.online,
-    success: success ?? this.success,
-    warning: warning ?? this.warning,
-    danger: danger ?? this.danger,
-    info: info ?? this.info,
     elevatedShadow: elevatedShadow ?? this.elevatedShadow,
   );
 
@@ -249,19 +195,13 @@ class SovoColors extends ThemeExtension<SovoColors> {
       text3: l(text3, other.text3),
       accent: l(accent, other.accent),
       primary: l(primary, other.primary),
-      onPrimary: l(onPrimary, other.onPrimary),
       primarySoft: l(primarySoft, other.primarySoft),
       onPrimarySoft: l(onPrimarySoft, other.onPrimarySoft),
-      secondary: l(secondary, other.secondary),
       bubbleIn: l(bubbleIn, other.bubbleIn),
       bubbleOut: Gradient.lerp(bubbleOut, other.bubbleOut, t)!,
       badge: l(badge, other.badge),
       like: l(like, other.like),
       online: l(online, other.online),
-      success: l(success, other.success),
-      warning: l(warning, other.warning),
-      danger: l(danger, other.danger),
-      info: l(info, other.info),
       elevatedShadow: l(elevatedShadow, other.elevatedShadow),
     );
   }
@@ -272,4 +212,28 @@ extension SovoThemeX on BuildContext {
   /// a widget is pumped without the Sovo theme (older tests).
   SovoColors get sovo =>
       Theme.of(this).extension<SovoColors>() ?? SovoColors.light;
+}
+
+/// Filter chips: white pill, filled with the primary colour when selected.
+ChipThemeData sovoChipTheme(SovoColors colors) {
+  T when<T>(Set<WidgetState> states, T selected, T normal) =>
+      states.contains(WidgetState.selected) ? selected : normal;
+  return ChipThemeData(
+    color: WidgetStateProperty.resolveWith(
+      (states) => when(states, colors.primary, colors.surface),
+    ),
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(color: when(states, colors.primary, colors.line)),
+    ),
+    shape: const StadiumBorder(),
+    showCheckmark: false,
+    labelStyle: TextStyle(
+      fontFamily: 'Be Vietnam Pro',
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: WidgetStateColor.resolveWith(
+        (states) => when(states, Colors.white, colors.text),
+      ),
+    ),
+  );
 }

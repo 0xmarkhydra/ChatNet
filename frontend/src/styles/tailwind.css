@@ -28,6 +28,7 @@
 @custom-variant settings-stacked (@media (min-width: 761px) and (max-width: 870px));
 
 @theme inline {
+  --container-feed-column: 700px;
   --animate-journey-shimmer: journey-shimmer 1.8s ease-in-out infinite;
   @keyframes journey-shimmer {
     100% { transform: translateX(100%); }
@@ -39,6 +40,44 @@
   --text-reaction-glyph-desktop: 40px;
   --text-profile-control: 14px;
   --container-profile-page: 1024px;
+  --container-journey-notes-split: 680px;
+  --container-passport-spread: 740px;
+  --container-page-header-centered: 760px;
+  --container-passport-stamps-trio: 920px;
+  --color-passport-paper: rgb(251 244 227);
+  --color-passport-page: rgb(255 249 235);
+  --container-collection-pair: 350px;
+  --container-collection-trio: 530px;
+  --container-places-pair: 540px;
+  --container-preview-pair: 570px;
+  --container-badges-trio: 600px;
+  --container-preview-split: 680px;
+  --container-preview-trio: 760px;
+  --container-preview-gallery: 780px;
+  --container-preview-grid: 800px;
+  --container-preview-columns: 840px;
+  --container-journey-wide: 860px;
+  --container-badges-quad: 850px;
+  --container-places-trio: 880px;
+  --container-journey-desktop: 960px;
+  --spacing-sidebar-row: 51px;
+  --spacing-sidebar-item: 58px;
+  --spacing-sidebar-rail: 76px;
+  --spacing-sidebar-content: 232px;
+  --spacing-sidebar-expanded: 250px;
+  --color-map-visited: rgb(22 140 121);
+  --color-map-visited-hover: rgb(14 115 99);
+  --color-map-land: rgb(199 223 190);
+  --color-map-land-hover: rgb(175 208 164);
+  --color-map-water: rgb(220 238 244);
+  --color-preview-page: rgb(245 247 251);
+  --color-preview-paper: rgb(255 249 238);
+  --radius-sidebar-account: 13px;
+  --radius-sidebar-logo: 15px;
+  --radius-preview-card: 18px;
+  --text-map-marker: 9px;
+  --text-ui-fine: 11px;
+  --text-preview-title: 40px;
   --spacing-profile-mobile-bottom: 96px;
   --color-profile-tab-selected: rgb(226 236 255);
   --text-ui-micro: 10px;

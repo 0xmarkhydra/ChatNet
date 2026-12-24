@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
@@ -23,10 +24,7 @@ void main() {
       );
       final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
       expect(scaffold.backgroundColor, canvas);
-      expect(
-        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
-        canvas,
-      );
+      expect(find.byType(SkyAppBar), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-name-input')), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-add')), findsOneWidget);
       final folder = find.byKey(const ValueKey('folder-1'));

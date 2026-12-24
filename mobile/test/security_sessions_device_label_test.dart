@@ -95,6 +95,7 @@ void main() {
     final tile = find.byKey(const ValueKey('security-session-device-other'));
     final revoke = find.descendant(of: tile, matching: find.byType(TextButton));
     await tester.ensureVisible(revoke);
+    await tester.pump();
     await tester.tap(revoke.hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -183,17 +184,14 @@ void main() {
         expect(api.revoked, isEmpty);
 
         await tester.ensureVisible(revoke(other));
+        await tester.pump();
         await tester.tap(revoke(other));
         await tester.pump();
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(milliseconds: 350));
         expect(tester.takeException(), isNull);
         expect(api.revoked, ['device-other']);
-        final scrollable = find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        );
-        await tester.scrollUntilVisible(current, -140, scrollable: scrollable);
+        await tester.ensureVisible(current);
         await tester.pump();
         expect(other, findsNothing);
         expect(current, findsOneWidget);

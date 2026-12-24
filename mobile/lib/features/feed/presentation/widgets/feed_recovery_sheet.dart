@@ -1,3 +1,4 @@
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -97,7 +98,7 @@ class FeedRecoveryAction extends StatelessWidget {
       key: const ValueKey('feed-recovery-open'),
       tooltip: tr(context, 'feed.recovery.title'),
       style: style,
-      icon: const Icon(Icons.history_rounded, size: SocoTokens.iconMd),
+      icon: const AppIcon(LucideIcons.history, size: SocoTokens.iconMd),
       onPressed: () {
         final access = FeedRecoveryAccess.fromApi(api, reconcile: reconcile);
         if (!access.isCurrent()) return;
@@ -281,14 +282,14 @@ class _FeedRecoverySheetState extends State<FeedRecoverySheet>
                       onPressed: current && !_loading && _busy == null
                           ? () => unawaited(_load())
                           : null,
-                      icon: const Icon(Icons.refresh_rounded),
+                      icon: const AppIcon(LucideIcons.refreshCw),
                     ),
                     IconButton(
                       tooltip: tr(context, 'common.close'),
                       onPressed: _busy == null || !current
                           ? () => Navigator.of(context).pop()
                           : null,
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const AppIcon(LucideIcons.x),
                     ),
                   ],
                 ),

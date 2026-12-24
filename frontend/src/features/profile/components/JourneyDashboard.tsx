@@ -10,6 +10,7 @@ import type { TravelPrivateState } from '../hooks/useTravelPrivate'
 import type { useTravelTripPages } from '../hooks/useTravelTripPages'
 import { featuredTrip, nextBadge } from '../utils/travelDashboard'
 import { travelBadgeProgress } from '../utils/travelBadgeProgress'
+import { earnedTravelBadges, travelBadgeCodes } from '../utils/travelBadgeLevels'
 import JourneyBadgeArt from './JourneyBadgeArt'
 import { journeyEvents } from './JourneyHighlights'
 import JourneyTripTicket from './JourneyTripTicket'
@@ -70,7 +71,8 @@ export default function JourneyDashboard({ request, username, sessionKey, passpo
   const code = nextBadge(codes, data?.badges ?? [], value => { const step = progressOf(value); return step ? step.current / step.total : 0 })
   const badge = badgeStyles.get(code)!
   const step = progressOf(code)
-  const earned = data?.badges?.filter(value => badgeStyles.has(value)).length ?? 0
+  const earned = (data?.badges?.filter(value => badgeStyles.has(value)).length ?? 0) + (data ? earnedTravelBadges(data).length : 0)
+  const badgeTotal = codes.length + (data?.badgeLevels ? travelBadgeCodes.length : 0)
 
   return <div className="@container grid min-w-0 gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -130,7 +132,7 @@ export default function JourneyDashboard({ request, username, sessionKey, passpo
               {step && !data.badges.includes(code) && <span className="text-ui-caption text-muted-foreground">{t('profile.dashBadgeLeft', { count: step.total - step.current })}</span>}
             </div>
           </div>
-          <span className="mt-auto text-ui-caption text-muted-foreground">{t('profile.dashBadgeUnlocked', { earned: number(earned), total: number(codes.length) })}</span>
+          <span className="mt-auto text-ui-caption text-muted-foreground">{t('profile.dashBadgeUnlocked', { earned: number(earned), total: number(badgeTotal) })}</span>
         </>}
       </section>
     </div>

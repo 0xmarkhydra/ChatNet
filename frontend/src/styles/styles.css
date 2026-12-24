@@ -476,15 +476,9 @@ button:disabled {
 
 .auth-card input {
   width: 100%;
-  border: 1px solid #dbe2ec;
   border-radius: 13px;
   padding: 12px 13px;
   outline: none;
-}
-
-.auth-card input:focus {
-  border-color: #dbe2ec;
-  box-shadow: none;
 }
 
 .auth-tabs {

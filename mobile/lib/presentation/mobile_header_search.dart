@@ -5,7 +5,6 @@ import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../core/widgets/app_icon.dart';
-import '../core/widgets/mobile_page_header.dart';
 
 /// One search action for the app header and nested channel header.
 class MobileSearchAction extends StatelessWidget {
@@ -13,19 +12,25 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
+    this.color,
   });
 
   final VoidCallback onPressed;
   final bool back;
+
+  /// Icon colour on a scene; the accent colour elsewhere.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr(context, back ? 'common.close' : 'common.search'),
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      foregroundColor: Theme.of(context).brightness == Brightness.dark
-          ? SocoDarkColors.accentText
-          : socoBlue,
+      foregroundColor:
+          color ??
+          (Theme.of(context).brightness == Brightness.dark
+              ? SocoDarkColors.accentText
+              : socoBlue),
       backgroundColor: Colors.transparent,
       hoverColor: Theme.of(context).brightness == Brightness.dark
           ? SocoDarkColors.surfaceSoft
@@ -37,87 +42,8 @@ class MobileSearchAction extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     icon: back
-        ? const Icon(Icons.arrow_back_rounded, size: 22)
+        ? const AppIcon(LucideIcons.arrowLeft, size: 22)
         : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
-  );
-}
-
-/// The header Search trigger. It copies the Khám phá header action (size,
-/// circle, color and Lucide glyph) so every screen opens search the same way.
-class MobileHeaderSearchButton extends StatelessWidget {
-  const MobileHeaderSearchButton({super.key, required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return IconButton(
-      tooltip: tr(context, 'common.search'),
-      style: MobilePageHeader.actionStyle(context),
-      onPressed: onPressed,
-      icon: AppIcon(
-        LucideIcons.search,
-        color: dark ? SocoDarkColors.accentText : socoBlue,
-      ),
-    );
-  }
-}
-
-/// The search input that takes over the whole header row while open.
-/// Closing it hands the row back to the original title and actions.
-class MobileExpandedHeaderSearch extends StatelessWidget {
-  const MobileExpandedHeaderSearch({
-    super.key,
-    required this.inputKey,
-    required this.controller,
-    required this.onClose,
-    this.closeKey = const ValueKey('header-search-close'),
-    this.focusNode,
-    this.onChanged,
-    this.onSubmitted,
-    this.autofocus = false,
-  });
-
-  final Key inputKey;
-  final Key closeKey;
-  final TextEditingController controller;
-  final FocusNode? focusNode;
-  final VoidCallback onClose;
-  final ValueChanged<String>? onChanged;
-  final ValueChanged<String>? onSubmitted;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 240),
-    curve: Curves.easeOut,
-    builder: (context, progress, child) => Opacity(
-      opacity: .45 + .55 * progress,
-      child: Transform.translate(
-        offset: Offset(14 * (1 - progress), 0),
-        child: child,
-      ),
-    ),
-    child: Row(
-      children: [
-        MobileSearchAction(key: closeKey, back: true, onPressed: onClose),
-        const SizedBox(width: 6),
-        Expanded(
-          child: MobileHeaderSearchField(
-            inputKey: inputKey,
-            controller: controller,
-            focusNode: focusNode,
-            autofocus: autofocus,
-            onChanged: onChanged ?? (_) {},
-            onSubmitted: onSubmitted,
-          ),
-        ),
-      ],
-    ),
   );
 }
 
@@ -132,11 +58,9 @@ class MobileHeaderSearchField extends StatelessWidget {
     this.onSubmitted,
     this.hintText,
     this.inConversation = false,
-    this.autofocus = false,
   });
 
   final Key inputKey;
-  final bool autofocus;
   final TextEditingController controller;
   final FocusNode? focusNode;
   final ValueChanged<String> onChanged;
@@ -169,7 +93,6 @@ class MobileHeaderSearchField extends StatelessWidget {
           key: inputKey,
           controller: controller,
           focusNode: focusNode,
-          autofocus: autofocus,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
           textInputAction: TextInputAction.search,
@@ -219,8 +142,8 @@ class MobileHeaderSearchField extends StatelessWidget {
                     ),
                     icon: useScheme
                         ? AppIcon(LucideIcons.x, size: 18, color: iconColor)
-                        : const Icon(
-                            Icons.close_rounded,
+                        : const AppIcon(
+                            LucideIcons.x,
                             size: 18,
                             color: Color(0xFF7991B5),
                           ),

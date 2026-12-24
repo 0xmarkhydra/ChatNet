@@ -3,7 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/sovo_tokens.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 
 /// Today's stops as a little illustrated map: a dashed route draws itself
@@ -91,7 +92,7 @@ class _TripRouteMapState extends State<TripRouteMap>
       child: ExcludeSemantics(
         child: ClipRRect(
           key: const ValueKey('trip-route-map'),
-          borderRadius: SovoRadius.card,
+          borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
           child: SizedBox(
             height: TripRouteMap.height,
             child: LayoutBuilder(
@@ -153,7 +154,18 @@ class _TripRouteMapState extends State<TripRouteMap>
                                 decoration: BoxDecoration(
                                   color: s.surface,
                                   shape: BoxShape.circle,
-                                  boxShadow: SovoShadow.card(context),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: context.sovo.elevatedShadow
+                                          .withValues(
+                                            alpha:
+                                                context.sovo.elevatedShadow.a *
+                                                .5,
+                                          ),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
                                 child: Center(
                                   child: AppIcon(
@@ -259,7 +271,7 @@ class _MapPainter extends CustomPainter {
     // Water, then two soft islands and a faint grid: a drawn map, not data.
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = colors.tint(colors.info),
+      Paint()..color = colors.info.withValues(alpha: colors.isDark ? .18 : .12),
     );
     final land = Paint()..color = colors.surface;
     canvas
@@ -343,7 +355,7 @@ class _Stop extends StatelessWidget {
           AnimatedContainer(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : SovoMotion.normal,
+                : SocoTokens.motionNormal,
             width: dot,
             height: dot,
             decoration: BoxDecoration(
@@ -364,21 +376,27 @@ class _Stop extends StatelessWidget {
                   )
                 : null,
           ),
-          const SizedBox(height: SovoSpace.s1),
+          const SizedBox(height: SocoTokens.space1),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: s.surface.withValues(alpha: .92),
-              borderRadius: SovoRadius.pill,
+              borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
             ),
             child: Text(
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: SovoText.meta(context).copyWith(
-                color: passed || next ? s.text : s.text2,
-                fontWeight: next ? FontWeight.w700 : FontWeight.w500,
-              ),
+              style:
+                  TextStyle(
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    color: context.sovo.text2,
+                  ).copyWith(
+                    color: passed || next ? s.text : s.text2,
+                    fontWeight: next ? FontWeight.w700 : FontWeight.w500,
+                  ),
             ),
           ),
         ],

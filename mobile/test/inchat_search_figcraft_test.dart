@@ -5,11 +5,17 @@ import 'package:soco/demo.dart';
 import 'package:soco/presentation/mobile_header_search.dart';
 
 void main() {
-  for (final (locale, sender, period, countPattern) in [
-    ('en', 'All senders', 'Time', r'^[0-9]+ matching messages$'),
-    ('zh', '所有发送者', '时间', r'^[0-9]+ 条匹配消息$'),
-    ('ja', 'すべての送信者', '期間', r'^一致するメッセージ：[0-9]+件$'),
-    ('ko', '모든 발신자', '기간', r'^일치하는 메시지 [0-9]+개$'),
+  for (final (locale, menu, sender, period, countPattern) in [
+    (
+      'en',
+      'Search messages',
+      'All senders',
+      'Time',
+      r'^[0-9]+ matching messages$',
+    ),
+    ('zh', '搜索消息', '所有发送者', '时间', r'^[0-9]+ 条匹配消息$'),
+    ('ja', 'メッセージを検索', 'すべての送信者', '期間', r'^一致するメッセージ：[0-9]+件$'),
+    ('ko', '메시지 검색', '모든 발신자', '기간', r'^일치하는 메시지 [0-9]+개$'),
   ]) {
     testWidgets('CH-06b search filter labels follow $locale', (tester) async {
       tester.view.physicalSize = const Size(390, 760);
@@ -23,7 +29,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
       await tester.pumpAndSettle();
-      final open = find.text('Tìm tin nhắn');
+      final open = find.text(menu);
       await tester.ensureVisible(open);
       await tester.tap(open);
       await tester.pump(const Duration(milliseconds: 350));

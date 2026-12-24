@@ -8,7 +8,8 @@ import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../api.dart';
-import '../../../core/theme/sovo_tokens.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 
@@ -131,7 +132,7 @@ class TripStoryRecap extends StatefulWidget {
           fullscreenDialog: true,
           transitionDuration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : SovoMotion.slow,
+              : SocoTokens.motionSlow,
           pageBuilder: (_, _, _) => TripStoryRecap(story: story),
           transitionsBuilder: (_, animation, _, child) =>
               FadeTransition(opacity: animation, child: child),
@@ -283,9 +284,9 @@ class _TripStoryRecapState extends State<TripStoryRecap>
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                SovoSpace.s3,
-                SovoSpace.s2,
-                SovoSpace.s2,
+                SocoTokens.space3,
+                SocoTokens.space2,
+                SocoTokens.space2,
                 0,
               ),
               child: Column(
@@ -296,10 +297,12 @@ class _TripStoryRecapState extends State<TripStoryRecap>
                       builder: (context, _) => Row(
                         children: [
                           for (var i = 0; i < _frames.length; i++) ...[
-                            if (i > 0) const SizedBox(width: SovoSpace.s1),
+                            if (i > 0) const SizedBox(width: SocoTokens.space1),
                             Expanded(
                               child: ClipRRect(
-                                borderRadius: SovoRadius.pill,
+                                borderRadius: BorderRadius.circular(
+                                  SocoTokens.radiusFull,
+                                ),
                                 child: LinearProgressIndicator(
                                   key: ValueKey('trip-story-bar-$i'),
                                   minHeight: 3,
@@ -328,8 +331,11 @@ class _TripStoryRecapState extends State<TripStoryRecap>
                       Expanded(
                         child: Text(
                           tr(context, 'profile.storyBrand'),
-                          style: SovoText.labelStyle(
-                            context,
+                          style: TextStyle(
+                            fontSize: SocoTokens.label,
+                            fontWeight: FontWeight.w700,
+                            height: 1.35,
+                            color: context.sovo.text,
                           ).copyWith(color: s.onPrimary),
                         ),
                       ),
@@ -344,7 +350,7 @@ class _TripStoryRecapState extends State<TripStoryRecap>
                         key: const ValueKey('trip-story-close'),
                         tooltip: close,
                         style: IconButton.styleFrom(
-                          minimumSize: const Size.square(SovoSize.touch),
+                          minimumSize: const Size.square(SocoTokens.touch),
                           backgroundColor: s.onPrimary.withValues(alpha: .14),
                         ),
                         onPressed: () => Navigator.of(context).maybePop(),
@@ -357,12 +363,12 @@ class _TripStoryRecapState extends State<TripStoryRecap>
             ),
           ),
           Positioned(
-            left: SovoSpace.s4,
-            right: SovoSpace.s4,
+            left: SocoTokens.space4,
+            right: SocoTokens.space4,
             bottom: 0,
             child: SafeArea(
               top: false,
-              minimum: const EdgeInsets.only(bottom: SovoSpace.s5),
+              minimum: const EdgeInsets.only(bottom: SocoTokens.space5),
               child: FilledButton.icon(
                 key: const ValueKey('trip-story-share'),
                 onPressed: _sharing ? null : _shareFrame,
@@ -370,10 +376,12 @@ class _TripStoryRecapState extends State<TripStoryRecap>
                   minimumSize: const Size.fromHeight(52),
                   backgroundColor: s.onPrimary,
                   foregroundColor: ground,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: SovoRadius.card,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                   ),
-                  textStyle: SovoText.title(context),
+                  textStyle: socoButtonLabel.copyWith(
+                    fontSize: SocoTokens.subtitle,
+                  ),
                 ),
                 icon: AppIcon(LucideIcons.share, color: ground),
                 label: Text(tr(context, 'profile.storyShare')),
@@ -413,20 +421,40 @@ class _FrameView extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.sovo;
     final on = s.onPrimary;
-    final lead = SovoText.title(context).copyWith(
-      color: HSLColor.fromColor(s.warning).withLightness(.8).toColor(),
-    );
-    final huge = SovoText.pageTitle(context).copyWith(
-      color: on,
-      fontSize: SovoText.display * 3.4,
-      height: .95,
-      fontWeight: FontWeight.w900,
-      letterSpacing: -2,
-    );
-    final big = SovoText.pageTitle(
-      context,
-    ).copyWith(color: on, fontSize: SovoText.display * 1.3);
-    final body = SovoText.title(context).copyWith(color: on);
+    final lead =
+        TextStyle(
+          fontSize: SocoTokens.subtitle,
+          fontWeight: FontWeight.w700,
+          height: 1.35,
+          color: context.sovo.text,
+        ).copyWith(
+          color: HSLColor.fromColor(s.warning).withLightness(.8).toColor(),
+        );
+    final huge =
+        TextStyle(
+          fontSize: SocoTokens.page,
+          fontWeight: FontWeight.w700,
+          height: 1.35,
+          color: context.sovo.text,
+        ).copyWith(
+          color: on,
+          fontSize: SocoTokens.display * 3.4,
+          height: .95,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -2,
+        );
+    final big = TextStyle(
+      fontSize: SocoTokens.page,
+      fontWeight: FontWeight.w700,
+      height: 1.35,
+      color: context.sovo.text,
+    ).copyWith(color: on, fontSize: SocoTokens.display * 1.3);
+    final body = TextStyle(
+      fontSize: SocoTokens.subtitle,
+      fontWeight: FontWeight.w700,
+      height: 1.35,
+      color: context.sovo.text,
+    ).copyWith(color: on);
     String t(String key) => tr(context, key);
 
     final content = switch (frame) {
@@ -470,26 +498,31 @@ class _FrameView extends StatelessWidget {
             style: huge,
           ),
         ),
-        const SizedBox(height: SovoSpace.s4),
+        const SizedBox(height: SocoTokens.space4),
         _rise(
           2,
           Wrap(
-            spacing: SovoSpace.s2,
-            runSpacing: SovoSpace.s2,
+            spacing: SocoTokens.space2,
+            runSpacing: SocoTokens.space2,
             children: [
               for (final place in story.places.take(8))
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: SovoSpace.s3,
-                    vertical: SovoSpace.s1 + 2,
+                    horizontal: SocoTokens.space3,
+                    vertical: SocoTokens.space1 + 2,
                   ),
                   decoration: BoxDecoration(
                     color: on.withValues(alpha: .14),
-                    borderRadius: SovoRadius.pill,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
                   ),
                   child: Text(
                     place,
-                    style: SovoText.labelStyle(context).copyWith(color: on),
+                    style: TextStyle(
+                      fontSize: SocoTokens.label,
+                      fontWeight: FontWeight.w700,
+                      height: 1.35,
+                      color: context.sovo.text,
+                    ).copyWith(color: on),
                   ),
                 ),
             ],
@@ -498,11 +531,11 @@ class _FrameView extends StatelessWidget {
       ],
       TripStoryFrame.moment => [
         _rise(0, Text(t('profile.storyPhotoLead'), style: lead)),
-        const SizedBox(height: SovoSpace.s3),
+        const SizedBox(height: SocoTokens.space3),
         _rise(
           1,
           ClipRRect(
-            borderRadius: BorderRadius.circular(SovoRadius.xl),
+            borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
             child: AspectRatio(
               aspectRatio: 4 / 5,
               child: Image.network(
@@ -520,7 +553,7 @@ class _FrameView extends StatelessWidget {
           ),
         ),
         if ((story.photoPlace ?? '').isNotEmpty) ...[
-          const SizedBox(height: SovoSpace.s2),
+          const SizedBox(height: SocoTokens.space2),
           _rise(2, Text(story.photoPlace!, style: body)),
         ],
       ],
@@ -554,9 +587,9 @@ class _FrameView extends StatelessWidget {
         Padding(
           // Room for the bars above and the share button below.
           padding: const EdgeInsets.fromLTRB(
-            SovoSpace.s5,
+            SocoTokens.space5,
             128,
-            SovoSpace.s5,
+            SocoTokens.space5,
             120,
           ),
           child: Column(

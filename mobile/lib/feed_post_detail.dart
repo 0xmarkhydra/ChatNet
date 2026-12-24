@@ -10,13 +10,14 @@ import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
-import 'features/feed/presentation/widgets/post_headline.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/presentation/widgets/post_snap_badge.dart';
 import 'features/feed/presentation/widgets/topic_links.dart';
 import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/soco_skeleton.dart';
+import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,9 @@ import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
 
 /// Rounded branch from a parent avatar's vertical thread line.
 class _CommentConnectorPainter extends CustomPainter {
@@ -97,17 +101,24 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   /// SOC-008: comment translations are fetched on request only, so reading a
   /// long thread never spends translation quota by itself.
-  final _commentTranslations = <Object?, String>{};
-  final _commentTranslating = <Object?>{};
+  final _commentTranslations = <Object, ({String source, String value})>{};
+  final _commentTranslating = <(Object, String)>{};
 
   Future<void> _toggleCommentTranslation(Json comment) async {
-    final id = comment['id'];
-    if (_commentTranslations.containsKey(id)) {
+    final Object? id = comment['id'];
+    final text = comment['content']?.toString() ?? '';
+    if (id == null || text.trim().isEmpty || !_draftCurrent) return;
+    if (_commentTranslations[id]?.source == text) {
       setState(() => _commentTranslations.remove(id));
       return;
     }
-    final text = comment['content']?.toString() ?? '';
-    if (text.trim().isEmpty || _commentTranslating.contains(id)) return;
+    final pendingKey = (id, text);
+    if (_commentTranslating.contains(pendingKey)) return;
+    bool isCurrent() =>
+        _draftCurrent &&
+        objects(post['comments']).any(
+          (item) => item['id'] == id && item['content']?.toString() == text,
+        );
     final preferred =
         ref.read(preferencesProvider).value?.targetLanguage.trim() ?? '';
     final target = preferred.isNotEmpty
@@ -115,7 +126,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         : UiTranslations.localeOf(context);
     final failedText = tr(context, 'feed.commentTranslateFailed');
     final messenger = ScaffoldMessenger.maybeOf(context);
-    setState(() => _commentTranslating.add(id));
+    setState(() => _commentTranslating.add(pendingKey));
     try {
       final key = (target, text);
       final value = await _translations.putIfAbsent(key, () async {
@@ -129,13 +140,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         if (translated.trim().isEmpty) throw StateError('Empty translation');
         return translated;
       });
-      if (!mounted) return;
-      setState(() => _commentTranslations[id] = value);
+      if (!isCurrent()) return;
+      setState(() => _commentTranslations[id] = (source: text, value: value));
     } catch (_) {
       _translations.remove((target, text));
-      messenger?.showSnackBar(SnackBar(content: Text(failedText)));
+      if (isCurrent()) {
+        messenger?.showSnackBar(SnackBar(content: Text(failedText)));
+      }
     } finally {
-      if (mounted) setState(() => _commentTranslating.remove(id));
+      if (mounted) setState(() => _commentTranslating.remove(pendingKey));
     }
   }
 
@@ -143,10 +156,22 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final date = DateTime.tryParse(value?.toString() ?? '');
     if (date == null) return '';
     final elapsed = DateTime.now().difference(date);
-    if (elapsed.inMinutes < 1) return 'Vừa xong';
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút trước';
-    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
-    if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
+    if (elapsed.inMinutes < 1) return tr(context, 'contacts.justNow');
+    if (elapsed.inHours < 1)
+      return tr(
+        context,
+        'contacts.minutesAgo',
+      ).replaceFirst('{n}', '${elapsed.inMinutes}');
+    if (elapsed.inDays < 1)
+      return tr(
+        context,
+        'feedx.hoursAgo',
+      ).replaceFirst('{n}', '${elapsed.inHours}');
+    if (elapsed.inDays < 7)
+      return tr(
+        context,
+        'feedx.daysAgo',
+      ).replaceFirst('{n}', '${elapsed.inDays}');
     return displayDateTime(value);
   }
 
@@ -259,7 +284,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
-        throw const ApiError('Không cập nhật được cảm xúc.');
+        throw ApiError(tr(context, 'feedx.reactionFailed'));
       }
       _update({...post, ...postReactionFields(updated)});
     } catch (error) {
@@ -269,7 +294,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (matchesPostReaction(post, optimistic)) {
         _update({...post, ...previous});
       }
-      _show('Không cập nhật được cảm xúc: $error');
+      _show(tr(context, 'feedx.reactionFailed'));
     } finally {
       if (mounted && identical(widget.api, api) && api.generation == epoch) {
         setState(() => liking = false);
@@ -293,7 +318,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         updated['comments'],
       ).where((item) => item['id'] == id);
       if (fresh.isEmpty || fresh.first['liked'] != desired) {
-        throw const ApiError('Chưa xác nhận cập nhật lượt thích.');
+        throw ApiError(tr(context, 'feedx.commentLikeFailed'));
       }
       _update({
         ...post,
@@ -306,7 +331,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         ],
       });
     } catch (error) {
-      _show('Không cập nhật được lượt thích bình luận: $error');
+      _show(tr(context, 'feedx.commentLikeFailed'));
     } finally {
       if (mounted) setState(() => _pendingCommentLikes.remove(id));
     }
@@ -403,7 +428,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         final files = await FilePicker.pickFiles(type: FileType.image);
         if (!mounted || files.isEmpty) return;
         if (files.length + existing.length > 12) {
-          _show('Chọn tối đa 12 ảnh, mỗi ảnh không quá 20 MB.');
+          _show(tr(context, 'feedx.imageLimit'));
           return;
         }
         for (final file in files) {
@@ -423,7 +448,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (!_draftCurrent) return;
       setState(() => _commentAttachments[id] = [...existing, ...additions]);
     } catch (error) {
-      _show('Không thể tải ảnh: $error');
+      _show(tr(context, 'feedx.imageFailed'));
     } finally {
       if (mounted) setState(() => uploadingCommentMedia = false);
     }
@@ -678,7 +703,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         _show(
           _durableComments
               ? tr(context, 'feed.recovery.actionFailed')
-              : 'Không thể gửi bình luận: $error',
+              : tr(context, 'feedx.commentFailed'),
         );
       }
     } finally {
@@ -760,6 +785,10 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         (liked ? 1 : 0) -
         (initialLiked ? 1 : 0);
     final content = comment['content']?.toString() ?? '';
+    final translation = _commentTranslations[comment['id']];
+    final translated = translation?.source == content
+        ? translation?.value
+        : null;
     final parentAuthor = parent?['author']?.toString() ?? '';
     final mention = '@$parentAuthor';
     final hasMention =
@@ -773,7 +802,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final dark = theme.brightness == Brightness.dark;
     final connectorColor = theme.dividerColor;
     final muted = context.sovo.text2;
-    final accent = dark ? scheme.secondary : socoBlue;
+    final accent = context.sovo.accent;
     final reaction = dark ? scheme.error : SocoTokens.reactionLike;
     return Stack(
       key: ValueKey('post-comment-${comment['id']}'),
@@ -845,37 +874,97 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      // Room for the menu pinned to the tile corner.
-                      padding: const EdgeInsets.only(
-                        right: SocoTokens.touch - SocoTokens.space4,
-                        bottom: 2,
-                      ),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.start,
-                        spacing: 8,
-                        children: [
-                          InkWell(
-                            onTap: () => _visit(username),
-                            child: Text(
-                              display,
-                              style: TextStyle(
-                                fontSize: SocoTokens.body,
-                                fontWeight: FontWeight.w600,
-                                height: 1.3,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.start,
+                            spacing: 8,
+                            children: [
+                              InkWell(
+                                onTap: () => _visit(username),
+                                child: Text(
+                                  display,
+                                  style: TextStyle(
+                                    fontSize: SocoTokens.body,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                                ),
                               ),
-                            ),
+                              Text(
+                                _relative(comment['createdAt']),
+                                style: TextStyle(
+                                  fontSize: SocoTokens.caption,
+                                  color: muted,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            _relative(comment['createdAt']),
-                            style: TextStyle(
-                              fontSize: SocoTokens.caption,
-                              color: muted,
-                              height: 1.5,
-                            ),
+                        ),
+                        PopupMenuButton<String>(
+                          key: ValueKey('post-comment-menu-${comment['id']}'),
+                          tooltip: tr(context, 'feed.commentOptions'),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 150),
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: muted,
+                            minimumSize: const Size.square(SocoTokens.touch),
+                            maximumSize: const Size.square(SocoTokens.touch),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.standard,
                           ),
-                        ],
-                      ),
+                          icon: const AppIcon(
+                            LucideIcons.ellipsis,
+                            size: SocoTokens.iconSm,
+                          ),
+                          onSelected: (value) => _commentAction(comment, value),
+                          itemBuilder: (_) => [
+                            if (content.trim().isNotEmpty)
+                              PopupMenuItem(
+                                value: 'translate',
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const AppIcon(
+                                      LucideIcons.languages,
+                                      size: SocoTokens.iconMd,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        tr(
+                                          context,
+                                          translated != null
+                                              ? 'feed.commentOriginal'
+                                              : 'feed.translateComment',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (mine) ...[
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text(tr(context, 'feed.editComment')),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text(tr(context, 'feed.deleteComment')),
+                              ),
+                            ] else
+                              PopupMenuItem(
+                                value: 'report',
+                                child: Text(tr(context, 'feed.reportComment')),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                     if (content.isNotEmpty)
                       Text.rich(
@@ -901,25 +990,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           height: 1.4,
                         ),
                       ),
-                    if (_commentTranslating.contains(comment['id']))
-                      for (final width in [0.9, 0.6])
-                        FractionallySizedBox(
-                          widthFactor: width,
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 6),
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? SocoDarkColors.skeletonHighlight
-                                  : socoLine,
-                              borderRadius: BorderRadius.circular(
-                                SocoTokens.radiusSm,
-                              ),
-                            ),
-                          ),
-                        ),
-                    if (_commentTranslations[comment['id']]
-                        case final translated?)
+                    if (_commentTranslating.contains((comment['id'], content)))
+                      const SocoCommentTranslationSkeleton(),
+                    if (translated != null)
                       Container(
                         key: ValueKey(
                           'post-comment-translation-${comment['id']}',
@@ -1018,67 +1091,6 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-        Positioned(
-          top: 0,
-          right: SocoTokens.space1,
-          child: PopupMenuButton<String>(
-            key: ValueKey('post-comment-menu-${comment['id']}'),
-            tooltip: tr(context, 'feed.commentOptions'),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 150),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              foregroundColor: muted,
-              minimumSize: const Size.square(SocoTokens.touch),
-              maximumSize: const Size.square(SocoTokens.touch),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.standard,
-            ),
-            icon: const AppIcon(LucideIcons.ellipsis, size: SocoTokens.iconSm),
-            onSelected: (value) => _commentAction(comment, value),
-            itemBuilder: (_) => [
-              if (content.trim().isNotEmpty)
-                PopupMenuItem(
-                  value: 'translate',
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(
-                        LucideIcons.languages,
-                        size: SocoTokens.iconMd,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          tr(
-                            context,
-                            _commentTranslations.containsKey(comment['id'])
-                                ? 'feed.commentOriginal'
-                                : 'feed.translateComment',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (mine) ...[
-                PopupMenuItem(
-                  value: 'edit',
-                  child: Text(tr(context, 'feed.editComment')),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Text(tr(context, 'feed.deleteComment')),
-                ),
-              ] else
-                PopupMenuItem(
-                  value: 'report',
-                  child: Text(tr(context, 'feed.reportComment')),
-                ),
             ],
           ),
         ),
@@ -1244,14 +1256,13 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final display = post['authorDisplayName']?.toString().isNotEmpty == true
         ? post['authorDisplayName'].toString()
         : author;
-    final extras = PostExtras.parse(post['content']?.toString() ?? '');
-    final caption = extras.caption;
+    final caption = PostExtras.parse(post['content']?.toString() ?? '').caption;
     final background = postBackgroundDecoration(
       post['background']?.toString() ?? '',
     );
     return Container(
       key: const ValueKey('post-detail-original-article'),
-      color: Theme.of(context).colorScheme.surface,
+      color: context.sovo.bg,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1268,7 +1279,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                   ),
                   SizedBox(width: 5),
                   Text(
-                    'Đã đăng lại',
+                    tr(context, 'feed.reposted'),
                     style: TextStyle(
                       color: context.sovo.text2,
                       fontSize: SocoTokens.caption,
@@ -1302,22 +1313,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       visibility: post['visibility']?.toString(),
                       onAuthorTap: () => _visit(author),
                       authorKey: const ValueKey('post-detail-author'),
-                      headline: PostHeadline.applies(extras)
-                          ? PostHeadline(
-                              name: display,
-                              extras: extras,
-                              onAuthorTap: () => _visit(author),
-                              onUserTap: _visit,
-                            )
-                          : null,
-                      location:
-                          post['visibility'] == 'public' &&
-                              post['publishLocation'] is Map
-                          ? PublicPostLocationLink(post: post)
-                          : null,
                     ),
                     PostSnapBadge(post: post),
                     TopicLinks(post: post, onOpen: _openTopic),
+                    PublicPostLocationLink(post: post),
+                    if (post['visibility'] == 'public' &&
+                        post['publishLocation'] is Map &&
+                        namedPostCheckIn(post).isNotEmpty)
+                      PublicPostLocationLink(post: post, checkInOnly: true),
                   ],
                 ),
               ),
@@ -1364,7 +1367,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     ),
                   ),
                 ],
-                PostExtrasView(content: post['content'], showMeta: false),
+                PostExtrasView(content: post['content']),
                 if (objects(post['attachments']).isNotEmpty) ...[
                   const SizedBox(height: 12),
                   FeedPostMedia(
@@ -1388,6 +1391,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     },
                   ),
                 ],
+                // TH-04: the detail shows the whole self-thread in order.
+                FeedThreadParts(
+                  post: post,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
                 if (post['originalPost'] is Map) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -1395,9 +1403,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5F7FB),
+                      color: context.sovo.surface2,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: socoLine),
+                      border: Border.all(color: context.sovo.line),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1408,7 +1416,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                               (post['originalPost'] as Map)['author']
                                   ?.toString() ??
                               '',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -1443,7 +1451,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         await widget.api.request('POST', '/api/posts/$postId/save'),
       );
       if (updated['saved'] is! bool) {
-        throw const ApiError('Không cập nhật được bài đã lưu.');
+        throw ApiError(tr(context, 'feedx.saveFailed'));
       }
       _update({...post, ...updated});
     } catch (error) {
@@ -1588,7 +1596,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     }
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-      color: Theme.of(context).colorScheme.surface,
+      color: context.sovo.bg,
       child: Wrap(
         spacing: 4,
         children: [
@@ -1656,32 +1664,13 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     };
     return PopupMenuButton<String>(
       key: ValueKey(key),
-      // No initialValue: it paints a grey block and covers the trigger.
-      position: PopupMenuPosition.under,
-      color: context.sovo.surface2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-        side: BorderSide(color: context.sovo.line),
-      ),
+      initialValue: commentSort,
       onSelected: (value) => setState(() => commentSort = value),
       itemBuilder: (_) => [
         for (final entry in labels.entries)
           PopupMenuItem(
             value: entry.key,
-            child: Row(
-              spacing: SocoTokens.space4,
-              children: [
-                Expanded(child: Text(tr(context, entry.value))),
-                Opacity(
-                  opacity: entry.key == commentSort ? 1 : 0,
-                  child: AppIcon(
-                    LucideIcons.check,
-                    size: SocoTokens.iconSm,
-                    color: context.sovo.accent,
-                  ),
-                ),
-              ],
-            ),
+            child: Text(tr(context, entry.value)),
           ),
       ],
       child: ConstrainedBox(
@@ -1838,9 +1827,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       onPressed: onTap,
       style: IconButton.styleFrom(
         backgroundColor: Colors.transparent,
-        foregroundColor: send ? socoBlue : context.sovo.text2,
-        disabledForegroundColor: (send ? socoBlue : context.sovo.text2)
-            .withValues(alpha: .4),
+        foregroundColor: send ? context.sovo.accent : context.sovo.text2,
+        disabledForegroundColor:
+            (send ? context.sovo.accent : context.sovo.text2).withValues(
+              alpha: .4,
+            ),
         minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1926,7 +1917,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
+    final surface = context.sovo.bg;
     final isCommentDetail = _focusedCommentId != null;
     final reply = replyingTo;
     final mention = _replyMention(reply);
@@ -1935,46 +1926,24 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     return Dialog.fullscreen(
       backgroundColor: surface,
       child: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(
-                  bottom: BorderSide(color: Theme.of(context).dividerColor),
-                ),
+            SkyAppBar(
+              title: tr(
+                context,
+                isCommentDetail ? 'feed.comment' : 'feed.postTitle',
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('close-post-detail'),
-                    tooltip: isCommentDetail
-                        ? MaterialLocalizations.of(context).backButtonTooltip
-                        : tr(context, 'feed.closeDetail'),
-                    onPressed: () => Navigator.pop(context),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    icon: const AppIcon(LucideIcons.arrowLeft),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    tr(
-                      context,
-                      isCommentDetail ? 'feed.comment' : 'feed.postTitle',
-                    ),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: SocoTokens.section,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+              scene: SkyScene.feed,
+              backKey: const ValueKey('close-post-detail'),
+              backTooltip: isCommentDetail
+                  ? MaterialLocalizations.of(context).backButtonTooltip
+                  : tr(context, 'feed.closeDetail'),
+              onBack: () => Navigator.pop(context),
             ),
             Expanded(
               child: ListView(
+                padding: EdgeInsets.zero,
                 key: PageStorageKey(
                   _focusedCommentId == null
                       ? 'post-detail-content'
@@ -2054,7 +2023,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                                 right: 0,
                                 top: 0,
                                 child: IconButton(
-                                  tooltip: 'Xóa ảnh',
+                                  tooltip: tr(context, 'feedx.removePhoto'),
                                   onPressed:
                                       !canCompose || uploadingCommentMedia
                                       ? null
@@ -2083,7 +2052,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                             ? Theme.of(
                                 context,
                               ).colorScheme.surfaceContainerHighest
-                            : socoCanvas,
+                            : context.sovo.bg,
                         borderRadius: BorderRadius.circular(32),
                         border: Border.all(
                           color: Theme.of(context).dividerColor,
@@ -2146,7 +2115,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           ),
                           _composerTool(
                             LucideIcons.image,
-                            'Ảnh',
+                            tr(context, 'profile.photos'),
                             canCompose && !uploadingCommentMedia
                                 ? () => _attachCommentMedia()
                                 : null,

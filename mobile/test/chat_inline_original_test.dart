@@ -12,7 +12,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-contacts')));
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     final friend = find.byKey(const ValueKey('friend-row-2'));
     for (var step = 0; step < 12; step++) {
@@ -30,11 +30,14 @@ void main() {
     expect(showOriginal.hitTestable(), findsOneWidget);
     expect(tester.getSize(showOriginal).shortestSide, greaterThanOrEqualTo(44));
     await tester.tap(showOriginal);
+    // The bubble waits for a possible double tap before it accepts one tap.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(translated, findsNothing);
 
     await tester.tap(find.widgetWithText(TextButton, 'Xem bản dịch'));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(translated, findsOneWidget);
     expect(tester.takeException(), isNull);

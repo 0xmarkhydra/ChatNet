@@ -55,7 +55,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     return <section className="min-w-0 rounded-ui-lg border border-solid border-border-subtle bg-card p-1.5 shadow-ui-sm">
       <Dialog>
         <DialogTrigger asChild>
-          <button type="button" className="relative isolate flex w-full min-h-[68px] items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
+          <button type="button" className="relative isolate flex w-full min-h-17 items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
             <JourneyBadgeArt Icon={first.Icon} tint={first.tint} earned className="w-12"/>
             <span className="grid min-w-0 flex-1 gap-1"><strong className="wrap-anywhere text-ui-body font-bold">{t('profile.travelBadges')}</strong><span className="wrap-anywhere text-ui-caption">{t(first.label)}</span></span>
             {badgeItems.length>1&&<span className="text-ui-caption text-muted-foreground">+{formatUiNumber(badgeItems.length-1,locale)}</span>}

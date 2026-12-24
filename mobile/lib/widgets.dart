@@ -6,9 +6,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'core/theme/dark_mode.dart';
 import 'core/widgets/soco_story_ring.dart';
-import 'core/widgets/sovo/sovo_empty_state.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
+import 'core/theme/sovo_hues.dart';
+import 'core/theme/soco_tokens.dart';
 
 enum SocoIconType {
   search,
@@ -451,53 +453,51 @@ class UserAvatar extends StatelessWidget {
                               size: size * .52,
                             ),
                           )
-                        // Initials are decoration: rows already speak the name.
                         : Center(
                             child: Text(
                               initials.isEmpty ? '?' : initials,
-                              semanticsLabel: '',
                               style: TextStyle(
                                 color: group
                                     ? const Color(0xFF7650DC)
                                     : const Color(0xFF3556E8),
                                 fontSize: size * .32,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           )
-                  : ClipRRect(
-                      borderRadius: circular
-                          ? BorderRadius.circular(size)
-                          : BorderRadius.circular(size * .32),
-                      child: Image.network(
-                        resolvedImageUrl,
-                        fit: BoxFit.cover,
-                        // Profile assets redirect to signed object-storage URLs.
-                        // Use the browser image element first, just like React.
-                        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                        gaplessPlayback: false,
-                        frameBuilder: (_, child, frame, synchronous) =>
-                            frame != null || synchronous
-                            ? child
-                            : Center(
-                                child: Text(
-                                  initials,
-                                  semanticsLabel: '',
-                                  style: TextStyle(
-                                    color: socoBlue,
-                                    fontSize: size * .32,
-                                    fontWeight: FontWeight.w800,
+                  : DarkImageGuard(
+                      child: ClipRRect(
+                        borderRadius: circular
+                            ? BorderRadius.circular(size)
+                            : BorderRadius.circular(size * .32),
+                        child: Image.network(
+                          resolvedImageUrl,
+                          fit: BoxFit.cover,
+                          // Profile assets redirect to signed object-storage URLs.
+                          // Use the browser image element first, just like React.
+                          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                          gaplessPlayback: false,
+                          frameBuilder: (_, child, frame, synchronous) =>
+                              frame != null || synchronous
+                              ? child
+                              : Center(
+                                  child: Text(
+                                    initials,
+                                    style: TextStyle(
+                                      color: socoBlue,
+                                      fontSize: size * .32,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
+                          errorBuilder: (_, _, _) => Center(
+                            child: Text(
+                              initials,
+                              style: TextStyle(
+                                color: socoBlue,
+                                fontSize: size * .32,
+                                fontWeight: FontWeight.w700,
                               ),
-                        errorBuilder: (_, _, _) => Center(
-                          child: Text(
-                            initials,
-                            semanticsLabel: '',
-                            style: TextStyle(
-                              color: socoBlue,
-                              fontSize: size * .32,
-                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -590,8 +590,8 @@ class SectionHeading extends StatelessWidget {
                   eyebrow,
                   style: const TextStyle(
                     color: socoBlue,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -622,22 +622,145 @@ class EmptyState extends StatelessWidget {
   final String description;
   final Widget? action;
 
-  /// Drawn by [SovoEmptyState] so every screen's empty state shares the
-  /// Sovo look in light and dark mode.
   @override
   Widget build(BuildContext context) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
-        child: SovoEmptyState(
-          icon: icon,
-          title: title,
-          message: description,
-          action: action,
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Floating(
+                color: context.sovo.primarySoft,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: context.sovo.isDark
+                        ? context.sovo.primarySoft
+                        : null,
+                    gradient: context.sovo.isDark
+                        ? null
+                        : const LinearGradient(
+                            colors: [SovoHues.washBlue, SovoHues.washViolet],
+                          ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Icon(icon, color: socoBlue, size: 30),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (action != null) ...[const SizedBox(height: 18), action!],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// The empty-state badge breathing gently: it floats up and down a few
+/// pixels while a soft ring swells and fades behind it. Reduce motion
+/// keeps it still.
+class _Floating extends StatefulWidget {
+  const _Floating({required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  static const period = Duration(milliseconds: 2800);
+
+  @override
+  State<_Floating> createState() => _FloatingState();
+}
+
+class _FloatingState extends State<_Floating>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath;
+
+  @override
+  void initState() {
+    super.initState();
+    _breath = AnimationController(
+      vsync: this,
+      duration: _Floating.period,
+      // Reduce motion is read from MediaQuery below.
+      animationBehavior: AnimationBehavior.preserve,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _breath
+        ..stop()
+        ..value = 0;
+    } else if (!_breath.isAnimating) {
+      _breath.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Still, the badge looks exactly as it did before it learned to move.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return KeyedSubtree(
+        key: const ValueKey('sovo-empty-floating'),
+        child: widget.child,
+      );
+    }
+    return _breathing();
+  }
+
+  Widget _breathing() => AnimatedBuilder(
+    animation: _breath,
+    child: widget.child,
+    builder: (context, child) {
+      final t = Curves.easeInOut.transform(_breath.value);
+      return Stack(
+        key: const ValueKey('sovo-empty-floating'),
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Transform.scale(
+            scale: 1 + .22 * t,
+            child: Opacity(
+              opacity: .6 * (1 - t),
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: widget.color,
+                ),
+              ),
+            ),
+          ),
+          Transform.translate(offset: Offset(0, -4 * t), child: child),
+        ],
+      );
+    },
+  );
 }
 
 String displayTime(dynamic value) {

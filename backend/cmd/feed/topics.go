@@ -115,7 +115,7 @@ func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
  COUNT(*) FILTER (WHERE p.created_at >= now()-interval '7 days')::int AS recent
  FROM posts p JOIN post_topics t ON t.post_id=p.id
  CROSS JOIN LATERAL unnest(p.topic_keys,p.topic_names) AS n(key,name)
- WHERE n.key=t.topic_key AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+`
+ WHERE n.key=t.topic_key AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+`
  GROUP BY t.topic_key
  )
  SELECT c.key, CASE WHEN c.curated THEN c.name ELSE v.name END,
@@ -180,7 +180,7 @@ func (s *server) changeTopicPreference(w http.ResponseWriter, r *http.Request) {
  INSERT INTO topic_preferences(user_id,topic_key,preference)
  SELECT $2,c.key,$3 FROM topics c WHERE c.key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1) AND (c.curated OR EXISTS (
  SELECT 1 FROM post_topics t JOIN posts p ON p.id=t.post_id WHERE t.topic_key=c.key
- AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+`))
+ AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+`))
  ON CONFLICT(user_id,topic_key) DO UPDATE SET preference=EXCLUDED.preference`, key, claims.UserID, preference)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update topic preference")

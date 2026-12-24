@@ -24,8 +24,8 @@ func (s *server) listMessageReactionUsers(w http.ResponseWriter, r *http.Request
 
 	var conversationID int64
 	err := s.db.QueryRow(r.Context(), `
-    SELECT m.conversation_id FROM messages m
-    WHERE m.id=$1 AND m.deleted_at IS NULL
+    SELECT m.conversation_id FROM active_chat_messages m
+    WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
       AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
         (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
         (b.blocked_id=$2 AND b.blocker_id=m.user_id))
@@ -36,6 +36,9 @@ func (s *server) listMessageReactionUsers(w http.ResponseWriter, r *http.Request
 	}
 	if !s.isMember(r.Context(), conversationID, claims.UserID) {
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		return
+	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
 		return
 	}
 	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
@@ -60,7 +63,7 @@ func (s *server) listMessageReactionUsers(w http.ResponseWriter, r *http.Request
 	rows, err := s.db.Query(r.Context(), `
     SELECT mr.user_id, u.username, u.display_name, mr.emoji
     FROM message_reactions mr JOIN users u ON u.id=mr.user_id
-    WHERE mr.message_id=$1 AND ($4 = '' OR mr.emoji = $4) AND NOT EXISTS(
+    WHERE mr.message_id=$1 AND EXISTS(SELECT 1 FROM messages m WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)) AND ($4 = '' OR mr.emoji = $4) AND NOT EXISTS(
       SELECT 1 FROM user_blocks b WHERE
         (b.blocker_id=$2 AND b.blocked_id=mr.user_id) OR
         (b.blocked_id=$2 AND b.blocker_id=mr.user_id))

@@ -76,7 +76,7 @@ extension _TripEditorView on _TravelEditorState {
                   ),
                   contentPadding: EdgeInsets.zero,
                   title: Text(_presetLabel(id)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const AppIcon(LucideIcons.chevronRight),
                   onTap: () => Navigator.of(sheet).pop(id),
                 ),
               if (tripCoverUpload)
@@ -313,10 +313,7 @@ extension _TripEditorView on _TravelEditorState {
     );
     return Scaffold(
       backgroundColor: s.bg,
-      appBar: AppBar(
-        backgroundColor: s.surface,
-        title: Text(title, style: _tripText(context, 21, FontWeight.w700)),
-      ),
+      appBar: SkyAppBar(scene: SkyScene.explore, title: title),
       body: Form(
         key: _tripFormKey,
         child: ListView(
@@ -545,7 +542,7 @@ extension _StageEditorView on _TravelEditorState {
                               style: _tripText(
                                 context,
                                 12.5,
-                                FontWeight.w800,
+                                FontWeight.w700,
                                 color: day == selectedDay
                                     ? Colors.white
                                     : s.text,
@@ -778,7 +775,7 @@ extension _StageEditorView on _TravelEditorState {
                                   )
                                   .toList(),
                             ),
-                      icon: const Icon(Icons.close),
+                      icon: const AppIcon(LucideIcons.x),
                     ),
                   ),
                 ],
@@ -813,7 +810,7 @@ extension _StageEditorView on _TravelEditorState {
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
               child: Text(
                 tr(sheet, 'profile.travelAttachPost'),
-                style: _tripText(sheet, 17, FontWeight.w800),
+                style: _tripText(sheet, 17, FontWeight.w700),
               ),
             ),
             Expanded(
@@ -893,7 +890,7 @@ extension _StageEditorView on _TravelEditorState {
                             ? 'profile.travelStopEdit'
                             : 'profile.travelAddStop',
                       ),
-                      style: _tripText(context, 18, FontWeight.w800),
+                      style: _tripText(context, 18, FontWeight.w700),
                     ),
                   ),
                   IconButton(

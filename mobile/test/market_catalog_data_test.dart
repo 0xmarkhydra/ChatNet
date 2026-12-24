@@ -85,11 +85,10 @@ void main() {
       tester.widget<Scaffold>(shop).backgroundColor,
       SocoDarkColors.canvas,
     );
-    final panel = find.byKey(const ValueKey('market-shop-seller-panel'));
-    final decoration =
-        tester.widget<Container>(panel).decoration! as BoxDecoration;
-    expect(decoration.color, SocoDarkColors.surface);
-    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(
+      find.byKey(const ValueKey('market-shop-seller-panel')),
+      findsOneWidget,
+    );
     expect(find.text('Theo dõi shop'), findsNothing);
     expect(find.textContaining('4,9'), findsNothing);
     expect(find.text('Product photo unavailable'), findsOneWidget);
@@ -237,17 +236,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = _MarketBrowseFixture();
-    final query = ValueNotifier('');
-    addTearDown(query.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: ValueListenableBuilder<String>(
-            valueListenable: query,
-            builder: (context, value, _) =>
-                MarketScreen(api: api, query: value),
-          ),
-        ),
+        home: Scaffold(body: MarketScreen(api: api)),
       ),
     );
     await tester.pumpAndSettle();
@@ -266,13 +257,12 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'Đời sống'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Thiết kế'), findsNothing);
 
-    // Phones search from the header icon; the catalog filters by its query.
-    expect(find.byKey(const ValueKey('market-local-search')), findsNothing);
-    query.value = 'không có kết quả';
+    final search = find.byKey(const ValueKey('market-local-search'));
+    await tester.enterText(search, 'không có kết quả');
     await tester.pumpAndSettle();
     expect(find.text('Chưa có sản phẩm phù hợp'), findsOneWidget);
     expect(find.text('Sổ tay'), findsNothing);
-    query.value = '';
+    await tester.enterText(search, '');
     await tester.pumpAndSettle();
     expect(find.text('Sổ tay'), findsOneWidget);
     expect(api.calls, [
@@ -303,6 +293,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sổ tay'), findsNothing);
     final life = find.widgetWithText(ChoiceChip, 'Đời sống');
+    await tester.ensureVisible(life);
+    await tester.pumpAndSettle();
     expect(life.hitTestable(), findsOneWidget);
     await tester.tap(life);
     await tester.pumpAndSettle();

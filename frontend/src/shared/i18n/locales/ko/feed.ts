@@ -267,6 +267,9 @@ export default {
   "feed.commentMediaUploading": "이미지 업로드 중…",
   "feed.saveVerified": "게시물 저장 상태를 서버에서 확인했습니다.",
   "feed.saveUnconfirmed": "서버에서 게시물 저장 변경을 확인하지 못했습니다.",
+  "feed.repostVerified": "서버에서 다시 게시 상태를 확인했습니다.",
+  "feed.repostUnconfirmed": "서버에서 다시 게시 변경을 확인하지 못했습니다. 다시 시도할 수 있습니다.",
+  "feed.quoteMaybePosted": "인용 게시물이 이미 게시되었을 수 있습니다. 다시 보내기 전에 확인하세요.",
   "feed.reactionVerified": "서버에서 반응을 확인했습니다.",
   "feed.reactionUnconfirmed": "서버에서 반응 변경을 확인하지 못했습니다.",
   "feed.reactionVerifyFailed": "좋아요 상태를 확인할 수 없습니다.",
@@ -343,5 +346,15 @@ export default {
   "feed.storyReplyFailed": "스토리 답장을 준비하지 못했습니다. 다시 시도해 주세요.",
   "feed.storyReplyEncrypted": "이 대화에는 암호화가 필요합니다. 기기가 준비되면 채팅에서 보내세요.",
   "feed.storyReplyQueueFailed": "답장을 대기열에 저장하지 못했습니다. 초안은 유지됩니다.",
-  "feed.storyReplyQueued": "답장이 전송 대기열에 추가되었습니다."
+  "feed.storyReplyQueued": "답장이 전송 대기열에 추가되었습니다.",
+  "feed.events.title": "이벤트",
+  "feed.events.titlePlaceholder": "이벤트 제목",
+  "feed.events.locationPlaceholder": "장소",
+  "feed.events.create": "만들기",
+  "feed.events.loading": "불러오는 중...",
+  "feed.events.empty": "아직 이벤트가 없습니다.",
+  "feed.events.counts": "{going}명 참석 · {interested}명 관심",
+  "feed.events.rsvp.going": "참석",
+  "feed.events.rsvp.interested": "관심",
+  "feed.events.rsvp.declined": "불참"
 } as const

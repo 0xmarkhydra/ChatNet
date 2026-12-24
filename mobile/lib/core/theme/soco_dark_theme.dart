@@ -1,45 +1,43 @@
 import 'sovo_colors.dart';
 import 'package:flutter/material.dart';
 
+import 'soco_accent_palette.dart';
 import 'soco_tokens.dart';
 import 'sovo_font.dart';
 
-/// Older names for the dark roles in [SovoDark]. Every opaque colour points
-/// there; new code should read `context.sovo` instead.
+/// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
 abstract final class SocoDarkColors {
-  static const canvas = SovoDark.bg;
-  static const surface = SovoDark.surface;
-  static const surfaceSoft = SovoDark.surface2;
-  static const surfaceMuted = SovoDark.surface2;
-
-  /// Translucent accent wash laid over images and surfaces.
+  static const canvas = Color(0xFF080D1A);
+  static const surface = Color(0xFF121B30);
+  static const surfaceSoft = Color(0xFF192644);
+  static const surfaceMuted = Color(0xFF162139);
   static const accentSoft = Color(0x701E3A8A);
-  static const violet = SovoDark.secondary;
+  static const violet = Color(0xFFA78BFA);
   static const skeletonBase = surfaceSoft;
   static const skeletonHighlight = line;
-  static const line = SovoDark.line;
-  static const ink = SovoDark.text;
-  static const muted = SovoDark.text2;
-  static const accentText = SovoDark.accent;
-  static const primary = SovoDark.primary;
-  static const onPrimary = SovoDark.onPrimary;
-  static const reactionLike = SovoDark.like;
-  static const greenText = SovoDark.info;
-  static const emeraldText = SovoDark.success;
-  static const orangeText = SovoDark.warning;
-
-  /// Translucent glass behind the floating navigation dock.
+  static const line = Color(0xFF23314E);
+  static const ink = Color(0xFFF4F7FC);
+  static const muted = Color(0xFFA1B2CA);
+  static const accentText = Color(0xFF60A5FA);
+  static const primary = Color(0xFF2563EB);
+  static const onPrimary = Color(0xFFFFFFFF);
+  static const reactionLike = Color(0xFFFB7185);
+  static const greenText = Color(0xFF2DD4BF);
+  static const emeraldText = Color(0xFF4ADE80);
+  static const orangeText = Color(0xFFFBBF24);
   static const navSurface = Color(0xDB0F172A);
-  static const navMuted = SovoDark.text3;
+  static const navMuted = Color(0xFF94A3B8);
 }
 
 /// Real dark Material theme for migrated surfaces. Do not nest it inside the
 /// legacy color filter: routes using fixed light colors migrate separately.
-ThemeData buildSocoDarkTheme() {
-  const scheme = ColorScheme.dark(
-    primary: SocoDarkColors.primary,
+ThemeData buildSocoDarkTheme({
+  SocoAccentPalette accent = SocoAccentPalette.indigo,
+}) {
+  final scheme = ColorScheme.dark(
+    primary: accent.primary,
     onPrimary: SocoDarkColors.onPrimary,
-    secondary: SocoDarkColors.accentText,
+    secondary: accent.accentTextDark,
     onSecondary: SocoDarkColors.canvas,
     tertiary: SocoDarkColors.greenText,
     onTertiary: SocoDarkColors.canvas,
@@ -70,14 +68,23 @@ ThemeData buildSocoDarkTheme() {
       backgroundColor: SocoDarkColors.surface,
       showDragHandle: true,
     ),
-    dividerColor: SocoDarkColors.line,
     dividerTheme: const DividerThemeData(color: SocoDarkColors.line),
-    inputDecorationTheme: const InputDecorationTheme(
+    chipTheme: sovoChipTheme(SovoColors.dark),
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: SocoDarkColors.surfaceSoft,
-      hintStyle: TextStyle(color: SocoDarkColors.muted),
+      hintStyle: const TextStyle(color: SocoDarkColors.muted),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: SocoDarkColors.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: SocoDarkColors.line),
+      ),
       focusedBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: SocoDarkColors.accentText, width: 2),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: accent.accentTextDark, width: 2),
       ),
     ),
     // Button label styles must match the light theme's; see socoButtonLabel.
@@ -94,7 +101,7 @@ ThemeData buildSocoDarkTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: SocoDarkColors.accentText,
+        foregroundColor: accent.accentTextDark,
         minimumSize: const Size.square(SocoTokens.touch),
       ),
     ),

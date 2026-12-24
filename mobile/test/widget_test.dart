@@ -49,7 +49,7 @@ void main() {
     await tester.tap(find.text('Call'));
     await tester.pump();
     expect(find.textContaining('chưa được hỗ trợ'), findsOneWidget);
-    expect(find.text('Sovo SECURE CALL'), findsNothing);
+    expect(find.text('Bản xem thử cuộc gọi'), findsNothing);
   });
 
   testWidgets('demo opens responsive Sovo shell', (tester) async {
@@ -66,8 +66,7 @@ void main() {
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-contacts')), findsNothing);
-    expect(find.byKey(const ValueKey('header-contacts')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-market')), findsNothing);
     expect(find.byKey(const ValueKey('header-explore')), findsNothing);
@@ -88,12 +87,12 @@ void main() {
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     for (final entry in [
-      ('nav-chat', 'header-search-open', 44.0),
-      ('header-contacts', 'contacts-search-open', 44.0),
-      ('nav-feed', 'header-search-open', 44.0),
-      ('nav-profile', 'header-search-open', 44.0),
+      ('chat', 'header-search-open', 44.0),
+      ('contacts', 'contacts-search-open', 44.0),
+      ('feed', 'header-search-open', 44.0),
+      ('profile', 'header-search-open', 44.0),
     ]) {
-      await tester.tap(find.byKey(ValueKey(entry.$1)));
+      await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
       await tester.pumpAndSettle();
       expect(search, findsNothing);
       final open = find.byKey(ValueKey(entry.$2));
@@ -112,22 +111,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('explore-market')));
     await tester.pumpAndSettle();
-    // Phones search the market from the header icon, not a fixed field.
-    expect(find.byKey(const ValueKey('market-local-search')), findsNothing);
+    expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
     expect(search, findsNothing);
     expect(find.byKey(const ValueKey('market-header-explore')), findsNothing);
-    final marketSearch = find.byKey(const ValueKey('market-header-search'));
-    expect(tester.getSize(marketSearch), const Size.square(44));
-    await tester.tap(marketSearch);
-    await tester.pumpAndSettle();
-    expect(tester.getSize(search).height, 44);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-discover')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
     expect(
-      find.byKey(const ValueKey('explore-search')).hitTestable(),
+      find.byKey(const ValueKey('explore-compact-search')),
       findsOneWidget,
     );
     expect(search, findsNothing);
@@ -204,7 +194,7 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('header-contacts')));
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
@@ -265,7 +255,7 @@ void main() {
     );
     expect(find.text('5 km'), findsOneWidget);
     expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
-    // Explore overview searches from its header icon, like every tab.
+    // Explore overview has its own search instead of a duplicate shell field.
     final tabs = find.byKey(const ValueKey('explore-horizontal-tabs'));
     await tester.drag(tabs, const Offset(500, 0));
     await tester.pumpAndSettle();
@@ -273,9 +263,8 @@ void main() {
       find.byKey(const ValueKey('explore-tab-all')).hitTestable(),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-compact-search')), findsNothing);
     expect(
-      find.byKey(const ValueKey('explore-search')).hitTestable(),
+      find.byKey(const ValueKey('explore-compact-search')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
@@ -313,7 +302,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('header-contacts')));
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     final friend = find.byKey(const ValueKey('friend-row-2'));
     for (var step = 0; step < 12; step++) {
@@ -335,15 +324,11 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
@@ -398,11 +383,11 @@ void main() {
     expect(find.text('File phương tiện'), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-panel'))),
-      const Size(350, 844),
+      const Size(390, 844),
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('chat-info-avatar'))),
-      const Size(92, 92),
+      const Size(80, 80),
     );
     expect(
       find.byKey(const ValueKey('chat-info-shared-preview')),
@@ -500,10 +485,10 @@ void main() {
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Sovo SECURE CALL'), findsOneWidget);
+    expect(find.text('Bản xem thử cuộc gọi'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
-    final hangUp = find.widgetWithIcon(IconButton, Icons.call_end_rounded);
+    final hangUp = find.byTooltip('Kết thúc');
     expect(hangUp.hitTestable(), findsOneWidget);
     await tester.tap(hangUp);
     await tester.pumpAndSettle();
@@ -569,9 +554,9 @@ void main() {
     await tester.tap(find.byTooltip('QR của tôi'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Kết nối bằng QR'), findsOneWidget);
-    expect(find.text('QR của tôi'), findsOneWidget);
-    expect(find.text('Sao chép link hồ sơ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-qr-page')), findsOneWidget);
+    expect(find.text('Mã của tôi'), findsOneWidget);
+    expect(find.text('Sao chép link'), findsOneWidget);
   });
 
   testWidgets('profile language picker filters catalog', (tester) async {

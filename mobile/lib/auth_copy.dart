@@ -9,6 +9,7 @@ const authLanguages = {
 
 const authCopy = {
   'vi': {
+    'sessionRevoked': 'Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.',
     'fullName': "Họ và tên",
     'username': "Tên người dùng",
     'translationLanguage': "Ngôn ngữ tự dịch mặc định",
@@ -82,6 +83,7 @@ const authCopy = {
     'emailInvalid': 'Nhập email hợp lệ.',
   },
   'en': {
+    'sessionRevoked': 'Your session ended. Please sign in again.',
     'fullName': "Full name",
     'username': "Username",
     'translationLanguage': "Default translation language",
@@ -154,6 +156,7 @@ const authCopy = {
     'emailInvalid': 'Enter a valid email address.',
   },
   'zh': {
+    'sessionRevoked': '你的登录会话已结束，请重新登录。',
     'fullName': "姓名",
     'username': "用户名",
     'translationLanguage': "默认翻译语言",
@@ -221,6 +224,7 @@ const authCopy = {
     'emailInvalid': '请输入有效的电子邮件地址。',
   },
   'ja': {
+    'sessionRevoked': 'セッションが終了しました。もう一度ログインしてください。',
     'fullName': "氏名",
     'username': "ユーザー名",
     'translationLanguage': "既定の翻訳言語",
@@ -288,6 +292,7 @@ const authCopy = {
     'emailInvalid': '有効なメールアドレスを入力してください。',
   },
   'ko': {
+    'sessionRevoked': '세션이 종료되었습니다. 다시 로그인해 주세요.',
     'fullName': "이름",
     'username': "사용자 이름",
     'translationLanguage': "기본 번역 언어",
@@ -359,6 +364,7 @@ const authCopy = {
 /// zh/ja/ko copy for the sign-in method and sign-up screens, keyed by the
 /// English string passed to `_AuthScreenState.t2`.
 const authMethodCopy = <String, Map<String, String>>{
+  'Email code': {'zh': '邮箱验证码', 'ja': 'メールのコード', 'ko': '이메일 코드'},
   'Enter your name, a username (3-32 chars a-z, 0-9, . _ -), a valid email and a password of 8+ characters.':
       {
         'zh': '请填写姓名、用户名（3-32 个字符，a-z、0-9、. _ -）、有效邮箱和至少 8 位密码。',
@@ -441,5 +447,10 @@ const authMethodCopy = <String, Map<String, String>>{
     'ko': '이미 계정이 있나요? ',
   },
   'Sign in': {'zh': '登录', 'ja': 'ログイン', 'ko': '로그인'},
+  'New password saved. Sign in again.': {
+    'zh': '新密码已保存，请重新登录。',
+    'ja': '新しいパスワードを保存しました。もう一度ログインしてください。',
+    'ko': '새 비밀번호를 저장했습니다. 다시 로그인하세요.',
+  },
   'Other methods': {'zh': '其他方式', 'ja': '他の方法', 'ko': '다른 방법'},
 };

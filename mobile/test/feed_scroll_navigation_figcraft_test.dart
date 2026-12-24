@@ -157,7 +157,9 @@ void main() {
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
       final feedTab = find.byKey(_feed);
       final tabElement = tester.element(feedTab);
-      await tester.tap(find.byKey(const ValueKey('nav-chat')).hitTestable());
+      await tester.tap(
+        find.byKey(const ValueKey('nav-contacts')).hitTestable(),
+      );
       await settleChrome();
       expect(tester.element(feedTab), same(tabElement));
       expect(tester.takeException(), isNull);

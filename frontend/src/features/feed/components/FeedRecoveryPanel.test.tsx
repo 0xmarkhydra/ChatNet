@@ -100,3 +100,35 @@ it('does not reconcile an acknowledgement that arrives after switching account',
   expect(fixture.submit).toHaveBeenCalledOnce()
   expect(onConfirmed).not.toHaveBeenCalled()
 })
+
+it('blocks recovery offline and waits for an explicit click after reconnect', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    await act(async () => root.render(<FeedRecoveryPanel onConfirmed={vi.fn()} />))
+    expect(button('common.retry')?.disabled).toBe(true)
+    await act(async () => button('common.retry')?.click())
+    online.mockReturnValue(true)
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(button('common.retry')?.disabled).toBe(false)
+    expect(fixture.submit).not.toHaveBeenCalled()
+  } finally { online.mockRestore() }
+})
+
+it('submits once for concurrent clicks and retains an unconfirmed row on transport failure', async () => {
+  const onConfirmed = vi.fn()
+  let reject!: (error: Error) => void
+  fixture.submit.mockImplementation(() => new Promise<Response>((_, fail) => { reject = fail }))
+  await act(async () => root.render(<FeedRecoveryPanel onConfirmed={onConfirmed} />))
+  await act(async () => {
+    button('common.retry')?.click()
+    button('common.retry')?.click()
+  })
+  expect(fixture.submit).toHaveBeenCalledOnce()
+  expect(button('common.retry')?.disabled).toBe(true)
+  await act(async () => reject(new TypeError('lost ACK')))
+  expect(onConfirmed).not.toHaveBeenCalled()
+  expect(container.textContent).toContain('common.mutationRecovery.error')
+  expect(container.textContent).toContain('common.mutationRecovery.unconfirmed')
+  expect(button('common.retry')?.disabled).toBe(false)
+  expect(fixture.submit).toHaveBeenCalledOnce()
+})

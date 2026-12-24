@@ -267,6 +267,9 @@ export default {
   "feed.commentMediaUploading": "画像をアップロード中…",
   "feed.saveVerified": "投稿の保存状態をサーバーで確認しました。",
   "feed.saveUnconfirmed": "サーバーで投稿の保存変更を確認できませんでした。",
+  "feed.repostVerified": "再投稿の状態をサーバーで確認しました。",
+  "feed.repostUnconfirmed": "サーバーで再投稿の変更を確認できませんでした。もう一度お試しください。",
+  "feed.quoteMaybePosted": "引用投稿はすでに公開されている可能性があります。再送信する前に確認してください。",
   "feed.reactionVerified": "リアクションをサーバーで確認しました。",
   "feed.reactionUnconfirmed": "サーバーでリアクションの変更を確認できませんでした。",
   "feed.reactionVerifyFailed": "いいねの状態を確認できませんでした。",
@@ -343,5 +346,15 @@ export default {
   "feed.storyReplyFailed": "ストーリーへの返信を準備できませんでした。再試行してください。",
   "feed.storyReplyEncrypted": "この会話には暗号化が必要です。端末の準備ができたらチャットから送信してください。",
   "feed.storyReplyQueueFailed": "返信をキューに保存できませんでした。下書きは保持されています。",
-  "feed.storyReplyQueued": "返信を送信キューに追加しました。"
+  "feed.storyReplyQueued": "返信を送信キューに追加しました。",
+  "feed.events.title": "イベント",
+  "feed.events.titlePlaceholder": "イベント名",
+  "feed.events.locationPlaceholder": "場所",
+  "feed.events.create": "作成",
+  "feed.events.loading": "読み込み中...",
+  "feed.events.empty": "イベントはまだありません。",
+  "feed.events.counts": "{going} 人参加 · {interested} 人興味あり",
+  "feed.events.rsvp.going": "参加",
+  "feed.events.rsvp.interested": "興味あり",
+  "feed.events.rsvp.declined": "不参加"
 } as const

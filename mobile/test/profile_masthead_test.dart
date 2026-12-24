@@ -70,13 +70,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final card = find.byKey(const ValueKey('profile-owner-identity-card'));
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.text('@${api.user['username']}'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('@${api.user['username']}'), findsOneWidget);
       expect(
         find.descendant(
           of: card,
@@ -84,15 +78,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('profile-cover')), findsNothing);
+      expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
+      final cover = tester.getRect(find.byKey(const ValueKey('profile-cover')));
+      final avatar = tester.getRect(
+        find.byKey(const ValueKey('profile-avatar-wrap')),
+      );
+      expect(cover.width, width);
+      expect(avatar.size, const Size(68, 68));
       expect(
         find.byKey(const ValueKey('profile-passport-open')),
         findsOneWidget,
       );
-      final edit = find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('profile-edit-open')),
-      );
+      final edit = find.byKey(const ValueKey('profile-edit-open'));
       await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
       await tester.pumpAndSettle();
       await tester.tap(edit.hitTestable());
@@ -108,5 +105,43 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
     });
+  }
+
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets(
+      'DM-05b profile masthead fits 320px at 160% text in ${brightness.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: brightness == Brightness.dark
+                ? ThemeData.dark()
+                : ThemeData.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                child: ProfileMasthead(
+                  displayName: 'Minh Anh',
+                  username: 'minhanh',
+                  city: 'Tokyo',
+                  bio: 'Một ngày mới',
+                  friendCount: '64 bạn bè',
+                  fetchProfileImage: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }

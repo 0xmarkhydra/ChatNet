@@ -36,14 +36,17 @@ const postPlaceSQL = `CASE WHEN p.visibility='public' AND p.community_id IS NULL
 
 func (s *server) mountPlaces(mux *http.ServeMux) {
 	for path, handler := range map[string]http.HandlerFunc{
-		"GET /api/feed/moderation/places":       s.reviewPlaces,
-		"PUT /api/feed/moderation/places/{id}":  s.reviewPlaces,
-		"GET /api/feed/places":                  s.places,
-		"GET /api/feed/places/{place}/media":    s.placeMedia,
-		"GET /api/feed/places/{place}/posts":    s.placePosts,
-		"PUT /api/feed/places/{place}/save":     s.placeWrite,
-		"DELETE /api/feed/places/{place}/save":  s.placeWrite,
-		"PUT /api/feed/places/{place}/feedback": s.placeWrite,
+		"GET /api/feed/moderation/places":            s.reviewPlaces,
+		"PUT /api/feed/moderation/places/{id}":       s.reviewPlaces,
+		"GET /api/feed/places":                       s.places,
+		"GET /api/feed/places/{place}/reviews":       s.placeReviews,
+		"PUT /api/feed/places/{place}/reviews/me":    s.placeReviewWrite,
+		"DELETE /api/feed/places/{place}/reviews/me": s.placeReviewWrite,
+		"GET /api/feed/places/{place}/media":         s.placeMedia,
+		"GET /api/feed/places/{place}/posts":         s.placePosts,
+		"PUT /api/feed/places/{place}/save":          s.placeWrite,
+		"DELETE /api/feed/places/{place}/save":       s.placeWrite,
+		"PUT /api/feed/places/{place}/feedback":      s.placeWrite,
 	} {
 		mux.Handle(path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, handler))
 	}

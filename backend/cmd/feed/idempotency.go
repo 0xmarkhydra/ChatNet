@@ -179,7 +179,7 @@ func (s *server) respondExistingStory(w http.ResponseWriter, r *http.Request, us
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at > NOW()`,
+		WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at > NOW() AND s.moderation_removed_at IS NULL`,
 		storyID, userID,
 	).Scan(
 		&item.ID, &item.Author, &item.AuthorDisplayName,
@@ -196,7 +196,7 @@ func (s *server) respondExistingStory(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	if attachment.Kind != "text" {
-		mediax.SignAttachment(s.storage, &attachment)
+		s.signStoryMedia(&attachment, item.ID, userID)
 		item.Attachment = &attachment
 	}
 	httpx.JSON(w, http.StatusCreated, item)

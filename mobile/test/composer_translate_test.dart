@@ -22,11 +22,8 @@ class _TranslateApi extends RecordingApi {
   }
 }
 
-bool _enabled(WidgetTester tester, Key key) => tester
-    .widget<TextButton>(
-      find.descendant(of: find.byKey(key), matching: find.byType(TextButton)),
-    )
-    .enabled;
+bool _enabled(WidgetTester tester, Key key) =>
+    tester.widget<FilledButton>(find.byKey(key)).enabled;
 
 void main() {
   testWidgets('the sheet retries a failed translation and returns it', (
@@ -67,8 +64,10 @@ void main() {
 
     expect(find.text('Dịch trước khi gửi'), findsOneWidget);
     expect(find.text('Hẹn gặp ở Hội An nhé'), findsOneWidget);
-    expect(find.byKey(const ValueKey('composer-translate-failed')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('composer-translate-failed')),
+      findsOneWidget,
+    );
     expect(_enabled(tester, const ValueKey('composer-translate-use')), isFalse);
 
     await tester.tap(find.text('Thử lại'));

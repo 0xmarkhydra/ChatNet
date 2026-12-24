@@ -15,6 +15,8 @@ const harness = vi.hoisted(() => ({
   throwOnCreate: false,
   resizeDisconnected: vi.fn(),
 }))
+// The renderer and its worker are both outside this UI lifecycle harness.
+vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({ default: '/test-maplibre-worker.js' }))
 vi.mock('maplibre-gl', () => ({
   setWorkerUrl: vi.fn(),
   LngLatBounds: class { extend() {} },

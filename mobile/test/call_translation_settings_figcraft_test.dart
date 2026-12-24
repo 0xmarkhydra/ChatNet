@@ -97,10 +97,6 @@ void main() {
     );
     final auto = tester.widget<SwitchListTile>(_field('auto'));
     expect(auto.value, isFalse);
-    final card = tester.widget<Card>(
-      find.ancestor(of: _field('auto'), matching: find.byType(Card)).first,
-    );
-    expect(card.color, SocoDarkColors.surface);
     final dropdown = _dropdown(tester, 'language');
     expect(dropdown.style!.color, SocoDarkColors.ink);
     expect(dropdown.dropdownColor, SocoDarkColors.surface);

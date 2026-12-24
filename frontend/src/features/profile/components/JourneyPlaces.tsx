@@ -154,7 +154,7 @@ export default function JourneyPlaces({
       {!hideRail && <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}
-        className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @min-[540px]:auto-cols-[calc(50%-6px)] @min-[880px]:auto-cols-[calc((100%-24px)/3)]"
+        className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @places-pair:auto-cols-[calc(50%-6px)] @places-trio:auto-cols-[calc((100%-24px)/3)]"
       >
         {cards.map(({ code, label, world }) => {
           const visit = seen.get(code),

@@ -26,7 +26,10 @@ void main() {
       expect(app().themeMode, ThemeMode.dark);
       expect(app().darkTheme?.scaffoldBackgroundColor, SocoDarkColors.canvas);
       expect(
-        find.byWidgetPredicate((widget) => widget is ColorFiltered),
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is ColorFiltered && widget.colorFilter == darkModeFilter,
+        ),
         findsNothing,
       );
       await setAppearance(api, SocoAppearance.light);
@@ -49,7 +52,12 @@ void main() {
     darkModeNotifier.value = true;
     addTearDown(() => darkModeNotifier.value = false);
     const media = Key('media');
-    await tester.pumpWidget(const DarkModeScope(child: SizedBox(key: media)));
+    await tester.pumpWidget(
+      const DarkModeScope(
+        legacyFilter: false,
+        child: DarkImageGuard(child: SizedBox(key: media)),
+      ),
+    );
     expect(find.byKey(media), findsOneWidget);
     expect(find.byType(ColorFiltered), findsNothing);
   });

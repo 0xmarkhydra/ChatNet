@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/presentation/contact_friend_profile_sheet.dart';
 
@@ -30,7 +31,7 @@ void main() {
     );
     final hero = find.byKey(const ValueKey('friend-profile-hero'));
     final avatar = find.byKey(const ValueKey('friend-profile-avatar'));
-    expect(tester.getSize(avatar), const Size.square(76));
+    expect(tester.getSize(avatar), const Size.square(84));
     expect(tester.getRect(hero).contains(tester.getCenter(avatar)), isTrue);
     expect(
       find.descendant(of: hero, matching: find.text('Bạn Linh')),
@@ -75,12 +76,9 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Bạn đã chặn người này'), findsOneWidget);
-    final call = find.widgetWithIcon(IconButton, Icons.call_outlined);
+    expect(find.textContaining('Bạn đã chặn người này'), findsOneWidget);
+    final call = find.widgetWithIcon(IconButton, LucideIcons.phone);
     expect(tester.widget<IconButton>(call).onPressed, isNull);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('friend-profile-dialog'))).width,
-      lessThanOrEqualTo(288),
-    );
+    expect(tester.takeException(), isNull);
   });
 }

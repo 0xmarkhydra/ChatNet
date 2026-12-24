@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
-import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
@@ -50,11 +49,13 @@ void main() {
         dark ? SocoDarkColors.canvas : socoCanvas,
       );
       final search = find.byKey(const ValueKey('contacts-search-open'));
-      expect(tester.getSize(search), const Size.square(44));
-      final icon = tester.widget<AppIcon>(
-        find.descendant(of: search, matching: find.byType(AppIcon)),
+      final card = tester.widget<Container>(
+        find.descendant(of: search, matching: find.byType(Container)).first,
       );
-      expect(icon.color, dark ? SocoDarkColors.accentText : socoBlue);
+      expect(
+        (card.decoration! as BoxDecoration).color,
+        dark ? SocoDarkColors.surface : Colors.white,
+      );
       await tester.tap(search);
       expect(searches, 1);
       expect(tester.takeException(), isNull);

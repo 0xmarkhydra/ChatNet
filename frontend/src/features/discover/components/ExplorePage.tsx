@@ -21,6 +21,7 @@ import CommunitySuggestions from './CommunitySuggestions'
 import TravelCompanions from './TravelCompanions'
 import TopicCommunities, { type TopicFilters } from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
+import SavedPlacesPanel from './SavedPlacesPanel'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
@@ -62,7 +63,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const tab = parseTab(params.get('tab'))
   const boardId = tab === 'communities' ? communityId(params.get('community')) : undefined
   const joined = tab === 'communities' && params.get('scope') === 'joined'
-  const active = tab === 'all' || tab === 'interpretation' || tab === 'companions' ? undefined : banners[tab]
+  const active = tab === 'all' || tab === 'interpretation' || tab === 'companions' || tab === 'saved' ? undefined : banners[tab]
   const pane = useRef<HTMLElement>(null)
   const offsets = useRef(new Map<string, number>())
   const placeId = params.get('place')
@@ -254,6 +255,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         {tab === 'communities' && props.renderCommunities
           ? props.renderCommunities(boardId, props.scopedHeaderSearch ? props.globalSearch : '', communitySuggestions)
           : communitySuggestions}
+        {tab === 'saved' && <SavedPlacesPanel request={props.request} />}
         {tab === 'people' && people}
         {tab === 'companions' && <TravelCompanions request={props.request} friendRelationship={props.friendRelationship} friendActionBusy={props.friendActionBusy} actOnFriend={props.actOnFriend}/>}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts key={'posts:' + tab} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}

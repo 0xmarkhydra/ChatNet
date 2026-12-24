@@ -9,7 +9,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/theme.dart';
 
 void main() {
-  testWidgets('switching appearance on Profile and Travel animates cleanly', (
+  testWidgets('switching appearance on Profile and Explore animates cleanly', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -46,7 +46,7 @@ void main() {
       for (final (tab, appearance) in [
         ('profile', SocoAppearance.light),
         ('profile', SocoAppearance.dark),
-        ('travel', SocoAppearance.light),
+        ('discover', SocoAppearance.light),
         ('feed', SocoAppearance.dark),
         ('chat', SocoAppearance.light),
       ]) {

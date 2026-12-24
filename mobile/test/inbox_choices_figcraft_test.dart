@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
-import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/sovo_card.dart';
 import 'package:soco/demo.dart';
 
 class _InboxChoicesApi extends DemoApi {
@@ -40,12 +40,11 @@ Future<void> _choose(WidgetTester tester, int id, String label) async {
   await tester.pumpAndSettle();
   await tester.longPress(room.hitTestable());
   await tester.pumpAndSettle();
-  final action = _insideSheet(find.text(label));
-  await tester.scrollUntilVisible(
-    action,
-    90,
-    scrollable: _insideSheet(find.byType(Scrollable)),
+  final action = find.descendant(
+    of: find.byKey(const ValueKey('chat-peek-dialog')),
+    matching: find.text(label),
   );
+  await tester.ensureVisible(action);
   await tester.pumpAndSettle();
   await tester.tap(action.hitTestable());
   await tester.pump(const Duration(milliseconds: 400));
@@ -68,26 +67,28 @@ void main() {
       'mentionNotifications': false,
     };
     await _open(tester, api, 390);
-    Future<void> showMute() => _choose(tester, 1, 'Tắt thông báo hội thoại');
+    Future<void> showMute() => _choose(tester, 1, 'Tắt thông báo');
     await showMute();
-    for (final label in ['1 giờ', '4 giờ', '24 giờ', '7 ngày', 'Vô thời hạn']) {
+    for (final label in [
+      'Trong 1 giờ',
+      'Trong 4 giờ',
+      'Trong 24 giờ',
+      'Trong 7 ngày',
+      'Đến khi bật lại',
+    ]) {
       final tile = _insideSheet(find.widgetWithText(ListTile, label));
       expect(tile, findsOneWidget);
       expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
     }
-    expect(
-      _insideSheet(
-        find.byWidgetPredicate(
-          (widget) => widget is AppIcon && widget.icon == LucideIcons.bellOff,
-        ),
-      ),
-      findsNWidgets(5),
-    );
+    expect(_insideSheet(find.byType(SovoCheckMark)), findsNWidgets(5));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(api.writes, isEmpty);
     await showMute();
-    await tester.tap(_insideSheet(find.text('4 giờ')).hitTestable());
+    await tester.tap(_insideSheet(find.text('Trong 4 giờ')).hitTestable());
+    await tester.pumpAndSettle();
+    expect(api.writes, isEmpty, reason: 'a choice is not saved before confirm');
+    await tester.tap(find.byKey(const ValueKey('chat-choice-confirm')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.writes, hasLength(1));
@@ -117,7 +118,10 @@ void main() {
     }
     expect(_insideSheet(find.text('Du lịch')), findsNothing);
     expect(api.writes, isEmpty);
+    await tester.ensureVisible(_insideSheet(find.text('Gia đình')));
     await tester.tap(_insideSheet(find.text('Gia đình')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-choice-confirm')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.writes, hasLength(1));

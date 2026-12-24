@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/features/chat/presentation/widgets/viewport_gradient_bubble.dart';
 import 'package:soco/widgets.dart';
 
 Finder _message(int id) => find.byKey(ValueKey('chat-message-$id'));
@@ -21,20 +20,10 @@ Finder _bubble(int id) => find.descendant(
   ),
 );
 
-BorderRadius _corners(WidgetTester tester, int id) {
-  // Outgoing bubbles paint a slice of the screen-wide gradient instead of a
-  // decoration of their own.
-  final gradient = find.descendant(
-    of: _message(id),
-    matching: find.byType(ViewportGradientBubble),
-  );
-  if (gradient.evaluate().isNotEmpty) {
-    return tester.widget<ViewportGradientBubble>(gradient).borderRadius;
-  }
-  return (tester.widget<Container>(_bubble(id)).decoration as BoxDecoration)
-          .borderRadius!
-      as BorderRadius;
-}
+BorderRadius _corners(WidgetTester tester, int id) =>
+    (tester.widget<Container>(_bubble(id)).decoration as BoxDecoration)
+            .borderRadius!
+        as BorderRadius;
 
 Json _row(DemoApi api, int id, int sender, DateTime local) => api.message(
   id,
@@ -120,15 +109,19 @@ void main() {
           closeTo(3, .01),
         );
       }
+      // The last bubble of a cluster carries its time underneath.
       expect(
         tester.getTopLeft(_bubble(204)).dy -
-            tester.getBottomLeft(_bubble(203)).dy,
+            tester
+                .getBottomLeft(find.byKey(const ValueKey('chat-sent-at-203')))
+                .dy,
         closeTo(12, .01),
       );
       expect(_avatar(201), findsNothing);
       expect(_avatar(202), findsNothing);
-      expect(_avatar(203), findsOneWidget);
-      expect(_avatar(204), findsOneWidget);
+      // A direct chat names the other person in the header only.
+      expect(_avatar(203), findsNothing);
+      expect(_avatar(204), findsNothing);
       await _close(tester);
     },
   );
@@ -160,7 +153,7 @@ void main() {
     );
     for (final id in [211, 212]) {
       expect(_corners(tester, id), const BorderRadius.all(large));
-      expect(_avatar(id), findsOneWidget);
+      expect(_avatar(id), findsNothing);
     }
     expect(
       _corners(tester, 213),

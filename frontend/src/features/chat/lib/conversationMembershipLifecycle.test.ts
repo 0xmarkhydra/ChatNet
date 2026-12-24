@@ -106,6 +106,17 @@ describe("conversation membership lifecycle", () => {
     expect(f.notice).toHaveBeenCalledOnce();
   });
 
+  it("closes a locked chat without revoking membership or deleting its draft", () => {
+    const f = fixture(2);
+    revokeConversationMembership(2, f.deps, true);
+    expect(f.conversations.current.map(c => c.id)).toEqual([3]);
+    expect(f.activeId.current).toBeNull();
+    expect(Object.keys(f.drafts.current)).toEqual(["2", "3"]);
+    expect(f.refs.revokedConversationIds.current.has(2)).toBe(false);
+    expect(f.refs.membershipSnapshot.current?.has(2)).toBe(true);
+    expect(f.notice).toHaveBeenCalledExactlyOnceWith("Trò chuyện này đã khóa. Nhập mã PIN để xem.");
+  });
+
   it("binds the revocation to the current inbox and room owners", () => {
     const f = fixture(2);
     const revoke = createConversationRevoker({ inbox: f.deps, panel: f.deps, room: f.deps, drafts: f.deps, translation: f.deps, responseCache: f.deps.responseCache, setNotice: f.notice });

@@ -114,7 +114,7 @@ export default function CommunityBoard(props: Props) {
       <header className="px-4 pb-4 sm:px-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="relative -mt-9 rounded-full border-4 border-card bg-card">
-            <UserAvatar name={board.name} imageUrl={board.avatarUrl} group size="xl" className="size-20! rounded-full! text-2xl!" />
+            <UserAvatar name={board.name} imageUrl={board.avatarUrl} group className="size-20 text-2xl" />
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-3">
             {member ? <>
