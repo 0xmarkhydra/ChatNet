@@ -88,6 +88,13 @@ func recordSecurityLogin(ctx context.Context, tx pgx.Tx, userID int64, kind stri
 			return 0, false, e
 		}
 	}
+	if !prior {
+		// Once retention may have removed every login event, account age is
+		// enough to require an alert for an otherwise unknown device.
+		if err = tx.QueryRow(ctx, "SELECT created_at < NOW()-INTERVAL '90 days' FROM users WHERE id=$1", userID).Scan(&prior); err != nil {
+			return 0, false, err
+		}
+	}
 	newDevice := prior && !known
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,new_device)

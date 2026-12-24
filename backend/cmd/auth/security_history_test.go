@@ -195,10 +195,20 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 		t.Fatal(otherHistory)
 	}
 	// A dormant account with no active session is not a new account, even if
-	// its last successful login is older than the visible 90-day history.
+	// retention has already purged all evidence of its previous login.
+	if _, e = db.Exec(ctx, "UPDATE users SET created_at=NOW()-INTERVAL '96 days' WHERE id=$1", users[2]); e != nil {
+		t.Fatal(e)
+	}
 	if _, e = db.Exec(ctx, `INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,created_at)
  VALUES($1,'login','Chrome','Windows','192.0.2.0/24',NOW()-INTERVAL '95 days')`, users[2]); e != nil {
 		t.Fatal(e)
+	}
+	if e = s.expireSecurityHistory(ctx); e != nil {
+		t.Fatal(e)
+	}
+	var remaining int
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1", users[2]).Scan(&remaining); e != nil || remaining != 0 {
+		t.Fatal("dormant history was not purged", remaining, e)
 	}
 	dormant := login(2, firefox, "203.0.113.44:1006", password, 200)
 	dormantHistory := list(dormant.Token, "")
