@@ -22,6 +22,11 @@ class TravelPassportTheme {
   final Color accent;
   final String region;
 
+  /// Colour of the covers, the spine and the board edges.
+  Color get coverColor => assetPath == null
+      ? SovoHues.blue700
+      : Color.lerp(accent, SovoHues.nightInk, .6)!;
+
   String? get assetPath =>
       id == 'obsidian' ? null : 'assets/travel/provinces/$id.jpg';
 }
@@ -323,7 +328,23 @@ final ValueNotifier<String> passportThemeNotifier = ValueNotifier<String>(
   'obsidian',
 );
 
+/// What the covers are made of.
+enum PassportMaterial {
+  leather((strength: .34, radius: .95)),
+  fabric((strength: .1, radius: 1.2)),
+  plastic((strength: .72, radius: .6));
+
+  const PassportMaterial(this.gloss);
+
+  /// Opacity of the lamp's reflection and its radius as a share of the width.
+  final ({double strength, double radius}) gloss;
+}
+
+final ValueNotifier<PassportMaterial> passportMaterialNotifier =
+    ValueNotifier<PassportMaterial>(PassportMaterial.leather);
+
 const _kPassportThemeKey = 'soco.passport.theme';
+const _kPassportMaterialKey = 'soco.passport.material';
 
 Future<void> restorePassportTheme(Api api) async {
   if (api.isDemo) return;
@@ -332,6 +353,10 @@ Future<void> restorePassportTheme(Api api) async {
     if (saved != null && saved.isNotEmpty) {
       passportThemeNotifier.value = findTravelPassportTheme(saved).id;
     }
+    final material = await api.storage.read(key: _kPassportMaterialKey);
+    passportMaterialNotifier.value =
+        PassportMaterial.values.asNameMap()[material] ??
+        PassportMaterial.leather;
   } catch (_) {}
 }
 
@@ -341,5 +366,13 @@ Future<void> setPassportTheme(Api api, String themeId) async {
   if (api.isDemo) return;
   try {
     await api.storage.write(key: _kPassportThemeKey, value: valid);
+  } catch (_) {}
+}
+
+Future<void> setPassportMaterial(Api api, PassportMaterial material) async {
+  passportMaterialNotifier.value = material;
+  if (api.isDemo) return;
+  try {
+    await api.storage.write(key: _kPassportMaterialKey, value: material.name);
   } catch (_) {}
 }

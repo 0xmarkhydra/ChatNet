@@ -94,6 +94,44 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
             ),
             SizedBox(
               height: 48,
+              child: ValueListenableBuilder(
+                valueListenable: passportMaterialNotifier,
+                builder: (context, selected, _) => ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    Center(
+                      child: Text(
+                        tr(context, 'travel.passportMaterial'),
+                        style: TextStyle(
+                          fontSize: SocoTokens.label,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    for (final material in PassportMaterial.values)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                          key: ValueKey('passport-material-${material.name}'),
+                          label: Text(
+                            tr(
+                              context,
+                              'travel.passportMaterial.${material.name}',
+                            ),
+                          ),
+                          selected: selected == material,
+                          onSelected: (_) =>
+                              setPassportMaterial(widget.api, material),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),

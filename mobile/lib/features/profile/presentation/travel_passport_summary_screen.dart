@@ -10,8 +10,10 @@ import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../travel/travel.dart';
 import '../data/travel_passport_themes.dart';
+import '../models/passport_book.dart';
 import '../models/travel_badge_level.dart';
 import 'screens/travel_badges_screen.dart';
+import 'screens/travel_passport_book_screen.dart';
 import 'travel_badge_gallery.dart';
 import 'widgets/profile_badge_row.dart';
 import 'widgets/profile_trip_ticket.dart';
@@ -95,7 +97,7 @@ class _TravelPassportSummaryScreenState
           body: onScene
               ? SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
-                  child: _passportBookletHero(context, ready),
+                  child: _heroLink(context, ready),
                 )
               : null,
         ),
@@ -149,7 +151,7 @@ class _TravelPassportSummaryScreenState
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
-        if (showHero) _passportBookletHero(context, summary),
+        if (showHero) _heroLink(context, summary),
         if (summary.earned != null) ...[
           if (showHero) const SizedBox(height: 14),
           _tabs(context, summary.badges!),
@@ -187,6 +189,8 @@ class _TravelPassportSummaryScreenState
             _statsCard(context, summary),
             const SizedBox(height: 12),
           ],
+          _bookEntryCard(context, summary.book),
+          const SizedBox(height: 12),
           if (summary.earned != null && summary.earned!.isNotEmpty) ...[
             _badgesPreviewCard(context, summary.earned!),
             const SizedBox(height: 12),
@@ -509,6 +513,29 @@ class _TravelPassportSummaryScreenState
     ],
   );
 
+  void _openBook(PassportBook book) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => TravelPassportBookScreen(api: widget.api, book: book),
+    ),
+  );
+
+  Widget _heroLink(BuildContext context, _TravelCounts summary) =>
+      GestureDetector(
+        onTap: () => _openBook(summary.book),
+        child: _passportBookletHero(context, summary),
+      );
+
+  Widget _bookEntryCard(BuildContext context, PassportBook book) => SovoCard(
+    child: SovoRow(
+      key: const ValueKey('passport-open-book'),
+      icon: LucideIcons.bookOpen,
+      color: SovoTileColors.violet,
+      title: tr(context, 'travel.passportOpen'),
+      subtitle: tr(context, 'travel.passportBookHint'),
+      onTap: () => _openBook(book),
+    ),
+  );
+
   Widget _travelHubEntryCard(BuildContext context) {
     return SovoCard(
       child: SovoRow(
@@ -789,6 +816,7 @@ class _TravelCounts {
     required this.earned,
     required this.levels,
     required this.current,
+    required this.book,
   });
 
   factory _TravelCounts.fromResponse(Json response) {
@@ -818,6 +846,7 @@ class _TravelCounts {
       current: response['currentTrip'] is Json
           ? response['currentTrip'] as Json
           : null,
+      book: PassportBook.fromResponse(response),
     );
   }
 
@@ -832,6 +861,7 @@ class _TravelCounts {
       ? null
       : earned!.length + levels.where((badge) => badge.level > 0).length;
   final Json? current;
+  final PassportBook book;
 
   bool get hasGeography => provinces != null || countries != null;
 }
