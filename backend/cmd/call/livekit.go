@@ -45,10 +45,6 @@ func (s *server) liveKitParticipantRemovalToken(roomName string) (string, error)
 		SetValidFor(time.Minute).ToJWT()
 }
 
-func (s *server) removeLiveKitParticipant(ctx context.Context, roomName string, userID int64) error {
-	return s.removeLiveKitParticipantAt(ctx, roomName, userID)
-}
-
 func (s *server) removeLiveKitParticipantAt(ctx context.Context, roomName string, userID int64) error {
 	if !s.liveKitConfigured() || roomName == "" {
 		return nil

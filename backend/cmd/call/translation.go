@@ -78,24 +78,6 @@ func (s *server) revokeCallTranslationConsent(ctx context.Context, callID string
 	return nil
 }
 
-func (s *server) cleanupCallTranslationConsents(ctx context.Context, callID string, userIDs []int64) error {
-	if len(userIDs) == 0 {
-		return nil
-	}
-	if s.redis == nil {
-		return errors.New("redis is not configured")
-	}
-	keys := make([]string, 0, len(userIDs))
-	for _, id := range userIDs {
-		keys = append(keys, translationConsentKey(callID, id))
-	}
-	if err := s.redis.Del(ctx, keys...).Err(); err != nil {
-		log.Printf("call consent cleanup failed call=%s code=%s", callID, safeCallErrorCode(err))
-		return err
-	}
-	return nil
-}
-
 func (s *server) callTranslationConsentAllowed(ctx context.Context, callID string, speakerID int64) (bool, error) {
 	value, err := s.redis.Get(ctx, translationConsentKey(callID, speakerID)).Result()
 	if errors.Is(err, redis.Nil) {
