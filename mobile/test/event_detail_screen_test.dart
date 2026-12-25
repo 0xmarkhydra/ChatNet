@@ -8,6 +8,7 @@ import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/events_screen.dart';
 import 'package:soco/features/feed/presentation/screens/event_detail_screen.dart';
+import 'package:soco/language_picker.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/presentation/chat_rich_media.dart';
 import 'package:soco/state/app_providers.dart';
@@ -120,11 +121,11 @@ String _copy(String key, [String locale = 'vi']) =>
 
 void main() {
   for (final (locale, day, hours) in [
-    ('vi', 'Thứ Bảy, 26 tháng 12, 2026', '16:30 đến 19:30'),
-    ('en', 'Saturday, December 26, 2026', '4:30 PM to 7:30 PM'),
-    ('zh', '2026年12月26日星期六', '下午 4:30 至 下午 7:30'),
-    ('ja', '2026年12月26日土曜日', '16:30～19:30'),
-    ('ko', '2026년 12월 26일 토요일', '오후 4:30~오후 7:30'),
+    ('vi', 'Thứ Bảy, 26/12/2026', '16:30 đến 19:30'),
+    ('en', 'Saturday, 12/26/2026', '4:30 PM to 7:30 PM'),
+    ('zh', '2026/12/26星期六', '下午 4:30 至 下午 7:30'),
+    ('ja', '2026/12/26(土曜日)', '16:30～19:30'),
+    ('ko', '2026. 12. 26. (토요일)', '오후 4:30~오후 7:30'),
   ]) {
     testWidgets('shows the event in $locale', (tester) async {
       await _show(tester, _EventApi(), locale: locale);
@@ -281,6 +282,15 @@ void main() {
       expect(find.text('$me: Meet at gate 2'), findsOneWidget);
     });
   }
+
+  testWidgets('every app language can show the date', (tester) async {
+    for (final locale in languageCatalog.keys) {
+      await _show(tester, _EventApi(), locale: locale);
+      expect(tester.takeException(), isNull, reason: locale);
+      expect(_k('event-time'), findsOneWidget, reason: locale);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets('a cancelled event offers no response', (tester) async {
     await _show(tester, _EventApi({'status': 'cancelled'}));

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -156,7 +157,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       TimeOfDay.fromDateTime(value),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final day = dates.formatFullDate(start);
+    // The locale's own order of weekday and date, with the full weekday name.
+    final locale = Localizations.localeOf(context).languageCode;
+    final pattern = DateFormat.yMEd(locale).pattern!;
+    final day = DateFormat(
+      pattern.replaceFirst('EEE', 'EEEE'),
+      locale,
+    ).format(start);
     final end = at('endsAt');
     if (end == null || !end.isAfter(start)) return (day, time(start));
     return (
