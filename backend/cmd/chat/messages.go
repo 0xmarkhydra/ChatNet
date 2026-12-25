@@ -181,14 +181,34 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 
 	searchCTEs := ""
 	search := "strpos(" + searchx.FoldSQL("m.text") + ", " + searchx.FoldSQL("$6") + ")>0"
-	messageVisible := "chat_channel_visible(m.conversation_id,m.channel_id,$5)"
-	unreadVisible := "chat_channel_visible(um.conversation_id,um.channel_id,$5)"
+	messageChannel, unreadChannel := "COALESCE(m.channel_id,0)=$10", "COALESCE(um.channel_id,0)=$10"
+	if channelID > 0 {
+		messageChannel, unreadChannel = "m.channel_id=$10", "um.channel_id=$10"
+	}
 	if keyword != "" {
 		searchCTEs = messageSearchCTEs + ", "
 		search = "CASE WHEN (lower(m.text) COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
-		// Both row sets already constrain conversation and coalesced channel to these parameters.
-		messageVisible = "chat_channel_visible($1,$10,$5)"
-		unreadVisible = messageVisible
+	}
+	clearedFilter := "m.id>viewer.cleared_through_message_id"
+	beforeFilter, afterFilter := "($3::bigint=0 OR m.id<$3)", "($11::bigint<0 OR m.id>$11)"
+	kindFilter := `($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))`
+	searchFilter := "($6::text='' OR (m.deleted_at IS NULL AND " + search + "))"
+	otherFilters := `($7::text='' OR lower(u.username)=lower($7))
+		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
+		  AND ($9::timestamptz IS NULL OR m.created_at < $9)`
+	// Unfiltered history pages can use an ordered index scan under generic plans too.
+	if keyword == "" && sender == "" && fromDate == nil && toDate == nil && kind == "" {
+		clearedFilter = "m.id>(SELECT vm.cleared_through_message_id FROM conversation_members vm WHERE vm.conversation_id=$1 AND vm.user_id=$5)"
+		beforeFilter = "$3::bigint=0"
+		if before > 0 {
+			beforeFilter = "m.id<$3"
+		}
+		afterFilter = "$11::bigint<0"
+		if after >= 0 {
+			afterFilter = "m.id>$11"
+		}
+		kindFilter, searchFilter = "$12::text=''", "$6::text=''"
+		otherFilters = "$7::text='' AND $8::timestamptz IS NULL AND $9::timestamptz IS NULL"
 	}
 	rows, err := s.db.Query(r.Context(), `
 		-- Member/channel visibility and blocks are invariant within this page.
@@ -210,18 +230,18 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,m.kind,
  CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END) ELSE '' END,
  CASE WHEN sc.saved_owner_id=$5 AND m.deleted_at IS NULL THEN m.saved_source_id END,
-               (SELECT COALESCE(MIN(um.id),0) FROM active_chat_messages um
-                JOIN conversations uc ON uc.id=um.conversation_id
-                JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
-                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND `+unreadVisible+`
-                  AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
+               COALESCE((SELECT um.id FROM active_chat_messages um
+                WHERE um.conversation_id=$1 AND `+unreadChannel+` AND chat_channel_visible($1,$10,$5)
+                  AND um.user_id<>$5 AND um.id>(SELECT GREATEST(uv.cleared_through_message_id,
                     CASE WHEN uc.type='group' THEN COALESCE((
                       SELECT gcr.last_read_message_id FROM group_channel_reads gcr
                       WHERE gcr.conversation_id=$1 AND gcr.user_id=$5 AND gcr.channel_id=$10
                     ),uv.last_read_message_id) ELSE uv.last_read_message_id END)
+                    FROM conversation_members uv JOIN conversations uc ON uc.id=uv.conversation_id
+                    WHERE uv.conversation_id=$1 AND uv.user_id=$5)
                   AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
                     (b.blocker_id=$5 AND b.blocked_id=um.user_id) OR
-                    (b.blocked_id=$5 AND b.blocker_id=um.user_id)))
+                    (b.blocked_id=$5 AND b.blocker_id=um.user_id)) ORDER BY um.id ASC LIMIT 1),0)
 		FROM active_chat_messages m
 		JOIN users u ON u.id=m.user_id
 		JOIN conversations sc ON sc.id=m.conversation_id
@@ -233,15 +253,13 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND `+messageVisible+` AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
- AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
+		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND `+clearedFilter+` AND `+messageChannel+` AND chat_channel_visible($1,$10,$5) AND `+beforeFilter+` AND `+afterFilter+`
+ AND `+kindFilter+`
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
-		  AND ($6::text='' OR (m.deleted_at IS NULL AND `+search+`))
-		  AND ($7::text='' OR lower(u.username)=lower($7))
-		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
-		  AND ($9::timestamptz IS NULL OR m.created_at < $9)
+		  AND `+searchFilter+`
+		  AND `+otherFilters+`
 		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after, kind)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load messages")
