@@ -46,8 +46,8 @@ export function JourneyFootprint({ data, open }: { data: TravelPassport; open: (
   ] as const
   const map = data.provinces != null
   return (
-    <section className="relative order-1 flex min-w-0 flex-col overflow-hidden rounded-ui-xl bg-linear-to-br from-accent/50 to-accent px-4 py-3 @min-[800px]:rounded-none @min-[800px]:p-5">
-      <h2 className="m-0 hidden text-xl font-bold tracking-tight @min-[800px]:block">
+    <section className="relative order-1 flex min-w-0 flex-col overflow-hidden rounded-ui-xl bg-linear-to-br from-accent/50 to-accent px-4 py-3 @preview-grid:rounded-none @preview-grid:p-5">
+      <h2 className="m-0 hidden text-xl font-bold tracking-tight @preview-grid:block">
         {t('profile.journeyMarks')}
       </h2>
       {map && (
@@ -55,7 +55,7 @@ export function JourneyFootprint({ data, open }: { data: TravelPassport; open: (
           type="button"
           onClick={open}
           aria-label={t('profile.footprint')}
-          className="absolute inset-y-1 end-3 flex w-12 cursor-pointer items-center justify-center border-0 bg-transparent p-0 @min-[800px]:inset-y-3 @min-[800px]:end-2 @min-[800px]:w-[23%]"
+          className="absolute inset-y-1 end-3 flex w-12 cursor-pointer items-center justify-center border-0 bg-transparent p-0 @preview-grid:inset-y-3 @preview-grid:end-2 @preview-grid:w-[23%]"
         >
           <Suspense fallback={null}>
             <MiniMap visited={visited} />
@@ -65,17 +65,17 @@ export function JourneyFootprint({ data, open }: { data: TravelPassport; open: (
       <button
         type="button"
         onClick={open}
-        className="mt-1 hidden cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-ui-caption font-semibold text-primary hover:underline @min-[800px]:flex"
+        className="mt-1 hidden cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-ui-caption font-semibold text-primary hover:underline @preview-grid:flex"
       >
         <MapIcon size={16} />
         {t('profile.journeyMap')}
       </button>
-      <div className={'flex justify-between gap-1 @min-[800px]:mt-4 ' + (map ? 'pe-[20%]' : '')}>
+      <div className={'flex justify-between gap-1 @preview-grid:mt-4 ' + (map ? 'pe-[20%]' : '')}>
         {metrics.map(
           ([value, label]) =>
             value != null && (
               <span key={label} className="grid min-w-0 gap-0.5">
-                <strong className="text-xl leading-tight font-bold tabular-nums @min-[800px]:text-2xl">
+                <strong className="text-xl leading-tight font-bold tabular-nums @preview-grid:text-2xl">
                   {formatUiNumber(value, locale)}
                 </strong>
                 <small className="text-ui-caption text-muted-foreground">{label}</small>
@@ -108,7 +108,7 @@ export function JourneyMedals({ data }: { data: TravelPassport }) {
   ]
   if (!rows.length) return null
   return (
-    <section className="order-4 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:border-0 @min-[800px]:py-5">
+    <section className="order-4 border-t border-border-subtle pt-4 @preview-grid:mx-5 @preview-grid:border-0 @preview-grid:py-5">
       <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyAwards')}</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {rows.slice(0, 3).map(({ code, label, art }) => (
@@ -158,7 +158,7 @@ export function JourneyRecent({
     locale = useUiLocale()
   if (!data.trips?.length) return null
   return (
-    <section className="order-6 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:py-5">
+    <section className="order-6 border-t border-border-subtle pt-4 @preview-grid:mx-5 @preview-grid:py-5">
       <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyRecent')}</h2>
       {data.trips.slice(0, 3).map((trip, i) => (
         <button
@@ -208,7 +208,7 @@ export function JourneyPhotos({
   return (
     <section className="order-3 grid min-w-0 gap-3">
       <div className="flex items-center justify-between">
-        <h2 className="m-0 text-lg font-bold tracking-tight @min-[800px]:text-[22px]">
+        <h2 className="m-0 text-lg font-bold tracking-tight @preview-grid:text-[22px]">
           {t('profile.travelMemories')}
         </h2>
         <Button type="button" variant="ghost" className="gap-1 px-0 text-primary" onClick={open}>
@@ -216,7 +216,7 @@ export function JourneyPhotos({
           <ChevronRight size={16} />
         </Button>
       </div>
-      <div className="grid grid-cols-4 gap-1.5 @min-[800px]:gap-2.5">
+      <div className="grid grid-cols-4 gap-1.5 @preview-grid:gap-2.5">
         {items.slice(0, 4).map((item, i) => {
           const extra = i === 3 && (more || items.length > 4)
           return (
@@ -225,7 +225,7 @@ export function JourneyPhotos({
               type="button"
               aria-label={extra ? t('profile.travelViewAll') : item.name || t('profile.travelMemories')}
               onClick={() => (extra ? open() : setSelection(item.url))}
-              className="relative aspect-square min-w-0 cursor-pointer overflow-hidden rounded-ui-md border-0 bg-muted p-0 @min-[800px]:aspect-[1.16]"
+              className="relative aspect-square min-w-0 cursor-pointer overflow-hidden rounded-ui-md border-0 bg-muted p-0 @preview-grid:aspect-[1.16]"
             >
               {item.kind === 'video' ? (
                 <>

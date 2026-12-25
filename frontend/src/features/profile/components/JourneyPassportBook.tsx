@@ -96,7 +96,7 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
         <h3 className="m-0 text-ui-section font-bold">{t('profile.travelAbroad')}</h3>
         <Button variant="ghost" className="text-primary" onClick={onPlaces}>{t('profile.travelViewAll')}</Button>
       </div>
-      <div className="grid gap-3 @min-[600px]:grid-cols-3">
+      <div className="grid gap-3 @badges-trio:grid-cols-3">
         {abroad.slice(0,3).map(v=><button type="button" key={v.code} onClick={()=>setSelected('world:'+v.code)}
           className="flex min-w-0 cursor-pointer items-center gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4 text-start text-foreground hover:border-primary">
           <span className="grid size-14 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-dashed border-primary/40 bg-accent font-bold text-primary">{v.code}</span>
