@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -160,29 +159,37 @@ func (s *server) updateGroup(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// groupMemberInvitationEligible locks the accepted friendship for the duration
-// of the membership transaction so an invite cannot race with an unfriend.
-func groupMemberInvitationEligible(ctx context.Context, tx pgx.Tx, actorID, candidateID int64) (bool, error) {
-	if actorID == candidateID {
-		return false, nil
+// groupInvitationEligibility locks accepted friendships until the membership
+// transaction commits so an invite cannot race with an unfriend.
+func groupInvitationEligibility(ctx context.Context, tx pgx.Tx, actorID int64, candidateIDs []int64) (map[int64]bool, error) {
+	allowed := make(map[int64]bool, len(candidateIDs))
+	if len(candidateIDs) == 0 {
+		return allowed, nil
 	}
-	var allowed bool
-	err := tx.QueryRow(ctx, `
-		SELECT NOT EXISTS (
+	rows, err := tx.Query(ctx, `
+		SELECT candidate.user_id,NOT EXISTS (
 			SELECT 1 FROM user_blocks b
-			WHERE (b.blocker_id=$1 AND b.blocked_id=$2)
-			   OR (b.blocker_id=$2 AND b.blocked_id=$1)
+			WHERE (b.blocker_id=$1 AND b.blocked_id=candidate.user_id)
+			   OR (b.blocked_id=$1 AND b.blocker_id=candidate.user_id)
 		)
-		FROM friend_connections f
-		WHERE f.user_low=LEAST($1,$2)
-		  AND f.user_high=GREATEST($1,$2)
-		  AND f.status='accepted'
-		FOR SHARE
-	`, actorID, candidateID).Scan(&allowed)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		FROM unnest($2::bigint[]) candidate(user_id)
+		JOIN friend_connections f ON f.user_low=LEAST($1::bigint,candidate.user_id)
+		  AND f.user_high=GREATEST($1::bigint,candidate.user_id) AND f.status='accepted'
+		WHERE candidate.user_id<>$1
+		ORDER BY f.user_low,f.user_high FOR SHARE OF f`, actorID, candidateIDs)
+	if err != nil {
+		return nil, err
 	}
-	return allowed, err
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var ok bool
+		if err := rows.Scan(&id, &ok); err != nil {
+			return nil, err
+		}
+		allowed[id] = ok
+	}
+	return allowed, rows.Err()
 }
 
 func (s *server) addGroupMembers(w http.ResponseWriter, r *http.Request) {
@@ -216,20 +223,25 @@ func (s *server) addGroupMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	candidates := []candidate{}
 	missing := []string{}
+	names := make([]string, 0, len(body.Usernames))
 	for _, raw := range body.Usernames {
 		username := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(raw, "@")))
 		if username == "" || seen[username] {
 			continue
 		}
 		seen[username] = true
-		var id int64
-		if err := s.db.QueryRow(r.Context(), `
-			SELECT id FROM users WHERE username=$1
-		`, username).Scan(&id); err != nil {
+		names = append(names, username)
+	}
+	ids := s.lookupGroupUserIDs(r.Context(), names)
+	candidateIDs := make([]int64, 0, len(names))
+	for _, username := range names {
+		id, ok := ids[username]
+		if !ok {
 			missing = append(missing, username)
 			continue
 		}
 		candidates = append(candidates, candidate{id: id, username: username})
+		candidateIDs = append(candidateIDs, id)
 	}
 	if len(missing) > 0 {
 		httpx.Error(w, http.StatusBadRequest, "users not found: "+strings.Join(missing, ", "))
@@ -255,30 +267,44 @@ func (s *server) addGroupMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	// Validate the entire batch before inserting anyone. A username cannot
 	// bypass the friend-only invitation rule or add only part of a batch.
+	allowed, err := groupInvitationEligibility(r.Context(), tx, claims.UserID, candidateIDs)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
+		return
+	}
 	for _, candidate := range candidates {
-		allowed, err := groupMemberInvitationEligible(r.Context(), tx, claims.UserID, candidate.id)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
-			return
-		}
-		if !allowed {
+		if !allowed[candidate.id] {
 			httpx.Error(w, http.StatusForbidden, "chỉ có thể thêm bạn bè đã kết bạn vào nhóm: @"+candidate.username)
 			return
 		}
 	}
-	addedIDs := []int64{}
-	for _, candidate := range candidates {
-		tag, err := tx.Exec(r.Context(), `
-			INSERT INTO conversation_members(conversation_id,user_id,role)
-			VALUES($1,$2,'member')
-			ON CONFLICT(conversation_id,user_id) DO NOTHING
-		`, conversationID, candidate.id)
-		if err != nil {
+	rows, err := tx.Query(r.Context(), `
+		INSERT INTO conversation_members(conversation_id,user_id,role)
+		SELECT $1,member.user_id,'member' FROM unnest($2::bigint[]) WITH ORDINALITY AS member(user_id,position)
+		ORDER BY member.position ON CONFLICT(conversation_id,user_id) DO NOTHING RETURNING user_id`, conversationID, candidateIDs)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
+		return
+	}
+	added := make(map[int64]bool, len(candidateIDs))
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
 			httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
 			return
 		}
-		if tag.RowsAffected() > 0 {
-			addedIDs = append(addedIDs, candidate.id)
+		added[id] = true
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
+		return
+	}
+	addedIDs := []int64{}
+	for _, id := range candidateIDs {
+		if added[id] {
+			addedIDs = append(addedIDs, id)
 		}
 	}
 	if len(addedIDs) > 0 {
@@ -292,17 +318,25 @@ func (s *server) addGroupMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	memberIDs := s.memberIDs(r.Context(), conversationID)
+	var memberIDs []int64
+	var groupName string
+	if err := s.db.QueryRow(r.Context(), `
+		SELECT COALESCE(array_agg(cm.user_id) FILTER (WHERE cm.user_id IS NOT NULL),ARRAY[]::bigint[]),COALESCE(c.name,'ChatNet')
+		FROM conversations c LEFT JOIN conversation_members cm ON cm.conversation_id=c.id
+		WHERE c.id=$1 GROUP BY c.id`, conversationID).Scan(&memberIDs, &groupName); err != nil {
+		// Preserve the original independent reads on a transient combined-query failure.
+		memberIDs = s.memberIDs(r.Context(), conversationID)
+		groupName = ""
+		if len(addedIDs) > 0 {
+			_ = s.db.QueryRow(r.Context(), `SELECT COALESCE(name,'ChatNet') FROM conversations WHERE id=$1`, conversationID).Scan(&groupName)
+		}
+	}
 	s.publishConversationEvent(r.Context(), memberIDs, realtimeEvent{
 		Type:           "conversation.updated",
 		ConversationID: conversationID,
 	})
 
 	if len(addedIDs) > 0 {
-		var groupName string
-		_ = s.db.QueryRow(r.Context(), `
-			SELECT COALESCE(name,'ChatNet') FROM conversations WHERE id=$1
-		`, conversationID).Scan(&groupName)
 		s.sendPushAsync(addedIDs, onesignalx.Notification{
 			Title:      groupName,
 			MessageKey: "group.member.added", Args: []string{claims.Username},

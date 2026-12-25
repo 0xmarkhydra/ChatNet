@@ -62,6 +62,29 @@ end
 return {}
 `)
 
+// Recheck opt-in and presence after the database visibility filter, in one bounded read.
+var nearbyMetadataScript = redis.NewScript(`
+local result = {}
+for i = 1, #ARGV, 2 do
+  local id = ARGV[i]
+  local cache = redis.call('ZSCORE', KEYS[1], id)
+  if cache then
+    local active = redis.call('ZSCORE', KEYS[2], id)
+    local online = 0
+    local presenceIndex = tonumber(ARGV[i + 1])
+    if presenceIndex > 0 then
+      local found = redis.pcall('EXISTS', KEYS[presenceIndex])
+      if type(found) == 'number' then online = found end
+    end
+    table.insert(result, id)
+    table.insert(result, cache)
+    table.insert(result, active or '')
+    table.insert(result, tostring(online))
+  end
+end
+return result
+`)
+
 func validCoordinates(lat, lon float64) bool {
 	return !math.IsNaN(lat) && !math.IsNaN(lon) &&
 		lat >= -85.05112878 && lat <= 85.05112878 && lon >= -180 && lon <= 180
@@ -148,7 +171,16 @@ func (s *server) findNearby(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ids, distances := parseNearbyMatches(found, claims.UserID)
-	users := make([]map[string]any, 0, len(ids))
+	type nearbyUser struct {
+		ID                int64     `json:"id"`
+		Username          string    `json:"username"`
+		DisplayName       string    `json:"displayName"`
+		Online            bool      `json:"online"`
+		NearbyActive      bool      `json:"nearbyActive"`
+		DistanceKm        float64   `json:"distanceKm"`
+		LocationUpdatedAt time.Time `json:"locationUpdatedAt"`
+	}
+	users := make([]nearbyUser, 0, len(ids))
 	if len(ids) > 0 {
 		rows, err := s.db.Query(ctx, `
 			SELECT id,username,display_name,show_online_status FROM users
@@ -183,36 +215,48 @@ func (s *server) findNearby(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusServiceUnavailable, "nearby unavailable")
 			return
 		}
+		rows.Close()
+		lookupKeys := make([]string, 2, len(ids)+2)
+		lookupKeys[0], lookupKeys[1] = nearbyKeys[2], nearbyKeys[1]
+		args := make([]any, 0, 2*len(ids))
 		for _, userID := range ids {
 			profile, exists := profiles[userID]
 			if !exists {
 				continue
 			}
-			userIDString := strconv.FormatInt(userID, 10)
-			cacheExpiry, err := s.redis.ZScore(ctx, nearbyKeys[2], userIDString).Result()
-			if err == redis.Nil {
-				continue
+			presenceIndex := 0
+			if profile.showOnline {
+				lookupKeys = append(lookupKeys, presenceKey(userID))
+				presenceIndex = len(lookupKeys)
 			}
-			if err != nil {
+			args = append(args, userID, presenceIndex)
+		}
+		if len(args) > 0 {
+			metadata, err := nearbyMetadataScript.Run(ctx, s.redis, lookupKeys, args...).StringSlice()
+			if err != nil || len(metadata)%4 != 0 {
 				httpx.Error(w, http.StatusServiceUnavailable, "nearby unavailable")
 				return
 			}
-			activeExpiry, err := s.redis.ZScore(ctx, nearbyKeys[1], userIDString).Result()
-			nearbyActive := err == nil && activeExpiry > float64(now.Unix())
-			if err != nil && err != redis.Nil {
-				httpx.Error(w, http.StatusServiceUnavailable, "nearby unavailable")
-				return
+			for i := 0; i < len(metadata); i += 4 {
+				userID, idErr := strconv.ParseInt(metadata[i], 10, 64)
+				cacheExpiry, cacheErr := strconv.ParseFloat(metadata[i+1], 64)
+				profile, exists := profiles[userID]
+				if idErr != nil || cacheErr != nil || !exists {
+					httpx.Error(w, http.StatusServiceUnavailable, "nearby unavailable")
+					return
+				}
+				activeExpiry, activeErr := strconv.ParseFloat(metadata[i+2], 64)
+				if activeErr != nil && metadata[i+2] != "" {
+					httpx.Error(w, http.StatusServiceUnavailable, "nearby unavailable")
+					return
+				}
+				locationUpdatedAt := time.Unix(int64(cacheExpiry)-int64(nearbyCacheTTL/time.Second), 0).UTC()
+				users = append(users, nearbyUser{
+					ID: userID, Username: profile.username, DisplayName: profile.displayName,
+					Online: profile.showOnline && metadata[i+3] == "1", NearbyActive: activeErr == nil && activeExpiry > float64(now.Unix()),
+					DistanceKm: distances[userID], LocationUpdatedAt: locationUpdatedAt,
+				})
 			}
-			locationUpdatedAt := time.Unix(
-				int64(cacheExpiry)-int64(nearbyCacheTTL/time.Second),
-				0,
-			).UTC()
-			online, _ := s.redis.Exists(ctx, presenceKey(userID)).Result()
-			users = append(users, map[string]any{
-				"id": userID, "username": profile.username, "displayName": profile.displayName,
-				"online": profile.showOnline && online > 0, "nearbyActive": nearbyActive,
-				"distanceKm": distances[userID], "locationUpdatedAt": locationUpdatedAt,
-			})
 		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{

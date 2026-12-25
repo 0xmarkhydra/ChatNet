@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(24)
+string("")
+string("Y0")
+string("0")
+byte('\x11')
+byte('\x11')

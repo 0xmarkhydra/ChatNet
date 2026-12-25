@@ -67,7 +67,7 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group)
-	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[0])
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", group, ids[0])
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	s.registerSocialEvents(mux)
@@ -171,6 +171,30 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[1])
 	pub := create("", 201)
+	req(1, "POST", base, fmt.Sprintf(`{"title":"Member denied","startsAt":%q,"conversationId":%d}`, start, group), 403)
+	var memberEvent socialEvent
+	if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"title":"Member event","startsAt":%q}`, start), 201), &memberEvent); err != nil {
+		t.Fatal(err)
+	}
+	req(1, "PATCH", path(memberEvent), fmt.Sprintf(`{"conversationId":%d}`, group), 403)
+	exec("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	req(1, "PATCH", path(memberEvent), fmt.Sprintf(`{"conversationId":%d}`, group), 200)
+	groupCount := func(actor int, e socialEvent, want int) {
+		t.Helper()
+		got := 0
+		if n := detail(actor, e).GroupMemberCount; n != nil {
+			got = *n
+		}
+		if got != want {
+			t.Fatalf("actor %d group member count %d, want %d", actor, got, want)
+		}
+	}
+	groupCount(3, memberEvent, 2)
+	exec("UPDATE conversation_members SET role='member' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	// The creator no longer manages the group: only its members see the size.
+	groupCount(3, memberEvent, 0)
+	groupCount(0, memberEvent, 2)
+	groupCount(1, memberEvent, 2)
 	if pub.Visibility != "public" || pub.GoingCount != 1 {
 		t.Fatal(pub)
 	}
@@ -179,6 +203,8 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 	if detail(1, private).ConversationID == nil || detail(2, private).ConversationID != nil {
 		t.Fatal("group disclosure")
 	}
+	groupCount(2, private, 2)
+	groupCount(2, pub, 0)
 	deny(3, private)
 	only := create(fmt.Sprintf(`,"visibility":"private","inviteeIds":[%d]`, ids[2]), 201)
 	detail(2, only)

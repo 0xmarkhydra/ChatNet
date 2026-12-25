@@ -54,21 +54,25 @@ func (s *server) quickChatSearch(w http.ResponseWriter, r *http.Request) {
 
 	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	fold := searchx.FoldSQL
+	// Guard text folding by membership while retaining indexed username order.
 	contacts, err := s.db.Query(r.Context(), `
         SELECT u.id, u.username, COALESCE(NULLIF(BTRIM(u.display_name),''),u.username)
         FROM users u
         WHERE u.id<>$1
-          AND (EXISTS (SELECT 1 FROM friend_connections fc
+          AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+                (b.blocker_id=$1 AND b.blocked_id=u.id) OR (b.blocked_id=$1 AND b.blocker_id=u.id))
+          AND CASE WHEN (
+            EXISTS (SELECT 1 FROM friend_connections fc
                 WHERE fc.status='accepted' AND
                 ((fc.user_low=$1 AND fc.user_high=u.id) OR (fc.user_high=$1 AND fc.user_low=u.id)))
             OR EXISTS (SELECT 1 FROM conversations c
                 JOIN conversation_members mine ON mine.conversation_id=c.id AND mine.user_id=$1
                 JOIN conversation_members theirs ON theirs.conversation_id=c.id AND theirs.user_id=u.id
-                WHERE c.type='direct'))
-          AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-                (b.blocker_id=$1 AND b.blocked_id=u.id) OR (b.blocked_id=$1 AND b.blocker_id=u.id))
-          AND (strpos(`+fold("u.username")+`, `+fold("$2")+`)>0
-            OR strpos(`+fold("u.display_name")+`, `+fold("$2")+`)>0)
+                WHERE c.type='direct')
+            ) THEN (
+                strpos(`+fold("u.username")+`, `+fold("$2")+`)>0
+                OR strpos(`+fold("u.display_name")+`, `+fold("$2")+`)>0
+            ) ELSE false END
         ORDER BY u.username LIMIT $3
     `, claims.UserID, keyword, quickSearchLimit)
 	if err != nil {

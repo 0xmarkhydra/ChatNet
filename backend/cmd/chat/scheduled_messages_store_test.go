@@ -26,7 +26,7 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, url)
+	db, err := pgxpool.NewWithConfig(ctx, requireDisposableChatDB(t, "CHATNET_SCHEDULED_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

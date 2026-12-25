@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/onesignalx"
 	"chatnet/internal/searchx"
+	"github.com/redis/go-redis/v9"
 )
 
 type conversation struct {
@@ -128,7 +129,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 	}
 	chatLockUnlocked := s.isChatLockUnlocked(r.Context(), claims)
 	rows, err := s.db.Query(r.Context(), `
-		SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
+		SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(peer.display_name,c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
 		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
 		           SELECT CASE ma.kind
@@ -162,7 +163,9 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
              ) ELSE ARRAY[]::text[] END,
              COALESCE((SELECT NOT p.message_notifications OR COALESCE(p.muted_until>NOW(),FALSE)
                FROM group_notification_preferences p
-               WHERE p.conversation_id=c.id AND p.user_id=$1),FALSE)
+               WHERE p.conversation_id=c.id AND p.user_id=$1),FALSE),
+             peer.user_id,COALESCE(peer.username,''),COALESCE(peer.show_online_status,FALSE),
+             COALESCE(peer.blocked_by_me,FALSE),COALESCE(peer.blocked_by_other,FALSE)
 
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
@@ -177,6 +180,20 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
           ORDER BY m.id DESC LIMIT 1
         ) latest ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT u.id AS user_id,u.username,
+                 COALESCE(NULLIF(BTRIM(meta.nickname),''),NULLIF(BTRIM(u.display_name),''),u.username) AS display_name,
+                 u.show_online_status,
+                 EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$1 AND b.blocked_id=u.id) AS blocked_by_me,
+                 EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$1) AS blocked_by_other
+          FROM conversation_members other
+          JOIN users u ON u.id=other.user_id
+          LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$1 AND meta.contact_id=u.id
+            AND EXISTS (SELECT 1 FROM friend_connections fc WHERE fc.user_low=LEAST($1::bigint,u.id)
+              AND fc.user_high=GREATEST($1::bigint,u.id) AND fc.status='accepted')
+          WHERE c.type='direct' AND c.saved_owner_id IS NULL AND other.conversation_id=c.id AND other.user_id<>$1
+          ORDER BY other.user_id LIMIT 1
+        ) peer ON TRUE
         LEFT JOIN users sender ON sender.id=latest.user_id
         LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
@@ -249,7 +266,8 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.Archived, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		var showOnline bool
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.Archived, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted, &c.OtherUserID, &c.OtherUsername, &showOnline, &c.BlockedByMe, &c.BlockedByOther); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
@@ -262,34 +280,42 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 			c.AvatarURL, _ = s.storage.SignedGetURL(groupAvatarRef, time.Hour)
 		}
 
-		if c.Type == "direct" {
-			var otherID int64
-			var username, displayName string
-			var showOnline bool
-			err := s.db.QueryRow(r.Context(), `
-				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(meta.nickname),''),NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
-				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id),
-				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2)
-				FROM conversation_members cm
-				JOIN users u ON u.id=cm.user_id
-				LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$2 AND meta.contact_id=u.id
-				  AND EXISTS (SELECT 1 FROM friend_connections fc WHERE fc.user_low=LEAST($2::bigint,u.id)
-				    AND fc.user_high=GREATEST($2::bigint,u.id) AND fc.status='accepted')
-				WHERE cm.conversation_id=$1 AND cm.user_id<>$2 LIMIT 1`,
-				c.ID, claims.UserID).Scan(&otherID, &username, &displayName, &showOnline, &c.BlockedByMe, &c.BlockedByOther)
-			if err == nil {
-				c.Name = displayName
-				c.OtherUsername = username
-				c.OtherUserID = &otherID
-				c.Online = !c.BlockedByMe && !c.BlockedByOther && showOnline && s.redis.Exists(r.Context(), presenceKey(otherID)).Val() > 0
-			}
-		}
+		// Eligibility is resolved from the same database snapshot as the page.
+		c.Online = c.OtherUserID != nil && !c.BlockedByMe && !c.BlockedByOther && showOnline
 		items = append(items, c)
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("list conversations rows failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 		return
+	}
+	rows.Close()
+	// Bound each pipeline for legacy clients requesting the unpaginated list.
+	for start := 0; start < len(items); start += 100 {
+		chunk := items[start:min(start+100, len(items))]
+		var pipe redis.Pipeliner
+		var commands [100]*redis.IntCmd
+		for i := range chunk {
+			if !chunk[i].Online {
+				continue
+			}
+			chunk[i].Online = false
+			if s.redis == nil {
+				continue
+			}
+			if pipe == nil {
+				pipe = s.redis.Pipeline()
+			}
+			commands[i] = pipe.Exists(r.Context(), presenceKey(*chunk[i].OtherUserID))
+		}
+		if pipe != nil {
+			_, _ = pipe.Exec(r.Context())
+			for i, cmd := range commands[:len(chunk)] {
+				if cmd != nil && cmd.Err() == nil {
+					chunk[i].Online = cmd.Val() > 0
+				}
+			}
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, items)
@@ -462,16 +488,13 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Direct group creation can include only the creator's accepted friends.
 	// Validate before creating the group, preventing partial membership writes.
-	for _, candidateID := range userIDs {
-		if candidateID == claims.UserID {
-			continue
-		}
-		allowed, err := groupMemberInvitationEligible(r.Context(), tx, claims.UserID, candidateID)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
-			return
-		}
-		if !allowed {
+	allowed, err := groupInvitationEligibility(r.Context(), tx, claims.UserID, userIDs[1:])
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
+		return
+	}
+	for _, candidateID := range userIDs[1:] {
+		if !allowed[candidateID] {
 			httpx.Error(w, http.StatusForbidden, "chỉ có thể tạo nhóm với bạn bè đã kết bạn")
 			return
 		}
@@ -490,17 +513,12 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, uid := range userIDs {
-		role := "member"
-		if uid == claims.UserID {
-			role = "owner"
-		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO conversation_members(conversation_id,user_id,role)
-			VALUES($1,$2,$3)`, id, uid, role); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
-			return
-		}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO conversation_members(conversation_id,user_id,role)
+		SELECT $1,member.user_id,CASE WHEN member.user_id=$2 THEN 'owner' ELSE 'member' END
+		FROM unnest($3::bigint[]) WITH ORDINALITY AS member(user_id,position) ORDER BY member.position`, id, claims.UserID, userIDs); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save group")
@@ -530,18 +548,45 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, c)
 }
 
+func (s *server) lookupGroupUserIDs(ctx context.Context, usernames []string) map[string]int64 {
+	ids := make(map[string]int64, len(usernames))
+	if len(usernames) == 0 {
+		return ids
+	}
+	rows, err := s.db.Query(ctx, `SELECT username,id FROM users WHERE username=ANY($1::text[])`, usernames)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var username string
+		var id int64
+		if rows.Scan(&username, &id) != nil {
+			return nil
+		}
+		ids[username] = id
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return ids
+}
+
 func (s *server) resolveGroupMembers(ctx context.Context, ownerID int64, ownerUsername string, usernames []string) ([]int64, []string) {
 	userIDs := []int64{ownerID}
 	seen := map[int64]bool{ownerID: true}
 	missing := []string{}
-
+	names := make([]string, 0, len(usernames))
 	for _, raw := range usernames {
 		username := strings.ToLower(strings.TrimSpace(raw))
-		if username == "" || username == ownerUsername {
-			continue
+		if username != "" && username != ownerUsername {
+			names = append(names, username)
 		}
-		var id int64
-		if err := s.db.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, username).Scan(&id); err != nil {
+	}
+	ids := s.lookupGroupUserIDs(ctx, names)
+	for _, username := range names {
+		id, ok := ids[username]
+		if !ok {
 			missing = append(missing, username)
 			continue
 		}

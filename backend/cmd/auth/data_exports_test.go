@@ -55,6 +55,13 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	var ids [2]int64
 	var trip [2]string
 	var refs, journalRefs [2]string
+	// Cascading user deletion queues each fixture document for cleanup.
+	// Remove only those jobs after the deferred user deletions have run.
+	defer func() {
+		if _, err := db.Exec(context.Background(), `DELETE FROM travel_document_file_cleanup WHERE storage_ref<>'' AND storage_ref=ANY($1::text[])`, refs[:]); err != nil {
+			t.Errorf("cleanup fixture document jobs: %v", err)
+		}
+	}()
 	marks := [2]string{"owner-zero-fixture", "owner-one-fixture"}
 	// Runs after the user deletes below, whose cascade queues each document file.
 	defer db.Exec(context.Background(), "DELETE FROM travel_document_file_cleanup WHERE creator_id=ANY($1::bigint[])", ids[:])

@@ -67,7 +67,7 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group)
-	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[0])
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", group, ids[0])
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	s.registerSocialEvents(mux)
