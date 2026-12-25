@@ -57,10 +57,10 @@ export default function DiscoverNavigation({tab,onSelect}:{tab:ExploreTab;onSele
     <div ref={menu} id={menuId} className={'flex min-w-0 flex-1 gap-1.5 p-0.5 '+(expanded?
       'max-h-[36dvh] flex-wrap overflow-y-auto':'snap-x overflow-x-auto overscroll-x-contain [scrollbar-width:none]')}>
       {tabs.map(item=><button key={item.id} data-tab={item.id} type="button" aria-current={tab===item.id?'page':undefined}
-        className={(tab===item.id?'active ':'')+'snap-start whitespace-nowrap px-3! text-ui-label! transition-colors hover:border-primary! focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none'}
+        className={(tab===item.id?'active ':'')+'snap-start whitespace-nowrap px-3 text-ui-label! transition-colors hover:border-primary! focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none'}
         onClick={()=>{setExpanded(false);onSelect(item.id)}}>{t(item.title)}</button>)}
     </div>
-    <Button ref={toggle} variant="outline" size="icon" className="mt-0.5 size-control-touch px-0! xl:hidden" aria-controls={menuId}
+    <Button ref={toggle} variant="outline" size="icon" className="mt-0.5 size-control-touch px-0 xl:hidden" aria-controls={menuId}
       aria-expanded={expanded} aria-label={t(expanded?'common.collapse':'discover.moreTools')} onClick={()=>setExpanded(!expanded)}>
       {expanded?<ChevronUp size={19}/>:<Ellipsis size={19}/>}
     </Button>

@@ -207,7 +207,7 @@ export default function ProfileTravelPlaces({ localAlbum, posts, busy, error, mo
   return <section className={album ? 'grid min-w-0 content-start gap-4' : 'grid min-w-0 content-start gap-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-3.5 shadow-ui-sm'}>
     <header className="flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2">
       {album?null:gallery?<Images size={22} className="shrink-0 text-violet-600"/>:<MapPinned size={22} className="shrink-0 text-primary"/>}
-      <h2 className={album ? "m-0 text-ui-display! font-bold" : "m-0 text-ui-section font-bold"}>{t(compact && gallery ? "profile.previewRecentMemories" : gallery?'profile.travelMemories':showMap ? 'profile.footprint' : 'profile.travelLoadedCheckins')}</h2></div>{action}</header>
+      <h2 className={album ? "m-0 text-ui-display font-bold" : "m-0 text-ui-section font-bold"}>{t(compact && gallery ? "profile.previewRecentMemories" : gallery?'profile.travelMemories':showMap ? 'profile.footprint' : 'profile.travelLoadedCheckins')}</h2></div>{action}</header>
     {showMap && (pins.length > 0 || (!busy && !error) ? <ProfileFootprintMap pins={pins} /> : (
       <div role={busy ? 'status' : undefined} aria-busy={busy} aria-label={busy ? t('profile.travelPlaces') : undefined}>
         <div aria-hidden="true" className={`aspect-[2.2] w-full rounded-ui-lg bg-accent ${busy ? 'motion-safe:animate-pulse' : ''}`} />
