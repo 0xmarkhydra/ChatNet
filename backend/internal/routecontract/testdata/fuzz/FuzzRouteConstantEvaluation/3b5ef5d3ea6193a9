@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xf4\xbc00")
+string("")
+string("\xf0\xa600")

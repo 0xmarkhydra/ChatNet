@@ -32,6 +32,9 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"event_invitees chat r":                      "event group join checks audience",
+	"social_event_rsvps chat r":                  "event group join checks RSVP",
+	"social_events chat r":                       "event group join checks linked event",
 	"places chat r":                              "group discovery validates and displays public place labels without writing the Feed-owned catalogue",
 	"friend_request_events feed r":               "the notification center lists friend requests addressed to the current user",
 	"market_products auth r":                     "draft account data export (not mounted) copies the user's own rows",

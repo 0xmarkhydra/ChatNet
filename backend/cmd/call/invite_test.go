@@ -24,7 +24,13 @@ func TestInviteCallIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queryTrace := &expiryQueryTrace{}
+	cfg.ConnConfig.Tracer = queryTrace
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +40,8 @@ func TestInviteCallIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
+	redisTrace := &expiryRedisTrace{}
+	rdb.AddHook(redisTrace)
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +51,8 @@ func TestInviteCallIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	var ids [6]int64
-	var tokens [6]string
+	var ids [8]int64
+	var tokens [8]string
 	for i := range ids {
 		name := fmt.Sprintf("invite_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
@@ -98,6 +106,116 @@ func TestInviteCallIntegration(t *testing.T) {
 	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member'),($1,$3,'member')", group, ids[4], ids[5])
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[5])
 	want(0, path, body(5), 403)
+
+	// Validate the entire ordered list before clearing any earlier target's
+	// old credentials or inviting them. Check both directions of blocking.
+	staleKey := publicKeyRedisKey(c.ID, ids[4])
+	if err = rdb.Set(ctx, staleKey, "fixture-stale", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer rdb.Del(context.Background(), staleKey)
+	mixed := fmt.Sprintf(`{"userIds":[%d,%d]}`, ids[4], ids[5])
+	for _, tc := range []struct {
+		first, second int64
+		message       string
+	}{
+		{ids[5], ids[6], "blocked participants cannot share a call"},
+		{ids[6], ids[5], "invitation target is not a group member"},
+		{ids[4], ids[6], "invitation target is not a group member"},
+	} {
+		w := want(1, path, fmt.Sprintf(`{"userIds":[%d,%d]}`, tc.first, tc.second), 403)
+		if !strings.Contains(w.Body.String(), tc.message) {
+			t.Fatal("wrong first rejected target")
+		}
+	}
+
+	for _, reverse := range []bool{false, true} {
+		if reverse {
+			exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[5])
+			exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[5], ids[1])
+		}
+		want(1, path, mixed, 403)
+		var count int
+		if err = db.QueryRow(ctx, "SELECT count(*) FROM call_participants WHERE call_id=$1 AND user_id=$2", c.ID, ids[4]).Scan(&count); err != nil || count != 0 {
+			t.Fatal("partial invitation after blocked target", count, err)
+		}
+		if n, e := rdb.Exists(ctx, staleKey).Result(); e != nil || n != 1 {
+			t.Fatal("invalid batch cleared earlier target credentials", e)
+		}
+	}
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[5], ids[1])
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[5])
+	// Mixed roles, duplicates and input order must follow the same contract.
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member'),($1,$3,'admin')", group, ids[6], ids[7])
+	var keys []string
+	for _, target := range ids[6:] {
+		for _, key := range []string{publicKeyRedisKey(c.ID, target), envelopeRedisKey(c.ID, target), translationConsentKey(c.ID, target)} {
+			keys = append(keys, key)
+			if err = rdb.Set(ctx, key, "fixture-stale", time.Minute).Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	defer rdb.Del(context.Background(), keys...)
+	multiSub := rdb.Subscribe(ctx, authx.UserChannel(ids[6]), authx.UserChannel(ids[7]))
+	defer multiSub.Close()
+	for range 2 {
+		if _, e := multiSub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	multiEvents := multiSub.Channel()
+	multiBody := fmt.Sprintf(`{"userIds":[%d,%d,%d]}`, ids[7], ids[6], ids[7])
+	queryTrace.queries.Store(0)
+	redisTrace.trips.Store(0)
+	multi := want(1, path, multiBody, 200)
+	if q := queryTrace.queries.Load(); q > 8 {
+		t.Fatalf("batch invite used %d SQL queries", q)
+	}
+	if trips := redisTrace.trips.Load(); trips > 5 {
+		t.Fatalf("batch invite used %d Redis round trips", trips)
+	}
+
+	var batch struct {
+		Invited []int64 `json:"invitedUserIds"`
+	}
+	if err = json.Unmarshal(multi.Body.Bytes(), &batch); err != nil || len(batch.Invited) != 2 || batch.Invited[0] != ids[7] || batch.Invited[1] != ids[6] {
+		t.Fatal("batch invitation order or deduplication changed", err)
+	}
+	seenChannels := map[string]bool{}
+	for range 2 {
+		select {
+		case e := <-multiEvents:
+			var event callEvent
+			if json.Unmarshal([]byte(e.Payload), &event) != nil || event.Type != "call.created" || event.CallID != c.ID || seenChannels[e.Channel] {
+				t.Fatal("unexpected batch event")
+			}
+			seenChannels[e.Channel] = true
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing batch event")
+		}
+	}
+	if !seenChannels[authx.UserChannel(ids[6])] || !seenChannels[authx.UserChannel(ids[7])] {
+		t.Fatal("batch event recipients")
+	}
+	if count, e := rdb.Exists(ctx, keys...).Result(); e != nil || count != 0 {
+		t.Fatal("stale batch credentials remained", e)
+	}
+	for i, role := range []string{"participant", "cohost"} {
+		var got string
+		if e := db.QueryRow(ctx, "SELECT role FROM call_participants WHERE call_id=$1 AND user_id=$2", c.ID, ids[6+i]).Scan(&got); e != nil || got != role {
+			t.Fatal("batch role", got, e)
+		}
+	}
+	multi = want(1, path, multiBody, 200)
+	if err = json.Unmarshal(multi.Body.Bytes(), &batch); err != nil || len(batch.Invited) != 0 {
+		t.Fatal("repeat batch not idempotent", err)
+	}
+	select {
+	case <-multiEvents:
+		t.Fatal("duplicate batch event")
+	case <-time.After(100 * time.Millisecond):
+	}
 	sub := rdb.Subscribe(ctx, fmt.Sprintf("chatnet:user:%d", ids[4]))
 	defer sub.Close()
 	if _, e := sub.Receive(ctx); e != nil {

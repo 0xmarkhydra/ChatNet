@@ -1,0 +1,2 @@
+go test fuzz v1
+string("call_0000000000aaaaaa00000a000a000000")

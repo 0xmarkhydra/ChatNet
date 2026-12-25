@@ -78,53 +78,49 @@ func (s *server) inviteCall(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "only ongoing group calls accept invitations")
 		return
 	}
-	type invitation struct {
-		id   int64
-		role string
+	// Check the bounded list in one snapshot, retaining member row locks and
+	// evaluating rejection decisions in the caller's original order.
+	rows, err := tx.Query(r.Context(), `
+		SELECT t.id,m.role,
+			EXISTS(SELECT 1 FROM call_participants cp JOIN user_blocks b ON
+				(b.blocker_id=t.id AND b.blocked_id=cp.user_id) OR (b.blocked_id=t.id AND b.blocker_id=cp.user_id)
+				WHERE cp.call_id=$1 AND cp.user_id<>t.id AND cp.joined_at IS NOT NULL AND cp.left_at IS NULL AND cp.declined_at IS NULL),
+			EXISTS(SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=t.id AND left_at IS NULL AND declined_at IS NULL),
+			EXISTS(SELECT 1 FROM call_revocations r WHERE r.target_user_id=t.id AND r.processed_at IS NULL AND (
+				(r.reason='participant_left' AND r.call_id=$1) OR
+				(r.reason='member_removed' AND r.conversation_id=$3) OR
+				(r.reason='block' AND EXISTS(SELECT 1 FROM call_participants p WHERE p.call_id=$1 AND p.user_id=r.actor_user_id))
+			))
+		FROM unnest($2::bigint[]) WITH ORDINALITY t(id,position)
+		JOIN conversation_members m ON m.user_id=t.id AND m.conversation_id=$3
+		ORDER BY t.position FOR KEY SHARE OF m`, call.ID, targets, call.ConversationID)
+	if err != nil {
+		httpx.Error(w, 503, "cannot verify invitation target")
+		return
 	}
-	pending := make([]invitation, 0, len(targets))
-	for _, id := range targets {
+	defer rows.Close()
+	pending := make([]int64, 0, len(targets))
+	roles := make([]string, 0, len(targets))
+	seenTargets := 0
+	for rows.Next() {
+		var id int64
 		var role string
-		err = tx.QueryRow(r.Context(), "SELECT role FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 FOR KEY SHARE", call.ConversationID, id).Scan(&role)
-		if errors.Is(err, pgx.ErrNoRows) {
-			httpx.Error(w, 403, "invitation target is not a group member")
-			return
-		}
-		if err != nil {
+		var blocked, current, revoking bool
+		if err = rows.Scan(&id, &role, &blocked, &current, &revoking); err != nil {
 			httpx.Error(w, 503, "cannot verify invitation target")
 			return
 		}
-		var blocked bool
-		err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM call_participants cp JOIN user_blocks b ON
-            (b.blocker_id=$2 AND b.blocked_id=cp.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cp.user_id)
-            WHERE cp.call_id=$1 AND cp.user_id<>$2 AND cp.joined_at IS NOT NULL AND cp.left_at IS NULL AND cp.declined_at IS NULL)`, call.ID, id).Scan(&blocked)
-		if err != nil {
-			httpx.Error(w, 503, "cannot verify call privacy")
+		if seenTargets >= len(targets) || id != targets[seenTargets] {
+			httpx.Error(w, 403, "invitation target is not a group member")
 			return
 		}
+		seenTargets++
 		if blocked {
 			httpx.Error(w, 403, "blocked participants cannot share a call")
 			return
 		}
-		var current bool
-		err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL AND declined_at IS NULL)", call.ID, id).Scan(&current)
-		if err != nil {
-			httpx.Error(w, 503, "cannot check invitation")
-			return
-		}
 		if current {
 			continue
-		} // Already ringing or joined; no duplicate delivery.
-		var revoking bool
-		err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM call_revocations r
-            WHERE r.target_user_id=$2 AND r.processed_at IS NULL AND (
-                (r.reason='participant_left' AND r.call_id=$1) OR
-                (r.reason='member_removed' AND r.conversation_id=$3) OR
-                (r.reason='block' AND EXISTS(SELECT 1 FROM call_participants p WHERE p.call_id=$1 AND p.user_id=r.actor_user_id))
-            ))`, call.ID, id, call.ConversationID).Scan(&revoking)
-		if err != nil {
-			httpx.Error(w, 503, "cannot verify prior call revocation")
-			return
 		}
 		if revoking {
 			httpx.Error(w, 409, "previous call access is still being revoked")
@@ -134,7 +130,17 @@ func (s *server) inviteCall(w http.ResponseWriter, r *http.Request) {
 		if role == "owner" || role == "admin" {
 			callRole = "cohost"
 		}
-		pending = append(pending, invitation{id, callRole})
+		pending = append(pending, id)
+		roles = append(roles, callRole)
+	}
+	if err = rows.Err(); err != nil {
+		httpx.Error(w, 503, "cannot verify invitation target")
+		return
+	}
+	rows.Close()
+	if seenTargets != len(targets) {
+		httpx.Error(w, 403, "invitation target is not a group member")
+		return
 	}
 	var joined int
 	if err = tx.QueryRow(r.Context(), `SELECT COUNT(*) FROM call_participants WHERE call_id=$1
@@ -147,25 +153,45 @@ func (s *server) inviteCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	invited := make([]int64, 0, len(pending))
-	for _, item := range pending {
-		if err = s.cleanupCallCrypto(r.Context(), call.ID, []int64{item.id}); err != nil {
+	if len(pending) > 0 {
+		if err = s.cleanupCallCrypto(r.Context(), call.ID, pending); err != nil {
 			httpx.Error(w, 503, "cannot reset call credentials")
 			return
 		}
-		if err = s.revokeCallTranslationConsent(r.Context(), call.ID, item.id); err != nil {
+		if err = s.cleanupCallTranslationConsents(r.Context(), call.ID, pending); err != nil {
 			httpx.Error(w, 503, "cannot reset translation consent")
 			return
 		}
-		tag, e := tx.Exec(r.Context(), `INSERT INTO call_participants(call_id,user_id,role,invited_at,joined_at,left_at,declined_at)
-            VALUES($1,$2,$3,NOW(),NULL,NULL,NULL) ON CONFLICT(call_id,user_id) DO UPDATE
-            SET role=EXCLUDED.role,invited_at=NOW(),joined_at=NULL,left_at=NULL,declined_at=NULL
-            WHERE call_participants.left_at IS NOT NULL OR call_participants.declined_at IS NOT NULL`, call.ID, item.id, item.role)
-		if e != nil {
+		rows, err := tx.Query(r.Context(), `
+			INSERT INTO call_participants(call_id,user_id,role,invited_at,joined_at,left_at,declined_at)
+			SELECT $1,t.id,t.role,NOW(),NULL,NULL,NULL FROM unnest($2::bigint[],$3::text[]) t(id,role)
+			ON CONFLICT(call_id,user_id) DO UPDATE
+			SET role=EXCLUDED.role,invited_at=NOW(),joined_at=NULL,left_at=NULL,declined_at=NULL
+			WHERE call_participants.left_at IS NOT NULL OR call_participants.declined_at IS NOT NULL
+			RETURNING user_id`, call.ID, pending, roles)
+		if err != nil {
 			httpx.Error(w, 503, "cannot invite participants")
 			return
 		}
-		if tag.RowsAffected() == 1 {
-			invited = append(invited, item.id)
+		defer rows.Close()
+		inserted := make(map[int64]bool, len(pending))
+		for rows.Next() {
+			var id int64
+			if err = rows.Scan(&id); err != nil {
+				httpx.Error(w, 503, "cannot invite participants")
+				return
+			}
+			inserted[id] = true
+		}
+		if err = rows.Err(); err != nil {
+			httpx.Error(w, 503, "cannot invite participants")
+			return
+		}
+		rows.Close()
+		for _, id := range pending {
+			if inserted[id] {
+				invited = append(invited, id)
+			}
 		}
 	}
 	if err = tx.Commit(r.Context()); err != nil {

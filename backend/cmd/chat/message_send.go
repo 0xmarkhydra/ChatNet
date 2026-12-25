@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -362,24 +363,9 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for position, attachment := range attachments {
-		var savedID int64
-		if err := tx.QueryRow(r.Context(), `
-			INSERT INTO message_attachments(
-				message_id,storage_ref,original_name,content_type,size_bytes,kind,position
-			) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-			m.ID,
-			attachment.StorageRef,
-			attachment.Name,
-			attachment.ContentType,
-			attachment.SizeBytes,
-			attachment.Kind,
-			position,
-		).Scan(&savedID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot save message attachment")
-			return
-		}
-		m.Attachments[position].ID = savedID
+	if err := insertMessageAttachments(r.Context(), tx, m.ID, m.Attachments); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot save message attachment")
+		return
 	}
 
 	unarchived, err := unarchiveForMessage(r.Context(), tx, conversationID, claims.UserID, body.ChannelID)
@@ -435,4 +421,56 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	})
 
 	httpx.JSON(w, http.StatusCreated, m)
+}
+
+// A bounded five-row batch avoids the extra buffers of larger INSERTs.
+func insertMessageAttachments(ctx context.Context, tx pgx.Tx, messageID int64, attachments []mediax.Attachment) error {
+	position := 0
+	for ; position+5 <= len(attachments); position += 5 {
+		args := make([]any, 1, 31)
+		args[0] = messageID
+		for i, a := range attachments[position : position+5] {
+			args = append(args, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, position+i)
+		}
+		rows, err := tx.Query(ctx, `INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind,position)
+			VALUES ($1,$2,$3,$4,$5,$6,$7),($1,$8,$9,$10,$11,$12,$13),($1,$14,$15,$16,$17,$18,$19),
+			($1,$20,$21,$22,$23,$24,$25),($1,$26,$27,$28,$29,$30,$31) RETURNING id,position`, args...)
+		if err != nil {
+			return err
+		}
+		var seen [5]bool
+		count := 0
+		for rows.Next() {
+			var id int64
+			var savedPosition int
+			if err := rows.Scan(&id, &savedPosition); err != nil {
+				rows.Close()
+				return err
+			}
+			i := savedPosition - position
+			if i < 0 || i >= len(seen) || seen[i] {
+				rows.Close()
+				return errors.New("invalid saved attachment position")
+			}
+			seen[i] = true
+			count++
+			attachments[savedPosition].ID = id
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if count != len(seen) {
+			return errors.New("missing saved attachment")
+		}
+	}
+	for ; position < len(attachments); position++ {
+		a := &attachments[position]
+		if err := tx.QueryRow(ctx, `INSERT INTO message_attachments(
+			message_id,storage_ref,original_name,content_type,size_bytes,kind,position
+		) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, messageID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, position).Scan(&a.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("👥 Cùng với @0,@0,@0,@0, @1, @2, @7, @A 0,")

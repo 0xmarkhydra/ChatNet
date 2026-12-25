@@ -1,0 +1,2 @@
+go test fuzz v1
+string("5\xbf\xe1\x83ny[\xdeFtن\x02x.7U\x10")

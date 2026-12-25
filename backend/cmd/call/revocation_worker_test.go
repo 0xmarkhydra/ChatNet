@@ -41,21 +41,21 @@ func (f *fakeRevocationStore) claim(_ context.Context, limit int) ([]callRevocat
 	}
 	return f.jobs, nil
 }
-func (f *fakeRevocationStore) complete(_ context.Context, id int64) error {
-	f.completed = append(f.completed, id)
+func (f *fakeRevocationStore) complete(_ context.Context, job callRevocation) error {
+	f.completed = append(f.completed, job.ID)
 	return nil
 }
-func (f *fakeRevocationStore) retry(_ context.Context, id int64, at time.Time, code string) error {
-	f.retried[id] = code
-	f.retryAt[id] = at
+func (f *fakeRevocationStore) retry(_ context.Context, job callRevocation, at time.Time, code string) error {
+	f.retried[job.ID] = code
+	f.retryAt[job.ID] = at
 	return nil
 }
-func (f *fakeRevocationStore) deadLetter(_ context.Context, id int64, code string) error {
-	f.deadLetters[id] = code
+func (f *fakeRevocationStore) deadLetter(_ context.Context, job callRevocation, code string) error {
+	f.deadLetters[job.ID] = code
 	return nil
 }
-func (f *fakeRevocationStore) deferUntil(_ context.Context, id int64, _, _ time.Time) error {
-	f.deferred = append(f.deferred, id)
+func (f *fakeRevocationStore) deferUntil(_ context.Context, job callRevocation, _, _ time.Time) error {
+	f.deferred = append(f.deferred, job.ID)
 	return nil
 }
 func (f *fakeRevocationStore) enqueueCallFinished(context.Context, callSession) error { return nil }

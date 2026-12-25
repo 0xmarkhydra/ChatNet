@@ -32,13 +32,17 @@ func parseRankedFeedCursor(raw string, now time.Time) (rankedFeedCursor, error) 
 	if raw == "" {
 		return rankedFeedCursor{at: now.UTC().Truncate(time.Millisecond)}, nil
 	}
-	parts := strings.Split(raw, ":")
-	if len(parts) != 3 {
+	msRaw, rest, ok := strings.Cut(raw, ":")
+	if !ok {
 		return rankedFeedCursor{}, fmt.Errorf("invalid ranked feed cursor")
 	}
-	ms, e1 := strconv.ParseInt(parts[0], 10, 64)
-	priority, e2 := strconv.Atoi(parts[1])
-	id, e3 := strconv.ParseInt(parts[2], 10, 64)
+	priorityRaw, idRaw, ok := strings.Cut(rest, ":")
+	if !ok || strings.Contains(idRaw, ":") {
+		return rankedFeedCursor{}, fmt.Errorf("invalid ranked feed cursor")
+	}
+	ms, e1 := strconv.ParseInt(msRaw, 10, 64)
+	priority, e2 := strconv.Atoi(priorityRaw)
+	id, e3 := strconv.ParseInt(idRaw, 10, 64)
 	at := time.UnixMilli(ms).UTC()
 	if e1 != nil || e2 != nil || e3 != nil || id <= 0 ||
 		(priority != 0 && priority != 1) || at.After(now) || at.Before(now.Add(-7*24*time.Hour)) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -162,23 +163,40 @@ func (c callLifecycleStore) decline(ctx context.Context, callID string, userID i
 
 // finish ends the call, closes every participant row and queues the cleanup
 // job in one transaction.
-func (c callLifecycleStore) finish(ctx context.Context, call callSession, status string) error {
+// Only the winning active-to-finished transition changes ended_at. A
+// concurrent caller observes the persisted result and still ensures cleanup.
+func (c callLifecycleStore) finish(ctx context.Context, call *callSession, status string) (bool, error) {
 	tx, err := c.db.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE call_sessions SET status=$2,ended_at=NOW() WHERE id=$1`, call.ID, status); err != nil {
-		return err
+	var persistedStatus string
+	var endedAt *time.Time
+	changed := true
+	err = tx.QueryRow(ctx, `
+		UPDATE call_sessions SET status=$2,ended_at=NOW()
+		WHERE id=$1 AND status IN ('ringing','active')
+		RETURNING status,ended_at`, call.ID, status).Scan(&persistedStatus, &endedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		changed = false
+		err = tx.QueryRow(ctx, "SELECT status,ended_at FROM call_sessions WHERE id=$1", call.ID).Scan(&persistedStatus, &endedAt)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE call_participants SET left_at=COALESCE(left_at,NOW()) WHERE call_id=$1`, call.ID); err != nil {
-		return err
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE call_participants SET left_at=NOW() WHERE call_id=$1 AND left_at IS NULL`, call.ID); err != nil {
+		return false, err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO call_revocations(reason,conversation_id,call_id,actor_user_id,target_user_id)
 		VALUES('call_finished',$1,$2,$3,$3)
 		ON CONFLICT DO NOTHING`, call.ConversationID, call.ID, call.CreatedBy); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	call.Status, call.EndedAt = persistedStatus, endedAt
+	return changed, nil
 }

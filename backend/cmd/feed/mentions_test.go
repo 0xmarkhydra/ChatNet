@@ -19,6 +19,7 @@ func TestTaggedUsernames(t *testing.T) {
 		{"malformed", "👥 Cùng với @alice, no-name", nil},
 		{"empty", "👥 Cùng với ", nil},
 		{"too-many", "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j, @k", nil},
+		{"delimiter flood", "👥 Cùng với " + strings.Repeat(",", 4900), nil},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -92,6 +93,18 @@ func TestTaggedUsernamesPrefixParity(t *testing.T) {
 	}
 }
 
+func FuzzTaggedUsernamesPrefixParity(f *testing.F) {
+	for _, raw := range []string{"", "Hello @alice", "👥 Cùng với @alice, @ALICE, @bob", "📍 Hà Nội\r\n👥 Cùng với @alice\r\nhello", "👥 Cùng với @alice\r", "👥 Cùng với @alice\xff", "👥 Cùng với " + strings.Repeat(",", 4900), "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j, @k"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		want := taggedUsernamesLegacy(raw)
+		if got := taggedUsernames(raw); !reflect.DeepEqual(got, want) {
+			t.Fatalf("content %q: got %v, legacy %v", raw, got, want)
+		}
+	})
+}
+
 func BenchmarkTaggedUsernamesPrefix(b *testing.B) {
 	const tags = "\U0001F465 Cùng với @alice, @bob"
 	for _, tc := range []struct{ name, content string }{
@@ -99,6 +112,8 @@ func BenchmarkTaggedUsernamesPrefix(b *testing.B) {
 		{"shortTagged", tags + "\nHello"},
 		{"longLF", tags + "\n" + strings.Repeat("ordinary @person\n", 235)},
 		{"longCRLF", tags + "\r\n" + strings.Repeat("ordinary @person\r\n", 220)},
+		{"tenTagged", "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j"},
+		{"delimiterFlood", "👥 Cùng với " + strings.Repeat(",", 4900)},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
