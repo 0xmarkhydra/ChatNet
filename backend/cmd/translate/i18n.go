@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -58,23 +59,38 @@ func normalizeUIBundleRequest(body uiBundleRequest) (uiBundleRequest, error) {
 }
 
 func uiBundleCacheKey(body uiBundleRequest) string {
-	keys := make([]string, 0, len(body.Messages))
+	var keyScratch [160]string
+	keys := keyScratch[:0]
+	if len(body.Messages) > len(keyScratch) {
+		keys = make([]string, 0, len(body.Messages))
+	}
 	for key := range body.Messages {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 
+	// Length framing keeps embedded NULs from shifting field boundaries.
 	hash := sha256.New()
-	_, _ = hash.Write([]byte(body.Locale))
-	_, _ = hash.Write([]byte{0})
-	_, _ = hash.Write([]byte(body.Version))
-	for _, key := range keys {
-		_, _ = hash.Write([]byte{0})
-		_, _ = hash.Write([]byte(key))
-		_, _ = hash.Write([]byte{0})
-		_, _ = hash.Write([]byte(body.Messages[key]))
+	var scratch [512]byte
+	part := func(value string) {
+		binary.BigEndian.PutUint64(scratch[:8], uint64(len(value)))
+		n := copy(scratch[8:], value)
+		_, _ = hash.Write(scratch[:8+n])
+		for value = value[n:]; len(value) > 0; value = value[n:] {
+			n = copy(scratch[:], value)
+			_, _ = hash.Write(scratch[:n])
+		}
 	}
-	return "chatnet:i18n:" + body.Locale + ":" + hex.EncodeToString(hash.Sum(nil))
+	part(body.Locale)
+	part(body.Version)
+	for _, key := range keys {
+		part(key)
+		part(body.Messages[key])
+	}
+	var digest [sha256.Size]byte
+	var encoded [2 * sha256.Size]byte
+	hex.Encode(encoded[:], hash.Sum(digest[:0]))
+	return "chatnet:i18n:v2:" + body.Locale + ":" + string(encoded[:])
 }
 
 func uiBundleInstructions(target string) string {
@@ -144,7 +160,16 @@ func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 	if s.redis != nil {
 		if cached, err := s.redis.Get(r.Context(), cacheKey).Result(); err == nil && cached != "" {
 			var messages map[string]string
-			if json.Unmarshal([]byte(cached), &messages) == nil && len(messages) == len(body.Messages) {
+			valid := json.Unmarshal([]byte(cached), &messages) == nil && len(messages) == len(body.Messages)
+			if valid {
+				for key := range body.Messages {
+					if strings.TrimSpace(messages[key]) == "" {
+						valid = false
+						break
+					}
+				}
+			}
+			if valid {
 				httpx.JSON(w, http.StatusOK, uiBundleResponse{
 					Locale: body.Locale, Version: body.Version, Messages: messages, Cache: "hit",
 				})
