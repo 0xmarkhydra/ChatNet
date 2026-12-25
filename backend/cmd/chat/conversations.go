@@ -469,16 +469,13 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Direct group creation can include only the creator's accepted friends.
 	// Validate before creating the group, preventing partial membership writes.
-	for _, candidateID := range userIDs {
-		if candidateID == claims.UserID {
-			continue
-		}
-		allowed, err := groupMemberInvitationEligible(r.Context(), tx, claims.UserID, candidateID)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
-			return
-		}
-		if !allowed {
+	allowed, err := groupInvitationEligibility(r.Context(), tx, claims.UserID, userIDs[1:])
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
+		return
+	}
+	for _, candidateID := range userIDs[1:] {
+		if !allowed[candidateID] {
 			httpx.Error(w, http.StatusForbidden, "chỉ có thể tạo nhóm với bạn bè đã kết bạn")
 			return
 		}
@@ -497,17 +494,12 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, uid := range userIDs {
-		role := "member"
-		if uid == claims.UserID {
-			role = "owner"
-		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO conversation_members(conversation_id,user_id,role)
-			VALUES($1,$2,$3)`, id, uid, role); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
-			return
-		}
+	if _, err := tx.Exec(r.Context(), `
+		INSERT INTO conversation_members(conversation_id,user_id,role)
+		SELECT $1,member.user_id,CASE WHEN member.user_id=$2 THEN 'owner' ELSE 'member' END
+		FROM unnest($3::bigint[]) WITH ORDINALITY AS member(user_id,position) ORDER BY member.position`, id, claims.UserID, userIDs); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
+		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save group")
@@ -537,18 +529,45 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, c)
 }
 
+func (s *server) lookupGroupUserIDs(ctx context.Context, usernames []string) map[string]int64 {
+	ids := make(map[string]int64, len(usernames))
+	if len(usernames) == 0 {
+		return ids
+	}
+	rows, err := s.db.Query(ctx, `SELECT username,id FROM users WHERE username=ANY($1::text[])`, usernames)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var username string
+		var id int64
+		if rows.Scan(&username, &id) != nil {
+			return nil
+		}
+		ids[username] = id
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return ids
+}
+
 func (s *server) resolveGroupMembers(ctx context.Context, ownerID int64, ownerUsername string, usernames []string) ([]int64, []string) {
 	userIDs := []int64{ownerID}
 	seen := map[int64]bool{ownerID: true}
 	missing := []string{}
-
+	names := make([]string, 0, len(usernames))
 	for _, raw := range usernames {
 		username := strings.ToLower(strings.TrimSpace(raw))
-		if username == "" || username == ownerUsername {
-			continue
+		if username != "" && username != ownerUsername {
+			names = append(names, username)
 		}
-		var id int64
-		if err := s.db.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, username).Scan(&id); err != nil {
+	}
+	ids := s.lookupGroupUserIDs(ctx, names)
+	for _, username := range names {
+		id, ok := ids[username]
+		if !ok {
 			missing = append(missing, username)
 			continue
 		}

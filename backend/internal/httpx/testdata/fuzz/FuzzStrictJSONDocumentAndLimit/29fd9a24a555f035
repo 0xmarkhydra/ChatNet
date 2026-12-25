@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xf4000")
+byte('\f')
+byte('\x00')

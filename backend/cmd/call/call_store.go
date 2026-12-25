@@ -123,6 +123,31 @@ func (s *server) conversationMembers(ctx context.Context, conversationID int64) 
 	return items, rows.Err()
 }
 
+// Check both block directions for the captured invitation candidates in one snapshot.
+func (s *server) blockedCallMembers(ctx context.Context, actor int64, candidates []int64) (map[int64]struct{}, error) {
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT blocked_id FROM user_blocks WHERE blocker_id=$1 AND blocked_id=ANY($2::bigint[])
+		UNION ALL
+		SELECT blocker_id FROM user_blocks WHERE blocked_id=$1 AND blocker_id=ANY($2::bigint[])`,
+		actor, candidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	blocked := make(map[int64]struct{})
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		blocked[id] = struct{}{}
+	}
+	return blocked, rows.Err()
+}
+
 func (s *server) callParticipantRole(ctx context.Context, callID string, userID int64) (string, bool, error) {
 	var role string
 	var declinedAt *time.Time

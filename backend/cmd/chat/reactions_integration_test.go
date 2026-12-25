@@ -25,7 +25,12 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, envOr("CHATNET_TEST_DATABASE_URL", localComposeDSN))
+	cfg := requireDisposableChatDB(t, "CHATNET_TEST_DATABASE_URL")
+	redisAddr := strings.TrimSpace(os.Getenv("CHATNET_TEST_REDIS_ADDR"))
+	if redisAddr == "" {
+		t.Fatal("CHATNET_TEST_REDIS_ADDR must explicitly identify the disposable Redis fixture")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +38,7 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	rdb := redis.NewClient(&redis.Options{Addr: envOr("CHATNET_TEST_REDIS_ADDR", "127.0.0.1:6379")})
+	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
 	defer rdb.Close()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
@@ -222,13 +227,55 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	listUsers(1, http.StatusForbidden)
 }
 
-// localComposeDSN is the docker-compose database used when no disposable test
-// database is supplied through CHATNET_TEST_DATABASE_URL.
-const localComposeDSN = "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
-
-func envOr(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
+// Opt-in tests may migrate and delete synthetic records. Refuse the shared
+// development database; chatnet_it is the disposable database created by CI.
+func disposableChatDBConfig(dsn string) (*pgxpool.Config, error) {
+	if strings.TrimSpace(dsn) == "" {
+		return nil, fmt.Errorf("an explicit disposable database URL is required")
 	}
-	return fallback
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("invalid test database URL")
+	}
+	name := cfg.ConnConfig.Database
+	if name != "chatnet_it" && !(strings.HasPrefix(name, "test_") && len(name) > len("test_")) {
+		return nil, fmt.Errorf("database must be chatnet_it or test_*")
+	}
+	return cfg, nil
+}
+
+func requireDisposableChatDB(t *testing.T, key string) *pgxpool.Config {
+	t.Helper()
+	cfg, err := disposableChatDBConfig(os.Getenv(key))
+	if err != nil {
+		t.Fatalf("%s: %v", key, err)
+	}
+	return cfg
+}
+
+func TestDisposableChatDBConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name, dsn string
+		valid     bool
+	}{
+		{"isolated", "postgres://fixture@127.0.0.1/test_d?sslmode=disable", true},
+		{"CI", "postgres://fixture@127.0.0.1/chatnet_it?sslmode=disable", true},
+		{"keyword", "host=127.0.0.1 user=fixture dbname=test_d sslmode=disable", true},
+		{"development", "postgres://fixture@127.0.0.1/chatnet", false},
+		{"default", "postgres://fixture@127.0.0.1/postgres", false},
+		{"emptyPrefix", "postgres://fixture@127.0.0.1/test_", false},
+		{"unrelatedCI", "postgres://fixture@127.0.0.1/chatnet_it_backup", false},
+		{"absent", "", false},
+		{"invalid", "postgres://fixture:fixture-only-secret@%%/test_d", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := disposableChatDBConfig(tc.dsn)
+			if tc.valid != (err == nil && cfg != nil) {
+				t.Fatalf("valid=%t, config present=%t, err=%v", tc.valid, cfg != nil, err)
+			}
+			if err != nil && strings.Contains(err.Error(), "fixture-only-secret") {
+				t.Fatal("database URL leaked in error")
+			}
+		})
+	}
 }

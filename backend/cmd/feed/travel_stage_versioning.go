@@ -540,27 +540,71 @@ func (s *server) reorderTravelStages(w http.ResponseWriter, r *http.Request) {
 		travelWriteError(w, err)
 		return
 	}
+	ids := make([]string, len(body.Items))
+	for i, v := range body.Items {
+		ids[i] = v.ID
+	}
+	type orderState struct {
+		day      string
+		version  int64
+		position *int
+		deleted  bool
+	}
+	current := make(map[string]orderState, len(ids))
+	rows, err := tx.Query(ctx, `SELECT id::text,day::text,version,position,deleted_at IS NOT NULL
+FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$2::uuid
+AND id IN (SELECT id::uuid FROM unnest($3::text[]) AS v(id)) FOR UPDATE`, owner, trip, ids)
+	if err != nil {
+		travelWriteError(w, err)
+		return
+	}
+	for rows.Next() {
+		var id string
+		var cur orderState
+		if err = rows.Scan(&id, &cur.day, &cur.version, &cur.position, &cur.deleted); err != nil {
+			rows.Close()
+			travelWriteError(w, err)
+			return
+		}
+		current[id] = cur
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		travelWriteError(w, err)
+		return
+	}
 	changedDays := map[string]bool{}
+	changedIDs := make([]string, 0, len(ids))
+	positions := make([]int32, 0, len(ids))
 	for _, v := range body.Items {
-		cur, e := readStageRecord(ctx, tx, owner, c.UserID, trip, v.ID, true)
-		if errors.Is(e, pgx.ErrNoRows) {
+		cur, exists := current[v.ID]
+		if !exists {
 			s.stageConflict(w, nil)
 			return
 		}
-		if e != nil {
-			travelWriteError(w, e)
+		if cur.deleted || cur.version != v.Version {
+			// Preserve the first conflict in request order and its visibility-filtered payload.
+			latest, e := readStageRecord(ctx, tx, owner, c.UserID, trip, v.ID, false)
+			if e != nil {
+				travelWriteError(w, e)
+				return
+			}
+			s.stageConflict(w, &latest)
 			return
 		}
-		if cur.stage.Deleted || cur.stage.Version != v.Version {
-			s.stageConflict(w, &cur)
-			return
-		}
-		if cur.stage.Position != nil && *cur.stage.Position == v.Position {
+		if cur.position != nil && *cur.position == v.Position {
 			continue
 		}
-		changedDays[cur.stage.Day] = true
-		if _, e = tx.Exec(ctx, `UPDATE travel_trip_stages SET position=$4,version=version+1,updated_by=$5,updated_at=NOW() WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid`, owner, trip, v.ID, v.Position, c.UserID); e != nil {
-			travelWriteError(w, e)
+		changedDays[cur.day] = true
+		changedIDs = append(changedIDs, v.ID)
+		positions = append(positions, int32(v.Position))
+	}
+	if len(changedIDs) > 0 {
+		if _, err = tx.Exec(ctx, `UPDATE travel_trip_stages i SET position=v.position,version=i.version+1,updated_by=$5,updated_at=NOW()
+FROM unnest($3::text[],$4::int[]) AS v(id,position)
+WHERE i.user_id=$1 AND i.trip_id=$2::uuid AND i.id=v.id::uuid`, owner, trip, changedIDs, positions, c.UserID); err != nil {
+			travelWriteError(w, err)
 			return
 		}
 	}
