@@ -63,6 +63,12 @@ func TestStoryReferenceIDParserParity(t *testing.T) {
 		check(strings.Repeat("1,", n-1) + "2")
 		check(strings.Repeat("1,", n-1) + "01")
 	}
+	for i := 0; i < 256; i++ {
+		b := string([]byte{byte(i)})
+		check(b + "1")
+		check("1" + b)
+		check("1" + b + "2")
+	}
 }
 
 func BenchmarkParseStoryReferenceIDs(b *testing.B) {
