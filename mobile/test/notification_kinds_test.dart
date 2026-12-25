@@ -8,7 +8,7 @@ import 'package:soco/app.dart';
 import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/features/feed/presentation/events_screen.dart';
+import 'package:soco/features/feed/presentation/screens/event_detail_screen.dart';
 import 'package:soco/features/market/market.dart';
 import 'package:soco/features/profile/profile.dart';
 import 'package:soco/features/settings/presentation/security_sessions_screen.dart';
@@ -177,7 +177,7 @@ void main() {
   });
 
   for (final (fields, page) in <(Json, Type)>[
-    ({'kind': 'event_changed', 'eventId': 7}, SocialEventsScreen),
+    ({'kind': 'event_changed', 'eventId': 7}, EventDetailScreen),
     ({'kind': 'travel_invite', 'tripId': 't'}, TravelScreen),
     ({'kind': 'follow'}, FeedVisitorProfile),
     ({'kind': 'security.login'}, SecuritySessionsScreen),

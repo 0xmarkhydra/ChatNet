@@ -7,7 +7,7 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
-import 'features/feed/presentation/events_screen.dart';
+import 'features/feed/presentation/screens/event_detail_screen.dart';
 import 'features/market/market.dart';
 import 'features/profile/profile.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
@@ -92,8 +92,14 @@ Future<VoidCallback?> notificationTarget(
   if (kind == 'security.login') {
     return page((_) => SecuritySessionsScreen(api: api));
   }
-  if (kind.startsWith('event_')) {
-    return page((_) => SocialEventsScreen(api: api));
+  if (kind.startsWith('event_') && id('eventId') > 0) {
+    return page(
+      (_) => EventDetailScreen(
+        api: api,
+        eventId: id('eventId'),
+        onOpenConversation: openRoom,
+      ),
+    );
   }
   if (kind.startsWith('travel_')) {
     return page(

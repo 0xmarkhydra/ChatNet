@@ -2800,7 +2800,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SocialEventsScreen(api: widget.api),
+                builder: (context) => SocialEventsScreen(
+                  api: widget.api,
+                  onOpenConversation: (room) {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    widget.onOpenConversation?.call(room);
+                  },
+                ),
               ),
             ),
             icon: const AppIcon(LucideIcons.calendar, size: 18),
