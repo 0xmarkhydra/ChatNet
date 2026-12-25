@@ -150,6 +150,35 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	call(closed, "PATCH", message, `{"text":"changed"}`, 423)
 	call(closed, "PUT", message+"/pin", "", 423)
 	call(closed, "DELETE", message, "", 423)
+	// Group tools and history go through the real routes.
+	routes := s.routes()
+	route := func(as session, method, path, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+as.token)
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: status %d want %d: %s", method, path, w.Code, want, w.Body.String())
+		}
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"DELETE", room + "/history", ""},
+		{"GET", room + "/members", ""},
+		{"GET", room + "/group-settings", ""},
+		{"PATCH", room + "/group-settings", `{}`},
+		{"GET", room + "/admin-audit", ""},
+		{"POST", room + "/activities", `{}`},
+		{"POST", room + "/activities/1/vote", `{}`},
+		{"PUT", room + "/activities/1/pin", ""},
+	} {
+		route(closed, c.method, c.path, c.body, 423)
+	}
+	route(open, "GET", room+"/members", "", 200)
+	var hidden bool
+	if err := db.QueryRow(ctx, `SELECT history_hidden FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, group, owner).Scan(&hidden); err != nil || hidden {
+		t.Fatal("locked session cleared the history", hidden, err)
+	}
 	common := fmt.Sprintf("/api/contacts/%d/common-groups", peer)
 	if body := call(closed, "GET", common, "", 200); strings.Contains(body, "secret group") {
 		t.Fatal("locked group named in common groups")
