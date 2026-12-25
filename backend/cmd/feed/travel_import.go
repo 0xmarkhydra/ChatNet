@@ -96,19 +96,30 @@ func (s *server) importTravelLocal(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	for i, note := range input.Notes {
-		tag, err = tx.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared,created_at,updated_at) VALUES($1,$2::uuid,(NOW() AT TIME ZONE 'UTC')::date,$3,false,NOW()-($4::int*interval '1 microsecond'),NOW()-($4::int*interval '1 microsecond')) ON CONFLICT DO NOTHING`, userID, note.ID, note.Content, i)
+	if len(input.Notes) > 0 {
+		ids, notes := make([]string, len(input.Notes)), make([]string, len(input.Notes))
+		for i, note := range input.Notes {
+			ids[i], notes[i] = note.ID, note.Content
+		}
+		tag, err = tx.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared,created_at,updated_at)
+SELECT $1,v.id::uuid,(NOW() AT TIME ZONE 'UTC')::date,v.note,false,
+       NOW()-((v.ordinality-1)::int*interval '1 microsecond'),
+       NOW()-((v.ordinality-1)::int*interval '1 microsecond')
+FROM unnest($2::text[],$3::text[]) WITH ORDINALITY AS v(id,note,ordinality)
+ON CONFLICT DO NOTHING`, userID, ids, notes)
 		if err != nil {
 			httpx.Error(w, 503, "travel import unavailable")
 			return
 		}
-		if tag.RowsAffected() == 0 {
+		if tag.RowsAffected() != int64(len(input.Notes)) {
 			httpx.Error(w, 409, "travel note id conflict")
 			return
 		}
 	}
-	for _, code := range input.Codes {
-		if _, err = tx.Exec(ctx, `INSERT INTO travel_wishes(user_id,code) VALUES($1,$2) ON CONFLICT DO NOTHING`, userID, code); err != nil {
+	if len(input.Codes) > 0 {
+		if _, err = tx.Exec(ctx, `INSERT INTO travel_wishes(user_id,code)
+SELECT $1,code FROM unnest($2::text[]) AS v(code)
+ON CONFLICT DO NOTHING`, userID, input.Codes); err != nil {
 			httpx.Error(w, 503, "travel import unavailable")
 			return
 		}

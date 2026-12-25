@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -196,4 +198,212 @@ func TestSavedMessagesIntegration(t *testing.T) {
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	// Test private imports independently of the message-list pagination limit.
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	rowCount := func() int {
+		t.Helper()
+		var n int
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=$1", room).Scan(&n); e != nil {
+			t.Fatal(e)
+		}
+		return n
+	}
+	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[0]), authx.UserChannel(ids[1]))
+	defer sub.Close()
+	for range 2 {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := sub.Channel()
+	event := func() {
+		t.Helper()
+		select {
+		case m := <-events:
+			var e realtimeEvent
+			if m.Channel != authx.UserChannel(ids[0]) || json.Unmarshal([]byte(m.Payload), &e) != nil || e.Type != "conversation.updated" || e.ConversationID != room || e.Message != nil {
+				t.Fatalf("unexpected import event %s: %s", m.Channel, m.Payload)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing import event")
+		}
+	}
+	noEvent := func() {
+		t.Helper()
+		select {
+		case m := <-events:
+			t.Fatalf("unexpected import event %s: %s", m.Channel, m.Payload)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	type item struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+		Kind string `json:"kind"`
+	}
+	encode := func(items []item) string {
+		t.Helper()
+		b, e := json.Marshal(map[string]any{"items": items})
+		if e != nil {
+			t.Fatal(e)
+		}
+		return string(b)
+	}
+	checkImport := func(actor int, items []item, added, duplicates int) {
+		t.Helper()
+		var result struct {
+			ConversationID       int64
+			Imported, Duplicates int
+		}
+		if e := json.Unmarshal(call(actor, "POST", base+"/import", encode(items), 200), &result); e != nil || result.ConversationID != room || result.Imported != added || result.Duplicates != duplicates {
+			t.Fatalf("result %+v err=%v", result, e)
+		}
+	}
+	items := make([]item, 100)
+	kinds := []string{"", "location", "translation"}
+	for i := range items {
+		items[i] = item{fmt.Sprintf(" batch-%03d ", i), fmt.Sprintf(" ghi chú %03d ", i), kinds[i%3]}
+	}
+	before := rowCount()
+	checkImport(0, items, 100, 0)
+	event()
+	if rowCount() != before+100 {
+		t.Fatal("not all rows inserted")
+	}
+	rows, e := db.Query(ctx, "SELECT client_id,text,request_fingerprint,saved_kind FROM messages WHERE conversation_id=$1 AND text LIKE 'ghi chú %' ORDER BY id", room)
+	if e != nil {
+		t.Fatal(e)
+	}
+	i := 0
+	for rows.Next() {
+		var id, text, fp, kind string
+		if e = rows.Scan(&id, &text, &fp, &kind); e != nil {
+			rows.Close()
+			t.Fatal(e)
+		}
+		if i >= len(items) {
+			rows.Close()
+			t.Fatal("too many rows")
+		}
+		x := items[i]
+		wantKind := x.Kind
+		if wantKind == "" {
+			wantKind = "note"
+		}
+		key := sha256.Sum256([]byte(strings.TrimSpace(x.ID)))
+		hash := sha256.Sum256([]byte(wantKind + "\x00" + strings.TrimSpace(x.Text)))
+		if id != "si-"+hex.EncodeToString(key[:])[:60] || text != strings.TrimSpace(x.Text) || fp != hex.EncodeToString(hash[:]) || kind != wantKind {
+			rows.Close()
+			t.Fatalf("row %d mismatch", i)
+		}
+		i++
+	}
+	if e = rows.Err(); e != nil || i != 100 {
+		rows.Close()
+		t.Fatalf("rows %d, %v", i, e)
+	}
+	rows.Close()
+	checkImport(2, items, 0, 100)
+	noEvent()
+	duplicate := append([]item(nil), items[:20]...)
+	duplicate = append(duplicate, item{"new-duplicate", "same", ""}, item{" new-duplicate ", " same ", "note"})
+	checkImport(0, duplicate, 1, 21)
+	event()
+
+	// A valid prefix followed by a conflict must leave no rows or event, even
+	// for a conflict within the same incoming request.
+	bad := append([]item(nil), items[:20]...)
+	bad = append(bad, item{"rollback-prefix", "prefix", "note"}, item{"rollback-prefix", "different", "note"})
+	before = rowCount()
+	call(0, "POST", base+"/import", encode(bad), 409)
+	if rowCount() != before {
+		t.Fatal("partial import after internal conflict")
+	}
+	noEvent()
+	bad[len(bad)-1] = item{items[0].ID, "different", "note"}
+	call(0, "POST", base+"/import", encode(bad), 409)
+	if rowCount() != before {
+		t.Fatal("partial import after existing conflict")
+	}
+	noEvent()
+
+	// Client ID uniqueness is account-wide, including other conversations.
+	key := sha256.Sum256([]byte("cross-room"))
+	hash := sha256.Sum256([]byte("note\x00foreign"))
+	exec("INSERT INTO messages(conversation_id,user_id,text,client_id,request_fingerprint) VALUES($1,$2,'foreign',$3,$4)", sourceRoom, ids[0], "si-"+hex.EncodeToString(key[:])[:60], hex.EncodeToString(hash[:]))
+	bad[len(bad)-1] = item{"cross-room", "foreign", "note"}
+	call(0, "POST", base+"/import", encode(bad), 409)
+	if rowCount() != before {
+		t.Fatal("cross-room conflict copied data")
+	}
+	noEvent()
+	// Preserve earlier conflict priority even if a later valid-JSON text
+	// is rejected by PostgreSQL (NUL cannot be stored in text).
+	bad = append(bad, item{"nul-input", "not\x00storable", "note"})
+	call(0, "POST", base+"/import", encode(bad), 409)
+	bad[len(bad)-2], bad[len(bad)-1] = bad[len(bad)-1], bad[len(bad)-2]
+	call(0, "POST", base+"/import", encode(bad), 503)
+	if rowCount() != before {
+		t.Fatal("partial rows after SQL failure")
+	}
+	noEvent()
+
+	// A legacy row lacking a fingerprint must never be accepted as a replay.
+	key = sha256.Sum256([]byte("null-fingerprint"))
+	exec("INSERT INTO messages(conversation_id,user_id,text,client_id) VALUES($1,$2,'legacy',$3)", room, ids[0], "si-"+hex.EncodeToString(key[:])[:60])
+	bad = append(append([]item(nil), items[:20]...), item{"null-fingerprint", "legacy", "note"})
+	before = rowCount()
+	call(0, "POST", base+"/import", encode(bad), 409)
+	if rowCount() != before {
+		t.Fatal("legacy conflict wrote rows")
+	}
+	noEvent()
+
+	// ID is hashed, not stored as PostgreSQL text, so NUL in the ID remains legal.
+	nulID := append(append([]item(nil), items[:20]...), item{"legacy\x00id", "legacy ID", ""})
+	checkImport(0, nulID, 1, 20)
+	event()
+	checkImport(2, nulID, 0, 21)
+	noEvent()
+	before = rowCount()
+
+	key = sha256.Sum256([]byte(strings.TrimSpace(items[0].ID)))
+	exec("UPDATE messages SET deleted_at=NOW(),text='' WHERE conversation_id=$1 AND client_id=$2", room, "si-"+hex.EncodeToString(key[:])[:60])
+	checkImport(0, items, 0, 100)
+	noEvent()
+	exec("UPDATE conversation_members SET locked_at=NOW() WHERE conversation_id=$1 AND user_id=$2", room, ids[0])
+	call(0, "POST", base+"/import", encode(items), 423)
+	noEvent()
+	exec("UPDATE conversation_members SET locked_at=NULL WHERE conversation_id=$1 AND user_id=$2", room, ids[0])
+
+	for i := range items {
+		items[i].ID = fmt.Sprintf("parallel-%d", i)
+	}
+	parallelBody := encode(items)
+	start = make(chan struct{})
+	for _, actor := range []int{0, 2} {
+		go func(actor int) { <-start; results <- request(actor, "POST", base+"/import", parallelBody) }(actor)
+	}
+	close(start)
+	totalAdded, totalDuplicates := 0, 0
+	for range 2 {
+		w := <-results
+		var result struct{ Imported, Duplicates int }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+			t.Fatalf("parallel response %d %s", w.Code, w.Body.String())
+		}
+		totalAdded += result.Imported
+		totalDuplicates += result.Duplicates
+	}
+	if totalAdded != 100 || totalDuplicates != 100 || rowCount() != before+100 {
+		t.Fatalf("parallel import %+v/%+v", totalAdded, totalDuplicates)
+	}
+	event()
+	noEvent()
+
 }

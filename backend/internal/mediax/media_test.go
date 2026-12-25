@@ -1,6 +1,9 @@
 package mediax
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestClassifyRejectsDisguisedExecutableMedia(t *testing.T) {
 	cases := []struct {
@@ -9,6 +12,7 @@ func TestClassifyRejectsDisguisedExecutableMedia(t *testing.T) {
 		mime     string
 	}{
 		{"SVG masked as JPEG", "photo.jpg", "image/svg+xml"},
+		{"SVG with parameters masked as JPEG", "photo.jpg", " IMAGE/SVG+XML ; charset=utf-8; q=1"},
 		{"HTML masked as PDF", "invoice.pdf", "text/html"},
 		{"JavaScript masked as ZIP", "backup.zip", "application/javascript"},
 		{"SVG masked as WebP", "art.webp", "image/svg+xml"},
@@ -33,6 +37,7 @@ func TestClassifyAcceptsStandardBrowserMediaMIME(t *testing.T) {
 		kind     string
 	}{
 		{"JPEG", "photo.jpg", "image/jpeg", "image"},
+		{"JPEG with multiple MIME parameters", "photo.jpg", " IMAGE/JPEG ; charset=utf-8; q=1", "image"},
 		{"iPhone HEIC", "photo.heic", "image/heic", "image"},
 		{"MP4", "movie.mp4", "video/mp4", "video"},
 		{"voice note", "voice.m4a", "audio/mp4", "audio"},
@@ -90,6 +95,20 @@ func TestClassifyWebMPrecedenceAndLimits(t *testing.T) {
 			}
 		})
 	}
+}
+
+func FuzzClassifyMIMEParameterParity(f *testing.F) {
+	for _, tc := range [][3]string{{"chat", "photo.jpg", "IMAGE/JPEG; charset=utf-8"}, {"chat", "photo.jpg", "image/svg+xml; image/jpeg"}, {"profile", "avatar.webp", "image/webp;q=1"}, {"chat", "voice.webm", "audio/webm;codecs=opus"}, {"story", "video.mp4", "video/mp4"}, {"feed", "a.pdf", "application/pdf"}, {"chat", "bundle.zip", "application/octet-stream"}, {"", "", ""}, {"chat", "a.jpg", "image/jpeg\x00; x"}} {
+		f.Add(tc[0], tc[1], tc[2])
+	}
+	f.Fuzz(func(t *testing.T, scope, fileName, raw string) {
+		base := strings.Split(raw, ";")[0]
+		wantKind, wantLimit, wantErr := classify(scope, fileName, base)
+		gotKind, gotLimit, gotErr := classify(scope, fileName, raw)
+		if wantKind != gotKind || wantLimit != gotLimit || (wantErr == nil) != (gotErr == nil) || (wantErr != nil && wantErr.Error() != gotErr.Error()) {
+			t.Fatal("MIME parameters changed classification or error")
+		}
+	})
 }
 
 func BenchmarkClassifyCommonMedia(b *testing.B) {

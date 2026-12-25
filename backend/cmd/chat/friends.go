@@ -56,23 +56,49 @@ func (s *server) fillListedFriendPresence(ctx context.Context, items []friendCon
 		// offline time from the same moment.
 		pipe := s.redis.Pipeline()
 		online := make([]*redis.IntCmd, len(indices))
-		since := make([]*redis.SliceCmd, len(indices))
+		sinceKeys := make([]string, len(indices))
 		for i, idx := range indices {
 			key := presenceKey(items[idx].ID)
 			online[i] = pipe.Exists(ctx, key)
-			// MGET reports a missing key as nil instead of failing the batch.
-			since[i] = pipe.MGet(ctx, key+":offlineSince")
+			sinceKeys[i] = key + ":offlineSince"
 		}
+		// MGET returns nil for missing or non-string values; keep EXISTS
+		// separate so all Redis key types retain the online semantics.
+		since := pipe.MGet(ctx, sinceKeys...)
 		_, err := pipe.Exec(ctx)
 		var replyErr redis.Error
 		if ctx.Err() != nil || (err != nil && !errors.As(err, &replyErr)) {
 			continue
 		}
+		var values []interface{}
+		if since.Err() == nil {
+			values = since.Val()
+		} else if len(indices) > 1 && errors.As(since.Err(), &replyErr) {
+			// A multi-key reply error (for example, one disallowed key)
+			// must not mask other keys' independent results.
+			fallback := s.redis.Pipeline()
+			commands := make([]*redis.SliceCmd, len(indices))
+			for i, key := range sinceKeys {
+				commands[i] = fallback.MGet(ctx, key)
+			}
+			_, fallbackErr := fallback.Exec(ctx)
+			if ctx.Err() != nil || (fallbackErr != nil && !errors.As(fallbackErr, &replyErr)) {
+				continue
+			}
+			values = make([]interface{}, len(indices))
+			for i, command := range commands {
+				if raw, ok := firstString(command); ok {
+					values[i] = raw
+				}
+			}
+		}
 		for i, idx := range indices {
 			item := &items[idx]
 			item.Online = online[i].Err() == nil && online[i].Val() > 0
-			if raw, ok := firstString(since[i]); ok && !item.Online {
-				item.OfflineSince, _ = strconv.ParseInt(raw, 10, 64)
+			if i < len(values) && !item.Online {
+				if raw, ok := values[i].(string); ok {
+					item.OfflineSince, _ = strconv.ParseInt(raw, 10, 64)
+				}
 			}
 		}
 	}

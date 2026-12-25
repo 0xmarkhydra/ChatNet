@@ -17,7 +17,11 @@ import (
 )
 
 // Source-tagged rows avoid joining independent ID sequences by bare ID.
-const notificationCenterVisible = `WITH visible AS (
+// Resolve the newest friend event once per sender, before filtering or paging.
+const notificationCenterVisiblePrefix = `WITH latest_friend_events AS (
+ SELECT DISTINCT ON (sender_id) sender_id,id FROM friend_request_events WHERE recipient_id=$2
+ ORDER BY sender_id,created_at DESC,id DESC
+), visible AS (
  SELECT 'mention'::text AS source,m.id,m.kind,u.id AS actor_id,u.username,u.display_name,m.created_at,m.read_at,jsonb_build_object('postId',m.post_id) AS details
  FROM post_mentions m JOIN posts p ON p.id=m.post_id JOIN users u ON u.id=p.user_id
  WHERE m.user_id=$2 AND m.dismissed_at IS NULL AND ` + feedAccessSQL + `
@@ -37,13 +41,21 @@ const notificationCenterVisible = `WITH visible AS (
  WHERE r.user_id=$2 AND r.dismissed_at IS NULL
  UNION ALL SELECT 'moderation',d.id,CASE WHEN d.appeal_state='restored' THEN 'moderation_restored' WHEN d.appeal_state='kept' THEN 'moderation_kept' ELSE 'moderation_removed' END,0::bigint,'moderation','Moderation',d.created_at,d.read_at,jsonb_build_object('moderationDecisionId',d.id,'moderationReason',d.reason,'moderationTargetType',d.target_type,'postId',CASE WHEN d.target_type='post' THEN d.target_id ELSE 0 END)
  FROM moderation_decisions d WHERE d.author_id=$2 AND d.dismissed_at IS NULL
- UNION ALL SELECT 'friend',f.id,'friend_request',u.id,u.username,u.display_name,f.created_at,f.read_at,jsonb_build_object('senderId',u.id,'friendStatus',CASE WHEN fc.status='accepted' THEN 'accepted' WHEN fc.status='pending' AND fc.requested_by=f.sender_id AND NOT EXISTS(SELECT 1 FROM friend_request_events newer WHERE newer.sender_id=f.sender_id AND newer.recipient_id=f.recipient_id AND (newer.created_at,newer.id)>(f.created_at,f.id)) THEN 'pending' ELSE 'processed' END)
+ UNION ALL SELECT 'friend',f.id,'friend_request',u.id,u.username,u.display_name,f.created_at,f.read_at,jsonb_build_object('senderId',u.id,'friendStatus',CASE WHEN fc.status='accepted' THEN 'accepted' WHEN fc.status='pending' AND fc.requested_by=f.sender_id AND f.id=latest.id THEN 'pending' ELSE 'processed' END)
  FROM friend_request_events f JOIN users u ON u.id=f.sender_id
+ LEFT JOIN latest_friend_events latest ON latest.sender_id=f.sender_id
  LEFT JOIN friend_connections fc ON fc.user_low=LEAST(f.sender_id,f.recipient_id) AND fc.user_high=GREATEST(f.sender_id,f.recipient_id)
  WHERE f.recipient_id=$2
-), accessible AS (
+), accessible AS `
+
+const notificationCenterAccessible = `(
  SELECT * FROM visible v WHERE NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=v.actor_id) OR (b.blocked_id=$2 AND b.blocker_id=v.actor_id))
 )`
+
+const notificationCenterVisible = notificationCenterVisiblePrefix + notificationCenterAccessible
+
+// Let the planner prune unused payloads from the count and avoid materializing large histories.
+const notificationCenterListVisible = notificationCenterVisiblePrefix + `NOT MATERIALIZED ` + notificationCenterAccessible
 
 const notificationCenterFilter = `($1='all' OR ($1='unread' AND read_at IS NULL) OR ($1='friends' AND source='friend') OR ($1='travel' AND source='travel'))`
 
@@ -132,12 +144,19 @@ func (s *server) notificationCenter(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var all, friends, travel int64
-	e = tx.QueryRow(ctx, notificationCenterVisible+` SELECT count(*) FILTER(WHERE read_at IS NULL),count(*) FILTER(WHERE read_at IS NULL AND source='friend'),count(*) FILTER(WHERE read_at IS NULL AND source='travel') FROM accessible WHERE $1::text IS NOT NULL`, filter, claims.UserID).Scan(&all, &friends, &travel)
-	if e != nil {
-		httpx.Error(w, 503, "cannot load notifications")
-		return
-	}
-	rows, e := tx.Query(ctx, notificationCenterVisible+` SELECT source,id,kind,actor_id,username,display_name,created_at,read_at,details FROM accessible WHERE `+notificationCenterFilter+` AND ($3::timestamptz IS NULL OR (created_at,source,id)<($3,$4,$5)) ORDER BY created_at DESC,source DESC,id DESC LIMIT $6`, filter, claims.UserID, before, cursor.Source, cursor.ID, limit+1)
+	rows, e := tx.Query(ctx, notificationCenterListVisible+`, counts AS (
+ SELECT count(*) FILTER(WHERE read_at IS NULL) AS unread_all,
+        count(*) FILTER(WHERE read_at IS NULL AND source='friend') AS unread_friends,
+        count(*) FILTER(WHERE read_at IS NULL AND source='travel') AS unread_travel FROM accessible
+), page AS (
+ SELECT source,id,kind,actor_id,username,display_name,created_at,read_at,details
+ FROM accessible WHERE `+notificationCenterFilter+` AND ($3::timestamptz IS NULL OR (created_at,source,id)<($3,$4,$5))
+ ORDER BY created_at DESC,source DESC,id DESC LIMIT $6
+)
+ SELECT counts.unread_all,counts.unread_friends,counts.unread_travel,
+        COALESCE(page.source,''),COALESCE(page.id,0),COALESCE(page.kind,''),COALESCE(page.actor_id,0),
+        COALESCE(page.username,''),COALESCE(page.display_name,''),COALESCE(page.created_at,'epoch'::timestamptz),page.read_at,COALESCE(page.details,'{}'::jsonb)
+ FROM counts LEFT JOIN page ON TRUE ORDER BY page.created_at DESC,page.source DESC,page.id DESC`, filter, claims.UserID, before, cursor.Source, cursor.ID, limit+1)
 	if e != nil {
 		httpx.Error(w, 503, "cannot load notifications")
 		return
@@ -154,10 +173,13 @@ func (s *server) notificationCenter(w http.ResponseWriter, r *http.Request) {
 		var kind, username, display string
 		var readAt *time.Time
 		var details []byte
-		if e = rows.Scan(&v.cursor.Source, &v.cursor.ID, &kind, &v.actor, &username, &display, &v.cursor.CreatedAt, &readAt, &details); e != nil {
+		if e = rows.Scan(&all, &friends, &travel, &v.cursor.Source, &v.cursor.ID, &kind, &v.actor, &username, &display, &v.cursor.CreatedAt, &readAt, &details); e != nil {
 			rows.Close()
 			httpx.Error(w, 503, "cannot read notifications")
 			return
+		}
+		if v.cursor.Source == "" {
+			continue
 		}
 		if e = json.Unmarshal(details, &v.value); e != nil {
 			rows.Close()
@@ -195,12 +217,12 @@ func (s *server) notificationCenter(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "cannot load notifications")
 		return
 	}
-	result := []map[string]any{}
-	for _, v := range items {
+	result := make([]map[string]any, len(items))
+	for i, v := range items {
 		if v.cursor.Source == "friend" {
 			v.value["mutualFriendsCount"] = counts[v.actor]
 		}
-		result = append(result, v.value)
+		result[i] = v.value
 	}
 	if e = tx.Commit(ctx); e != nil {
 		httpx.Error(w, 503, "cannot load notifications")

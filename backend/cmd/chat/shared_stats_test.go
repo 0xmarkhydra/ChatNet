@@ -176,6 +176,69 @@ func TestSharedStatsIntegration(t *testing.T) {
 	call(3, base+"/stats", 403)
 	call(1, base+"/stats?timeZone=invalid%2Fzone", 400)
 	call(1, base+"/stats?channelId=9223372036854775807", 404)
+
+	// Blocking in either direction must exclude the same attachments.
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[2])
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[2], ids[1])
+	if reverse := get(base + "/stats?timeZone=Asia%2FHo_Chi_Minh"); reverse.Total != stats.Total {
+		t.Fatal("reverse block changed statistics", reverse)
+	}
+
+	// Keep the database query itself permission-scoped even when an earlier
+	// handler check ran before channel membership was revoked.
+	var private int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'private stats fixture',$2,true) RETURNING id", room, ids[0]).Scan(&private); err != nil {
+		t.Fatal(err)
+	}
+	privateMsg := msg(0, "2026-02-01T00:00:00Z", "HTTPS://example.invalid/private", private)
+	attach(privateMsg, "image", 1100)
+	attach(privateMsg, "file", 1900)
+	msg(0, "2026-02-01T00:00:00Z", "HTTPS:/not-a-link", private)
+	msg(0, "2026-02-01T00:00:00Z", "foo://not-http", private)
+	privateBlocked := msg(2, "2026-02-01T00:00:00Z", "https://example.invalid/blocked", private)
+	attach(privateBlocked, "file", 999)
+	privatePath := fmt.Sprintf("%s/stats?channelId=%d", base, private)
+	assertSQLInvisible := func() {
+		t.Helper()
+		rows, err := db.Query(ctx, sharedStatsSQL, room, ids[1], private, "UTC", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		if rows.Next() {
+			t.Fatal("private channel statistics leaked from SQL query")
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", private, room, ids[1])
+	if visible := get(privatePath); visible.Total != (sharedCount{3, 3000}) || visible.ByKind["links"] != (sharedCount{1, 0}) {
+		t.Fatal("private channel membership or link cardinality mismatch", visible)
+	}
+	exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", private, ids[1])
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", private, room, ids[1])
+	exec("UPDATE group_channels SET deleted_at=NOW() WHERE id=$1", private)
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+
+	// The legacy YYYY-MM key does not distinguish BC from AD. If both
+	// timestamps format to the same key, their totals must still combine.
+	var historical int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by) VALUES($1,'historical stats fixture',$2) RETURNING id", room, ids[0]).Scan(&historical); err != nil {
+		t.Fatal(err)
+	}
+	attach(msg(0, "0001-01-15 00:00:00+00 BC", "", historical), "file", 2)
+	attach(msg(0, "0001-01-15 00:00:00+00 AD", "", historical), "file", 3)
+	history := get(fmt.Sprintf("%s/stats?channelId=%d", base, historical))
+	if len(history.Months) != 1 || history.Months[0].Month != "0001-01" || history.Total != (sharedCount{2, 5}) {
+		t.Fatal("formatted month key must preserve legacy aggregation", history)
+	}
+
 	exec("UPDATE conversation_members SET locked_at=NOW() WHERE conversation_id=$1 AND user_id=$2", room, ids[1])
 	call(1, base+"/stats", 423)
 	call(1, base+"?kind=audio", 423)

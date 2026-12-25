@@ -102,7 +102,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 		OK       bool     `json:"ok"`
 	}
 	ip := fmt.Sprintf("[2001:db8::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
-	req := func(method, path, body, access string, want int) reply {
+	request := func(method, path, body, access string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.RemoteAddr = ip
@@ -111,6 +111,11 @@ func TestPasswordResetIntegration(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		return w
+	}
+	req := func(method, path, body, access string, want int) reply {
+		t.Helper()
+		w := request(method, path, body, access)
 		if w.Code != want {
 			t.Fatalf("%s %s status=%d want=%d", method, path, w.Code, want)
 		}
@@ -230,14 +235,46 @@ func TestPasswordResetIntegration(t *testing.T) {
 		t.Fatal("2FA disabled by reset")
 	}
 
-	// Email and IP rate checks apply to nonexistent accounts too.
-	for i := 0; i < 2; i++ {
-		forgot(unknown)
+	// Exercise both real fixed-window limits with fresh subjects. If a
+	// burst straddles a ten-minute boundary, repeat it in a fresh bucket.
+	checkRateBurst := func(limit int, distinctEmails bool) {
+		t.Helper()
+		for attempt := 0; attempt < 3; attempt++ {
+			stamp := time.Now().UnixNano()
+			ip = fmt.Sprintf("[2001:db8:1::%x:%x]:1234", stamp>>16&65535, stamp&65535)
+			bucket := time.Now().Unix() / 600
+			complete := true
+			for i := 0; i <= limit; i++ {
+				emailIndex := 0
+				if distinctEmails {
+					emailIndex = i
+				}
+				email := fmt.Sprintf("unknown_rate_%d_%d@example.invalid", stamp, emailIndex)
+				w := request("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, email), "")
+				if time.Now().Unix()/600 != bucket {
+					complete = false
+					break
+				}
+				want := 200
+				if i == limit {
+					want = 429
+				}
+				if w.Code != want {
+					t.Fatalf("forgot rate burst distinct=%t request=%d status=%d want=%d", distinctEmails, i, w.Code, want)
+				}
+				if want == 200 {
+					var v reply
+					if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Token) != 43 || v.Expires != 600 {
+						t.Fatal("invalid forgot response in rate burst")
+					}
+				}
+			}
+			if complete {
+				return
+			}
+		}
+		t.Fatal("could not verify rate limit within a single time bucket")
 	}
-	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, unknown), "", 429)
-	ip = fmt.Sprintf("[2001:db8:1::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
-	for i := 0; i < 10; i++ {
-		forgot(fmt.Sprintf("unknown_%d_%d@example.invalid", time.Now().UnixNano(), i))
-	}
-	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, fmt.Sprintf("unknown_%d@example.invalid", time.Now().UnixNano())), "", 429)
+	checkRateBurst(3, false)
+	checkRateBurst(10, true)
 }

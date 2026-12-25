@@ -37,13 +37,13 @@ func taggedUsernames(content string) []string {
 	if !ok {
 		return nil
 	}
-	items := strings.Split(raw, ",")
-	if len(items) == 0 || len(items) > 10 {
+	count := strings.Count(raw, ",") + 1
+	if count > 10 {
 		return nil
 	}
-	seen := make(map[string]bool, len(items))
-	result := make([]string, 0, len(items))
-	for _, item := range items {
+	seen := make(map[string]bool, count)
+	result := make([]string, 0, count)
+	for item := range strings.SplitSeq(raw, ",") {
 		item = strings.TrimSpace(item)
 		if !strings.HasPrefix(item, "@") || !mentionUsernamePattern.MatchString(item[1:]) {
 			return nil

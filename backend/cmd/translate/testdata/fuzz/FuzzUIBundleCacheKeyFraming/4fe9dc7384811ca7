@@ -1,0 +1,5 @@
+go test fuzz v1
+string("\x9a\x82\x1e\xfb\xcb\"ÙB\xd93\xf8\x13\xda\xf1T\xbe'Ѷ\xe2\x84\xdc\xeb\xde,\x0f0|\x01\xe5~\xca=\xd0n\x9dm͞\x85\xb7\xa2\x9b\xdcgmQ\x13\xdaf!,\xf3\xb4\x9d\xfd\x01sJI2a\x13\xe3w\xb7\xc7\x17j\x93\xb1\x83Я\x98C\x9fZ\x8eЛa\xfc\xfa\x9d\xacǿ?\xad\x05|\xa8\x93\xd2,1^O\x95\xcb\xf8\x90^\veX\x84Ĺr\xea:\x92^pvxÒ[嗖(\t܊\x1f\xbeiL\xbe\xe0Jy}\xa84\x12")
+string("v1")
+string("chunk")
+string("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")

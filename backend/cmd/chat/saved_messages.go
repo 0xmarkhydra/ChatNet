@@ -231,15 +231,65 @@ func (s *server) openSavedSource(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]int64{"conversationId": room, "messageId": source})
 }
 
+type savedImportItem struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	Kind string `json:"kind"`
+}
+
+// A savepoint lets the existing ordered path diagnose a failed bulk operation,
+// preserving conflict/error precedence without committing a partial import.
+func tryBulkSavedImport(ctx context.Context, tx pgx.Tx, room, user int64, items []savedImportItem) (int, bool, error) {
+	const maxBulkBytes = 16 << 10
+	size := 0
+	for _, item := range items {
+		size += len(item.ID) + len(item.Text) + len(item.Kind)
+		if size > maxBulkBytes || strings.IndexByte(item.ID, 0) >= 0 || strings.IndexByte(item.Text, 0) >= 0 {
+			return 0, false, nil
+		}
+	}
+	// Large payloads use the original path to avoid allocating a second large JSON buffer.
+	payload, err := json.Marshal(items)
+	if err != nil || len(payload) > maxBulkBytes {
+		return 0, false, nil
+	}
+	bulk, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	defer bulk.Rollback(ctx)
+	tag, err := bulk.Exec(ctx, `INSERT INTO messages(conversation_id,user_id,text,client_id,request_fingerprint,saved_kind)
+ SELECT $1,$2,v.item->>'text','si-'||left(encode(sha256(convert_to(v.item->>'id','UTF8')),'hex'),60),
+ encode(sha256(convert_to(v.item->>'kind','UTF8')||decode('00','hex')||convert_to(v.item->>'text','UTF8')),'hex'),v.item->>'kind'
+ FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY v(item,ord)
+ ORDER BY v.ord ON CONFLICT(user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING`, room, user, payload)
+	added := int(tag.RowsAffected())
+	same := added == len(items)
+	if err == nil && !same {
+		// This separate read-committed statement sees a row that won a concurrent conflict.
+		err = bulk.QueryRow(ctx, `WITH input AS MATERIALIZED (
+ SELECT 'si-'||left(encode(sha256(convert_to(v.item->>'id','UTF8')),'hex'),60) AS client_id,
+ encode(sha256(convert_to(v.item->>'kind','UTF8')||decode('00','hex')||convert_to(v.item->>'text','UTF8')),'hex') AS fingerprint
+ FROM jsonb_array_elements($3::jsonb) v(item)
+ )
+ SELECT NOT EXISTS(SELECT 1 FROM input v
+ LEFT JOIN messages m ON m.user_id=$2 AND m.client_id=v.client_id
+ WHERE m.id IS NULL OR m.conversation_id<>$1 OR m.request_fingerprint IS DISTINCT FROM v.fingerprint)`, room, user, payload).Scan(&same)
+	}
+	if err != nil || !same {
+		return 0, false, bulk.Rollback(ctx)
+	}
+	if err := bulk.Commit(ctx); err != nil {
+		return 0, false, err
+	}
+	return added, true, nil
+}
+
 func (s *server) importSavedMessages(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	ctx := r.Context()
 	var body struct {
-		Items []struct {
-			ID   string `json:"id"`
-			Text string `json:"text"`
-			Kind string `json:"kind"`
-		} `json:"items"`
+		Items []savedImportItem `json:"items"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10))
 	dec.DisallowUnknownFields()
@@ -273,26 +323,35 @@ func (s *server) importSavedMessages(w http.ResponseWriter, r *http.Request) {
 	if !s.savedRoomUnlocked(w, r, tx, c.ID, claims.UserID, claims) {
 		return
 	}
-	added := 0
-	for _, item := range body.Items {
-		key := sha256.Sum256([]byte(item.ID))
-		clientID := "si-" + hex.EncodeToString(key[:])[:60]
-		h := sha256.Sum256([]byte(item.Kind + "\x00" + item.Text))
-		fingerprint := hex.EncodeToString(h[:])
-		tag, err := tx.Exec(ctx, `INSERT INTO messages(conversation_id,user_id,text,client_id,request_fingerprint,saved_kind)
- VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING`, c.ID, claims.UserID, item.Text, clientID, fingerprint, item.Kind)
+	added, bulkDone := 0, false
+	if len(body.Items) >= 16 {
+		added, bulkDone, err = tryBulkSavedImport(ctx, tx, c.ID, claims.UserID, body.Items)
 		if err != nil {
 			httpx.Error(w, 503, "cannot import saved messages")
 			return
 		}
-		if tag.RowsAffected() == 1 {
-			added++
-			continue
-		}
-		var same bool
-		if err = tx.QueryRow(ctx, "SELECT conversation_id=$1 AND request_fingerprint=$4 FROM messages WHERE user_id=$2 AND client_id=$3", c.ID, claims.UserID, clientID, fingerprint).Scan(&same); err != nil || !same {
-			httpx.Error(w, 409, "import id already used")
-			return
+	}
+	if !bulkDone {
+		for _, item := range body.Items {
+			key := sha256.Sum256([]byte(item.ID))
+			clientID := "si-" + hex.EncodeToString(key[:])[:60]
+			h := sha256.Sum256([]byte(item.Kind + "\x00" + item.Text))
+			fingerprint := hex.EncodeToString(h[:])
+			tag, err := tx.Exec(ctx, `INSERT INTO messages(conversation_id,user_id,text,client_id,request_fingerprint,saved_kind)
+ VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING`, c.ID, claims.UserID, item.Text, clientID, fingerprint, item.Kind)
+			if err != nil {
+				httpx.Error(w, 503, "cannot import saved messages")
+				return
+			}
+			if tag.RowsAffected() == 1 {
+				added++
+				continue
+			}
+			var same bool
+			if err = tx.QueryRow(ctx, "SELECT conversation_id=$1 AND request_fingerprint=$4 FROM messages WHERE user_id=$2 AND client_id=$3", c.ID, claims.UserID, clientID, fingerprint).Scan(&same); err != nil || !same {
+				httpx.Error(w, 409, "import id already used")
+				return
+			}
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {

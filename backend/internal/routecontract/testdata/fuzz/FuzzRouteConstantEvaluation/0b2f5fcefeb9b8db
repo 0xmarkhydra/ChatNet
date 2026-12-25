@@ -1,0 +1,4 @@
+go test fuzz v1
+string("000")
+string("0")
+string("0000\x9900\x01000000")

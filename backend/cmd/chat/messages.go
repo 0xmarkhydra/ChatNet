@@ -178,17 +178,20 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.Query(r.Context(), `
+		-- Member/channel visibility and blocks are invariant within this page.
+		WITH visible_receipts AS MATERIALIZED (
+			SELECT cmr.user_id,cmr.last_read_message_id FROM conversation_members cmr
+			WHERE cmr.conversation_id=$1 AND chat_channel_visible($1,$10,cmr.user_id)
+			  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+			    (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
+		)
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
 		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
-		           FROM conversation_members cmr
-		           WHERE cmr.conversation_id=m.conversation_id
-		             AND cmr.user_id<>m.user_id
-		             AND cmr.last_read_message_id>=m.id AND chat_channel_visible(m.conversation_id,m.channel_id,cmr.user_id)
-		             AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
+		           FROM visible_receipts cmr
+		           WHERE cmr.user_id<>m.user_id AND cmr.last_read_message_id>=m.id
 		           ORDER BY cmr.user_id
 		       ),
 		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,m.kind,
