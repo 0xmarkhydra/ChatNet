@@ -106,20 +106,25 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 	 SELECT c.id,c.parent_id,c.created_at FROM comments c JOIN posts p ON p.id=c.post_id
 	 WHERE ` + visibleCommentSQL + ` AND ` + feedAccessSQL + `
 	), tree AS (
-	 SELECT v.id,v.id AS root,v.created_at FROM visible v WHERE v.parent_id IS NULL OR NOT EXISTS(SELECT 1 FROM visible p WHERE p.id=v.parent_id)
+	 SELECT v.id,v.id AS root,v.created_at FROM visible v WHERE NOT EXISTS(SELECT 1 FROM visible p WHERE p.id=v.parent_id)
 	 UNION ALL
 	 SELECT v.id,t.root,v.created_at FROM tree t JOIN visible v ON v.parent_id=t.id
 	)`
 	page := commentPage{Items: []comment{}}
-	if err := s.db.QueryRow(r.Context(), `WITH visible AS MATERIALIZED (SELECT c.id,c.parent_id FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL+`) SELECT COUNT(*), COUNT(*) FILTER (WHERE v.parent_id IS NULL OR NOT EXISTS(SELECT 1 FROM visible parent WHERE parent.id=v.parent_id)) FROM visible v`, postID, claims.UserID).Scan(&page.TotalCount, &page.RootCount); err != nil {
+	if err := s.db.QueryRow(r.Context(), `WITH visible AS MATERIALIZED (SELECT c.id,c.parent_id FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL+`) SELECT COUNT(*), COUNT(*) FILTER (WHERE parent.id IS NULL) FROM visible v LEFT JOIN visible parent ON parent.id=v.parent_id`, postID, claims.UserID).Scan(&page.TotalCount, &page.RootCount); err != nil {
 		httpx.Error(w, 500, "cannot count comments")
 		return
 	}
+	if root == 0 && page.RootCount > 0 {
+		page.Items = make([]comment, 0, min(page.RootCount, limit+1))
+	}
 	desc := root == 0 && sort != "oldest"
 	rows, err := s.db.Query(r.Context(), treeSQL+`,
-	 scored AS (
-	  SELECT t.*, CASE WHEN $9::boolean THEN (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=t.id) + (SELECT COUNT(*) FROM tree child WHERE child.root=t.id AND child.id<>t.id) ELSE 0 END AS score
-	  FROM tree t WHERE ($3::bigint=0 AND t.id=t.root) OR ($3<>0 AND t.root=$3 AND t.id<>t.root)
+	 root_counts AS MATERIALIZED (
+	  SELECT root,COUNT(*)-1 AS replies FROM tree WHERE $3::bigint=0 GROUP BY root
+	 ), scored AS (
+	  SELECT t.*, CASE WHEN $9::boolean THEN (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=t.id) + COALESCE(rc.replies,0) ELSE 0 END AS score
+	  FROM tree t LEFT JOIN root_counts rc ON rc.root=t.id WHERE ($3::bigint=0 AND t.id=t.root) OR ($3<>0 AND t.root=$3 AND t.id<>t.root)
 	 ), selected AS (
 	  SELECT t.id,t.root,t.score FROM scored t
 	  WHERE ($4::bigint=0 OR ($3<>0 AND t.id>$4)
@@ -133,13 +138,17 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 	  SELECT id,root,score,false AS focused FROM selected
 	  UNION ALL
 	  SELECT id,root,score,true FROM scored WHERE $3=0 AND $7::bigint<>0 AND id=root AND id=$7
+	 ), direct_counts AS MATERIALIZED (
+	  SELECT v.parent_id,COUNT(*) AS replies FROM visible v
+	  JOIN (SELECT DISTINCT id FROM chosen) x ON x.id=v.parent_id GROUP BY v.parent_id
 	 )
 	 SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
 	  EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
 	  (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id),
-	  (SELECT COUNT(*) FROM tree t WHERE t.root=c.id AND t.id<>c.id),
-	  (SELECT COUNT(*) FROM visible v WHERE v.parent_id=c.id), x.focused
+	  COALESCE(rc.replies,0),
+	  COALESCE(dc.replies,0), x.focused
 	 FROM chosen x JOIN comments c ON c.id=x.id JOIN users u ON u.id=c.user_id
+	 LEFT JOIN root_counts rc ON rc.root=c.id LEFT JOIN direct_counts dc ON dc.parent_id=c.id
 	 ORDER BY x.focused, x.score DESC, CASE WHEN $3=0 AND $5 THEN c.created_at END DESC, CASE WHEN $3=0 AND NOT $5 THEN c.created_at END ASC, CASE WHEN $5 THEN c.id END DESC, c.id ASC`, postID, claims.UserID, root, cursor, desc, limit+1, focus, cursorTime, engagement, cursorScore)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load comments")
