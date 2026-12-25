@@ -55,9 +55,9 @@ type post struct {
 	ThreadParts         []threadPart        `json:"threadParts,omitempty"`
 }
 
-// feedListSQL pages the feed. $13 collapses quick reposts on home timelines,
-// $14 limits saved posts to one collection and $15 keeps only video posts.
-var feedListSQL = `
+// feedEligibleSQL selects the posts a list may show. $13 marks a home
+// timeline, $14 limits saved posts to one collection and $15 keeps only video posts.
+var feedEligibleSQL = `
 		WITH eligible AS NOT MATERIALIZED (
 		  SELECT p.id, p.created_at, p.repost_kind, p.repost_of,
 		    social.connected, activity.priority_author, feed_rank.priority
@@ -96,7 +96,10 @@ var feedListSQL = `
 		       OR ` + searchx.FoldSQL("u.display_name") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%')
 		  AND ($15::text='' OR EXISTS(SELECT 1 FROM post_attachments video
 		       WHERE video.post_id=COALESCE(p.repost_of,p.id) AND video.kind='video'))
-		), quick AS (
+`
+
+// Home timelines collapse quick reposts so each original shows once.
+const feedCollapsedPageSQL = `		), quick AS (
 		  SELECT DISTINCT ON (repost_of) repost_of, id, priority, created_at
 		  FROM eligible WHERE $13::boolean AND repost_kind='quick'
 		  ORDER BY repost_of, priority DESC, created_at DESC, id DESC
@@ -111,7 +114,20 @@ var feedListSQL = `
 		    )) OR (e.id=q.repost_of AND (e.priority,e.created_at,e.id)>(q.priority,q.created_at,q.id)))
 		  ORDER BY e.priority DESC, CASE WHEN $12::boolean THEN e.id END ASC, e.id DESC LIMIT $3
 		)
-		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
+`
+
+// Other lists keep every post, so they page eligible rows directly instead of
+// sorting all of them to find repeated reposts.
+const feedPlainPageSQL = `
+		), page AS (
+		  SELECT e.id, e.connected, e.priority_author, e.priority
+		  FROM eligible e
+		  WHERE (NOT $13::boolean OR $1::bigint=0 OR (e.priority,e.id)<($11::int,$1::bigint))
+		  ORDER BY e.priority DESC, CASE WHEN $12::boolean THEN e.id END ASC, e.id DESC LIMIT $3
+		)
+`
+
+var feedSelectSQL = `		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
 		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,p.archived_at IS NOT NULL,` + postPlaceSQL + `,
             CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
@@ -136,6 +152,11 @@ var feedListSQL = `
 		FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
 		LEFT JOIN posts source ON source.id=p.repost_of AND p.repost_kind='quick'
 		ORDER BY page.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC`
+
+var (
+	feedListSQL      = feedEligibleSQL + feedCollapsedPageSQL + feedSelectSQL
+	feedPlainListSQL = feedEligibleSQL + feedPlainPageSQL + feedSelectSQL
+)
 
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -245,7 +266,11 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	// Only home timelines collapse quick reposts; searches, profiles, saved and
 	// explicit topic/community lists keep their individual post identities.
 	timeline := (scope == "all" || scope == "following") && author == "" && query == "" && communityID == 0 && topicKey == ""
-	rows, err := s.db.Query(r.Context(), feedListSQL, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline, collectionID, media)
+	listSQL := feedPlainListSQL
+	if timeline {
+		listSQL = feedListSQL
+	}
+	rows, err := s.db.Query(r.Context(), listSQL, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline, collectionID, media)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
