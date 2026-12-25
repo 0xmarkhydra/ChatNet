@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/chat/presentation/group_settings_panel.dart';
+import 'package:soco/language_picker.dart';
 import 'package:soco/presentation/chat_information_sheet.dart';
+import 'package:soco/widgets.dart';
 
 class _GroupSettingsApi extends DemoApi {
   final requests = <(String, String, Json?)>[];
@@ -29,6 +31,7 @@ class _GroupSettingsApi extends DemoApi {
           'username': 'minhanh',
           'displayName': 'Minh Anh',
           'role': 'owner',
+          'nickname': 'Sếp',
           'online': true,
         },
         {
@@ -53,6 +56,18 @@ class _GroupSettingsApi extends DemoApi {
           'online': false,
         },
       ];
+    }
+    if (path.endsWith('/activities')) {
+      return {
+        'activities': [
+          {'id': 1, 'kind': 'poll', 'closed': false},
+          {'id': 2, 'kind': 'poll', 'closed': true},
+          {'id': 3, 'kind': 'note', 'closed': false},
+        ],
+      };
+    }
+    if (path.endsWith('/translation-settings')) {
+      return {'mode': 'on', 'targetLanguage': 'ja'};
     }
     if (path.endsWith('/join-requests')) {
       return [
@@ -156,6 +171,12 @@ void main() {
     expect(find.text('Chủ đề'), findsOneWidget);
     expect(find.text('Xanh dương'), findsOneWidget);
     expect(find.text('Biệt danh'), findsOneWidget);
+    expect(find.text('1 người'), findsOneWidget);
+    expect(tester.widget<UserAvatar>(find.byType(UserAvatar)).circular, isTrue);
+    expect(
+      find.byKey(const ValueKey('group-settings-compact-bar')),
+      findsNothing,
+    );
 
     await scrollTo(tester, find.text('Tạo kênh'));
     expect(find.text('Thông tin đoạn chat'), findsOneWidget);
@@ -164,6 +185,7 @@ void main() {
     expect(find.text('Link mời và yêu cầu'), findsOneWidget);
     expect(find.text('3 chờ'), findsOneWidget);
     expect(find.text('Bình chọn và ghi chú ghim'), findsOneWidget);
+    expect(find.text('1 mở'), findsOneWidget);
     expect(find.text('Tạo kênh'), findsOneWidget);
 
     await scrollTo(tester, find.text('Lịch sử cuộc gọi'));
@@ -174,6 +196,14 @@ void main() {
     expect(find.text('Thông báo và âm thanh'), findsOneWidget);
     expect(find.text('Đang bật'), findsOneWidget);
     expect(find.text('Tự dịch nhóm'), findsOneWidget);
+    expect(find.text(languageName('ja')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('group-settings-compact-bar')),
+        matching: find.text('Tokyo Trip 2026'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Lịch sử cuộc gọi'), findsOneWidget);
 
     await scrollTo(tester, find.text('Nhật ký quản trị'));

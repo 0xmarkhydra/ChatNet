@@ -10,8 +10,10 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
+import '../../../language_picker.dart';
 import '../../../localization.dart';
 import '../../../presentation/conversation_avatar.dart';
+import '../../../widgets.dart';
 import '../data/chat_records.dart';
 import 'group_admin_screens.dart';
 import 'group_invites_screen.dart';
@@ -137,7 +139,14 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
     'adminCanEditInfo',
   ];
 
+  /// Scroll offset where the group name has gone under the compact bar.
+  static const _compactOffset = 120.0;
+
+  final _scroll = ScrollController();
+  bool _compact = false;
   List<Json>? _members;
+  int _openPolls = 0;
+  Json? _translation;
   int _pendingRequests = 0;
   int? _sharedCount;
   Map<String, bool>? _settings;
@@ -161,6 +170,10 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() {
+      final compact = _scroll.offset > _compactOffset;
+      if (compact != _compact) setState(() => _compact = compact);
+    });
     unawaited(_loadMembers());
     if (widget.canManage) {
       unawaited(_loadJoinRequests());
@@ -168,6 +181,14 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
     }
     unawaited(_loadSharedStats());
     unawaited(_loadE2eeStatus());
+    unawaited(_loadOpenPolls());
+    unawaited(_loadTranslation());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Map<String, bool> _readSettings(Object? value) {
@@ -209,6 +230,33 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
       if (mounted && count != null) setState(() => _sharedCount = count);
     } catch (_) {
       // Leave the shared count hidden.
+    }
+  }
+
+  Future<void> _loadOpenPolls() async {
+    final id = _roomId;
+    if (id == null) return;
+    try {
+      final data = object(
+        await widget.api.request('GET', '/api/conversations/$id/activities'),
+      );
+      final open = objects(
+        data['activities'],
+      ).where((item) => item['kind'] == 'poll' && item['closed'] != true);
+      if (mounted) setState(() => _openPolls = open.length);
+    } catch (_) {
+      // Leave the poll count hidden.
+    }
+  }
+
+  Future<void> _loadTranslation() async {
+    final id = _roomId;
+    if (id == null) return;
+    try {
+      final data = await ChatRecords(widget.api).translation(id);
+      if (mounted) setState(() => _translation = data);
+    } catch (_) {
+      // Leave the translation value hidden.
     }
   }
 
@@ -320,9 +368,64 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
     return label == key ? '' : label;
   }
 
+  String _translationLabel(BuildContext context) {
+    final mode = _translation?['mode'];
+    final target = _translation?['targetLanguage']?.toString() ?? '';
+    if (mode == 'on' && target.isNotEmpty) return languageName(target);
+    return mode is String ? tr(context, 'chatx.translate.$mode') : '';
+  }
+
+  /// The design shows the group photo as a circle on this screen only.
+  Widget _avatar() {
+    final room = widget.conversation;
+    final photo = room['avatarUrl']?.toString() ?? '';
+    final members = room['avatarMembers'];
+    if (photo.isEmpty && members is List && members.isNotEmpty) {
+      return ConversationAvatarView(
+        room: room,
+        showStoryRing: false,
+        size: 76,
+        fetchProfileImage: !widget.isDemo,
+      );
+    }
+    return UserAvatar(
+      name: _groupName,
+      group: true,
+      circular: true,
+      imageUrl: photo,
+      size: 76,
+      fetchProfileImage: false,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    children: [
+      _list(context),
+      if (_compact)
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SkyAppBar(
+            key: const ValueKey('group-settings-compact-bar'),
+            title: tr(context, 'ui.groupSettings'),
+            subtitle: _groupName,
+            scene: SkyScene.explore,
+            backTooltip: tr(context, 'chat.closeConversationInfo'),
+            onBack: widget.onClose,
+          ),
+        ),
+    ],
+  );
+
+  Widget _list(BuildContext context) {
     final muted = _muted;
+    final nicknames =
+        _members
+            ?.where((member) => '${member['nickname'] ?? ''}'.trim().isNotEmpty)
+            .length ??
+        0;
     final roomId = _roomId;
     final groupName = _groupName;
     final memberLine = [
@@ -391,19 +494,25 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
     ];
 
     return ListView(
+      controller: _scroll,
       padding: EdgeInsets.only(
         bottom: SocoTokens.space5 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         Stack(
+          clipBehavior: Clip.none,
           children: [
-            const Positioned.fill(child: SkyBackdrop(scene: SkyScene.explore)),
+            // The empty part of the wave sits behind the first heading.
+            const Positioned.fill(
+              bottom: -12,
+              child: SkyBackdrop(scene: SkyScene.explore),
+            ),
             Padding(
               padding: EdgeInsets.fromLTRB(
                 SocoTokens.space1,
                 MediaQuery.paddingOf(context).top + SocoTokens.space2,
                 SocoTokens.space1,
-                52,
+                SocoTokens.space8,
               ),
               child: Column(
                 children: [
@@ -438,12 +547,7 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
-                        ConversationAvatarView(
-                          room: widget.conversation,
-                          showStoryRing: false,
-                          size: 76,
-                          fetchProfileImage: !widget.isDemo,
-                        ),
+                        _avatar(),
                         if (widget.canEditPhoto)
                           Positioned(
                             right: -12,
@@ -570,13 +674,22 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                         key: const ValueKey('group-settings-nicknames'),
                         icon: LucideIcons.atSign,
                         title: tr(context, 'chatx.nicknames'),
-                        onTap: () => _open(
-                          GroupNicknamesScreen(
-                            api: widget.api,
-                            conversationId: roomId,
-                            groupName: groupName,
-                          ),
-                        ),
+                        value: nicknames > 0
+                            ? tr(
+                                context,
+                                'groupSettings.peopleCount',
+                              ).replaceFirst('{n}', '$nicknames')
+                            : '',
+                        onTap: () async {
+                          await _open(
+                            GroupNicknamesScreen(
+                              api: widget.api,
+                              conversationId: roomId,
+                              groupName: groupName,
+                            ),
+                          );
+                          if (mounted) unawaited(_loadMembers());
+                        },
                       ),
                   ],
                 ),
@@ -620,6 +733,12 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                       key: const ValueKey('group-settings-board'),
                       icon: LucideIcons.chartNoAxesColumn,
                       title: tr(context, 'groupSettings.pollsAndPinnedNotes'),
+                      value: _openPolls > 0
+                          ? tr(
+                              context,
+                              'groupSettings.openCount',
+                            ).replaceFirst('{n}', '$_openPolls')
+                          : '',
                       onTap: () => widget.onChoose(ChatInfoAction.groupBoard),
                     ),
                     if (widget.canCreateChannel)
@@ -682,6 +801,7 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                       key: const ValueKey('group-settings-translation'),
                       icon: LucideIcons.languages,
                       title: tr(context, 'groupSettings.autoTranslateGroup'),
+                      value: _translationLabel(context),
                       onTap: () => widget.onChoose(ChatInfoAction.translation),
                     ),
                     _GroupSettingsRow(
