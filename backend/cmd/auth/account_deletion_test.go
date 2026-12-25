@@ -87,6 +87,7 @@ var accountDeletionFKInventory = map[string]string{
 	"saved_collections.user_id":              "c",
 	"saved_places.user_id":                   "c",
 	"saved_posts.user_id":                    "c",
+	"event_invitees.user_id":                 "c",
 	"social_event_rsvps.user_id":             "c",
 	"social_events.creator_id":               "c",
 	"stories.user_id":                        "c",
