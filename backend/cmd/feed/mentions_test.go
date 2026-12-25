@@ -93,6 +93,18 @@ func TestTaggedUsernamesPrefixParity(t *testing.T) {
 	}
 }
 
+func FuzzTaggedUsernamesPrefixParity(f *testing.F) {
+	for _, raw := range []string{"", "Hello @alice", "👥 Cùng với @alice, @ALICE, @bob", "📍 Hà Nội\r\n👥 Cùng với @alice\r\nhello", "👥 Cùng với @alice\r", "👥 Cùng với @alice\xff", "👥 Cùng với " + strings.Repeat(",", 4900), "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j, @k"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		want := taggedUsernamesLegacy(raw)
+		if got := taggedUsernames(raw); !reflect.DeepEqual(got, want) {
+			t.Fatalf("content %q: got %v, legacy %v", raw, got, want)
+		}
+	})
+}
+
 func BenchmarkTaggedUsernamesPrefix(b *testing.B) {
 	const tags = "\U0001F465 Cùng với @alice, @bob"
 	for _, tc := range []struct{ name, content string }{

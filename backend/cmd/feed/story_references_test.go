@@ -71,6 +71,19 @@ func TestStoryReferenceIDParserParity(t *testing.T) {
 	}
 }
 
+func FuzzStoryReferenceIDParity(f *testing.F) {
+	for _, raw := range []string{"", "1", "1,2,1", "9223372036854775807", "9223372036854775808", "01", "+1", "1\x00", "1\xff", "１", strings.Repeat("1,", 49) + "1", strings.Repeat("1,", 50) + "1"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		want, wantOK := parseStoryReferenceIDsLegacy(raw)
+		got, gotOK := parseStoryReferenceIDs(raw)
+		if wantOK != gotOK || !reflect.DeepEqual(got, want) {
+			t.Fatalf("parse %q = %v, %t; legacy = %v, %t", raw, got, gotOK, want, wantOK)
+		}
+	})
+}
+
 func BenchmarkParseStoryReferenceIDs(b *testing.B) {
 	for _, size := range []int{1, 50, 51} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
