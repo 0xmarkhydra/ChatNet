@@ -36,21 +36,35 @@ func addSharedCount(current, value sharedCount) sharedCount {
 
 // Item counts are attachment-level for files/audio/media and message-level for
 // links, matching the legacy link list. Each attachment belongs to one category.
-const sharedStatsSQL = `WITH visible AS (
+// Visibility is constant for the requested channel; bounded ID ranges avoid
+// per-message attachment lookups and unbounded arrays.
+const sharedStatsSQL = `WITH blocked AS (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL
+ SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+), visible AS (
  SELECT m.id,m.created_at,m.text FROM active_chat_messages m
  JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
- WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=$3 AND m.deleted_at IS NULL
+ WHERE m.conversation_id=$1 AND (m.channel_id=$3 OR ($3=0 AND m.channel_id IS NULL)) AND m.deleted_at IS NULL
  AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $5::boolean)
- AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))
-), items AS (
- SELECT to_char(date_trunc('month',v.created_at AT TIME ZONE $4::text),'YYYY-MM') AS month,
- CASE WHEN a.kind IN ('image','video') THEN 'media' WHEN a.kind='audio' THEN 'audio' ELSE 'files' END AS kind,
- a.size_bytes AS bytes FROM visible v JOIN message_attachments a ON a.message_id=v.id
+ AND chat_channel_visible($1,$3,$2)
+ AND NOT EXISTS(SELECT 1 FROM blocked b WHERE b.id=m.user_id)
+), batches AS (
+ SELECT date_trunc('month',created_at AT TIME ZONE $4::text) AS month,
+ array_agg(id) AS ids,
+ COUNT(*) FILTER (WHERE CASE WHEN strpos(text,'://')>0 THEN text ~* 'https?://' ELSE false END) AS links
+ FROM visible GROUP BY 1,id/4096
+), item_counts AS (
+ SELECT b.month,a.kind,a.count,a.bytes FROM batches b CROSS JOIN LATERAL (
+  SELECT CASE WHEN a.kind IN ('image','video') THEN 'media' WHEN a.kind='audio' THEN 'audio' ELSE 'files' END AS kind,
+  COUNT(*)::bigint AS count,SUM(a.size_bytes) AS bytes
+  FROM message_attachments a WHERE a.message_id=ANY(b.ids) GROUP BY 1
+ ) a
  UNION ALL
- SELECT to_char(date_trunc('month',v.created_at AT TIME ZONE $4::text),'YYYY-MM'),'links',0::bigint
- FROM visible v WHERE v.text ~* 'https?://'
-) SELECT month,kind,COUNT(*)::bigint,SUM(bytes)::bigint FROM items GROUP BY month,kind ORDER BY month DESC,kind`
+ SELECT month,'links',links,0::numeric FROM batches WHERE links>0
+) SELECT to_char(month,'YYYY-MM') AS month,kind,SUM(count)::bigint,SUM(bytes)::bigint
+ FROM item_counts GROUP BY to_char(month,'YYYY-MM'),kind
+ ORDER BY to_char(month,'YYYY-MM') DESC,kind`
 
 func (s *server) sharedContentStats(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
