@@ -103,27 +103,52 @@ func (s *server) notifyOneExpiredMessage(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
-	var id, room, owner int64
-	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id FROM messages WHERE expiry_purged_at IS NOT NULL AND expiry_notified_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &room, &owner)
+	var id, room, owner, channel int64
+	err = tx.QueryRow(ctx, `SELECT id,conversation_id,user_id,COALESCE(channel_id,0) FROM messages WHERE expiry_purged_at IS NOT NULL AND expiry_notified_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &room, &owner, &channel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	recipients, err := s.visibleRecipients(ctx, owner, s.memberIDs(ctx, room))
+	// A failed recipient lookup must never be treated as an empty successful broadcast.
+	rows, err := tx.Query(ctx, `SELECT cm.user_id FROM conversation_members cm
+        WHERE cm.conversation_id=$1 AND ($3::bigint=0 OR chat_channel_visible($1,$3,cm.user_id))
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+          (b.blocker_id=$2 AND b.blocked_id=cm.user_id) OR (b.blocked_id=$2 AND b.blocker_id=cm.user_id))`, room, owner, channel)
 	if err != nil {
 		return false, err
 	}
-	channel, ok := s.channelForMessage(ctx, id)
-	if !ok {
-		return false, errors.New("cannot verify expired channel")
-	}
-	recipients = s.channelRecipients(ctx, room, channel, recipients)
-	raw, _ := json.Marshal(realtimeEvent{Type: "message.expired", ConversationID: room, MessageID: id})
-	for _, user := range recipients {
-		if err = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", user), raw).Err(); err != nil {
+	recipients := []int64{}
+	for rows.Next() {
+		var user int64
+		if err = rows.Scan(&user); err != nil {
+			rows.Close()
 			return false, err
+		}
+		recipients = append(recipients, user)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return false, err
+	}
+	raw, _ := json.Marshal(realtimeEvent{Type: "message.expired", ConversationID: room, MessageID: id})
+	if len(recipients) == 1 {
+		if err = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", recipients[0]), raw).Err(); err != nil {
+			return false, err
+		}
+	} else {
+		// Retry the marker if any bounded batch fails; already published events are idempotent.
+		const batchSize = 128
+		for start := 0; start < len(recipients); start += batchSize {
+			pipe := s.redis.Pipeline()
+			for _, user := range recipients[start:min(start+batchSize, len(recipients))] {
+				pipe.Publish(ctx, fmt.Sprintf("chatnet:user:%d", user), raw)
+			}
+			if _, err = pipe.Exec(ctx); err != nil {
+				return false, err
+			}
 		}
 	}
 	if _, err = tx.Exec(ctx, "UPDATE messages SET expiry_notified_at=NOW() WHERE id=$1", id); err != nil {
