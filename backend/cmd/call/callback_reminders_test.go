@@ -141,7 +141,17 @@ func TestCallbackReminderIntegration(t *testing.T) {
 	id := makeCall(0, false)
 	call(2, "PUT", id, "", 409)
 	call(0, "PUT", id, "", 409)
-	call(1, "PUT", id, `{"minutes":0}`, 400)
+	for _, invalid := range []string{
+		`{"minutes":0}`, `{"minutes":1441}`, `{"minutes":-1}`,
+		`{"minutes":1.5}`, `{"minutes":"5"}`, `{"extra":5}`,
+		`{"minutes":5} {}`, `{"minutes":`, strings.Repeat(" ", 4097) + "{}",
+	} {
+		call(1, "PUT", id, invalid, 400)
+	}
+	maximum := call(1, "PUT", id, `{"minutes":1440}`, 200)
+	if d := time.Until(maximum); d < 1439*time.Minute || d > 1441*time.Minute {
+		t.Fatal("maximum reminder duration not preserved")
+	}
 	first := call(1, "PUT", id, "", 200)
 	if d := time.Until(first); d < 14*time.Minute || d > 16*time.Minute {
 		t.Fatal("default not 15 minutes")
@@ -209,4 +219,101 @@ func TestCallbackReminderIntegration(t *testing.T) {
 	run()
 	state(left, false, true)
 	none(1)
+	// Rejoin and exercise mixed terminal, future and due rows in a crowded queue.
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", room, ids[1])
+	future := makeCall(0, false)
+	call(1, "PUT", future, "", 200)
+	var pending []string
+	for i := range 32 {
+		cid := makeCall(0, i%2 == 0)
+		call(1, "PUT", cid, "", 200)
+		due(cid)
+		pending = append(pending, cid)
+	}
+	// A transaction rejected by the database must leave the oldest job pending.
+	exec(`CREATE FUNCTION callback_fixture_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture rejection'; END; $$`)
+	defer exec("DROP FUNCTION callback_fixture_reject() CASCADE")
+	exec(fmt.Sprintf(`CREATE TRIGGER callback_fixture_reject BEFORE UPDATE ON call_callback_reminders FOR EACH ROW WHEN (OLD.call_id='%s' AND NEW.notified_at IS NOT NULL) EXECUTE FUNCTION callback_fixture_reject()`, pending[0]))
+	// Ensure deterministic oldest due_at regardless of clock granularity.
+	exec("UPDATE call_callback_reminders SET due_at=NOW()-INTERVAL '2 minutes' WHERE call_id=$1", pending[0])
+	if processed, e := s.processCallbackReminder(ctx); e == nil || processed {
+		t.Fatalf("failed marker committed: %v %v", processed, e)
+	}
+	state(pending[0], false, false)
+	cancelledCtx, cancelJob := context.WithCancel(ctx)
+	cancelJob()
+	if processed, e := s.processCallbackReminder(cancelledCtx); e == nil || processed {
+		t.Fatalf("cancelled context changed marker: %v %v", processed, e)
+	}
+	state(pending[0], false, false)
+	none(1)
+	exec("DROP TRIGGER callback_fixture_reject ON call_callback_reminders")
+
+	// Change authorization inside the marker transaction, before publication.
+	// The initial eligibility check succeeds, the committed block must suppress the event.
+	exec(fmt.Sprintf(`CREATE FUNCTION callback_fixture_block() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO user_blocks(blocker_id,blocked_id) VALUES(%d,%d); RETURN NEW; END; $$`, ids[1], ids[0]))
+	defer exec("DROP FUNCTION callback_fixture_block() CASCADE")
+	exec(fmt.Sprintf(`CREATE TRIGGER callback_fixture_block AFTER UPDATE ON call_callback_reminders FOR EACH ROW WHEN (OLD.call_id='%s' AND NEW.notified_at IS NOT NULL) EXECUTE FUNCTION callback_fixture_block()`, pending[0]))
+	run()
+	state(pending[0], true, false)
+	none(1)
+	exec("DROP TRIGGER callback_fixture_block ON call_callback_reminders")
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[0])
+
+	// Four workers drain the remainder without duplicating a scheduled instance.
+	type drainResult struct {
+		count int
+		err   error
+	}
+	drained := make(chan drainResult, 4)
+	start = make(chan struct{})
+	for range 4 {
+		go func() {
+			<-start
+			count := 0
+			for {
+				p, e := s.processCallbackReminder(ctx)
+				if e != nil || !p {
+					drained <- drainResult{count, e}
+					return
+				}
+				count++
+			}
+		}()
+	}
+	close(start)
+	total := 0
+	for range 4 {
+		r := <-drained
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		total += r.count
+	}
+	if total != 31 {
+		t.Fatalf("processed %d want 31", total)
+	}
+	want := make(map[string]bool, 31)
+	for _, cid := range pending[1:] {
+		state(cid, true, false)
+		want[cid] = true
+	}
+	for range 31 {
+		select {
+		case m := <-channels[1]:
+			var event callEvent
+			if e := json.Unmarshal([]byte(m.Payload), &event); e != nil || event.Type != "call.reminder" || event.ConversationID != room || event.Call != nil || !want[event.CallID] {
+				t.Fatalf("unexpected or duplicate reminder: %s", m.Payload)
+			}
+			delete(want, event.CallID)
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing reminder")
+		}
+	}
+	state(future, false, false)
+	state(cancelID, false, true)
+	none(0)
+	none(1)
+	none(2)
+
 }
