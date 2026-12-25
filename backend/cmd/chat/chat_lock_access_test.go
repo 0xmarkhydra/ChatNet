@@ -38,6 +38,9 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	t.Cleanup(func() { rdb.Close() })
 	exec := func(query string, args ...any) {

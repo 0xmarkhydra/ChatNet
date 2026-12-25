@@ -105,6 +105,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid conversation type")
 		return
 	}
+	// "frequent" lists the people the caller writes to most, for the story strip.
+	sort := r.URL.Query().Get("sort")
+	if sort != "" && sort != "frequent" {
+		httpx.Error(w, http.StatusBadRequest, "invalid sort")
+		return
+	}
 	archiveFilter := 0
 	if keyword != "" || conversationID != 0 {
 		archiveFilter = -1
@@ -211,12 +217,25 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
                AND strpos(`+searchx.FoldSQL("msg.text")+`, `+searchx.FoldSQL("$6")+`)>0
 		       AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
 		         (b.blocker_id=$1 AND b.blocked_id=msg.user_id) OR (b.blocked_id=$1 AND b.blocker_id=msg.user_id)))))
-		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM active_chat_messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
+		  AND ($11::boolean=FALSE OR (c.type='direct' AND c.saved_owner_id IS NULL AND cm.locked_at IS NULL
+		    AND EXISTS(SELECT 1 FROM active_chat_messages mine WHERE mine.conversation_id=c.id
+		      AND mine.user_id=$1 AND mine.id>cm.cleared_through_message_id)
+		    AND NOT EXISTS(SELECT 1 FROM conversation_members other JOIN user_blocks b
+		      ON (b.blocker_id=$1 AND b.blocked_id=other.user_id) OR (b.blocked_id=$1 AND b.blocker_id=other.user_id)
+		      WHERE other.conversation_id=c.id AND other.user_id<>$1)))
+		ORDER BY CASE WHEN $11 THEN (
+		    -- Only the newest messages count, so a long history stays cheap to rank.
+		    SELECT COUNT(*) FROM (SELECT m.user_id,m.created_at FROM active_chat_messages m
+		      WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+		      ORDER BY m.id DESC LIMIT 200) recent
+		    WHERE recent.user_id=$1 AND recent.created_at>NOW()-INTERVAL '30 days'
+		  ) ELSE 0 END DESC,
+		  (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM active_chat_messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
                  chat_channel_visible(m.conversation_id,m.channel_id,$1) AND
 		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
 		LIMIT $2 OFFSET $3`,
-		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked, archiveFilter)
+		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType, chatLockUnlocked, archiveFilter, sort == "frequent")
 	if err != nil {
 		log.Printf("list conversations query failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
