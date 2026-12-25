@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // SecretRotation keeps retired secrets usable for verification only, until a
@@ -62,9 +64,11 @@ func (r SecretRotation) Until() time.Time { return r.until }
 func (r SecretRotation) Retired() int { return len(r.previous) }
 
 type installedRotation struct {
-	current  string
-	rotation SecretRotation
-	now      func() time.Time
+	current          string
+	rotation         SecretRotation
+	now              func() time.Time
+	currentKey       []byte
+	verificationKeys jwt.VerificationKeySet
 }
 
 var jwtRotation atomic.Pointer[installedRotation]
@@ -81,7 +85,17 @@ func InstallJWTRotation(current string, rotation SecretRotation) error {
 			return errors.New("JWT_SECRET_PREVIOUS must not contain the current JWT_SECRET")
 		}
 	}
-	jwtRotation.Store(&installedRotation{current: current, rotation: rotation, now: time.Now})
+	// Keep immutable verification bytes in the installed snapshot; Parse checks the deadline for every request.
+	installed := &installedRotation{current: current, rotation: rotation, now: time.Now, currentKey: []byte(current)}
+	if len(rotation.previous) > 0 {
+		keys := make([]jwt.VerificationKey, 1, 1+len(rotation.previous))
+		keys[0] = installed.currentKey
+		for _, secret := range rotation.previous {
+			keys = append(keys, []byte(secret))
+		}
+		installed.verificationKeys = jwt.VerificationKeySet{Keys: keys}
+	}
+	jwtRotation.Store(installed)
 	return nil
 }
 

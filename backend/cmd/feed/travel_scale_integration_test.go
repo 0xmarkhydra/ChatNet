@@ -22,8 +22,9 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 		t.Skip("disposable PostgreSQL and Redis required")
 	}
 	if raceEnabled {
-		t.Skip("timing-based scale test; the race detector pushes it past its latency budget")
+		t.Log("race instrumentation enabled; timings are diagnostic")
 	}
+	g := testBundledTravelGeography(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, dsn)
@@ -36,10 +37,6 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
-	g, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
 	s := &server{db: db, redis: rdb, travelGeo: g, jwtSecret: "travel-scale-test"}
 	mux := http.NewServeMux()
 	s.mountTravelPassport(mux)

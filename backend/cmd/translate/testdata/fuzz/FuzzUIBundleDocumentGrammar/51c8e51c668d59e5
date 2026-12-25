@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"locale\":\"vi\",\"version\":\"v1\",\"messages\":{\"but\x89on\":\"fixture\"}}")

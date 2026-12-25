@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"chatnet/internal/authx"
@@ -45,18 +45,22 @@ func parseMyTripCursor(raw string) (myTripCursor, bool) {
 	if err != nil {
 		return myTripCursor{}, false
 	}
-	parts := strings.Split(string(data), "|")
-	if len(parts) != 3 {
+	dateBytes, rest, ok := bytes.Cut(data, []byte("|"))
+	if !ok {
 		return myTripCursor{}, false
 	}
-	date := parts[0]
+	idBytes, ownerBytes, ok := bytes.Cut(rest, []byte("|"))
+	if !ok || bytes.Contains(ownerBytes, []byte("|")) {
+		return myTripCursor{}, false
+	}
+	date := string(dateBytes)
 	if date != "-infinity" {
-		if d, e := time.Parse("2006-01-02", date); e != nil || d.Format("2006-01-02") != date {
+		if d, e := time.Parse("2006-01-02", date); e != nil || d.Year() < 1 || d.Format("2006-01-02") != date {
 			return myTripCursor{}, false
 		}
 	}
-	id, e := uuid.Parse(parts[1])
-	owner, oe := strconv.ParseInt(parts[2], 10, 64)
+	id, e := uuid.Parse(string(idBytes))
+	owner, oe := strconv.ParseInt(string(ownerBytes), 10, 64)
 	if e != nil || id == uuid.Nil || oe != nil || owner <= 0 {
 		return myTripCursor{}, false
 	}

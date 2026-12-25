@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\U000a2680\U000a2680")
+byte('\x00')
+byte('\v')

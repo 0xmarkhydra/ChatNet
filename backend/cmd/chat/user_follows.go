@@ -104,9 +104,14 @@ type followProfileStats struct {
 
 func (s *server) followStats(ctx context.Context, target, viewer int64) (followProfileStats, error) {
 	var result followProfileStats
-	err := s.db.QueryRow(ctx, `SELECT
-  (SELECT count(*) FROM user_follows f WHERE f.followed_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=f.follower_id) OR (b.blocked_id=$2 AND b.blocker_id=f.follower_id))),
-  (SELECT count(*) FROM user_follows f WHERE f.follower_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=f.followed_id) OR (b.blocked_id=$2 AND b.blocker_id=f.followed_id))),
+	// Both ends of a follow or block are non-null; reuse the viewer block set
+	// instead of probing it for every row of each count.
+	err := s.db.QueryRow(ctx, `WITH viewer_blocks AS MATERIALIZED (
+  SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+  UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+ ) SELECT
+  (SELECT count(*) FROM user_follows f WHERE f.followed_id=$1 AND f.follower_id NOT IN (SELECT id FROM viewer_blocks)),
+  (SELECT count(*) FROM user_follows f WHERE f.follower_id=$1 AND f.followed_id NOT IN (SELECT id FROM viewer_blocks)),
   EXISTS(SELECT 1 FROM user_follows WHERE follower_id=$2 AND followed_id=$1)`, target, viewer).Scan(&result.FollowersCount, &result.FollowingCount, &result.IsFollowing)
 	return result, err
 }

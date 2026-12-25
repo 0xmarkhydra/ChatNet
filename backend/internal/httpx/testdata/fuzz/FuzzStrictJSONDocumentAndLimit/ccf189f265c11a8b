@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\U000f3a28")
+byte('\a')
+byte('\u0094')

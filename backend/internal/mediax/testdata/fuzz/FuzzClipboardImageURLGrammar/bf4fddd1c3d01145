@@ -1,0 +1,2 @@
+go test fuzz v1
+string("https://s3-hCm-r2.s3Cloud.vn/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=00000000000000000000000000000000000000000000\xff\xff000000000000000000")

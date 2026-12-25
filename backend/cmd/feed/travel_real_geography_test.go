@@ -2,14 +2,27 @@ package main
 
 import (
 	"math"
+	"sync"
 	"testing"
 )
 
-func TestTravelBundledGeography(t *testing.T) {
-	g, err := loadTravelGeography("")
+// The reviewed bundle is immutable after parsing. Every test can initialize
+// this fixture independently, without repeatedly decoding the same data.
+var bundledTravelGeographyFixture = sync.OnceValues(func() (*travelGeography, error) {
+	return loadTravelGeography("")
+})
+
+func testBundledTravelGeography(t testing.TB) *travelGeography {
+	t.Helper()
+	g, err := bundledTravelGeographyFixture()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return g
+}
+
+func TestTravelBundledGeography(t *testing.T) {
+	g := testBundledTravelGeography(t)
 	for _, tc := range []struct {
 		name              string
 		lat, lon          float64
@@ -88,6 +101,42 @@ func TestTravelRingIndexMatchesLinear(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestTravelEdgeLatitudeRejectMatchesOriginal(t *testing.T) {
+	points := []travelPoint{{0, 0}, {1, 0}, {0, 1}, {1, 1}, {-1, -1}, {1e-13, 1e-13}, {179, 89}, {-179, -89}}
+	queries := []float64{-180, -90, -1, -1e-13, 0, 1e-13, 0.5, 1, 90, 180}
+	for _, a := range points {
+		for _, b := range points {
+			for _, x := range queries {
+				for _, y := range queries {
+					cross := (x-a[0])*(b[1]-a[1]) - (y-a[1])*(b[0]-a[0])
+					wantBoundary := math.Abs(cross) < 1e-12 && x >= math.Min(a[0], b[0]) && x <= math.Max(a[0], b[0]) && y >= math.Min(a[1], b[1]) && y <= math.Max(a[1], b[1])
+					wantCrosses := !wantBoundary && (a[1] > y) != (b[1] > y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]
+					boundary, crosses := travelEdge(a, b, x, y)
+					if boundary != wantBoundary || crosses != wantCrosses {
+						t.Fatalf("edge %v-%v at (%v,%v): got %t/%t want %t/%t", a, b, x, y, boundary, crosses, wantBoundary, wantCrosses)
+					}
+				}
+			}
+		}
+	}
+}
+
+func FuzzTravelEdgeParity(f *testing.F) {
+	for _, v := range [][6]float64{{0, 0, 1, 1, 0.5, 0.5}, {1, 0, 0, 0, 0, 0}, {179, 89, -179, -89, 0, 0}, {0, 0, 1e-13, 1e-13, 1e-13, 0}, {1, 1, 1, 1, 1, 1}, {0, 0, 1, 1, -1, -1}, {0, 0, 1, 1, 1, 2}} {
+		f.Add(v[0], v[1], v[2], v[3], v[4], v[5])
+	}
+	f.Fuzz(func(t *testing.T, ax, ay, bx, by, x, y float64) {
+		a, b := travelPoint{ax, ay}, travelPoint{bx, by}
+		cross := (x-ax)*(by-ay) - (y-ay)*(bx-ax)
+		wantBoundary := math.Abs(cross) < 1e-12 && x >= math.Min(ax, bx) && x <= math.Max(ax, bx) && y >= math.Min(ay, by) && y <= math.Max(ay, by)
+		wantCrosses := !wantBoundary && (ay > y) != (by > y) && x < (bx-ax)*(y-ay)/(by-ay)+ax
+		boundary, crosses := travelEdge(a, b, x, y)
+		if boundary != wantBoundary || crosses != wantCrosses {
+			t.Fatalf("edge %v-%v at (%v,%v): got %t/%t want %t/%t", a, b, x, y, boundary, crosses, wantBoundary, wantCrosses)
+		}
+	})
 }
 
 func BenchmarkTravelBundledGeography(b *testing.B) {

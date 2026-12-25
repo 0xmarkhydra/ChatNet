@@ -38,6 +38,7 @@ type callRevocation struct {
 	Attempts                  int
 	CreatedAt                 time.Time
 	AvailableAt               time.Time
+	LockedUntil               time.Time
 	RevocationWindowStartedAt pgtype.Timestamptz
 }
 
@@ -96,7 +97,7 @@ func (s *server) processPendingCallRevocation(ctx context.Context) {
 				continue
 			}
 		}
-		if err := store.complete(ctx, job.ID); err != nil {
+		if err := store.complete(ctx, job); err != nil {
 			log.Printf("complete call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 		}
 	}
@@ -127,14 +128,14 @@ func (s *server) retryCallRevocation(ctx context.Context, job callRevocation, ca
 	availableAt := time.Now().Add(callRevocationRetryDelay(job.Attempts))
 	code := safeCallErrorCode(cause)
 	if job.Attempts+1 >= maxCallRevocationAttempts && shouldDeadLetterCallRevocation(job.Reason) {
-		if err := store.deadLetter(ctx, job.ID, code); err != nil {
+		if err := store.deadLetter(ctx, job, code); err != nil {
 			log.Printf("dead-letter call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 			return
 		}
 		log.Printf("call revocation dead-lettered id=%d reason=%s target=%d attempts=%d code=%s", job.ID, job.Reason, job.TargetUserID, job.Attempts+1, code)
 		return
 	}
-	if err := store.retry(ctx, job.ID, availableAt, code); err != nil {
+	if err := store.retry(ctx, job, availableAt, code); err != nil {
 		log.Printf("schedule call revocation retry failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 	}
 	log.Printf("call revocation failed id=%d reason=%s target=%d code=%s", job.ID, job.Reason, job.TargetUserID, code)
@@ -163,7 +164,7 @@ func shouldDeadLetterCallRevocation(reason string) bool {
 }
 
 func (s *server) deferCallRevocation(ctx context.Context, job callRevocation, retryAt, startedAt time.Time) {
-	if err := s.revocationStore().deferUntil(ctx, job.ID, retryAt, startedAt); err != nil {
+	if err := s.revocationStore().deferUntil(ctx, job, retryAt, startedAt); err != nil {
 		log.Printf("defer call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 	}
 }
@@ -214,10 +215,13 @@ func (s *server) revokeBlockedParticipant(ctx context.Context, job callRevocatio
 				if err := s.revokeCallParticipant(ctx, call.callSession, job.TargetUserID); err != nil {
 					return false, err
 				}
-				if err := s.finishCall(ctx, &call.callSession, "ended"); err != nil {
+				changed, err := s.finishCall(ctx, &call.callSession, "ended")
+				if err != nil {
 					return false, err
 				}
-				s.afterCallFinished(ctx, call.callSession)
+				if changed {
+					s.afterCallFinished(ctx, call.callSession)
+				}
 			} else if err := s.revokeCallParticipant(ctx, call.callSession, job.TargetUserID); err != nil {
 				return false, err
 			} else if err := s.ensureCallFinishedJob(ctx, call.callSession); err != nil {

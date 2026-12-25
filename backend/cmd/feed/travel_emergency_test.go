@@ -30,10 +30,7 @@ func TestTravelEmergencyCatalog(t *testing.T) {
 	if !regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[1-9][0-9]*$`).MatchString(catalog.Version) {
 		t.Fatal("invalid version")
 	}
-	geography, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	geography := testBundledTravelGeography(t)
 	known := map[string]bool{}
 	for _, area := range geography.Areas {
 		known[area.Country] = true
