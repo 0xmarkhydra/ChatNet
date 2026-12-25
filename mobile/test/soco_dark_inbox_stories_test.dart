@@ -21,7 +21,12 @@ void main() {
           overrides: [apiProvider.overrideWithValue(api)],
           child: MaterialApp(
             theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
-            home: Scaffold(body: InboxStoriesStrip(onOpen: () => opens++)),
+            home: Scaffold(
+              body: InboxStoriesStrip(
+                onOpen: () => opens++,
+                onOpenChat: (_) {},
+              ),
+            ),
           ),
         ),
       );

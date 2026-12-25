@@ -277,6 +277,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final reselectedChat = destination == SocoTab.chat && tab == SocoTab.chat;
     // IA-007: light selection feedback when the destination changes.
     if (destination != tab) unawaited(HapticFeedback.selectionClick());
+    // People may have been blocked or renamed on another tab.
+    if (destination == SocoTab.chat && tab != SocoTab.chat) {
+      ref.invalidate(frequentContactsProvider);
+    }
     ref.read(mobileShellProvider.notifier).select(destination);
     setState(() {
       _mobileSearchOpen = false;
@@ -480,6 +484,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ref
                     .read(mobileShellProvider.notifier)
                     .setConversationOpen(value);
+                // Leaving a chat can change who the user writes to most.
+                if (!value) ref.invalidate(frequentContactsProvider);
                 if (tab == SocoTab.chat && value && _mobileSearchOpen) {
                   _closeMobileSearch();
                 }
@@ -845,7 +851,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
     body: !_showsInboxStories
         ? null
         : Center(
-            child: InboxStoriesStrip(onOpen: () => _select(SocoTab.feed.index)),
+            child: InboxStoriesStrip(
+              onOpen: () => _select(SocoTab.feed.index),
+              onOpenChat: _openChat,
+            ),
           ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),
