@@ -1,6 +1,6 @@
 part of '../../../../explore_screen.dart';
 
-/// Map entry, rows and the compact layout.
+/// Map entry, compact header and result rows.
 extension _ExploreCompact on _ExploreScreenState {
   void _openMap() {
     Navigator.of(context).push(
@@ -29,7 +29,9 @@ extension _ExploreCompact on _ExploreScreenState {
     title: tr(context, 'nav.exploreTab'),
     scene: SkyScene.explore,
     sceneHeight: _sceneHeight,
-    expandedSearch: widget.headerSearch,
+    expandedSearch:
+        widget.headerSearch ??
+        (showSearch && _searchOnTop ? _topSearch() : null),
     leading: widget.onBack == null
         ? null
         : IconButton(
@@ -77,12 +79,26 @@ extension _ExploreCompact on _ExploreScreenState {
         ],
       ),
     ),
-    search: showSearch
+    search: showSearch && !_searchOnTop
         ? KeyedSubtree(
             key: const ValueKey('explore-search-slot'),
             child: _searchField(),
           )
         : null,
+  );
+
+  /// The search box on the header's top row, with a back action, as on the
+  /// Chat, Contacts and Feed tabs.
+  Widget _topSearch() => Row(
+    children: [
+      MobileSearchAction(
+        key: const ValueKey('explore-search-close'),
+        back: true,
+        onPressed: _closeSearch,
+      ),
+      const SizedBox(width: 6),
+      Expanded(child: _searchField()),
+    ],
   );
 
   /// Scene height without the search row.
@@ -426,53 +442,99 @@ extension _ExploreCompact on _ExploreScreenState {
     );
   }
 
+  /// Looks like the search box of Chat and Contacts: same height, fill,
+  /// border, icon and type. Explore types in place and keeps its clear and
+  /// scope buttons, sized to the shorter box.
   Widget _searchField() {
-    final mutedInk = context.sovo.text2;
-    final line = context.sovo.line;
-    return TextField(
-      key: const ValueKey('explore-compact-search'),
-      controller: _compactSearch,
-      onChanged: (_) => _rebuild(() {}),
-      textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 15),
-      decoration: InputDecoration(
-        hintText: tr(context, 'explore.searchHint'),
-        hintStyle: TextStyle(color: mutedInk, fontSize: 15),
-        prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_query.isNotEmpty)
-              IconButton(
-                key: const ValueKey('explore-clear'),
-                tooltip: tr(context, 'explore.clear'),
-                onPressed: _clearQuery,
-                icon: AppIcon(LucideIcons.x, color: mutedInk),
-              ),
-            PopupMenuButton<ExploreCategory>(
-              key: const ValueKey('explore-filter'),
-              tooltip: tr(context, 'explore.scope'),
-              icon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
-              initialValue: category,
-              onSelected: _select,
-              itemBuilder: (context) => [
-                for (final view in ExploreCategory.values)
-                  if (view != ExploreCategory.interpretation)
-                    PopupMenuItem(value: view, child: Text(titles[view.index])),
-              ],
+    final hint = MobilePageHeader.searchHint(context);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: MobilePageHeader.searchRadius,
+      borderSide: BorderSide(color: color),
+    );
+    const trailing = BoxConstraints.tightFor(
+      width: 36,
+      height: MobilePageHeader.searchHeight,
+    );
+    return SizedBox(
+      key: _compactSearchBox,
+      height: MobilePageHeader.searchHeight,
+      child: TextField(
+        key: const ValueKey('explore-compact-search'),
+        controller: _compactSearch,
+        focusNode: _compactSearchFocus,
+        onChanged: (_) => _rebuild(() {}),
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        style: TextStyle(fontSize: SocoTokens.body, color: context.sovo.text),
+        decoration: InputDecoration(
+          hintText: tr(context, 'explore.searchHint'),
+          hintStyle: TextStyle(color: hint, fontSize: SocoTokens.body),
+          isDense: true,
+          // Same glass, colour and place as the other tabs' search box.
+          prefixIcon: const Padding(
+            padding: EdgeInsets.only(left: 14, right: 10),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: SocoIcon(SocoIconType.search, size: 19),
             ),
-          ],
-        ),
-        filled: true,
-        fillColor: context.sovo.surface,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: context.sovo.accent),
+          ),
+          prefixIconColor: IconTheme.of(context).color,
+          prefixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+            maxHeight: MobilePageHeader.searchHeight,
+          ),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_query.isNotEmpty)
+                IconButton(
+                  key: const ValueKey('explore-clear'),
+                  tooltip: tr(context, 'explore.clear'),
+                  constraints: trailing,
+                  padding: EdgeInsets.zero,
+                  onPressed: _clearQuery,
+                  icon: AppIcon(LucideIcons.x, size: 18, color: hint),
+                ),
+              PopupMenuButton<ExploreCategory>(
+                key: const ValueKey('explore-filter'),
+                tooltip: tr(context, 'explore.scope'),
+                constraints: const BoxConstraints(minWidth: 160),
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                icon: SizedBox.fromSize(
+                  size: trailing.biggest,
+                  child: Center(
+                    child: AppIcon(
+                      LucideIcons.slidersHorizontal,
+                      size: 18,
+                      color: hint,
+                    ),
+                  ),
+                ),
+                initialValue: category,
+                onSelected: _select,
+                itemBuilder: (context) => [
+                  for (final view in ExploreCategory.values)
+                    if (view != ExploreCategory.interpretation)
+                      PopupMenuItem(
+                        value: view,
+                        child: Text(titles[view.index]),
+                      ),
+                ],
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+          ),
+          contentPadding: EdgeInsets.zero,
+          filled: true,
+          fillColor: MobilePageHeader.searchFill(context),
+          border: border(MobilePageHeader.searchLine(context)),
+          enabledBorder: border(MobilePageHeader.searchLine(context)),
+          focusedBorder: border(context.sovo.accent),
         ),
       ),
     );
@@ -565,180 +627,6 @@ extension _ExploreCompact on _ExploreScreenState {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _compactAll() {
-    final needle = _query.trim().toLowerCase();
-    final mutedInk = context.sovo.text2;
-    final line = context.sovo.line;
-    final people = peopleItems
-        .where(
-          (user) =>
-              needle.isEmpty ||
-              '${user['displayName']} ${user['username']}'
-                  .toLowerCase()
-                  .contains(needle),
-        )
-        .take(4)
-        .toList();
-    final topics = trendingTopics
-        .where(
-          (topic) =>
-              needle.isEmpty ||
-              '${topic['name']}'.toLowerCase().contains(needle),
-        )
-        .toList();
-    return NotificationListener<ScrollUpdateNotification>(
-      onNotification: (event) {
-        if (!_groupsStarted &&
-            event.depth == 0 &&
-            event.metrics.axis == Axis.vertical &&
-            (event.scrollDelta ?? 0) > 0 &&
-            event.metrics.extentAfter < 240) {
-          _groupsStarted = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _loadCommunities();
-          });
-        }
-        return false;
-      },
-      child: RefreshIndicator(
-        onRefresh: () async {
-          _rebuild(() => _publicPosts = null);
-          await Future.wait([
-            _loadRelationships(),
-            _loadSuggestions(),
-            _loadTrending(),
-            if (_groupsStarted && !loading) _loadCommunities(),
-          ]);
-        },
-        child: ListView(
-          key: const ValueKey('explore-compact-all'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 4, 16, SocoNavClearance.of(context)),
-          children: [
-            if (needle.isEmpty) ...[
-              _compactShortcuts(),
-              explorePlaceEntry(context, widget.api, widget.onOpenPost),
-              exploreTravelCommunityEntry(
-                context,
-                widget.api,
-                widget.onOpenConversation,
-                widget.onOpenPost,
-              ),
-              _link(tr(context, 'explore.scan'), _scanNearby),
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 6),
-                child: Material(
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: Ink.image(
-                    image: const AssetImage('assets/travel/coast.jpg'),
-                    height: 146,
-                    fit: BoxFit.cover,
-                    child: InkWell(
-                      key: const ValueKey('travel-map-banner'),
-                      onTap: _openMap,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Colors.black87],
-                          ),
-                        ),
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              tr(context, 'travel.explore'),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            exploreCompactSectionTitle(
-              context,
-              tr(context, 'explore.familiar'),
-              tr(context, 'explore.viewAll'),
-              () => _select(ExploreCategory.people),
-            ),
-            if (suggestionsLoading && people.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (suggestionsLoadFailed && peopleItems.isEmpty)
-              Container(
-                key: const ValueKey('explore-compact-suggestions-error'),
-                padding: const EdgeInsets.all(18),
-                decoration: _card,
-                child: _suggestionsUnavailable(),
-              )
-            else if (people.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: _card,
-                child: Text(
-                  tr(
-                    context,
-                    needle.isEmpty
-                        ? 'explore.noSuggestions'
-                        : 'explore.noMatches',
-                  ),
-                  style: TextStyle(color: mutedInk),
-                ),
-              )
-            else
-              Container(
-                key: const ValueKey('explore-compact-people-card'),
-                decoration: _card,
-                child: Column(
-                  children: [
-                    for (var i = 0; i < people.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: line),
-                      _personRow(people[i]),
-                    ],
-                  ],
-                ),
-              ),
-            if (topics.isNotEmpty) ...[
-              exploreCompactSectionTitle(
-                context,
-                tr(context, 'explore.trending'),
-                tr(context, 'explore.more'),
-                () => _select(ExploreCategory.communities),
-              ),
-              Container(
-                decoration: _card,
-                child: Column(
-                  children: [
-                    for (var i = 0; i < topics.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: line),
-                      _topicRow(i, topics[i]),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-            if (_groupsStarted && loading && communities.isEmpty)
-              const LinearProgressIndicator(),
-            if (communities.isNotEmpty) _featuredGroups(needle),
-            Builder(builder: (_) => _postPreview(needle)),
-          ],
-        ),
-      ),
     );
   }
 }

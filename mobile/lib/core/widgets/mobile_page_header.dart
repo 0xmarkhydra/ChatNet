@@ -25,13 +25,37 @@ class MobilePageHeader extends StatelessWidget {
   });
 
   static const height = SocoTokens.touch + 2 * SocoTokens.space2;
-  static const withSearch = height + SocoTokens.space2 + SocoTokens.touch;
+
+  /// The search box under every tab header: a little lower than a touch
+  /// row so more of the page shows, and still easy to hit at full width.
+  static const searchHeight = SocoTokens.controlMd;
+  static const withSearch = height + SocoTokens.space2 + searchHeight;
 
   /// Title row plus the wave edge.
   static const shortScene = 84.0;
 
   /// Search row below a scene.
-  static const searchRow = SocoTokens.touch + SocoTokens.space3;
+  static const searchRow = searchHeight + SocoTokens.space3;
+
+  /// One look for every tab's search box, typed into or tapped to open.
+  static Color searchFill(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? SocoDarkColors.surface
+      : Colors.white;
+
+  static Color searchLine(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? SocoDarkColors.line
+      : socoLine;
+
+  static Color searchHint(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? SocoDarkColors.muted
+      : const Color(0xFF64748B);
+
+  static const searchRadius = BorderRadius.all(
+    Radius.circular(SocoTokens.radiusMd),
+  );
 
   /// Scene shared by Chat, Contacts, Explore and Feed, so that the search box
   /// below it stays at one place when the user switches tabs.
@@ -133,14 +157,15 @@ class MobilePageHeader extends StatelessWidget {
       ),
     );
     final barPadding = EdgeInsets.fromLTRB(
-      SocoTokens.space4,
+      // The back button of the opened search has its own inner space.
+      expanded == null ? SocoTokens.space4 : 6,
       SocoTokens.space2,
       onScene ? 10 : SocoTokens.space4,
       SocoTokens.space2,
     );
     final searchBox = search == null
         ? null
-        : SizedBox(height: SocoTokens.touch, child: search);
+        : SizedBox(height: searchHeight, child: search);
     if (onScene) {
       return Column(
         key: const ValueKey('web-appbar'),
@@ -186,7 +211,11 @@ class MobilePageHeader extends StatelessWidget {
         ],
       );
     }
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
+    final canvas = expanded != null
+        ? context.sovo.bg
+        : dark
+        ? SocoDarkColors.canvas
+        : socoCanvas;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -231,18 +260,16 @@ class MobileHeaderSearchPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    const radius = BorderRadius.all(Radius.circular(SocoTokens.radiusMd));
     return InkWell(
-      borderRadius: radius,
+      borderRadius: MobilePageHeader.searchRadius,
       onTap: onTap,
       child: Container(
-        height: SocoTokens.touch,
+        height: MobilePageHeader.searchHeight,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: dark ? SocoDarkColors.surface : Colors.white,
-          borderRadius: radius,
-          border: Border.all(color: dark ? SocoDarkColors.line : socoLine),
+          color: MobilePageHeader.searchFill(context),
+          borderRadius: MobilePageHeader.searchRadius,
+          border: Border.all(color: MobilePageHeader.searchLine(context)),
         ),
         child: Row(
           children: [
@@ -255,7 +282,7 @@ class MobileHeaderSearchPrompt extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: SocoTokens.body,
-                  color: dark ? SocoDarkColors.muted : const Color(0xFF64748B),
+                  color: MobilePageHeader.searchHint(context),
                 ),
               ),
             ),

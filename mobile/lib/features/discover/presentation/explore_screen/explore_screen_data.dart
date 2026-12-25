@@ -30,6 +30,7 @@ extension _ExploreData on _ExploreScreenState {
     _compactSearch.clear();
     widget.onSearchScopeChanged?.call();
     _rebuild(() {});
+    _searchFocusChanged();
   }
 
   List<Json> get peopleItems =>
@@ -54,6 +55,19 @@ extension _ExploreData on _ExploreScreenState {
     tr(context, 'explore.recent'),
     tr(context, 'calls.ambientTab'),
   ];
+
+  void _searchFocusChanged() {
+    if (!mounted) return;
+    // A query keeps the box on top after the keyboard closes.
+    final onTop = _compactSearchFocus.hasFocus || _query.isNotEmpty;
+    if (onTop != _searchOnTop) _rebuild(() => _searchOnTop = onTop);
+  }
+
+  void _closeSearch() {
+    _compactSearchFocus.unfocus();
+    if (_query.isNotEmpty) _clearQuery();
+    _rebuild(() => _searchOnTop = false);
+  }
 
   Future<void> _loadTrending() async {
     try {

@@ -24,6 +24,7 @@ import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/mobile_header_search.dart';
 import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
 import 'core/theme/sovo_hues.dart';
@@ -31,6 +32,7 @@ import 'core/theme/sovo_hues.dart';
 part 'features/discover/presentation/explore_screen/explore_screen_data.dart';
 part 'features/discover/presentation/explore_screen/explore_screen_sections.dart';
 part 'features/discover/presentation/explore_screen/explore_screen_compact.dart';
+part 'features/discover/presentation/explore_screen/explore_screen_compact_all.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -120,6 +122,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool suggestionsLoading = false;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
+  final _compactSearchFocus = FocusNode();
+  // Keeps the box (and its focus) when it moves into the header's top row.
+  final _compactSearchBox = GlobalKey();
+
+  /// Like the other tabs, a tapped search box moves to the top of the header.
+  bool _searchOnTop = false;
   bool suggestionsLoadFailed = false;
 
   List<Json> friends = [];
@@ -135,6 +143,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _compactSearch.text = widget.query;
+    _compactSearchFocus.addListener(_searchFocusChanged);
     if (widget.interpretationRequest > 0) {
       category = ExploreCategory.interpretation;
     }
@@ -142,6 +151,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   void dispose() {
+    _compactSearchFocus.dispose();
     _compactSearch.dispose();
     super.dispose();
   }
@@ -167,7 +177,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = widget.headerSearch == null
+    final headerHeight =
+        widget.headerSearch == null && !(showSearch && _searchOnTop)
         ? _sceneHeight + (showSearch ? MobilePageHeader.searchRow : 0)
         : MobilePageHeader.height;
     return Material(

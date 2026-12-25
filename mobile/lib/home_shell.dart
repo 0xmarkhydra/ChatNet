@@ -387,6 +387,16 @@ class HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.profile => '',
   };
 
+  /// The opened search box keeps the label of the box that was tapped.
+  String get _headerSearchHint => switch (tab) {
+    SocoTab.chat => tr(context, 'home.searchChats'),
+    SocoTab.contacts => tr(context, 'contacts.searchFriends'),
+    SocoTab.feed => tr(context, 'ui.searchAuthorsOrPosts'),
+    SocoTab.market => tr(context, 'ui.searchProducts'),
+    SocoTab.discover => tr(context, 'explore.searchHint'),
+    SocoTab.profile => tr(context, 'common.search'),
+  };
+
   // Screens that are neither shown nor just hidden keep their last built
   // widget, so switching tabs rebuilds two screens instead of every visited one.
   final Map<SocoTab, Widget> _screenCache = {};
@@ -901,6 +911,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             inputKey: const ValueKey('shell-global-search'),
             controller: searchController,
             focusNode: _headerSearchFocus,
+            hintText: _headerSearchHint,
             onChanged: (_) {},
             onSubmitted: _submitMobileSearch,
           ),
