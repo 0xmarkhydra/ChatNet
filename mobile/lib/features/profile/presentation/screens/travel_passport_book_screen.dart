@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../widgets.dart' show UserAvatar;
 import '../../../travel/travel.dart';
+import '../../data/country_stamps.dart';
 import '../../data/travel_passport_themes.dart';
 import '../../models/passport_book.dart';
 import '../widgets/passport_book_3d.dart';
@@ -164,6 +165,7 @@ class TravelPassportBookScreen extends StatelessWidget {
         tr(context, 'travel.countries'),
         book.countries,
         (code) => code == 'VN' ? tr(context, 'travel.vietnam') : code,
+        countryStampPath,
       ),
       _NextPage(
         onOpen: () => Navigator.of(context).push(
@@ -564,7 +566,7 @@ class _Stamp extends StatelessWidget {
   final int index;
   final String label;
 
-  /// Drawing of a province stamp. It already contains the name.
+  /// Drawing of a province or country stamp. It already contains the name.
   final String? stamp;
   final DateTime? date;
 

@@ -3,7 +3,7 @@ import { Globe2, MapPin, Plus } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '@/shared/ui/UserAvatar'
-import { findPassportDesign } from '../utils/passportDesigns'
+import { findCountryStamp, findPassportDesign } from '../utils/passportDesigns'
 
 export type PassportVisit = { code: string; label: string; firstVisitedAt: string; world: boolean }
 
@@ -126,9 +126,9 @@ export function StampPage({ title, visits, start, onSelect, onAdd, note }: {
     {!visits.length && <p className="m-0 mt-1 text-ui-label text-slate-600">{note ?? t('profile.passportEmpty')}</p>}
     <div className="mt-3 grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-2">
       {visits.map((visit, i) => {
-        const stamp = visit.world ? undefined : findPassportDesign(visit.code)?.stamp
+        const stamp = visit.world ? findCountryStamp(visit.code) : findPassportDesign(visit.code)?.stamp
         const day = <time dateTime={visit.firstVisitedAt} className="whitespace-nowrap text-ui-caption">{date(visit.firstVisitedAt)}</time>
-        // The province name is part of the drawing, which takes the ink colour through a mask.
+        // The place name is part of the drawing, which takes the ink colour through a mask.
         if (stamp) return <button type="button" key={visit.code} onClick={() => onSelect(visit)}
           className={cn('grid min-h-0 min-w-0 cursor-pointer grid-rows-[minmax(0,1fr)_auto] justify-items-center rounded-ui-sm border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-current', INKS[(start + i) % 4], TILTS[(start + i) % 4])}>
           <span aria-hidden="true" className="size-full bg-current mask-contain mask-center mask-no-repeat" style={{ maskImage: `url("${stamp}")` }} />
