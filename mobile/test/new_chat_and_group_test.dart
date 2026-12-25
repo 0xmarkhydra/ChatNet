@@ -158,6 +158,30 @@ void main() {
     expect(result, isTrue);
   });
 
+  testWidgets('opened to leave, it asks at once and cancelling goes back', (
+    tester,
+  ) async {
+    final api = _Api()..myRole = 'member';
+    final page = GroupMembersScreen(
+      api: api,
+      conversation: const {'id': 7, 'name': 'Tokyo'},
+      leaveOnOpen: true,
+    );
+    await open(tester, page);
+    expect(k('group-confirm-sheet'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupMembersScreen), findsNothing);
+    expect(result, isNull);
+    expect(api.writes, isEmpty);
+
+    await open(tester, page);
+    await tap(tester, 'group-confirm-action');
+    expect(api.writes.single.$1, 'DELETE');
+    expect(find.byType(GroupMembersScreen), findsNothing);
+    expect(result, isTrue);
+  });
+
   testWidgets('an owner picks an heir before leaving', (tester) async {
     final api = _Api();
     await open(tester, group(api));

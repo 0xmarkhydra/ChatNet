@@ -66,6 +66,13 @@ class _GroupSettingsApi extends DemoApi {
         ],
       };
     }
+    if (path.endsWith('/channels')) {
+      return [
+        {'id': 0, 'name': 'general'},
+        {'id': 5, 'name': 'food'},
+        {'id': 6, 'name': 'hotel'},
+      ];
+    }
     if (path.endsWith('/translation-settings')) {
       return {'mode': 'on', 'targetLanguage': 'ja'};
     }
@@ -137,7 +144,7 @@ void main() {
           canEditPhoto: true,
           canManage: true,
           isOwner: true,
-          canCreateChannel: true,
+          pinnedCount: 3,
           onChoose: (_) {},
           onClose: () {},
         ),
@@ -178,7 +185,7 @@ void main() {
       findsNothing,
     );
 
-    await scrollTo(tester, find.text('Tạo kênh'));
+    await scrollTo(tester, find.text('Chủ đề thảo luận'));
     expect(find.text('Thông tin đoạn chat'), findsOneWidget);
     expect(find.text('Xem thành viên'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
@@ -186,7 +193,7 @@ void main() {
     expect(find.text('3 chờ'), findsOneWidget);
     expect(find.text('Bình chọn và ghi chú ghim'), findsOneWidget);
     expect(find.text('1 mở'), findsOneWidget);
-    expect(find.text('Tạo kênh'), findsOneWidget);
+    expect(find.text('Chủ đề thảo luận'), findsOneWidget);
 
     await scrollTo(tester, find.text('Lịch sử cuộc gọi'));
     expect(find.text('Hành động khác'), findsOneWidget);
@@ -195,6 +202,9 @@ void main() {
     expect(find.text('Tìm trong đoạn chat'), findsOneWidget);
     expect(find.text('Thông báo và âm thanh'), findsOneWidget);
     expect(find.text('Đang bật'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Tin nhắn đã ghim'), findsOneWidget);
+    expect(find.text('3 tin'), findsOneWidget);
     expect(find.text('Tự dịch nhóm'), findsOneWidget);
     expect(find.text(languageName('ja')), findsOneWidget);
     expect(
@@ -243,7 +253,6 @@ void main() {
           canEditPhoto: false,
           canManage: false,
           isOwner: false,
-          canCreateChannel: false,
           onChoose: (_) {},
           onClose: () {},
         ),
@@ -255,10 +264,7 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey('group-settings-invites')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('group-settings-create-channel')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('group-settings-topics')), findsOneWidget);
 
     await scrollTo(tester, find.text('Rời khỏi nhóm'));
     expect(
@@ -297,7 +303,6 @@ void main() {
                   isDemo: true,
                   canEditPhoto: true,
                   canManageChannel: true,
-                  canCreateChannel: true,
                 );
               },
               child: const Text('open'),

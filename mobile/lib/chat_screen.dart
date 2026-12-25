@@ -5095,7 +5095,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               .where((item) => (item['id'] as num?)?.toInt() == channelId)
               .firstOrNull;
     var canManageChannel = false;
-    var canCreateChannel = false;
+    var isOwner = false;
     var canEditPhoto = false;
     final accountGeneration = widget.api.generation;
     if (isGroup && roomId != null) {
@@ -5107,7 +5107,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             .where((member) => member['id'] == widget.api.user['id'])
             .firstOrNull;
         canManageChannel = own?['role'] == 'owner' || own?['role'] == 'admin';
-        canCreateChannel = own?['role'] == 'owner';
+        isOwner = own?['role'] == 'owner';
       } catch (_) {
         // Non-mutating actions must remain usable offline or when
         // membership information is temporarily unavailable.
@@ -5141,7 +5141,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       isDemo: widget.api.isDemo,
       canManageChannel: canManageChannel,
       canEditPhoto: canEditPhoto,
-      canCreateChannel: canCreateChannel,
+      isGroupOwner: isOwner,
+      pinnedCount: _channelPins.length,
     );
     if (!mounted ||
         active?['id'] != room['id'] ||
@@ -5209,8 +5210,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _showConversationExtras(room, board: true);
       case ChatInfoAction.manageGroup:
         await _openGroupSettings(room);
-      case ChatInfoAction.createChannel:
-        if (canCreateChannel) await _createGroupChannel(room);
+      case ChatInfoAction.leaveGroup:
+        await _openGroupSettings(room, leave: true);
+      case ChatInfoAction.pinnedMessages:
+        await _showPinnedMessages();
+      case ChatInfoAction.topics:
+        await _showGroupTopics(room, canCreate: isOwner);
       case ChatInfoAction.clearHistory:
         if (!isGroup) await _clearConversationHistory(room);
       case ChatInfoAction.renameChannel:
@@ -5231,10 +5236,54 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _openGroupSettings(Json room) async {
+  Future<void> _showGroupTopics(Json room, {required bool canCreate}) async {
+    final roomId = (room['id'] as num).toInt();
+    try {
+      await _reloadGroupChannels(roomId);
+    } catch (error) {
+      if (mounted) _show('${_t('ui.couldNotLoadTheChannels')}: $error');
+      return;
+    }
+    if (!mounted || active?['id'] != roomId) return;
+    const create = -1;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .72,
+        child: MobileChannelPicker(
+          group: room,
+          currentUserId: (widget.api.user['id'] as num?)?.toInt(),
+          channels: channels,
+          generalChannel: generalChannel ?? const {'id': 0},
+          searchController: TextEditingController(),
+          loading: false,
+          selectedId: selectedChannelId,
+          onSearchChanged: () {},
+          onSelect: (id) => Navigator.pop(sheet, id),
+          canCreate: canCreate,
+          onCreate: () => Navigator.pop(sheet, create),
+        ),
+      ),
+    );
+    if (picked == null || !mounted || active?['id'] != roomId) return;
+    if (picked == create) {
+      await _createGroupChannel(room);
+    } else if (picked != selectedChannelId) {
+      await _loadMessages(active!, channelId: picked);
+    }
+  }
+
+  Future<void> _openGroupSettings(Json room, {bool leave = false}) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => GroupMembersScreen(api: widget.api, conversation: room),
+        builder: (_) => GroupMembersScreen(
+          api: widget.api,
+          conversation: room,
+          leaveOnOpen: leave,
+        ),
       ),
     );
     if (!mounted) return;

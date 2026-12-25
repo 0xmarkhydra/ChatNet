@@ -680,7 +680,7 @@ void main() {
         .first;
     for (final label in [
       'Xem thành viên',
-      'Tạo kênh',
+      'Chủ đề thảo luận',
       'Thông báo và âm thanh',
     ]) {
       await tester.scrollUntilVisible(
@@ -695,6 +695,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(label).hitTestable(), findsOneWidget);
     }
+
+    Future<void> choose(String key) async {
+      if (find.byKey(const ValueKey('chat-info-panel')).evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+      }
+      final row = find.byKey(ValueKey(key));
+      final list = tester.state<ScrollableState>(scrollable).position;
+      list.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(row, 160, scrollable: scrollable);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('group-settings-leave');
+    expect(find.byKey(const ValueKey('group-confirm-sheet')), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
+
+    await choose('group-settings-topics');
+    expect(find.byKey(const ValueKey('mobile-channel-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('topic-create-action')), findsOneWidget);
+    final topic = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'mobile-channel-',
+          ) &&
+          widget.key != const ValueKey('mobile-channel-0') &&
+          widget.key != const ValueKey('mobile-channel-picker'),
+    );
+    await tester.tap(topic.first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('topic-create-action')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
   });
 
   testWidgets('composer swaps voice for send while there is a draft', (

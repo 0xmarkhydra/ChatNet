@@ -33,7 +33,8 @@ Future<ChatInfoAction?> showChatInformationSheet(
   required bool isDemo,
   bool canEditPhoto = false,
   bool canManageChannel = false,
-  bool canCreateChannel = false,
+  bool isGroupOwner = false,
+  int pinnedCount = 0,
 }) {
   final barrierLabel = _infoText(
     context,
@@ -71,8 +72,8 @@ Future<ChatInfoAction?> showChatInformationSheet(
               isDemo: isDemo,
               canEditPhoto: canEditPhoto,
               canManage: canManageChannel,
-              isOwner: canCreateChannel,
-              canCreateChannel: canCreateChannel,
+              isOwner: isGroupOwner,
+              pinnedCount: pinnedCount,
               onChoose: choose,
               onClose: () => Navigator.pop(sheetContext),
             ),

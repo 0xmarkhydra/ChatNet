@@ -31,11 +31,13 @@ enum ChatInfoAction {
   editPhoto,
   notifications,
   manageGroup,
+  leaveGroup,
+  pinnedMessages,
   nickname,
   commonGroups,
   groupBoard,
   wallpaper,
-  createChannel,
+  topics,
   clearHistory,
   folder,
   archive,
@@ -112,7 +114,7 @@ class GroupSettingsPanel extends StatefulWidget {
     this.canEditPhoto = false,
     this.canManage = false,
     this.isOwner = false,
-    this.canCreateChannel = false,
+    this.pinnedCount = 0,
     required this.onChoose,
     required this.onClose,
   });
@@ -123,7 +125,7 @@ class GroupSettingsPanel extends StatefulWidget {
   final bool canEditPhoto;
   final bool canManage;
   final bool isOwner;
-  final bool canCreateChannel;
+  final int pinnedCount;
   final ValueChanged<ChatInfoAction> onChoose;
   final VoidCallback onClose;
 
@@ -146,6 +148,7 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
   bool _compact = false;
   List<Json>? _members;
   int _openPolls = 0;
+  int _topicCount = 0;
   Json? _translation;
   int _pendingRequests = 0;
   int? _sharedCount;
@@ -182,6 +185,7 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
     unawaited(_loadSharedStats());
     unawaited(_loadE2eeStatus());
     unawaited(_loadOpenPolls());
+    unawaited(_loadTopicCount());
     unawaited(_loadTranslation());
   }
 
@@ -246,6 +250,23 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
       if (mounted) setState(() => _openPolls = open.length);
     } catch (_) {
       // Leave the poll count hidden.
+    }
+  }
+
+  Future<void> _loadTopicCount() async {
+    final id = _roomId;
+    if (id == null) return;
+    try {
+      final rows = objects(
+        await widget.api.request('GET', '/api/conversations/$id/channels'),
+      );
+      // Row 0 is the general chat, not a topic.
+      final count = rows
+          .where((item) => (item['id'] as num?)?.toInt() != 0)
+          .length;
+      if (mounted) setState(() => _topicCount = count);
+    } catch (_) {
+      // Leave the topic count hidden.
     }
   }
 
@@ -741,14 +762,13 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                           : '',
                       onTap: () => widget.onChoose(ChatInfoAction.groupBoard),
                     ),
-                    if (widget.canCreateChannel)
-                      _GroupSettingsRow(
-                        key: const ValueKey('group-settings-create-channel'),
-                        icon: LucideIcons.hash,
-                        title: tr(context, 'chat.createChannel'),
-                        onTap: () =>
-                            widget.onChoose(ChatInfoAction.createChannel),
-                      ),
+                    _GroupSettingsRow(
+                      key: const ValueKey('group-settings-topics'),
+                      icon: LucideIcons.hash,
+                      title: tr(context, 'groupSettings.topics'),
+                      value: _topicCount > 0 ? '$_topicCount' : '',
+                      onTap: () => widget.onChoose(ChatInfoAction.topics),
+                    ),
                   ],
                 ),
               ),
@@ -768,6 +788,18 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                             ).replaceFirst('{n}', '$_sharedCount'),
                       onTap: () => widget.onChoose(ChatInfoAction.shared),
                     ),
+                    if (widget.pinnedCount > 0)
+                      _GroupSettingsRow(
+                        key: const ValueKey('group-settings-pinned'),
+                        icon: LucideIcons.pin,
+                        title: tr(context, 'chat.pins.title'),
+                        value: tr(
+                          context,
+                          'groupSettings.messageCount',
+                        ).replaceFirst('{n}', '${widget.pinnedCount}'),
+                        onTap: () =>
+                            widget.onChoose(ChatInfoAction.pinnedMessages),
+                      ),
                     _GroupSettingsRow(
                       key: const ValueKey('group-settings-search'),
                       icon: LucideIcons.search,
@@ -842,7 +874,7 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                       title: tr(context, 'groupSettings.leaveGroup'),
                       danger: true,
                       showChevron: false,
-                      onTap: () => widget.onChoose(ChatInfoAction.manageGroup),
+                      onTap: () => widget.onChoose(ChatInfoAction.leaveGroup),
                     ),
                   ],
                 ),
