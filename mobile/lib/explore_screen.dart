@@ -1545,53 +1545,97 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  /// Looks like the search box of Chat and Contacts: same height, fill,
+  /// border, icon and type. Explore types in place and keeps its clear and
+  /// scope buttons, sized to the shorter box.
   Widget _searchField() {
-    final mutedInk = context.sovo.text2;
-    final line = context.sovo.line;
-    return TextField(
-      key: const ValueKey('explore-compact-search'),
-      controller: _compactSearch,
-      onChanged: (_) => setState(() {}),
-      textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 15),
-      decoration: InputDecoration(
-        hintText: tr(context, 'explore.searchHint'),
-        hintStyle: TextStyle(color: mutedInk, fontSize: 15),
-        prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_query.isNotEmpty)
-              IconButton(
-                key: const ValueKey('explore-clear'),
-                tooltip: tr(context, 'explore.clear'),
-                onPressed: _clearQuery,
-                icon: AppIcon(LucideIcons.x, color: mutedInk),
-              ),
-            PopupMenuButton<ExploreCategory>(
-              key: const ValueKey('explore-filter'),
-              tooltip: tr(context, 'explore.scope'),
-              icon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
-              initialValue: category,
-              onSelected: _select,
-              itemBuilder: (context) => [
-                for (final view in ExploreCategory.values)
-                  if (view != ExploreCategory.interpretation)
-                    PopupMenuItem(value: view, child: Text(titles[view.index])),
-              ],
+    final hint = MobilePageHeader.searchHint(context);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: MobilePageHeader.searchRadius,
+      borderSide: BorderSide(color: color),
+    );
+    const trailing = BoxConstraints.tightFor(
+      width: 36,
+      height: MobilePageHeader.searchHeight,
+    );
+    return SizedBox(
+      height: MobilePageHeader.searchHeight,
+      child: TextField(
+        key: const ValueKey('explore-compact-search'),
+        controller: _compactSearch,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        style: TextStyle(fontSize: SocoTokens.body, color: context.sovo.text),
+        decoration: InputDecoration(
+          hintText: tr(context, 'explore.searchHint'),
+          hintStyle: TextStyle(color: hint, fontSize: SocoTokens.body),
+          isDense: true,
+          // Same glass, colour and place as the other tabs' search box.
+          prefixIcon: const Padding(
+            padding: EdgeInsets.only(left: 14, right: 10),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: SocoIcon(SocoIconType.search, size: 19),
             ),
-          ],
-        ),
-        filled: true,
-        fillColor: context.sovo.surface,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: context.sovo.accent),
+          ),
+          prefixIconColor: IconTheme.of(context).color,
+          prefixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+            maxHeight: MobilePageHeader.searchHeight,
+          ),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_query.isNotEmpty)
+                IconButton(
+                  key: const ValueKey('explore-clear'),
+                  tooltip: tr(context, 'explore.clear'),
+                  constraints: trailing,
+                  padding: EdgeInsets.zero,
+                  onPressed: _clearQuery,
+                  icon: AppIcon(LucideIcons.x, size: 18, color: hint),
+                ),
+              PopupMenuButton<ExploreCategory>(
+                key: const ValueKey('explore-filter'),
+                tooltip: tr(context, 'explore.scope'),
+                constraints: const BoxConstraints(minWidth: 160),
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                icon: SizedBox.fromSize(
+                  size: trailing.biggest,
+                  child: Center(
+                    child: AppIcon(
+                      LucideIcons.slidersHorizontal,
+                      size: 18,
+                      color: hint,
+                    ),
+                  ),
+                ),
+                initialValue: category,
+                onSelected: _select,
+                itemBuilder: (context) => [
+                  for (final view in ExploreCategory.values)
+                    if (view != ExploreCategory.interpretation)
+                      PopupMenuItem(
+                        value: view,
+                        child: Text(titles[view.index]),
+                      ),
+                ],
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+          ),
+          contentPadding: EdgeInsets.zero,
+          filled: true,
+          fillColor: MobilePageHeader.searchFill(context),
+          border: border(MobilePageHeader.searchLine(context)),
+          enabledBorder: border(MobilePageHeader.searchLine(context)),
+          focusedBorder: border(context.sovo.accent),
         ),
       ),
     );

@@ -33,7 +33,7 @@ void main() {
       // The scene behind the header looks the same in both modes.
       expect(tester.widget<Text>(title).style!.color, SkyColors.ink);
       final search = find.byKey(const ValueKey('explore-compact-search'));
-      expect(tester.getSize(search).height, 44);
+      expect(tester.getSize(search).height, 40);
       expect(
         tester.widget<TextField>(search).decoration!.fillColor,
         dark ? SocoDarkColors.surface : Colors.white,

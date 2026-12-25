@@ -86,7 +86,8 @@ class MobileHeaderSearchField extends StatelessWidget {
         ? scheme.outlineVariant
         : const Color(0xFFDBE4F5);
     return SizedBox(
-      height: inConversation || hintText == null ? 44 : 42,
+      // Header search boxes match the tab search height (40).
+      height: inConversation ? 44 : 40,
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
         builder: (context, value, _) => TextField(
@@ -127,7 +128,7 @@ class MobileHeaderSearchField extends StatelessWidget {
             ),
             prefixIconConstraints: BoxConstraints(
               minWidth: hintText == null ? 42 : 40,
-              minHeight: hintText == null ? 44 : 40,
+              minHeight: inConversation ? 44 : 40,
             ),
             suffixIcon: value.text.isEmpty
                 ? null
@@ -138,7 +139,7 @@ class MobileHeaderSearchField extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     constraints: BoxConstraints.tightFor(
                       width: inConversation ? 44 : 40,
-                      height: inConversation || hintText == null ? 44 : 42,
+                      height: inConversation ? 44 : 40,
                     ),
                     icon: useScheme
                         ? AppIcon(LucideIcons.x, size: 18, color: iconColor)

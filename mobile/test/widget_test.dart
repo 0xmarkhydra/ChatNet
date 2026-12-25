@@ -87,9 +87,9 @@ void main() {
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     for (final entry in [
-      ('chat', 'header-search-open', 44.0),
-      ('contacts', 'contacts-search-open', 44.0),
-      ('feed', 'header-search-open', 44.0),
+      ('chat', 'header-search-open', 40.0),
+      ('contacts', 'contacts-search-open', 40.0),
+      ('feed', 'header-search-open', 40.0),
       ('profile', 'header-search-open', 44.0),
     ]) {
       await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
@@ -97,10 +97,10 @@ void main() {
       expect(search, findsNothing);
       final open = find.byKey(ValueKey(entry.$2));
       expect(open.hitTestable(), findsOneWidget);
-      expect(tester.getSize(open).height, entry.$3);
+      expect(tester.getSize(open).height, entry.$3, reason: entry.$1);
       await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(tester.getSize(search).height, 44);
+      expect(tester.getSize(search).height, 40);
       expect(open, findsNothing);
       await tester.tap(find.byKey(const ValueKey('header-search-close')));
       await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey('mobile-channel-search')))
           .height,
-      44,
+      40,
     );
     await tester.tap(find.byKey(const ValueKey('channel-search-close')));
     await tester.pumpAndSettle();
