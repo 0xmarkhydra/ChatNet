@@ -296,6 +296,8 @@ func (f *friendListVolumeFixture) check(t testing.TB, pending bool) {
 		t.Fatalf("pending=%v len=%d want %d", pending, len(got), len(want))
 	}
 	for i, x := range want {
+		// JSON keeps the zone it was written in; compare instants, not the local offset.
+		got[i].UpdatedAt, x.UpdatedAt = got[i].UpdatedAt.UTC(), x.UpdatedAt.UTC()
 		a, _ := json.Marshal(got[i])
 		b, _ := json.Marshal(x)
 		if string(a) != string(b) {
