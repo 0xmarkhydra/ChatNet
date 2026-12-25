@@ -7,7 +7,11 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
+import 'features/feed/presentation/events_screen.dart';
+import 'features/market/market.dart';
+import 'features/profile/profile.dart';
 import 'features/travel/travel.dart';
+import 'feed_visitor_profile.dart';
 import 'localization.dart';
 import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
@@ -179,11 +183,20 @@ class _NotificationSheetState extends State<_NotificationSheet> {
         if (conversationId != null && room == null) {
           throw const ApiError('Conversation unavailable');
         }
+        final page = await _pageFor(item.data);
         if (!item.serverRead) await widget.store.manageNotification(id, 'read');
         if (!mounted) return;
         if (room != null) {
           _navigate(() => widget.onOpenConversation?.call(room));
-        } else {
+        } else if (page != null) {
+          unawaited(
+            Navigator.of(
+              context,
+            ).push<void>(MaterialPageRoute<void>(builder: (_) => page)),
+          );
+        } else if (postId > 0 &&
+            (!isModerationNotice(item.data) ||
+                item.data['kind'] == 'moderation_restored')) {
           _navigate(() => widget.onOpenPost?.call(postId));
         }
       } catch (_) {
@@ -200,6 +213,53 @@ class _NotificationSheetState extends State<_NotificationSheet> {
       return;
     }
     _navigate(() => widget.onOpenConversation?.call(item.data));
+  }
+
+  /// The app page a notice without a post is about; null when there is none.
+  Future<Widget?> _pageFor(Json notice) async {
+    final kind = notice['kind']?.toString() ?? '';
+    if (kind.startsWith('event_')) return SocialEventsScreen(api: widget.api);
+    if (kind.startsWith('travel_')) {
+      return TravelScreen(
+        api: widget.api,
+        onOpenPost: (id) => _navigate(() => widget.onOpenPost?.call(id)),
+      );
+    }
+    if (kind == 'follow') {
+      return FeedVisitorProfile(
+        api: widget.api,
+        username: notice['author'].toString(),
+        onOpenConversation: (room) =>
+            _navigate(() => widget.onOpenConversation?.call(room)),
+        onOpenPost: (post) => _navigate(
+          () => widget.onOpenPost?.call((post['id'] as num).toInt()),
+        ),
+      );
+    }
+    if (kind == 'order_status') {
+      // The app lists only orders the viewer bought; sellers get no page.
+      final id = (notice['orderId'] as num).toInt();
+      final page = object(
+        await widget.api.request(
+          'GET',
+          '/api/marketplace/orders?before=${id + 1}&limit=1',
+        ),
+      );
+      if (!mounted || !objects(page['orders']).any((o) => o['id'] == id)) {
+        return null;
+      }
+      return Scaffold(
+        backgroundColor: context.sovo.bg,
+        appBar: SkyAppBar(title: tr(context, 'market.orders')),
+        body: MarketScreen(
+          api: widget.api,
+          initialSection: MarketSection.orders,
+          onOpenConversation: (room) =>
+              _navigate(() => widget.onOpenConversation?.call(room)),
+        ),
+      );
+    }
+    return null;
   }
 
   String _sectionLabel(String isoDay) {
@@ -224,7 +284,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
   }
 
   void _navigate(VoidCallback? next) {
-    Navigator.of(context).pop();
+    // Also closes a page opened from this list.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     WidgetsBinding.instance.addPostFrameCallback((_) => next?.call());
   }
 
@@ -420,6 +481,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                                 username:
                                                     (item.kind == 'friend'
                                                             ? item.data['username']
+                                                            : isModerationNotice(
+                                                                item.data,
+                                                              )
+                                                            ? null
                                                             : item.data['author'])
                                                         ?.toString(),
                                                 size: 42,

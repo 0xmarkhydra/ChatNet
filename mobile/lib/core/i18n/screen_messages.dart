@@ -1,9 +1,11 @@
+import 'notification_messages.dart';
 import 'travel_community_messages.dart';
 
 /// Copy for screens added in the Sovo redesign. Kept local (like the media
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    ...notificationVi,
     ...travelCommunityVi,
     'chatx.reportLimit':
         'Bạn đã gửi quá nhiều báo cáo hôm nay. Hãy thử lại vào ngày mai.',
@@ -1717,6 +1719,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Bỏ khỏi bộ sưu tập',
   },
   'en': {
+    ...notificationEn,
     ...travelCommunityEn,
     'chatx.reportLimit':
         'You have sent too many reports today. Try again tomorrow.',
@@ -3431,6 +3434,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Remove from collection',
   },
   'zh': {
+    ...notificationZh,
     ...travelCommunityZh,
     'chatx.reportLimit': '今天的举报次数已达上限，请明天再试。',
     'chatx.report': '举报',
@@ -4944,6 +4948,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '第 {i} 页，共 {n} 页',
   },
   'ja': {
+    ...notificationJa,
     ...travelCommunityJa,
     'chatx.reportLimit': '本日の報告回数の上限に達しました。明日もう一度お試しください。',
     'chatx.report': '報告',
@@ -6467,6 +6472,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '{n} 枚中 {i} 枚目',
   },
   'ko': {
+    ...notificationKo,
     ...travelCommunityKo,
     'chatx.reportLimit': '오늘 신고 횟수를 초과했습니다. 내일 다시 시도하세요.',
     'chatx.report': '신고',
