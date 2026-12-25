@@ -8,6 +8,23 @@ import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
+/// The place and travel-community entries sit above the compact overview's
+/// suggestions, so bring a lazily built row into view before checking it.
+Future<void> showInCompactOverview(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 120,
+}) => tester.scrollUntilVisible(
+  target,
+  delta,
+  scrollable: find
+      .descendant(
+        of: find.byKey(const ValueKey('explore-compact-all')),
+        matching: find.byType(Scrollable),
+      )
+      .first,
+);
+
 Future<void> tap(WidgetTester tester, String value) async {
   final target = key(value);
   await tester.ensureVisible(target);
@@ -101,6 +118,7 @@ void main() {
         SocoDarkColors.surface,
       );
       final people = key('explore-compact-people-card');
+      await showInCompactOverview(tester, people);
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
       expect(card.color, SocoDarkColors.surface);
@@ -393,7 +411,9 @@ void main() {
       expect(back, findsNothing);
       expect(market.hitTestable(), findsOneWidget);
       expect(strip.hitTestable(), findsOneWidget);
+      await showInCompactOverview(tester, find.text('Fixture Person 0'));
       expect(find.text('Fixture Person 0'), findsOneWidget);
+      await showInCompactOverview(tester, market.hitTestable(), delta: -120);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsNothing);

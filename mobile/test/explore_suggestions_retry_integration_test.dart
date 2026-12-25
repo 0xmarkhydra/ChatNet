@@ -57,6 +57,23 @@ class _SuggestionsMetadataApi extends DemoApi {
   }
 }
 
+/// The place and travel-community entries sit above the compact overview's
+/// suggestions, so bring a lazily built row into view before checking it.
+Future<void> showInCompactOverview(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 120,
+}) => tester.scrollUntilVisible(
+  target,
+  delta,
+  scrollable: find
+      .descendant(
+        of: find.byKey(const ValueKey('explore-compact-all')),
+        matching: find.byType(Scrollable),
+      )
+      .first,
+);
+
 void main() {
   for (final compact in [false, true]) {
     testWidgets(
@@ -86,6 +103,11 @@ void main() {
           await tester.ensureVisible(people);
           await tester.tap(people);
           await tester.pumpAndSettle();
+        } else {
+          await showInCompactOverview(
+            tester,
+            find.textContaining('Shared groups: 2'),
+          );
         }
         expect(find.textContaining('Shared groups: 2'), findsOneWidget);
         expect(find.textContaining('Mutual friends: 3'), findsOneWidget);
@@ -158,6 +180,11 @@ void main() {
           await tester.ensureVisible(people);
           await tester.tap(people);
           await tester.pumpAndSettle();
+        } else {
+          await showInCompactOverview(
+            tester,
+            find.text('Could not load connection suggestions.'),
+          );
         }
 
         final error = find.text('Could not load connection suggestions.');
