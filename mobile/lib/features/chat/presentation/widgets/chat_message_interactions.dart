@@ -53,11 +53,19 @@ class DoubleTapHeartBurst extends StatefulWidget {
 
 class _DoubleTapHeartBurstState extends State<DoubleTapHeartBurst>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 520),
-  );
+  // Created up front: a lazy controller first touched in dispose() would
+  // build a ticker on a deactivated element and throw.
+  late final AnimationController _controller;
   bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+  }
 
   @override
   void dispose() {
