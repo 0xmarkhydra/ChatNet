@@ -316,10 +316,12 @@ func (s *server) getSocialEvent(w http.ResponseWriter, r *http.Request) {
 		eventError(w, err)
 		return
 	}
-	// Counted for every viewer: invitees do not see the group ID itself.
-	if err = s.db.QueryRow(r.Context(), `SELECT CASE WHEN conversation_id IS NOT NULL THEN
+	// Outsiders get the count only while the creator manages the group, which is
+	// also when they can join it. Clients hide the join button without a count.
+	if err = s.db.QueryRow(r.Context(), `SELECT CASE WHEN EXISTS(SELECT 1 FROM conversation_members cm
+		WHERE cm.conversation_id=e.conversation_id AND (cm.user_id=$2 OR (cm.user_id=e.creator_id AND cm.role IN ('owner','admin')))) THEN
 		(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id) END
-		FROM social_events e WHERE id=$1`, id).Scan(&ev.GroupMemberCount); err != nil {
+		FROM social_events e WHERE id=$1`, id, claims.UserID).Scan(&ev.GroupMemberCount); err != nil {
 		eventError(w, err)
 		return
 	}
