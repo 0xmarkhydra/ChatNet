@@ -98,13 +98,18 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &convs) != nil || len(convs) != 1 || convs[0].ID != direct.ID || !convs[0].BlockedByOther {
 		t.Fatalf("blocked direct missing read-only status: %s", w.Body.String())
 	}
-	w = httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/api/conversations/test/messages", nil)
-	r.SetPathValue("id", fmt.Sprint(direct.ID))
-	r.Header.Set("Authorization", "Bearer "+tokens[0])
-	authx.Middleware("test", http.HandlerFunc(s.listMessages)).ServeHTTP(w, r)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "old direct message") {
-		t.Fatalf("blocked direct history must remain visible: %d %s", w.Code, w.Body.String())
+	// D-01 (decided 25/12/2026): both the blocker and the blocked person keep
+	// reading the old text of their direct chat.
+	var r *http.Request
+	for actor := range ids {
+		w = httptest.NewRecorder()
+		r = httptest.NewRequest("GET", "/api/conversations/test/messages", nil)
+		r.SetPathValue("id", fmt.Sprint(direct.ID))
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		authx.Middleware("test", http.HandlerFunc(s.listMessages)).ServeHTTP(w, r)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "old direct message") {
+			t.Fatalf("blocked direct history must remain visible to user %d: %d %s", actor, w.Code, w.Body.String())
+		}
 	}
 	r = httptest.NewRequest("GET", "/api/conversations/test/shared?kind=links", nil)
 	r.SetPathValue("id", fmt.Sprint(direct.ID))

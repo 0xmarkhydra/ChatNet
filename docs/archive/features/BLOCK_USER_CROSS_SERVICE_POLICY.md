@@ -1,12 +1,12 @@
 # Block user — cross-service policy and acceptance matrix
 
-Source of truth: `user_blocks(blocker_id, blocked_id)` in PostgreSQL. A block is **directional as a record**, but **symmetric for communication and content visibility**: either A→B or B→A makes the pair blocked. A block is effective for existing content (not only future writes), until the blocker unblocks. Content is **never deleted** merely because two members block each other.
+Source of truth: `user_blocks(blocker_id, blocked_id)` in PostgreSQL. A block is **directional as a record**, but **symmetric for communication and content visibility**: either A→B or B→A makes the pair blocked. A block is effective for existing content (not only future writes), until the blocker unblocks. The one exception is the text of an existing direct chat: both people keep reading it, and the chat stays in their conversation list (decision D-01, 25/12/2026). Content is **never deleted** merely because two members block each other.
 
 ## Policy matrix
 
 | Surface | A (blocks B) | B (blocked by A) | Unrelated C | Backend enforcement |
 | --- | --- | --- | --- | --- |
-| Discovery, nearby, friendships, direct chat | Hide/deny B; remove friendship; deny direct send/read/shared links | Same for A | Normal | Chat service `user_blocks`, direct-conversation checks |
+| Discovery, nearby, friendships, direct chat | Hide/deny B; remove friendship; existing direct chat stays in the list with its old text readable; deny new direct messages, edits, reactions, pins, files/media and shared links | Same for A | Normal | Chat service `user_blocks`, direct-conversation checks |
 | Group membership | Keep memberships and role/administrative rights | Keep memberships | Unchanged | Group membership table, independent from blocks |
 | Group message history, media, links, replies | No B-authored messages or attachments/reply preview | No A-authored messages or attachments/reply preview | Sees messages from **both A and B** | Filter in SQL **before LIMIT/cursor**; restrict signed attachment access |
 | Group conversation preview, unread and read markers | Last visible message/unread exclude B; read cursor advances to last visible message | Exclude A | Includes A and B | SQL aggregates and authorized mark-read per authenticated viewer |
@@ -29,7 +29,7 @@ LiveKit credentials already issued **before** a block are bearer tokens valid fo
 1. Create A, B, C as group members; write A, B, C messages, including B's link/media. Establish A→B block.
 2. As A, history/shared/preview/unread/SSE/push must not contain B's message or attachment. Repeat as B for A; **as C all three messages remain visible**.
 3. Confirm reactions to blocked messages and hidden reply targets are denied. Test before/after cursors and a blocked message as the newest item.
-4. Check existing direct chat and call resource access from both accounts; verify 403/404, never a newly minted LiveKit token to blocked peer.
+4. Check an existing direct chat from both accounts: it stays in the list and its old text still reads (200); new messages, edits, reactions, pins, shared files/links and media downloads return 403/404; never a newly minted LiveKit token to blocked peer.
 5. As A/B, feed lists, detail, stories and comments hide the opposite author; create/comment/like/save/reply attempts must be denied. C retains authorized content.
 6. Unblock and verify historical records become visible again; confirm no row deletions occurred.
 7. Disconnect/reconnect SSE, switch tabs and reload PWA; confirm local cached content is refreshed on `privacy.updated`.
