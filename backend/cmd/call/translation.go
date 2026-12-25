@@ -475,6 +475,35 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	client.SetReadLimit(translationMaxPCM + 1024)
+	forwardTranslationAudio(ctx, done,
+		func() (int, []byte, error) {
+			_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
+			return client.ReadMessage()
+		},
+		func(ctx context.Context) (bool, error) {
+			return s.callTranslationConsentAllowed(ctx, ticket.CallID, ticket.SpeakerID)
+		},
+		func(frame []byte) error {
+			_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			return google.WriteJSON(map[string]any{"realtimeInput": map[string]any{
+				"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"},
+			}})
+		},
+		send)
+}
+
+// forwardTranslationAudio relays the listener's PCM frames to the provider.
+// The speaker's consent is read again before every frame, so no audio leaves
+// once the withdrawal API has answered; the two-second watcher only covers
+// session and membership changes.
+func forwardTranslationAudio(
+	ctx context.Context,
+	done <-chan struct{},
+	read func() (int, []byte, error),
+	consented func(context.Context) (bool, error),
+	write func([]byte) error,
+	send func(any) error,
+) {
 	for {
 		select {
 		case <-done:
@@ -483,8 +512,7 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 		}
-		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
-		kind, frame, err := client.ReadMessage()
+		kind, frame, err := read()
 		if err != nil {
 			return
 		}
@@ -492,10 +520,11 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 			_ = send(map[string]string{"type": "error", "message": "Định dạng âm thanh không hợp lệ."})
 			return
 		}
-		_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if err := google.WriteJSON(map[string]any{"realtimeInput": map[string]any{
-			"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"},
-		}}); err != nil {
+		if ok, err := consented(ctx); err != nil || !ok {
+			_ = send(map[string]string{"type": "error", "message": "Người nói chưa đồng ý hoặc đã thu hồi quyền dịch."})
+			return
+		}
+		if err := write(frame); err != nil {
 			log.Printf("live translation write failed: %s", safeTranslationError(err))
 			return
 		}
