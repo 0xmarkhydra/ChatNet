@@ -108,6 +108,12 @@ func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid topic filter")
 		return
 	}
+	// Exact lookups have a separate statement shape so generic plans can use
+	// the post_topics key index before aggregating visible posts.
+	exactTopic := ""
+	if exact {
+		exactTopic = " AND t.topic_key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1)"
+	}
 	rows, err := s.db.Query(r.Context(), `
  WITH visible AS (
  SELECT t.topic_key AS key, (array_agg(n.name ORDER BY p.id))[1] AS name,
@@ -115,7 +121,7 @@ func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
  COUNT(*) FILTER (WHERE p.created_at >= now()-interval '7 days')::int AS recent
  FROM posts p JOIN post_topics t ON t.post_id=p.id
  CROSS JOIN LATERAL unnest(p.topic_keys,p.topic_names) AS n(key,name)
- WHERE n.key=t.topic_key AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+`
+ WHERE n.key=t.topic_key AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+exactTopic+`
  GROUP BY t.topic_key
  )
  SELECT c.key, CASE WHEN c.curated THEN c.name ELSE v.name END,
