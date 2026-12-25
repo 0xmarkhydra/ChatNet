@@ -79,6 +79,7 @@ const uiSourceMessages = <String, String>{
   'calls.ambientRead': 'Đọc bản dịch',
   'calls.ambientStopRead': 'Dừng đọc',
   'calls.ambientFace': 'Đối mặt',
+  'calls.ambientMore': 'Công cụ phiên dịch',
   'calls.ambientFullscreen': 'Toàn màn hình',
   'calls.ambientCopied': 'Đã sao chép',
   'calls.ambientActionError':
@@ -348,6 +349,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientRead': 'Read translation',
   'calls.ambientStopRead': 'Stop reading',
   'calls.ambientFace': 'Face to face',
+  'calls.ambientMore': 'Interpreter tools',
   'calls.ambientFullscreen': 'Full screen',
   'calls.ambientCopied': 'Copied',
   'calls.ambientActionError': 'Unable to complete the action. Try again.',
