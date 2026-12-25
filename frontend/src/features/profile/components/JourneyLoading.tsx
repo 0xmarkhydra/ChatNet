@@ -17,7 +17,7 @@ function Skeleton({ className, ...props }: React.ComponentProps<typeof BaseSkele
 }
 
 const card = 'min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card'
-const split = 'grid min-w-0 gap-4 @min-[760px]:grid-cols-[minmax(0,1.92fr)_minmax(272px,1fr)]'
+const split = 'grid min-w-0 gap-4 @preview-trio:grid-cols-[minmax(0,1.92fr)_minmax(272px,1fr)]'
 
 export function JourneyLoading({ children, className }: { children: React.ReactNode; className?: string }) {
   const t = useUiTranslation()
@@ -25,7 +25,7 @@ export function JourneyLoading({ children, className }: { children: React.ReactN
 }
 export function JourneyHeroSkeleton({ stats = true }: { stats?: boolean }) {
   return <div className={card}>
-    <div className={cn(heroShimmer, 'relative isolate flex min-h-64 flex-col justify-between p-5 sm:min-h-[386px] sm:p-6')} aria-hidden="true">
+    <div className={cn(heroShimmer, 'relative isolate flex min-h-64 flex-col justify-between p-5 sm:min-h-96.5 sm:p-6')} aria-hidden="true">
       <div className="flex items-center justify-between gap-3"><div className="flex min-w-0 flex-1 items-center gap-2"><Skeleton className="size-7 shrink-0 rounded-full"/><Skeleton className="h-5 w-36 max-w-[75%] rounded-full"/></div><Skeleton className="h-10 w-24 shrink-0 rounded-ui-lg"/></div>
       <div className="flex items-end justify-between gap-3">
         <div className="grid min-w-0 flex-1 gap-3">
@@ -40,9 +40,9 @@ export function JourneyHeroSkeleton({ stats = true }: { stats?: boolean }) {
   </div>
 }
 export function JourneyCardsSkeleton({ kind = 'places', count = 3 }: { kind?: 'places' | 'memories' | 'trips' | 'badges' | 'rows'; count?: number }) {
-  return <div className={cn('grid min-w-0 gap-3', kind === 'rows' || kind === 'trips' ? 'grid-cols-1' : 'grid-cols-2 @min-[650px]:grid-cols-3', kind === 'badges' && '@min-[850px]:grid-cols-4')}>
+  return <div className={cn('grid min-w-0 gap-3', kind === 'rows' || kind === 'trips' ? 'grid-cols-1' : 'grid-cols-2 @min-[650px]:grid-cols-3', kind === 'badges' && '@badges-quad:grid-cols-4')}>
     {Array.from({length:count},(_,i)=><div key={i} className={cn(card, kind === 'rows' && 'flex items-center gap-3 p-3', kind === 'trips' && '@min-[660px]:grid @min-[660px]:grid-cols-[43%_1fr]')}>
-      {kind === 'rows' ? <Skeleton className="size-14 shrink-0 rounded-ui-md"/> : <Skeleton className={cn('w-full rounded-none', kind === 'places' ? 'h-60' : kind === 'badges' ? 'h-24' : kind === 'trips' ? 'min-h-44 @min-[660px]:min-h-[258px]' : 'aspect-[1.4]')}/>}
+      {kind === 'rows' ? <Skeleton className="size-14 shrink-0 rounded-ui-md"/> : <Skeleton className={cn('w-full rounded-none', kind === 'places' ? 'h-60' : kind === 'badges' ? 'h-24' : kind === 'trips' ? 'min-h-44 @min-[660px]:min-h-64.5' : 'aspect-[1.4]')}/>}
       {kind !== 'memories' && <div className={cn('grid min-w-0 gap-2 p-3',kind === 'rows' && 'flex-1 p-0',kind === 'trips' && 'content-center p-5')}><Skeleton className="h-5 w-3/4 rounded-full"/><Skeleton className="h-3 w-1/2 rounded-full"/>{kind === 'trips' && <Skeleton className="h-4 w-2/3"/>}</div>}
     </div>)}
   </div>
@@ -54,7 +54,7 @@ export function JourneyContentSkeleton({ tab = 'overview' }: { tab?: string }) {
   return <JourneyLoading>
     {tab === 'overview' ? <><Skeleton className="h-6 w-64 rounded-full"/><div className={split}><JourneyHeroSkeleton stats={false}/><div className="grid gap-4"><PanelSkeleton/><PanelSkeleton journal/></div></div><div className={split}><div className={cn(card,'grid gap-3 p-4')}><Skeleton className="h-5 w-36"/><JourneyCardsSkeleton kind="memories"/></div><PanelSkeleton journal/></div></> :
       tab === 'year' ? <JourneyHeroSkeleton/> :
-      tab === 'timeline' ? <div className="grid gap-4 @min-[760px]:grid-cols-[28%_1fr]"><PanelSkeleton journal/><div className={cn(card,'grid gap-4 p-5')}><Skeleton className="h-8 w-2/3"/><Skeleton className="aspect-video w-full"/><Skeleton className="h-4 w-full"/><Skeleton className="h-4 w-3/4"/></div></div> :
+      tab === 'timeline' ? <div className="grid gap-4 @preview-trio:grid-cols-[28%_1fr]"><PanelSkeleton journal/><div className={cn(card,'grid gap-4 p-5')}><Skeleton className="h-8 w-2/3"/><Skeleton className="aspect-video w-full"/><Skeleton className="h-4 w-full"/><Skeleton className="h-4 w-3/4"/></div></div> :
       tab === 'passport' ? <><JourneyHeroSkeleton stats={false}/><JourneyCardsSkeleton kind="badges" count={4}/></> :
       <><div className="flex gap-2"><Skeleton className="h-9 w-24 rounded-full"/><Skeleton className="h-9 w-24 rounded-full"/><Skeleton className="h-9 w-20 rounded-full"/></div><JourneyCardsSkeleton kind={tab === 'trips' ? 'trips' : tab === 'memories' ? 'memories' : tab === 'badges' ? 'badges' : tab === 'collections' ? 'rows' : 'places'} count={tab === 'badges' ? 8 : 3}/></>}
   </JourneyLoading>
@@ -62,9 +62,9 @@ export function JourneyContentSkeleton({ tab = 'overview' }: { tab?: string }) {
 export function JourneyPageSkeleton({ tab }: { tab?: string }) {
   return <div className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-background">
     <div aria-hidden="true" className="flex items-center justify-between gap-4 border-b border-border-subtle bg-card p-4"><Skeleton className="h-7 w-28"/><Skeleton className="hidden h-10 w-1/3 sm:block"/><Skeleton className="h-10 w-24"/></div>
-    <div className="mx-auto grid w-full max-w-[1420px] @container gap-4 p-4 @min-[960px]:grid-cols-[250px_minmax(0,1fr)]">
-      <aside aria-hidden="true" className={cn(card,'hidden h-fit gap-4 p-4 @min-[960px]:grid')}><Skeleton className="h-12 w-full"/>{Array.from({length:8},(_,i)=><Skeleton key={i} className="h-9 w-full"/>)}</aside>
-      <div aria-hidden="true" className="flex gap-2 overflow-hidden @min-[960px]:hidden">{Array.from({length:5},(_,i)=><Skeleton key={i} className="h-9 w-24 shrink-0 rounded-full"/>)}</div>
+    <div className="mx-auto grid w-full max-w-355 @container gap-4 p-4 @journey-desktop:grid-cols-[250px_minmax(0,1fr)]">
+      <aside aria-hidden="true" className={cn(card,'hidden h-fit gap-4 p-4 @journey-desktop:grid')}><Skeleton className="h-12 w-full"/>{Array.from({length:8},(_,i)=><Skeleton key={i} className="h-9 w-full"/>)}</aside>
+      <div aria-hidden="true" className="flex gap-2 overflow-hidden @journey-desktop:hidden">{Array.from({length:5},(_,i)=><Skeleton key={i} className="h-9 w-24 shrink-0 rounded-full"/>)}</div>
       <div className="@container grid min-w-0 gap-4"><Skeleton className="h-8 w-40"/><JourneyContentSkeleton tab={tab}/></div>
     </div>
   </div>

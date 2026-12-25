@@ -50,7 +50,7 @@ class SocoIcon extends StatelessWidget {
       child: CustomPaint(
         painter: _SocoIconPainter(
           type,
-          IconTheme.of(context).color ?? socoMuted,
+          IconTheme.of(context).color ?? context.sovo.text2,
           strokeWidth,
         ),
       ),
@@ -484,7 +484,7 @@ class UserAvatar extends StatelessWidget {
                                   child: Text(
                                     initials,
                                     style: TextStyle(
-                                      color: socoBlue,
+                                      color: SovoHues.blue600,
                                       fontSize: size * .32,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -494,7 +494,7 @@ class UserAvatar extends StatelessWidget {
                             child: Text(
                               initials,
                               style: TextStyle(
-                                color: socoBlue,
+                                color: SovoHues.blue600,
                                 fontSize: size * .32,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -588,8 +588,8 @@ class SectionHeading extends StatelessWidget {
               children: [
                 Text(
                   eyebrow,
-                  style: const TextStyle(
-                    color: socoBlue,
+                  style: TextStyle(
+                    color: context.sovo.accent,
                     fontSize: SocoTokens.caption,
                     fontWeight: FontWeight.w700,
                   ),
@@ -648,7 +648,7 @@ class EmptyState extends StatelessWidget {
                           ),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Icon(icon, color: socoBlue, size: 30),
+                  child: Icon(icon, color: context.sovo.accent, size: 30),
                 ),
               ),
               const SizedBox(height: 16),

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
-import 'theme.dart';
 
 const languageCatalog = <String, (String, String)>{
   'vi': ('Tiếng Việt', 'Việt Nam'),
@@ -190,7 +189,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
                       child: Text(
                         tr(context, 'locale.noResults'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: socoMuted),
+                        style: TextStyle(color: context.sovo.text2),
                       ),
                     ),
                 ],
@@ -227,7 +226,7 @@ class _LanguageTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       visualDensity: VisualDensity.standard,
       selected: selected,
-      selectedTileColor: socoSoftBlue,
+      selectedTileColor: context.sovo.primarySoft,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: Container(
         width: 34,
@@ -237,18 +236,18 @@ class _LanguageTile extends StatelessWidget {
           shape: BoxShape.circle,
           color: context.sovo.surface2,
           border: Border.all(
-            color: selected ? socoBlue : Colors.transparent,
+            color: selected ? context.sovo.accent : Colors.transparent,
             width: 2,
           ),
         ),
         child: code == 'auto'
-            ? const AppIcon(LucideIcons.globe, size: 18, color: socoBlue)
+            ? AppIcon(LucideIcons.globe, size: 18, color: context.sovo.accent)
             : Text(
                 languageFlag(code) ?? code.toUpperCase(),
                 style: TextStyle(
                   fontSize: languageFlag(code) == null ? 11 : 19,
                   fontWeight: FontWeight.w700,
-                  color: socoMuted,
+                  color: context.sovo.text2,
                 ),
               ),
       ),
@@ -258,7 +257,11 @@ class _LanguageTile extends StatelessWidget {
       ),
       subtitle: Text(region, style: Theme.of(context).textTheme.bodySmall),
       trailing: selected
-          ? const AppIcon(LucideIcons.circleCheck, size: 18, color: socoBlue)
+          ? AppIcon(
+              LucideIcons.circleCheck,
+              size: 18,
+              color: context.sovo.accent,
+            )
           : null,
       onTap: () => Navigator.pop(context, code),
     );

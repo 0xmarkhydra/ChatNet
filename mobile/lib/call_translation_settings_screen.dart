@@ -7,7 +7,7 @@ import 'localization.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/sovo_card.dart';
-import 'theme.dart';
+import 'core/theme/sovo_colors.dart';
 
 /// Matches the PWA CallCenter translation settings nested under Danh bạ.
 /// Preferences are device-local (never silently enable voice processing).
@@ -347,7 +347,9 @@ class _CallTranslationSettingsScreenState
                     FilledButton.icon(
                       key: const ValueKey('call-translation-save'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: dark ? scheme.primary : socoBlue,
+                        backgroundColor: dark
+                            ? scheme.primary
+                            : context.sovo.primary,
                         foregroundColor: dark ? scheme.onPrimary : Colors.white,
                         minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

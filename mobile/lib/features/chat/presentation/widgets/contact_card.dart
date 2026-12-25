@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../widgets.dart';
 import '../../models/contact_card_link.dart';
@@ -88,17 +89,17 @@ class _ContactCardState extends State<ContactCard> {
     final colors = Theme.of(context).colorScheme;
     final isFriend = widget.friend;
     final foreground = isFriend
-        ? (dark ? SocoDarkColors.ink : colors.onSurface)
+        ? (dark ? context.sovo.text : colors.onSurface)
         : Colors.white;
     final subtitleColor = isFriend
-        ? (dark ? SocoDarkColors.muted : colors.onSurfaceVariant)
+        ? (dark ? context.sovo.text2 : colors.onSurfaceVariant)
         : SovoHues.white.withValues(alpha: 0.82);
-    final accentAction = dark ? SocoDarkColors.accentText : colors.primary;
+    final accentAction = dark ? context.sovo.accent : colors.primary;
     final dividerColor = isFriend
-        ? (dark ? SocoDarkColors.line : colors.outlineVariant)
+        ? (dark ? context.sovo.line : colors.outlineVariant)
         : Colors.white12;
     final footerBg = isFriend
-        ? (dark ? SocoDarkColors.surface : colors.surfaceContainerLow)
+        ? (dark ? context.sovo.surface : colors.surfaceContainerLow)
         : (dark ? SovoHues.nightCard : SovoHues.cardInk);
     final radius = BorderRadius.circular(SocoTokens.radiusLg);
     final badgeText = isFriend ? _t('ui.sovoPassFriend') : 'SOVO PASS';
@@ -162,7 +163,7 @@ class _ContactCardState extends State<ContactCard> {
             Ink(
               decoration: BoxDecoration(
                 color: isFriend
-                    ? (dark ? SocoDarkColors.surfaceSoft : colors.surface)
+                    ? (dark ? context.sovo.surface2 : colors.surface)
                     : null,
                 gradient: isFriend
                     ? null
@@ -376,7 +377,7 @@ class _ContactCardState extends State<ContactCard> {
                         actionButton(
                           icon: LucideIcons.userPlus,
                           label: _t('map.addFriend'),
-                          color: SocoDarkColors.accentText,
+                          color: SovoColors.dark.accent,
                           onTap: widget.onAddFriend != null
                               ? () => widget.onAddFriend!(name)
                               : fallbackOpen,
