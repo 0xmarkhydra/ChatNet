@@ -120,6 +120,52 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, items)
 }
 
+// ASCII lower-case text has no characters in the Vietnamese fold map.
+func userSearchFoldSQL(column string) string {
+	lower := "lower(" + column + ")"
+	return "(CASE WHEN current_setting('server_encoding')='UTF8' AND octet_length(" + lower + ")=char_length(" + lower + ") THEN " + lower +
+		" ELSE translate(" + lower + ",(SELECT from_chars FROM search_map),(SELECT to_chars FROM search_map)) END)"
+}
+
+// The map contains only one-rune folds whose ASCII target occurs in the
+// needle. Omitting other folds cannot change an exact substring position.
+var userSearchTermSQL = `
+		WITH search_term AS MATERIALIZED (
+			SELECT ` + searchx.FoldSQL("$2") + ` AS folded
+		), search_map AS MATERIALIZED (
+			SELECT COALESCE(string_agg(substr('` + searchx.From + `',i,1),'' ORDER BY i),'') AS from_chars,
+			       COALESCE(string_agg(substr('` + searchx.To + `',i,1),'' ORDER BY i),'') AS to_chars
+			FROM generate_series(1,char_length('` + searchx.From + `')) g(i)
+			WHERE strpos((SELECT folded FROM search_term),substr('` + searchx.To + `',i,1))>0
+		)
+`
+
+var userSearchSQL = userSearchTermSQL + `
+		SELECT id,username,display_name,show_online_status
+		FROM users
+		WHERE id<>$1
+		  AND NOT EXISTS (
+		    SELECT 1 FROM user_blocks b
+		    WHERE (b.blocker_id=$1 AND b.blocked_id=users.id)
+		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
+		  )
+		  AND (
+			(searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))>0)
+			OR (searchable_by_email AND lower(email)=$2)
+			OR (searchable_by_name AND strpos(` + userSearchFoldSQL("display_name") + `, (SELECT folded FROM search_term))>0)
+		  )
+		ORDER BY
+		  CASE
+			WHEN searchable_by_username AND lower(username)=$2 THEN 0
+			WHEN searchable_by_email AND lower(email)=$2 THEN 1
+			WHEN searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))=1 THEN 2
+			WHEN searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))>0 THEN 3
+			WHEN searchable_by_name AND strpos(` + userSearchFoldSQL("display_name") + `, (SELECT folded FROM search_term))=1 THEN 4
+			ELSE 5
+		  END,
+		  username ASC
+		LIMIT 20`
+
 func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
@@ -133,31 +179,7 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := s.db.Query(r.Context(), `
-		SELECT id,username,display_name,show_online_status
-		FROM users
-		WHERE id<>$1
-		  AND NOT EXISTS (
-		    SELECT 1 FROM user_blocks b
-		    WHERE (b.blocker_id=$1 AND b.blocked_id=users.id)
-		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
-		  )
-		  AND (
-			(searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)>0)
-			OR (searchable_by_email AND lower(email)=$2)
-			OR (searchable_by_name AND strpos(`+searchx.FoldSQL("display_name")+`, `+searchx.FoldSQL("$2")+`)>0)
-		  )
-		ORDER BY
-		  CASE
-			WHEN searchable_by_username AND lower(username)=$2 THEN 0
-			WHEN searchable_by_email AND lower(email)=$2 THEN 1
-			WHEN searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)=1 THEN 2
-			WHEN searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)>0 THEN 3
-			WHEN searchable_by_name AND strpos(`+searchx.FoldSQL("display_name")+`, `+searchx.FoldSQL("$2")+`)=1 THEN 4
-			ELSE 5
-		  END,
-		  username ASC
-		LIMIT 20`, claims.UserID, q)
+	rows, err := s.db.Query(r.Context(), userSearchSQL, claims.UserID, q)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot search users")
 		return
