@@ -48,56 +48,101 @@ type conversation struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-var conversationSearchCTEs = `WITH viewer_blocks AS MATERIALIZED (
+const conversationScopeCTEs = `WITH viewer_blocks AS MATERIALIZED (
  SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$1 UNION ALL SELECT blocker_id AS id FROM user_blocks WHERE blocked_id=$1
 ), visible_channels AS MATERIALIZED (
  SELECT gc.conversation_id,gc.id FROM group_channels gc
  JOIN conversation_members v ON v.conversation_id=gc.conversation_id AND v.user_id=$1
  WHERE chat_channel_visible(gc.conversation_id,gc.id,$1)
-), ` + searchx.LiteralFoldPatternCTEs("$6") + " "
+)`
 
+var conversationSearchCTEs = conversationScopeCTEs + ", " + searchx.LiteralFoldPatternCTEs("$6") + " "
 var conversationListSQL = buildConversationListSQL(false)
 var conversationSearchSQL = buildConversationListSQL(true)
 
+const conversationRoomJoins = `
+ JOIN conversation_members cm ON cm.conversation_id=c.id
+ LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+ LEFT JOIN conversation_archives archive ON archive.conversation_id=c.id AND archive.user_id=$1`
+const conversationMemberFilters = `cm.user_id=$1
+ AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$1)
+ AND (cm.locked_at IS NULL OR $9::boolean)
+ AND ($10::integer=-1 OR (archive.user_id IS NOT NULL)=($10::integer=1))
+ AND ($5::bigint=0 OR c.id=$5)
+ AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
+ AND ($8::text='' OR (CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END)=$8)`
+
+// Page IDs and shared message statistics precede display joins.
+// A visible message has a non-null created_at, so last_at also proves history visibility.
+const conversationListCTEs = conversationScopeCTEs + `, eligible_rooms AS MATERIALIZED (
+ SELECT c.id,c.type,c.created_at,c.saved_owner_id,cm.pinned_at,cm.last_read_message_id,cm.cleared_through_message_id,cm.history_hidden,cm.manual_unread
+ FROM conversations c` + conversationRoomJoins + ` WHERE ` + conversationMemberFilters + `
+), room_stats AS MATERIALIZED (
+ SELECT m.conversation_id,MAX(m.created_at) AS last_at,
+ COUNT(*) FILTER (WHERE m.id>CASE WHEN e.type='group' THEN COALESCE(gcr.last_read_message_id,e.last_read_message_id) ELSE e.last_read_message_id END
+   AND m.user_id<>$1 AND m.user_id NOT IN (SELECT id FROM viewer_blocks)) AS unread_count
+ FROM eligible_rooms e JOIN active_chat_messages m ON m.conversation_id=e.id AND m.id>e.cleared_through_message_id
+ LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=e.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(m.channel_id,0)
+ WHERE (COALESCE(m.channel_id,0)=0 OR (m.conversation_id,m.channel_id) IN (SELECT conversation_id,id FROM visible_channels))
+ AND (e.type='direct' OR m.user_id NOT IN (SELECT id FROM viewer_blocks))
+ GROUP BY m.conversation_id
+), selected_rooms AS MATERIALIZED (
+ SELECT e.id FROM eligible_rooms e LEFT JOIN room_stats stats ON stats.conversation_id=e.id
+ WHERE (NOT e.history_hidden OR stats.last_at IS NOT NULL)
+ AND ($7::boolean=FALSE OR (e.saved_owner_id IS NULL AND (e.manual_unread OR COALESCE(stats.unread_count,0)>0)))
+ AND $6::text=''
+ ORDER BY (e.pinned_at IS NOT NULL) DESC,e.pinned_at DESC,COALESCE(stats.last_at,e.created_at) DESC,e.id DESC LIMIT $2 OFFSET $3
+) `
+
 func buildConversationListSQL(searching bool) string {
-	// Search uses one snapshot of permitted channels and non-null block IDs.
-	// SQL helper arguments below are fixed column names/aliases, not user input.
-	queryPrefix := ""
+	// Only fixed SQL identifiers are passed to these helpers.
+	visible := func(alias string) string {
+		return "(COALESCE(" + alias + ".channel_id,0)=0 OR (" + alias + ".conversation_id," + alias + ".channel_id) IN (SELECT conversation_id,id FROM visible_channels))"
+	}
+	allowed := func(alias string) string { return alias + ".user_id NOT IN (SELECT id FROM viewer_blocks)" }
+	match := func(value string) string {
+		return "CASE WHEN (lower(" + value + ") COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
+	}
+	queryPrefix := conversationListCTEs
+	from := "FROM selected_rooms page JOIN conversations c ON c.id=page.id" + conversationRoomJoins + " LEFT JOIN room_stats stats ON stats.conversation_id=c.id "
+	filters := "WHERE cm.user_id=$1"
+	limit := ""
 	if searching {
 		queryPrefix = conversationSearchCTEs
-	}
-	match := func(value string) string {
-		if searching {
-			return "CASE WHEN (lower(" + value + ") COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
-		}
-		return "strpos(" + searchx.FoldSQL(value) + ", " + searchx.FoldSQL("$6") + ")>0"
-	}
-	visible := func(alias string) string {
-		if searching {
-			return "(COALESCE(" + alias + ".channel_id,0)=0 OR (" + alias + ".conversation_id," + alias + ".channel_id) IN (SELECT conversation_id,id FROM visible_channels))"
-		}
-		return "chat_channel_visible(" + alias + ".conversation_id," + alias + ".channel_id,$1)"
-	}
-	allowed := func(alias string) string {
-		if searching {
-			return alias + ".user_id NOT IN (SELECT id FROM viewer_blocks)"
-		}
-		return "NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=" + alias + ".user_id) OR (b.blocked_id=$1 AND b.blocker_id=" + alias + ".user_id))"
-	}
-	readJoin := func(alias string) string {
-		if searching {
-			return " LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(" + alias + ".channel_id,0)"
-		}
-		return ""
-	}
-	readCursor := func(alias string) string {
-		if searching {
-			return "gcr.last_read_message_id"
-		}
-		return "(SELECT gcr.last_read_message_id FROM group_channel_reads gcr WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(" + alias + ".channel_id,0))"
+		from = "FROM conversations c" + conversationRoomJoins + `
+ LEFT JOIN LATERAL (
+ SELECT MAX(m.created_at) AS last_at,
+ COUNT(*) FILTER (WHERE m.id>CASE WHEN c.type='group' THEN COALESCE(gcr.last_read_message_id,cm.last_read_message_id) ELSE cm.last_read_message_id END
+   AND m.user_id<>$1 AND m.user_id NOT IN (SELECT id FROM viewer_blocks)) AS unread_count
+ FROM active_chat_messages m LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(m.channel_id,0)
+ WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+ AND (COALESCE(m.channel_id,0)=0 OR (m.conversation_id,m.channel_id) IN (SELECT conversation_id,id FROM visible_channels))
+ AND (c.type='direct' OR m.user_id NOT IN (SELECT id FROM viewer_blocks))
+ ) stats ON TRUE `
+		filters = "WHERE " + conversationMemberFilters + `
+ AND (NOT cm.history_hidden OR EXISTS (
+ SELECT 1 FROM active_chat_messages visible_message
+ WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
+ AND ` + visible("visible_message") + ` AND (c.type='direct' OR ` + allowed("visible_message") + `)
+ ))
+ AND ($7::boolean=FALSE OR (c.saved_owner_id IS NULL AND (cm.manual_unread OR EXISTS (
+ SELECT 1 FROM active_chat_messages unread LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(unread.channel_id,0)
+ WHERE unread.conversation_id=c.id AND unread.id>CASE WHEN c.type='group' THEN COALESCE(gcr.last_read_message_id,cm.last_read_message_id) ELSE cm.last_read_message_id END
+ AND unread.id>cm.cleared_through_message_id AND unread.user_id<>$1
+ AND ` + visible("unread") + ` AND ` + allowed("unread") + `
+ ))))
+ AND ($6::text='' OR ` + match("COALESCE(c.name,'')") + `
+ OR EXISTS (SELECT 1 FROM conversation_members other JOIN users u ON u.id=other.user_id
+ LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$1 AND meta.contact_id=other.user_id
+ WHERE other.conversation_id=c.id AND other.user_id<>$1
+ AND (` + match("u.username") + ` OR ` + match("u.display_name") + ` OR ` + match("meta.nickname") + `))
+ OR EXISTS (SELECT 1 FROM active_chat_messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
+ AND msg.deleted_at IS NULL AND ` + visible("msg") + ` AND ` + match("msg.text") + `
+ AND (c.type='direct' OR ` + allowed("msg") + `)))`
+		limit = " LIMIT $2 OFFSET $3"
 	}
 	return queryPrefix + `
-		SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(peer.display_name,c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
+SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(peer.display_name,c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
 		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
 		           SELECT CASE ma.kind
@@ -113,10 +158,7 @@ func buildConversationListSQL(searching bool) string {
 		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
 		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
 		       COALESCE(latest.user_id,0),
-		       COALESCE((SELECT COUNT(*) FROM active_chat_messages m` + readJoin("m") + ` WHERE m.conversation_id=c.id
-             AND ` + visible("m") + `
-             AND m.id>CASE WHEN c.type='group' THEN COALESCE(` + readCursor("m") + `,cm.last_read_message_id) ELSE cm.last_read_message_id END
-             AND m.id>cm.cleared_through_message_id AND m.user_id<>$1 AND ` + allowed("m") + `),0), COALESCE(c.group_avatar_ref,''),
+		       COALESCE(stats.unread_count,0), COALESCE(c.group_avatar_ref,''),
              CASE WHEN c.type='group' THEN ARRAY(
                SELECT u.username
                FROM conversation_members avatar_member
@@ -131,11 +173,8 @@ func buildConversationListSQL(searching bool) string {
              peer.user_id,COALESCE(peer.username,''),COALESCE(peer.show_online_status,FALSE),
              COALESCE(peer.blocked_by_me,FALSE),COALESCE(peer.blocked_by_other,FALSE)
 
-		FROM conversations c
-		JOIN conversation_members cm ON cm.conversation_id=c.id
-		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
-        LEFT JOIN conversation_archives archive ON archive.conversation_id=c.id AND archive.user_id=$1
-        LEFT JOIN LATERAL (
+ ` + from + `
+ LEFT JOIN LATERAL (
           SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
           FROM active_chat_messages m
           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
@@ -159,42 +198,8 @@ func buildConversationListSQL(searching bool) string {
         ) peer ON TRUE
         LEFT JOIN users sender ON sender.id=latest.user_id
         LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
-        WHERE cm.user_id=$1
-          AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$1)
-          AND (cm.locked_at IS NULL OR $9::boolean)
-          AND ($10::integer=-1 OR (archive.user_id IS NOT NULL)=($10::integer=1))
-          AND ($5::bigint=0 OR c.id=$5)
-          AND (NOT cm.history_hidden OR EXISTS (
-            SELECT 1 FROM active_chat_messages visible_message
-            WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
-              AND ` + visible("visible_message") + `
-              AND (c.type='direct' OR ` + allowed("visible_message") + `)
-          ))
-          AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
-		  AND ($8::text='' OR (CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END)=$8)
-		  AND ($7::boolean=FALSE OR (c.saved_owner_id IS NULL AND (cm.manual_unread OR EXISTS (
-		    SELECT 1 FROM active_chat_messages unread` + readJoin("unread") + `
-		    WHERE unread.conversation_id=c.id
-              AND unread.id>CASE WHEN c.type='group' THEN COALESCE(` + readCursor("unread") + `,cm.last_read_message_id) ELSE cm.last_read_message_id END
-              AND unread.id>cm.cleared_through_message_id AND unread.user_id<>$1
-              AND ` + visible("unread") + `
-		      AND ` + allowed("unread") + `
-		  ))))
-		  AND ($6::text='' OR ` + match("COALESCE(c.name,'')") + `
-		    OR EXISTS (SELECT 1 FROM conversation_members other
-		       JOIN users u ON u.id=other.user_id
-		       LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$1 AND meta.contact_id=other.user_id
-		       WHERE other.conversation_id=c.id AND other.user_id<>$1
-		         AND (` + match("u.username") + ` OR ` + match("u.display_name") + ` OR ` + match("meta.nickname") + `))
-		    OR EXISTS (SELECT 1 FROM active_chat_messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
-		       AND msg.deleted_at IS NULL
-               AND ` + visible("msg") + `
-               AND ` + match("msg.text") + `
-		       AND (c.type='direct' OR ` + allowed("msg") + `)))
-		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM active_chat_messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-                 ` + visible("m") + ` AND
-		         (c.type='direct' OR ` + allowed("m") + `)), c.created_at) DESC, c.id DESC
-		LIMIT $2 OFFSET $3`
+        ` + filters + `
+ ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE(stats.last_at,c.created_at) DESC,c.id DESC` + limit
 }
 
 func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {

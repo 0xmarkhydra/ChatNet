@@ -288,3 +288,114 @@ func TestConversationLiteralSearchPrivacyIntegration(t *testing.T) {
 	exec("UPDATE conversation_members SET history_hidden=true,cleared_through_message_id=(SELECT max(id) FROM messages WHERE conversation_id=$1) WHERE conversation_id=$1 AND user_id=$2", direct, f.viewer)
 	check(strings.Repeat("a", 120), 0)
 }
+
+func TestConversationStatsOrderAndUnreadIntegration(t *testing.T) {
+	f := newReceiptHistoryFixture(t, 8, 12, true)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := f.db.Exec(f.ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if e := rdb.Ping(f.ctx).Err(); e != nil {
+		t.Fatal(e)
+	}
+	srv := &server{db: f.db, redis: rdb}
+	h := authx.Middleware("receipt-fixture", http.HandlerFunc(srv.listConversations))
+	ids := f.messages
+	exec("UPDATE conversations SET name='stats fixture group',created_at='2026-01-01T00:00:00Z' WHERE id=$1", f.room)
+	exec("UPDATE messages SET user_id=$2,text='stats fixture latest',created_at='2026-01-02T00:00:00Z' WHERE conversation_id=$1", f.room, f.ids[0])
+	exec("UPDATE conversation_members SET last_read_message_id=$3,cleared_through_message_id=$4 WHERE conversation_id=$1 AND user_id=$2", f.room, f.viewer, ids[11], ids[1])
+	exec("INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id) VALUES($1,$2,$3,$4)", f.room, f.viewer, f.channel, ids[4])
+	exec("UPDATE messages SET created_at='2026-01-04T00:00:00Z',deleted_at=now() WHERE id=$1", ids[5])
+	exec("UPDATE messages SET created_at='2026-01-06T00:00:00Z',expires_at=now()-interval '1 day' WHERE id=$1", ids[6])
+	exec("UPDATE messages SET user_id=$2 WHERE id=$1", ids[7], f.viewer)
+	exec("UPDATE messages SET created_at='2026-01-05T00:00:00Z',user_id=$2 WHERE id=$1", ids[8], f.ids[2])
+	exec("UPDATE messages SET created_at='2026-01-05T00:00:00Z',user_id=$2 WHERE id=$1", ids[9], f.ids[3])
+	var hiddenChannel int64
+	if e := f.db.QueryRow(f.ctx, `INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'hidden stats channel',$2,true) RETURNING id`, f.room, f.ids[0]).Scan(&hiddenChannel); e != nil {
+		t.Fatal(e)
+	}
+	exec(`INSERT INTO messages(conversation_id,channel_id,user_id,text,created_at) VALUES($1,$2,$3,'hidden latest','2026-01-07T00:00:00Z')`, f.room, hiddenChannel, f.ids[0])
+	create := func(typ, name string, peer int64) int64 {
+		t.Helper()
+		var id int64
+		if e := f.db.QueryRow(f.ctx, `INSERT INTO conversations(type,name,created_by,created_at) VALUES($1,$2,$3,'2026-01-01T00:00:00Z') RETURNING id`, typ, name, f.viewer).Scan(&id); e != nil {
+			t.Fatal(e)
+		}
+		t.Cleanup(func() {
+			if _, e := f.db.Exec(f.ctx, "DELETE FROM conversations WHERE id=$1", id); e != nil {
+				t.Error(e)
+			}
+		})
+		exec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)", id, f.viewer, peer)
+		return id
+	}
+	other := create("group", "stats fixture comparator", f.ids[0])
+	exec(`INSERT INTO messages(conversation_id,user_id,text,created_at) VALUES($1,$2,'stats fixture comparator','2026-01-03T00:00:00Z')`, other, f.ids[0])
+	blockedDirect := create("direct", "stats fixture direct", f.ids[2])
+	exec(`INSERT INTO messages(conversation_id,user_id,text,created_at) VALUES($1,$2,'stats fixture blocked direct','2026-01-05T00:00:00Z')`, blockedDirect, f.ids[2])
+	exec(`INSERT INTO messages(conversation_id,user_id,text,created_at) VALUES($1,$2,'stats fixture own direct','2026-01-02T00:00:00Z')`, blockedDirect, f.viewer)
+	list := func(query string) []conversation {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/conversations?limit=30"+query, nil)
+		r.Header.Set("Authorization", "Bearer "+f.token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("status=%d %s", w.Code, w.Body.String())
+		}
+		var got []conversation
+		if e := json.Unmarshal(w.Body.Bytes(), &got); e != nil {
+			t.Fatal(e)
+		}
+		return got
+	}
+	check := func(query string, wants ...int64) []conversation {
+		t.Helper()
+		got := list(query)
+		if len(got) != len(wants) {
+			t.Fatalf("got %d want %d %s", len(got), len(wants), query)
+		}
+		for i, id := range wants {
+			if got[i].ID != id {
+				t.Fatalf("position %d id %d want %d", i, got[i].ID, id)
+			}
+		}
+		return got
+	}
+	for _, q := range []string{"", "&q=stats%20fixture"} {
+		got := check(q, blockedDirect, f.room, other)
+		if got[0].UnreadCount != 0 || got[1].UnreadCount != 3 || got[2].UnreadCount != 1 {
+			t.Fatalf("unread counts %d/%d/%d", got[0].UnreadCount, got[1].UnreadCount, got[2].UnreadCount)
+		}
+		// Last-message projection is by ID, not by maximum timestamp used in ordering.
+		if got[1].LastMessage != "stats fixture latest" || got[1].LastMessageAt == nil || !got[1].LastMessageAt.Equal(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)) {
+			t.Fatal("latest view", got[1])
+		}
+		check(q+"&unread=true", f.room, other)
+	}
+	exec("UPDATE conversation_members SET pinned_at=now() WHERE conversation_id=$1 AND user_id=$2", other, f.viewer)
+	check("", other, blockedDirect, f.room)
+	exec("UPDATE conversation_members SET manual_unread=true WHERE conversation_id=$1 AND user_id=$2", blockedDirect, f.viewer)
+	check("&unread=true", other, blockedDirect, f.room)
+	var category int64
+	if e := f.db.QueryRow(f.ctx, "INSERT INTO conversation_categories(user_id,name,color) VALUES($1,'stats category','indigo') RETURNING id", f.viewer).Scan(&category); e != nil {
+		t.Fatal(e)
+	}
+	exec("INSERT INTO conversation_category_assignments(user_id,conversation_id,category_id) VALUES($1,$2,$3)", f.viewer, f.room, category)
+	check(fmt.Sprintf("&category=%d", category), f.room)
+	exec("INSERT INTO conversation_archives(conversation_id,user_id) VALUES($1,$2)", other, f.viewer)
+	check("", blockedDirect, f.room)
+	check("&archived=true", other)
+	exec("UPDATE conversation_members SET locked_at=now() WHERE conversation_id=$1 AND user_id=$2", blockedDirect, f.viewer)
+	check("", f.room)
+	exec("UPDATE group_channel_reads SET last_read_message_id=$4 WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$3", f.room, f.viewer, f.channel, ids[11])
+	check("&unread=true")
+	check(fmt.Sprintf("&id=%d", f.room), f.room)
+	exec("UPDATE conversation_members SET history_hidden=true,cleared_through_message_id=(SELECT max(id) FROM messages WHERE conversation_id=$1) WHERE conversation_id=$1 AND user_id=$2", f.room, f.viewer)
+	check("")
+}
