@@ -116,6 +116,27 @@ func TestFeedPageReactionsIntegration(t *testing.T) {
 	if got := request(prefix + "_missing"); len(got) != 0 || tracer.reactionQueries.Load() != 0 {
 		t.Fatalf("empty page length=%d, reaction queries=%d", len(got), tracer.reactionQueries.Load())
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO posts(user_id,content,visibility) SELECT $1,'page budget fixture','public' FROM generate_series(1,97)`, users[0]); err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []int{1, 20, 100} {
+		for _, mode := range []string{"", "&comments=preview"} {
+			t.Run(fmt.Sprintf("limit=%d/mode=%s", limit, mode), func(t *testing.T) {
+				tracer.queries.Store(0)
+				r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/posts?author=%s_0&limit=%d%s", prefix, limit, mode), nil)
+				r.Header.Set("Authorization", "Bearer "+token)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				var got []post
+				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != limit {
+					t.Fatalf("feed status=%d length=%d want=%d", w.Code, len(got), limit)
+				}
+				if q := tracer.queries.Load(); q > 7 {
+					t.Fatalf("feed query budget exceeded: %d", q)
+				}
+			})
+		}
+	}
 }
 
 func BenchmarkFeedPageReactions(b *testing.B) {
@@ -188,14 +209,22 @@ func BenchmarkFeedPageReactions(b *testing.B) {
 			}
 			tracer.queries.Store(0)
 			tracer.reactionQueries.Store(0)
+			latencies := make([]int64, b.N)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
+				started := time.Now()
 				if w := request(); w.Code != 200 {
 					b.Fatalf("status=%d", w.Code)
 				}
+				latencies[i] = time.Since(started).Nanoseconds()
 			}
 			b.StopTimer()
+			slices.Sort(latencies)
+			for _, percentile := range []int{50, 95, 99} {
+				index := (percentile*b.N+99)/100 - 1
+				b.ReportMetric(float64(latencies[index]), fmt.Sprintf("p%d-ns", percentile))
+			}
 			b.ReportMetric(float64(tracer.queries.Load())/float64(b.N), "queries/op")
 			b.ReportMetric(float64(tracer.reactionQueries.Load())/float64(b.N), "reaction-queries/op")
 		})

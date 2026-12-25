@@ -11,8 +11,10 @@ import (
 	"chatnet/internal/mediax"
 )
 
-const visibleCommentSQL = `c.post_id=$1 AND c.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+const visibleCommentViewerSQL = `c.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`
+
+const visibleCommentSQL = `c.post_id=$1 AND ` + visibleCommentViewerSQL
 
 type commentPage struct {
 	Items      []comment `json:"items"`

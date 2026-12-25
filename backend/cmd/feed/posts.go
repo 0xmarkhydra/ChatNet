@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
 	"chatnet/internal/searchx"
-	"github.com/jackc/pgx/v5"
 )
 
 type post struct {
@@ -238,12 +236,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
-	type feedRow struct {
-		post
-		originalID int64
-		priority   int
-	}
-	var entries []feedRow
+	var entries []feedPageRow
 	for rows.Next() {
 		var p post
 		var originalID int64
@@ -252,7 +245,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}
-		entries = append(entries, feedRow{post: p, originalID: originalID, priority: priority})
+		entries = append(entries, feedPageRow{post: p, originalID: originalID, priority: priority})
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
@@ -265,38 +258,34 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		nextCursor = (rankedFeedCursor{at: rankCursor.at, priority: last.priority, id: last.ID}).encode()
 		entries = entries[:limit]
 	}
-	pagePosts := make([]*post, len(entries))
+	if err := s.attachPageReposts(r.Context(), entries, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
+		return
+	}
+	pagePosts := make([]*post, 0, len(entries))
 	for i := range entries {
-		pagePosts[i] = &entries[i].post
+		if entries[i].originalID != 0 && entries[i].OriginalPost == nil {
+			continue
+		}
+		pagePosts = append(pagePosts, &entries[i].post)
 	}
 	if err := s.attachPagePostReactions(r.Context(), pagePosts, claims.UserID); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
 		return
 	}
-	posts := make([]post, 0, len(entries))
-	for _, entry := range entries {
-		p, originalID := entry.post, entry.originalID
-		if r.URL.Query().Get("comments") == "preview" {
-			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
-				httpx.Error(w, 500, "cannot load comment preview")
-				return
-			}
-		} else {
-			p.Comments = s.comments(r, p.ID, claims.UserID)
-		}
-		p.Attachments = s.postAttachments(r.Context(), p.ID)
-		if err := s.attachRepost(r.Context(), &p, originalID, claims.UserID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
-			httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
-			return
-		}
-		if err := s.attachThreadParts(r.Context(), &p); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
-			return
-		}
-		posts = append(posts, p)
+	page := indexFeedPage(pagePosts)
+	if err := s.attachPageComments(r.Context(), page, claims.UserID, r.URL.Query().Get("comments") == "preview"); err != nil {
+		httpx.Error(w, 500, "cannot load comment preview")
+		return
+	}
+	s.attachPageAttachments(r.Context(), pagePosts, page.ids)
+	if err := s.attachPageThreadParts(r.Context(), page); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
+		return
+	}
+	posts := make([]post, 0, len(pagePosts))
+	for _, p := range pagePosts {
+		posts = append(posts, *p)
 	}
 	if ranked {
 		httpx.JSON(w, http.StatusOK, rankedFeedPage{Posts: rankFeedPage(posts, rankCursor.at), NextCursor: nextCursor})
