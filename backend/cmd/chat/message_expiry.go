@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"time"
 
@@ -33,22 +34,63 @@ func lockExpiryMedia(ctx context.Context, tx pgx.Tx, ref string) error {
 
 var errExpiredMedia = errors.New("expired attachment cannot be reused")
 
+func checkExpiryMediaRef(ctx context.Context, tx pgx.Tx, ref string) error {
+	if err := lockExpiryMedia(ctx, tx, ref); err != nil {
+		return err
+	}
+	var unavailable bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM expired_message_media WHERE storage_ref=$1 AND state IN ('pending','deleted'))", ref).Scan(&unavailable); err != nil {
+		return err
+	}
+	if unavailable {
+		return errExpiredMedia
+	}
+	return nil
+}
+
 func checkExpiryMedia(ctx context.Context, tx pgx.Tx, attachments []mediax.Attachment) error {
+	if len(attachments) == 0 {
+		return nil
+	}
+	if len(attachments) == 1 {
+		return checkExpiryMediaRef(ctx, tx, attachments[0].StorageRef)
+	}
 	refs := make([]string, 0, len(attachments))
 	for _, a := range attachments {
 		refs = append(refs, a.StorageRef)
 	}
 	sort.Strings(refs)
+	refs = slices.Compact(refs)
+	if len(refs) >= 3 {
+		// Try locks in the same order as the scalar path, stopping at the first
+		// contention. The recursive step cannot run until its predecessor succeeds.
+		var locked bool
+		if err := tx.QueryRow(ctx, `WITH RECURSIVE acquired(pos,locked) AS (
+            SELECT 1, pg_try_advisory_xact_lock(hashtextextended('chatnet:expiry-media:' || ($1::text[])[1],0))
+            UNION ALL
+            SELECT pos+1,pg_try_advisory_xact_lock(hashtextextended('chatnet:expiry-media:' || ($1::text[])[pos+1],0))
+            FROM acquired WHERE locked AND pos<cardinality($1::text[])
+        ) SELECT bool_and(locked) FROM acquired`, refs).Scan(&locked); err != nil {
+			return err
+		}
+		if locked {
+			// Use a separate statement so READ COMMITTED sees writes committed
+			// before acquisition of the advisory locks.
+			var unavailable bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM expired_message_media
+                WHERE storage_ref=ANY($1::text[]) AND state IN ('pending','deleted'))`, refs).Scan(&unavailable); err != nil {
+				return err
+			}
+			if unavailable {
+				return errExpiredMedia
+			}
+			return nil
+		}
+		// Contention keeps the old early-rejection order; no later lock was acquired.
+	}
 	for _, ref := range refs {
-		if err := lockExpiryMedia(ctx, tx, ref); err != nil {
+		if err := checkExpiryMediaRef(ctx, tx, ref); err != nil {
 			return err
-		}
-		var unavailable bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM expired_message_media WHERE storage_ref=$1 AND state IN ('pending','deleted'))", ref).Scan(&unavailable); err != nil {
-			return err
-		}
-		if unavailable {
-			return errExpiredMedia
 		}
 	}
 	return nil
