@@ -154,9 +154,10 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+	// One Redis call counts the hourly group limit, the other publishes the events.
 	raw, q, trips := call(s.createGroup, 0, groupBody(names[1:51]), 201)
 	var created conversation
-	if err := json.Unmarshal(raw, &created); err != nil || created.MemberCount != 51 || q > 6 || trips != 1 {
+	if err := json.Unmarshal(raw, &created); err != nil || created.MemberCount != 51 || q > 6 || trips != 2 {
 		t.Fatalf("create count=%d SQL=%d Redis=%d err=%v", created.MemberCount, q, trips, err)
 	}
 	checkEvents(created.ID, "conversation.created")
