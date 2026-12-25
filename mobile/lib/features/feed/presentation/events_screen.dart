@@ -96,7 +96,19 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
         await widget.api.request('POST', '/api/feed/events/$id/rsvp', {
           'status': status,
         });
-      } catch (_) {
+      } catch (error) {
+        if (!mounted) return;
+        final started =
+            error is ApiError &&
+            error.status == 409 &&
+            error.message == 'event already started';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(context, started ? 'events.rsvpStarted' : 'events.rsvpFailed'),
+            ),
+          ),
+        );
         await _load();
       }
     }

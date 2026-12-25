@@ -1,5 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { lazy } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Suspense } from "react";
 import { ErrorBoundary } from "../../../shared/ui/ErrorBoundary";
 import { AsyncSectionFallback } from "../../../shared/ui/AsyncSectionFallback";
@@ -21,12 +22,14 @@ export default function MarketSection({
   session,
 }: MarketSectionProps) {
   const trUi = useUiTranslation()
+  const [params] = useSearchParams()
 
   return (
       <ErrorBoundary resetKey={session.sessionId} fallback={(retry) => <AsyncSectionFallback title={trUi("discover.market")} onRetry={retry} onReload={() => window.location.reload()} />}>
       <Suspense fallback={<AsyncSectionFallback title={trUi("discover.market")} loading />}>
             <Marketplace
               searchQuery={searchQuery}
+              initialView={params.get("view") === "orders" ? "orders" : undefined}
               key={session.sessionId}
               userId={session.user.id}
               request={apiFetch}
