@@ -77,14 +77,14 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
  const canWrite=!!passport.data?.isOwner && !passport.busy && !passport.error
  const refresh=()=>{passport.retry();reload()}
  if (editor && (editor==='create'||selected)) return <section className="grid min-w-0 gap-4">
-  <header className="flex min-w-0 items-center gap-3"><Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>setEditor(null)}><ArrowLeft size={22}/></Button><h2 className="m-0 text-ui-display! font-bold">{t(editor==='create'?'profile.previewCreateTrip':'common.edit')}</h2></header>
+  <header className="flex min-w-0 items-center gap-3"><Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>setEditor(null)}><ArrowLeft size={22}/></Button><h2 className="m-0 text-ui-display font-bold">{t(editor==='create'?'profile.previewCreateTrip':'common.edit')}</h2></header>
   <ProfileTravelManager inline coverFor={coverFor} createOnOpen={editor==='create'} editTrip={editor==='edit'?selected:undefined} coverSrc={selected?coverFor?.(selected.destination,selected.startDate,selected.endDate):undefined} sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:refresh}} onFormClose={()=>setEditor(null)}/>
  </section>
  if (selected) return <section className="@container grid min-w-0 gap-4">
   <header className="flex flex-wrap items-center justify-between gap-3">
     <div className="flex min-w-0 items-center gap-3">
       <Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>{setSelection(null);reload()}}><ArrowLeft size={22}/></Button>
-      <h2 className="m-0 min-w-0 wrap-anywhere text-ui-display! font-bold">{selected.title}</h2>
+      <h2 className="m-0 min-w-0 wrap-anywhere text-ui-display font-bold">{selected.title}</h2>
     </div>
     <Button variant="outline" disabled={!canWrite} onClick={()=>setEditor('edit')}><Pencil size={16}/>{t('common.edit')}</Button>
   </header>
@@ -114,7 +114,7 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
  </section>
  return <section className="@container grid min-w-0 gap-4">
   <header className="flex flex-wrap items-center justify-between gap-3">
-   <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelTrips')}</h2>
+   <h2 className="m-0 text-ui-display font-bold">{t('profile.travelTrips')}</h2>
    <Button size="lg" disabled={!canWrite} onClick={()=>setEditor('create')}><Plus/>{t('profile.previewCreateTrip')}</Button>
   </header>
   {featured&&<JourneyTripTicket key={featured.id} trip={featured} request={request} today={today} cover={coverOf(featured)} open={day=>setSelection({id:featured.id,day})}/>}
