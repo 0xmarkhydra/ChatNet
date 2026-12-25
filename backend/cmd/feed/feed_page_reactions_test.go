@@ -131,7 +131,7 @@ func TestFeedPageReactionsIntegration(t *testing.T) {
 				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != limit {
 					t.Fatalf("feed status=%d length=%d want=%d", w.Code, len(got), limit)
 				}
-				if q := tracer.queries.Load(); q > 7 {
+				if q := tracer.queries.Load(); q > 6 {
 					t.Fatalf("feed query budget exceeded: %d", q)
 				}
 			})

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -185,6 +187,50 @@ func TestFeedPageEnrichmentParityIntegration(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+	var authorName, viewerName string
+	if err := db.QueryRow(ctx, `SELECT username FROM users WHERE id=$1`, author).Scan(&authorName); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT username FROM users WHERE id=$1`, viewer).Scan(&viewerName); err != nil {
+		t.Fatal(err)
+	}
+	token, err := authx.Sign("fixture-only", viewer, viewerName, viewerName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := authx.Middleware("fixture-only", http.HandlerFunc(s.list))
+	for _, tc := range []struct {
+		path     string
+		id, mine int64
+		count    int
+	}{
+		{"/api/posts?author=" + authorName, root, quick, 2},
+		{"/api/posts?scope=mine", ownPrivate, 0, 0},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var got []post
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatalf("unexpected feed status=%d", w.Code)
+		}
+		found := false
+		for _, p := range got {
+			if p.ID == hiddenQuote {
+				t.Fatal("blocked original was exposed")
+			}
+			if p.ID == tc.id {
+				found = true
+				if p.RepostCount != tc.count || p.MyRepostID != tc.mine {
+					t.Fatalf("repost SQL counts: got %d/%d, want %d/%d", p.RepostCount, p.MyRepostID, tc.count, tc.mine)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("expected root missing from feed")
 		}
 	}
 }
