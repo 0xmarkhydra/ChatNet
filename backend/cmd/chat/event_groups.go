@@ -28,15 +28,16 @@ func (s *server) joinEventGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	var creatorID int64
 	var groupID *int64
 	var eventStatus, rsvp string
-	err = tx.QueryRow(ctx, `SELECT e.conversation_id,e.status,
+	err = tx.QueryRow(ctx, `SELECT e.creator_id,e.conversation_id,e.status,
  COALESCE((SELECT status FROM social_event_rsvps WHERE event_id=e.id AND user_id=$1),'')
  FROM social_events e WHERE e.id=$2 AND (e.visibility='public' OR e.creator_id=$1
  OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id AND cm.user_id=$1)
  OR EXISTS(SELECT 1 FROM event_invitees i WHERE i.event_id=e.id AND i.user_id=$1))
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=e.creator_id) OR (b.blocked_id=$1 AND b.blocker_id=e.creator_id))
- FOR SHARE OF e`, claims.UserID, eventID).Scan(&groupID, &eventStatus, &rsvp)
+ FOR SHARE OF e`, claims.UserID, eventID).Scan(&creatorID, &groupID, &eventStatus, &rsvp)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "event not found")
 		return
@@ -74,6 +75,19 @@ func (s *server) joinEventGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if member {
 		httpx.JSON(w, 200, map[string]any{"conversationId": *groupID, "status": "member"})
+		return
+	}
+	// Older events could be linked by any member, and a creator can lose the role
+	// later. Only a current manager of the group may open it to event attendees.
+	var managed int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 AND role IN ('owner','admin') FOR SHARE`,
+		*groupID, creatorID).Scan(&managed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 409, "event group unavailable")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "cannot join group")
 		return
 	}
 	// Someone an admin removed comes back only through an admin.

@@ -140,6 +140,37 @@ func TestEventGroupJoinIntegration(t *testing.T) {
  +(SELECT count(*) FROM group_join_requests WHERE conversation_id=$1 AND user_id=$2 AND status='pending')`, group, ids[3]).Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
+	// A creator who does not manage the group cannot open it to outsiders.
+	exec("UPDATE group_settings SET require_approval=FALSE WHERE conversation_id=$1", group)
+	exec("DELETE FROM group_join_requests WHERE conversation_id=$1", group)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[1])
+	var old int64
+	if err = db.QueryRow(ctx, "INSERT INTO social_events(creator_id,title,starts_at,conversation_id) VALUES($1,'Linked by a member',NOW()+INTERVAL '1 day',$2) RETURNING id", ids[1], group).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going'),($1,$3,'going')", old, ids[2], ids[3])
+	oldPath := fmt.Sprintf("/api/group-invites/event/%d/join", old)
+	refused := func(state string) {
+		t.Helper()
+		for _, approval := range []bool{false, true} {
+			exec("UPDATE group_settings SET require_approval=$2 WHERE conversation_id=$1", group, approval)
+			req(3, "POST", oldPath, "", 409)
+		}
+		exec("UPDATE group_settings SET require_approval=FALSE WHERE conversation_id=$1", group)
+		if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM conversation_members WHERE conversation_id=$1 AND user_id=$2)
+ +(SELECT count(*) FROM group_join_requests WHERE conversation_id=$1 AND user_id=$2)`, group, ids[3]).Scan(&n); err != nil || n != 0 {
+			t.Fatal(state, n, err)
+		}
+		req(2, "POST", oldPath, "", 200) // Already a member.
+	}
+	refused("linked by a plain member")
+	exec("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	exec("UPDATE conversation_members SET role='member' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	refused("creator demoted")
+	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	refused("creator left")
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'admin')", group, ids[1])
+	req(3, "POST", oldPath, "", 200)
 	// Without its group the event has nothing to join.
 	exec("DELETE FROM conversations WHERE id=$1", group)
 	req(3, "POST", path, "", 409)
