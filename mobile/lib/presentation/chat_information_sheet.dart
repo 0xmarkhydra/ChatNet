@@ -9,7 +9,6 @@ import '../core/widgets/sky_scene.dart';
 import '../core/widgets/sovo_card.dart';
 import '../localization.dart';
 import '../media_viewer.dart';
-import '../theme.dart';
 import '../widgets.dart';
 import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
@@ -900,7 +899,7 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                                 LucideIcons.imageOff,
                                 color: dark
                                     ? scheme.onSurfaceVariant
-                                    : socoMuted,
+                                    : context.sovo.text2,
                               ),
                             )
                           else
@@ -909,7 +908,7 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                                 LucideIcons.film,
                                 color: dark
                                     ? scheme.onSurfaceVariant
-                                    : socoMuted,
+                                    : context.sovo.text2,
                                 size: 24,
                               ),
                             ),
@@ -1006,9 +1005,7 @@ class ChatSheetHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Theme.of(context).colorScheme.onSurface
-                  : socoNavy,
+              color: context.sovo.text,
             ),
           ),
         ),

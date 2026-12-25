@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
 import '../core/widgets/mobile_page_header.dart';
 import '../localization.dart';
-import '../theme.dart';
+import '../core/theme/sovo_colors.dart';
 import '../widgets.dart';
 import '../core/widgets/app_icon.dart';
 
@@ -28,15 +27,11 @@ class MobileSearchAction extends StatelessWidget {
     tooltip: tr(context, back ? 'common.close' : 'common.search'),
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      foregroundColor:
-          color ??
-          (Theme.of(context).brightness == Brightness.dark
-              ? SocoDarkColors.accentText
-              : socoBlue),
+      foregroundColor: color ?? context.sovo.accent,
       backgroundColor: Colors.transparent,
       hoverColor: Theme.of(context).brightness == Brightness.dark
-          ? SocoDarkColors.surfaceSoft
-          : socoSoftBlue,
+          ? context.sovo.surface2
+          : context.sovo.primarySoft,
       minimumSize: const Size.square(42),
       maximumSize: const Size.square(42),
       padding: EdgeInsets.zero,

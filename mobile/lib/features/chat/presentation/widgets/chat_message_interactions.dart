@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_motion_preference.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/theme/sovo_colors.dart';
@@ -186,7 +185,7 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
     final reduced =
         MediaQuery.disableAnimationsOf(context) ||
         (SocoMotionScope.maybeOf(context)?.value ?? false);
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final accent = dark ? context.sovo.accent : colors.primary;
     final label = widget.names.length == 1
         ? tr(
             context,

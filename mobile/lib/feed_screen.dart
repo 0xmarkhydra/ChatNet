@@ -38,7 +38,6 @@ import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
 import 'feed_visitor_profile.dart';
-import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
@@ -259,7 +258,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: _filter == key ? socoBlue : Colors.transparent,
+                color: _filter == key
+                    ? context.sovo.accent
+                    : Colors.transparent,
                 width: _filter == key ? 2 : 0,
               ),
             ),

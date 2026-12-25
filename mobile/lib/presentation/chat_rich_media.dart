@@ -10,7 +10,7 @@ import '../core/widgets/app_icon.dart';
 import '../features/chat/models/contact_card_link.dart';
 import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
-import '../theme.dart';
+import '../core/theme/sovo_colors.dart';
 import '../core/theme/soco_tokens.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
@@ -429,12 +429,16 @@ class _GiphyPickerState extends State<_GiphyPicker> {
               Expanded(
                 child: Center(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        AppIcon(LucideIcons.film, size: 56, color: socoMuted),
-                        SizedBox(height: 12),
+                        AppIcon(
+                          LucideIcons.film,
+                          size: 56,
+                          color: context.sovo.text2,
+                        ),
+                        const SizedBox(height: 12),
                         Text(
                           tr(context, 'chat.giphyMissing'),
                           textAlign: TextAlign.center,
@@ -497,13 +501,13 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                 ),
               ),
             ],
-            const Padding(
-              padding: EdgeInsets.all(8),
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Text(
                 'Powered by GIPHY',
                 style: TextStyle(
                   fontSize: SocoTokens.caption,
-                  color: socoMuted,
+                  color: context.sovo.text2,
                 ),
               ),
             ),
@@ -711,7 +715,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       statusIcon: AppIcon(
         recording ? LucideIcons.mic : LucideIcons.audioLines,
         size: 48,
-        color: recording ? Colors.red : socoBlue,
+        color: recording ? Colors.red : context.sovo.accent,
       ),
       startIcon: const AppIcon(LucideIcons.mic),
       stopIcon: const AppIcon(LucideIcons.circleStop),

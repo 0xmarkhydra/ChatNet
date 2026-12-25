@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -201,7 +200,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final accent = dark ? context.sovo.accent : colors.primary;
     return Scaffold(
       key: const ValueKey('travel-expenses-screen'),
       backgroundColor: context.sovo.bg,
