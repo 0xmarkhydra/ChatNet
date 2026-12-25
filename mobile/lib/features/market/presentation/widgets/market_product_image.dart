@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/dark_mode.dart';
 import '../../../../core/widgets/app_icon.dart';
-import '../../../../theme.dart';
+import '../../../../core/theme/sovo_colors.dart';
 
 class MarketProductImage extends StatelessWidget {
   const MarketProductImage({
@@ -17,10 +17,12 @@ class MarketProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const placeholder = ColoredBox(
-      key: ValueKey('market-image-placeholder'),
-      color: socoSoftBlue,
-      child: Center(child: AppIcon(LucideIcons.shoppingBag, color: socoBlue)),
+    final placeholder = ColoredBox(
+      key: const ValueKey('market-image-placeholder'),
+      color: context.sovo.primarySoft,
+      child: Center(
+        child: AppIcon(LucideIcons.shoppingBag, color: context.sovo.accent),
+      ),
     );
     final raw = product['imageUrl'];
     if (raw is! String) return placeholder;

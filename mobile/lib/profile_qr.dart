@@ -16,7 +16,7 @@ import 'core/widgets/app_icon.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'localization.dart';
-import 'theme.dart';
+import 'core/theme/sovo_colors.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -149,7 +149,7 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
       kIsWeb ? 'qr.cameraAlternativeWeb' : 'qr.cameraAlternativeNative',
     );
     return ColoredBox(
-      color: socoNavy,
+      color: SovoHues.navy,
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
@@ -292,7 +292,7 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
             widget.displayName,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: socoNavy,
+              color: SovoHues.navy,
               fontSize: SocoTokens.page,
               fontWeight: FontWeight.w700,
             ),
@@ -301,7 +301,7 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
             '@${widget.username}',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: socoMuted,
+              color: SovoHues.inkMuted,
               fontSize: SocoTokens.label,
             ),
           ),
@@ -315,11 +315,11 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
               backgroundColor: Colors.white,
               eyeStyle: const QrEyeStyle(
                 eyeShape: QrEyeShape.square,
-                color: socoNavy,
+                color: SovoHues.navy,
               ),
               dataModuleStyle: const QrDataModuleStyle(
                 dataModuleShape: QrDataModuleShape.square,
-                color: socoNavy,
+                color: SovoHues.navy,
               ),
             ),
           ),

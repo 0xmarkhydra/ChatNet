@@ -2,10 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
 import '../core/widgets/app_icon.dart';
-import '../theme.dart';
+import '../core/theme/sovo_colors.dart';
 import '../core/theme/sovo_hues.dart';
 
 /// Shared mobile header menu: the same trigger and popover in every chat view.
@@ -35,12 +34,10 @@ class MobileHeaderMenu extends StatelessWidget {
     final accent = context.sovo.accent;
     final hover = context.sovo.surface2;
     final surface = context.sovo.surface;
-    final borderColor = dark ? SocoDarkColors.line : const Color(0xFFDCE5F4);
-    final titleColor = dark ? SocoDarkColors.muted : const Color(0xFF70819A);
-    final iconColor = dark
-        ? SocoDarkColors.accentText
-        : const Color(0xFF3971DC);
-    final itemTextColor = dark ? SocoDarkColors.ink : const Color(0xFF263B55);
+    final borderColor = dark ? context.sovo.line : const Color(0xFFDCE5F4);
+    final titleColor = dark ? context.sovo.text2 : const Color(0xFF70819A);
+    final iconColor = dark ? context.sovo.accent : const Color(0xFF3971DC);
+    final itemTextColor = dark ? context.sovo.text : const Color(0xFF263B55);
     return SizedBox.square(
       dimension: SocoTokens.touch,
       child: PopupMenuButton<String>(

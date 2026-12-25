@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../presentation/mobile_edge_back.dart';
-import '../../../../theme.dart';
+import '../../../../core/theme/sovo_colors.dart';
 
 /// Drag a message to the left to reply. Rightward drags are never claimed, so
 /// the conversation's swipe-back keeps them.
@@ -109,7 +109,10 @@ class _SwipeToReplyState extends State<SwipeToReply> {
                           ? Duration.zero
                           : SocoTokens.motionFast,
                       curve: Curves.easeOutBack,
-                      child: const AppIcon(LucideIcons.reply, color: socoBlue),
+                      child: AppIcon(
+                        LucideIcons.reply,
+                        color: context.sovo.accent,
+                      ),
                     ),
                   ),
                 ),

@@ -13,7 +13,6 @@ import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/presentation/widgets/post_snap_badge.dart';
 import 'features/feed/presentation/widgets/topic_links.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
@@ -1001,7 +1000,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: dark
-                              ? SocoDarkColors.accentSoft.withAlpha(0x40)
+                              ? context.sovo.primarySoft.withAlpha(0x40)
                               : SocoTokens.accentSoft,
                           borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(10),

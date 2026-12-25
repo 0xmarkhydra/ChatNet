@@ -11,7 +11,6 @@ import 'core/widgets/app_icon.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -210,8 +209,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         final theme = Theme.of(dialogContext);
         final dark = theme.brightness == Brightness.dark;
         final colors = theme.colorScheme;
-        final ink = dark ? colors.onSurface : socoNavy;
-        final muted = dark ? colors.onSurfaceVariant : socoMuted;
+        final ink = dialogContext.sovo.text;
+        final muted = dialogContext.sovo.text2;
         String t(String key) => tr(dialogContext, 'calls.detail.$key');
         Widget detail(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
@@ -427,7 +426,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: SocoTokens.caption,
-                        color: dark ? colors.onSurfaceVariant : socoMuted,
+                        color: muted,
                       ),
                     ),
                 ],
