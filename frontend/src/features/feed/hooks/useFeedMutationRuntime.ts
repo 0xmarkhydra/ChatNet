@@ -42,7 +42,7 @@ export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimeline
     profileLoadSequenceRef: profile.profileLoadSequence, profilePagingBusyRef: profile.profilePagingBusy,
     profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,
   });
-  const composer = usePostComposer({ ...ui, ...context, feedRevisionRef: feedRevision, setPosts, setProfilePosts, setProfileComposerOpen: profile.setProfileComposerOpen, syncFeedPost, tab });
+  const composer = usePostComposer({ ...ui, ...context, feedRevisionRef: feedRevision, setPosts, setProfilePosts, setProfileComposerOpen: profile.setProfileComposerOpen, syncFeedPost, tab, profileTimelineVisible });
   const caches = { patchRoutedPost: (id: number, update: (post: Post) => Post) => {
     patchRoutedPost(id, update);
     ui.setCommunityPosts(current => current.length ? current.map(post => post.id === id ? update(post) : post) : current);
