@@ -265,13 +265,17 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		nextCursor = (rankedFeedCursor{at: rankCursor.at, priority: last.priority, id: last.ID}).encode()
 		entries = entries[:limit]
 	}
+	pagePosts := make([]*post, len(entries))
+	for i := range entries {
+		pagePosts[i] = &entries[i].post
+	}
+	if err := s.attachPagePostReactions(r.Context(), pagePosts, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
+		return
+	}
 	posts := make([]post, 0, len(entries))
 	for _, entry := range entries {
 		p, originalID := entry.post, entry.originalID
-		if err := s.attachPostReactions(r.Context(), &p, claims.UserID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
-			return
-		}
 		if r.URL.Query().Get("comments") == "preview" {
 			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
 				httpx.Error(w, 500, "cannot load comment preview")
