@@ -262,11 +262,14 @@ func (s *server) leaveCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if member.ConversationType == "direct" && (call.Status == "ringing" || call.Status == "active") {
-		if err := s.finishCall(r.Context(), &call, "ended"); err != nil {
+		changed, err := s.finishCall(r.Context(), &call, "ended")
+		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot leave call")
 			return
 		}
-		s.afterCallFinished(r.Context(), call)
+		if changed {
+			s.afterCallFinished(r.Context(), call)
+		}
 		httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -298,22 +301,19 @@ func (s *server) endCall(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, call)
 		return
 	}
-	if err := s.finishCall(r.Context(), &call, "ended"); err != nil {
+	changed, err := s.finishCall(r.Context(), &call, "ended")
+	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot end call")
 		return
 	}
-	s.afterCallFinished(r.Context(), call)
+	if changed {
+		s.afterCallFinished(r.Context(), call)
+	}
 	httpx.JSON(w, http.StatusOK, call)
 }
 
-func (s *server) finishCall(ctx context.Context, call *callSession, status string) error {
-	if err := s.callLifecycle().finish(ctx, *call, status); err != nil {
-		return err
-	}
-	call.Status = status
-	now := time.Now()
-	call.EndedAt = &now
-	return nil
+func (s *server) finishCall(ctx context.Context, call *callSession, status string) (bool, error) {
+	return s.callLifecycle().finish(ctx, call, status)
 }
 
 func (s *server) afterCallFinished(ctx context.Context, call callSession) {
