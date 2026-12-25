@@ -81,7 +81,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        if (!compact) {
+        if (compact) {
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('explore-compact-people-card')),
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(const ValueKey('explore-compact-all')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+        } else {
           final people = find.byKey(const ValueKey('explore-shortcut-people'));
           await tester.ensureVisible(people);
           await tester.tap(people);
@@ -153,7 +164,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        if (!compact) {
+        if (compact) {
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('explore-compact-suggestions-error')),
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(const ValueKey('explore-compact-all')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+        } else {
           final people = find.byKey(const ValueKey('explore-shortcut-people'));
           await tester.ensureVisible(people);
           await tester.tap(people);
