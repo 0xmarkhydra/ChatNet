@@ -241,6 +241,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-search')), findsNothing);
     expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('SOCCO-186 compact suggestions failure offers Retry', (

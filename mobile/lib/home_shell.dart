@@ -663,7 +663,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       height: 76,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: _shellColor(Colors.white, SocoDarkColors.surface),
+        color: context.sovo.surface,
         border: Border(
           bottom: BorderSide(
             color: _shellColor(const Color(0xFFE9EDF5), SocoDarkColors.line),
@@ -1158,13 +1158,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     // The phone nav paints its surface into the display insets.
                     clipBehavior: framed ? Clip.antiAlias : Clip.none,
                     decoration: BoxDecoration(
-                      color: compact
-                          ? context.sovo.bg
-                          : _shellColor(Colors.white, SocoDarkColors.surface),
+                      color: compact ? context.sovo.bg : context.sovo.surface,
                       border: framed
-                          ? Border.all(
-                              color: _shellColor(socoLine, SocoDarkColors.line),
-                            )
+                          ? Border.all(color: context.sovo.line)
                           : null,
                       borderRadius: framed
                           ? BorderRadius.circular(22)
@@ -1298,14 +1294,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                       end: Alignment.bottomCenter,
                                       stops: const [0, 0.55],
                                       colors: [
-                                        _shellColor(
-                                          Colors.white,
-                                          SocoDarkColors.surface,
-                                        ).withValues(alpha: 0),
-                                        _shellColor(
-                                          Colors.white,
-                                          SocoDarkColors.surface,
+                                        context.sovo.surface.withValues(
+                                          alpha: 0,
                                         ),
+                                        context.sovo.surface,
                                       ],
                                     ),
                                   ),

@@ -32,9 +32,9 @@ class MobileHeaderMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = dark ? SocoDarkColors.accentText : socoBlue;
-    final hover = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
-    final surface = dark ? SocoDarkColors.surface : Colors.white;
+    final accent = context.sovo.accent;
+    final hover = context.sovo.surface2;
+    final surface = context.sovo.surface;
     final borderColor = dark ? SocoDarkColors.line : const Color(0xFFDCE5F4);
     final titleColor = dark ? SocoDarkColors.muted : const Color(0xFF70819A);
     final iconColor = dark

@@ -101,6 +101,16 @@ void main() {
         SocoDarkColors.surface,
       );
       final people = key('explore-compact-people-card');
+      await tester.scrollUntilVisible(
+        people,
+        200,
+        scrollable: find
+            .descendant(
+              of: key('explore-compact-all'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
       expect(card.color, SocoDarkColors.surface);
@@ -118,6 +128,16 @@ void main() {
       expect(people, findsNothing);
       await tester.enterText(input, '');
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        people,
+        200,
+        scrollable: find
+            .descendant(
+              of: key('explore-compact-all'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(people, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -393,6 +413,13 @@ void main() {
       expect(back, findsNothing);
       expect(market.hitTestable(), findsOneWidget);
       expect(strip.hitTestable(), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Fixture Person 0'),
+        200,
+        scrollable: find
+            .descendant(of: overview, matching: find.byType(Scrollable))
+            .first,
+      );
       expect(find.text('Fixture Person 0'), findsOneWidget);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
@@ -408,6 +435,9 @@ void main() {
         tester.widget<TextField>(search).controller!.text,
         'query-not-matching-anyone',
       );
+      await tester.drag(people, const Offset(0, 450));
+      await settleNav(tester);
+      expect(key('explore-clear').hitTestable(), findsOneWidget);
       await tap(tester, 'explore-clear');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);

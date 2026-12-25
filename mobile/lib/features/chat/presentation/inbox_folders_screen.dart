@@ -81,8 +81,8 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final muted = dark ? SocoDarkColors.muted : socoMuted;
+    final canvas = context.sovo.bg;
+    final muted = context.sovo.text2;
     final danger = dark ? SocoDarkColors.reactionLike : socoRed;
     return Scaffold(
       key: const ValueKey('inbox-folders-screen'),
@@ -101,12 +101,10 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
                 if (error.isNotEmpty)
                   Text(error, style: TextStyle(color: danger)),
                 Material(
-                  color: dark ? SocoDarkColors.surface : Colors.white,
+                  color: context.sovo.surface,
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
-                    side: BorderSide(
-                      color: dark ? SocoDarkColors.line : socoLine,
-                    ),
+                    side: BorderSide(color: context.sovo.line),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: ReorderableListView(

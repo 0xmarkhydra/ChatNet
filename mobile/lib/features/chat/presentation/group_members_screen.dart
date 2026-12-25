@@ -738,9 +738,7 @@ class _ConfirmSheetState extends State<_ConfirmSheet> {
         ],
         FilledButton(
           key: const ValueKey('group-confirm-action'),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFE11D48),
-          ),
+          style: FilledButton.styleFrom(backgroundColor: context.sovo.badge),
           onPressed: widget.heirs.isNotEmpty && heir == null
               ? null
               : () => Navigator.pop(context, heir ?? true),

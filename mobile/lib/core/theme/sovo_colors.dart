@@ -208,10 +208,11 @@ class SovoColors extends ThemeExtension<SovoColors> {
 }
 
 extension SovoThemeX on BuildContext {
-  /// Role colours for the current theme. Falls back to the light palette when
+  /// Role colours for the current theme. Falls back to the matching brightness palette when
   /// a widget is pumped without the Sovo theme (older tests).
   SovoColors get sovo =>
-      Theme.of(this).extension<SovoColors>() ?? SovoColors.light;
+      Theme.of(this).extension<SovoColors>() ??
+      SovoColors.of(Theme.of(this).brightness);
 }
 
 /// Filter chips: white pill, filled with the primary colour when selected.

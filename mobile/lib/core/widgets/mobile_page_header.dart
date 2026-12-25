@@ -84,7 +84,6 @@ class MobilePageHeader extends StatelessWidget {
 
   /// Same size as [skyButtonStyle], for a bar without a scene.
   static ButtonStyle actionStyle(BuildContext context, {bool primary = false}) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return IconButton.styleFrom(
       fixedSize: const Size.square(SocoTokens.controlMd),
       minimumSize: const Size.square(SocoTokens.controlMd),
@@ -93,19 +92,9 @@ class MobilePageHeader extends StatelessWidget {
       padding: EdgeInsets.zero,
       iconSize: SocoTokens.iconMd,
       shape: const CircleBorder(),
-      side: primary
-          ? null
-          : BorderSide(color: dark ? SocoDarkColors.line : socoLine),
-      foregroundColor: primary
-          ? Colors.white
-          : dark
-          ? SocoDarkColors.accentText
-          : socoBlue,
-      backgroundColor: primary
-          ? socoBlue
-          : dark
-          ? SocoDarkColors.surface
-          : Colors.white,
+      side: primary ? null : BorderSide(color: context.sovo.line),
+      foregroundColor: primary ? Colors.white : context.sovo.accent,
+      backgroundColor: primary ? socoBlue : context.sovo.surface,
     );
   }
 
@@ -144,11 +133,7 @@ class MobilePageHeader extends StatelessWidget {
                       : SocoTokens.display,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -.4,
-                  color: onScene
-                      ? SkyColors.ink
-                      : dark
-                      ? SocoDarkColors.ink
-                      : socoNavy,
+                  color: onScene ? SkyColors.ink : context.sovo.text,
                 ),
               ),
             ),
@@ -216,11 +201,7 @@ class MobilePageHeader extends StatelessWidget {
         ],
       );
     }
-    final canvas = expanded != null
-        ? context.sovo.bg
-        : dark
-        ? SocoDarkColors.canvas
-        : socoCanvas;
+    final canvas = context.sovo.bg;
     return Stack(
       clipBehavior: Clip.none,
       children: [

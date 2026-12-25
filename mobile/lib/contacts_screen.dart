@@ -699,9 +699,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
+    final canvas = context.sovo.bg;
+    final panel = context.sovo.surface;
     final primary = contactTab == 0 || contactTab == 2;
     final tall = MobilePageHeader.fitsTabScene(context);
 
@@ -880,9 +879,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         .length;
     final selectedColor = context.sovo.accent;
     final selectedBackground = context.sovo.primarySoft;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: dark ? SocoDarkColors.canvas : socoCanvas,
+      color: context.sovo.bg,
       child: Column(
         children: [
           if (compact)
@@ -893,7 +891,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               padding: compact
                   ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
                   : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              color: dark ? SocoDarkColors.surface : Colors.white,
+              color: context.sovo.surface,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -1040,10 +1038,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: _inviteTone(
-                      context.sovo.surface2,
-                      SocoDarkColors.surfaceSoft,
-                    ),
+                    color: context.sovo.surface2,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -1067,10 +1062,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: invitationTab == entry.$1
-                                    ? _inviteTone(
-                                        Colors.white,
-                                        SocoDarkColors.surface,
-                                      )
+                                    ? context.sovo.surface
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: invitationTab == entry.$1
@@ -1096,14 +1088,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                       ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: invitationTab == entry.$1
-                                      ? _inviteTone(
-                                          context.sovo.accent,
-                                          SocoDarkColors.accentText,
-                                        )
-                                      : _inviteTone(
-                                          context.sovo.text2,
-                                          SocoDarkColors.muted,
-                                        ),
+                                      ? context.sovo.accent
+                                      : context.sovo.text2,
                                 ),
                               ),
                             ),
@@ -1175,10 +1161,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
     padding: const EdgeInsets.symmetric(vertical: 8),
     decoration: BoxDecoration(
-      color: _inviteTone(Colors.white, SocoDarkColors.surface),
-      border: Border.all(
-        color: _inviteTone(context.sovo.line, SocoDarkColors.line),
-      ),
+      color: context.sovo.surface,
+      border: Border.all(color: context.sovo.line),
       borderRadius: BorderRadius.circular(19),
     ),
     child: Column(
@@ -1188,10 +1172,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: Text(
             hint,
-            style: TextStyle(
-              color: _inviteTone(context.sovo.text2, SocoDarkColors.muted),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: context.sovo.text2, fontSize: 12),
           ),
         ),
         if (rows.isEmpty)
@@ -1202,15 +1183,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 children: [
                   AppIcon(emptyIcon, size: 44, color: context.sovo.text3),
                   const SizedBox(height: 10),
-                  Text(
-                    emptyText,
-                    style: TextStyle(
-                      color: _inviteTone(
-                        context.sovo.text2,
-                        SocoDarkColors.muted,
-                      ),
-                    ),
-                  ),
+                  Text(emptyText, style: TextStyle(color: context.sovo.text2)),
                 ],
               ),
             ),
@@ -1222,8 +1195,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   );
 
   Widget _connectionQrPanel() {
-    final mutedInk = _inviteTone(context.sovo.text2, SocoDarkColors.muted);
-    final accent = _inviteTone(context.sovo.accent, SocoDarkColors.accentText);
+    final mutedInk = context.sovo.text2;
+    final accent = context.sovo.accent;
     final username = widget.api.user['username']?.toString() ?? '';
     final url = username.isEmpty
         ? ''
@@ -1564,9 +1537,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: _buildCompactFriends(filtered),
       );
     }
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
-      color: dark ? SocoDarkColors.canvas : socoCanvas,
+      color: context.sovo.bg,
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -1868,15 +1840,15 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Widget _buildCompactFriends(List<Json> filtered) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : context.sovo.line;
-    final ink = dark ? SocoDarkColors.ink : context.sovo.text;
-    final actionInk = dark ? SocoDarkColors.ink : context.sovo.text;
-    final actionAccent = dark ? SocoDarkColors.accentText : context.sovo.accent;
-    final actionSoft = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
-    final online = dark ? SocoDarkColors.emeraldText : SovoHues.green600;
-    final offline = dark ? SocoDarkColors.muted : context.sovo.text2;
+    final canvas = context.sovo.bg;
+    final panel = context.sovo.surface;
+    final line = context.sovo.line;
+    final ink = context.sovo.text;
+    final actionInk = context.sovo.text;
+    final actionAccent = context.sovo.accent;
+    final actionSoft = context.sovo.surface2;
+    final online = context.sovo.online;
+    final offline = context.sovo.text2;
     Widget action(
       Key key,
       IconData icon,
@@ -1969,10 +1941,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ? _t('ui.noFriendsYetTapTheAdd')
                         : _t('ui.noMatchingFriends'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: dark ? SocoDarkColors.muted : context.sovo.text2,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: context.sovo.text2, fontSize: 13),
                   ),
                 ),
               ),
@@ -2237,10 +2206,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           key: surfaceKey,
           margin: const EdgeInsets.fromLTRB(11, 0, 11, 14),
           decoration: BoxDecoration(
-            color: oled ? SocoDarkColors.surface : Colors.white,
-            border: Border.all(
-              color: oled ? SocoDarkColors.line : context.sovo.line,
-            ),
+            color: context.sovo.surface,
+            border: Border.all(color: context.sovo.line),
             borderRadius: BorderRadius.circular(19),
             boxShadow: oled
                 ? null
@@ -2260,7 +2227,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: oled ? SocoDarkColors.ink : context.sovo.text,
+                    color: context.sovo.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),

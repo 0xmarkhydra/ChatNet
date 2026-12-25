@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
+import '../core/theme/sovo_colors.dart';
 import '../localization.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
@@ -47,7 +48,7 @@ class MobileChannelPicker extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final surfaceColor = dark ? SocoDarkColors.surface : Colors.white;
+    final surfaceColor = context.sovo.surface;
     final borderColor = dark ? SocoDarkColors.line : const Color(0xFFE5E5E5);
     final mutedColor = dark ? colors.onSurfaceVariant : _muted;
     final accentColor = dark ? SocoDarkColors.accentText : _accent;
