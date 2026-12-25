@@ -90,6 +90,26 @@ func TestTravelRingIndexMatchesLinear(t *testing.T) {
 	}
 }
 
+func TestTravelEdgeLatitudeRejectMatchesOriginal(t *testing.T) {
+	points := []travelPoint{{0, 0}, {1, 0}, {0, 1}, {1, 1}, {-1, -1}, {1e-13, 1e-13}, {179, 89}, {-179, -89}}
+	queries := []float64{-180, -90, -1, -1e-13, 0, 1e-13, 0.5, 1, 90, 180}
+	for _, a := range points {
+		for _, b := range points {
+			for _, x := range queries {
+				for _, y := range queries {
+					cross := (x-a[0])*(b[1]-a[1]) - (y-a[1])*(b[0]-a[0])
+					wantBoundary := math.Abs(cross) < 1e-12 && x >= math.Min(a[0], b[0]) && x <= math.Max(a[0], b[0]) && y >= math.Min(a[1], b[1]) && y <= math.Max(a[1], b[1])
+					wantCrosses := !wantBoundary && (a[1] > y) != (b[1] > y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]
+					boundary, crosses := travelEdge(a, b, x, y)
+					if boundary != wantBoundary || crosses != wantCrosses {
+						t.Fatalf("edge %v-%v at (%v,%v): got %t/%t want %t/%t", a, b, x, y, boundary, crosses, wantBoundary, wantCrosses)
+					}
+				}
+			}
+		}
+	}
+}
+
 func BenchmarkTravelBundledGeography(b *testing.B) {
 	g, err := loadTravelGeography("")
 	if err != nil {

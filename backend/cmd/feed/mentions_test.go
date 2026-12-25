@@ -19,6 +19,7 @@ func TestTaggedUsernames(t *testing.T) {
 		{"malformed", "👥 Cùng với @alice, no-name", nil},
 		{"empty", "👥 Cùng với ", nil},
 		{"too-many", "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j, @k", nil},
+		{"delimiter flood", "👥 Cùng với " + strings.Repeat(",", 4900), nil},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -99,6 +100,8 @@ func BenchmarkTaggedUsernamesPrefix(b *testing.B) {
 		{"shortTagged", tags + "\nHello"},
 		{"longLF", tags + "\n" + strings.Repeat("ordinary @person\n", 235)},
 		{"longCRLF", tags + "\r\n" + strings.Repeat("ordinary @person\r\n", 220)},
+		{"tenTagged", "👥 Cùng với @a, @b, @c, @d, @e, @f, @g, @h, @i, @j"},
+		{"delimiterFlood", "👥 Cùng với " + strings.Repeat(",", 4900)},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()

@@ -9,6 +9,7 @@ func TestClassifyRejectsDisguisedExecutableMedia(t *testing.T) {
 		mime     string
 	}{
 		{"SVG masked as JPEG", "photo.jpg", "image/svg+xml"},
+		{"SVG with parameters masked as JPEG", "photo.jpg", " IMAGE/SVG+XML ; charset=utf-8; q=1"},
 		{"HTML masked as PDF", "invoice.pdf", "text/html"},
 		{"JavaScript masked as ZIP", "backup.zip", "application/javascript"},
 		{"SVG masked as WebP", "art.webp", "image/svg+xml"},
@@ -33,6 +34,7 @@ func TestClassifyAcceptsStandardBrowserMediaMIME(t *testing.T) {
 		kind     string
 	}{
 		{"JPEG", "photo.jpg", "image/jpeg", "image"},
+		{"JPEG with multiple MIME parameters", "photo.jpg", " IMAGE/JPEG ; charset=utf-8; q=1", "image"},
 		{"iPhone HEIC", "photo.heic", "image/heic", "image"},
 		{"MP4", "movie.mp4", "video/mp4", "video"},
 		{"voice note", "voice.m4a", "audio/mp4", "audio"},
