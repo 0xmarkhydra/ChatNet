@@ -51,7 +51,7 @@ type travelGeography struct {
 
 func loadTravelGeography(path string) (*travelGeography, error) {
 	if path == "" {
-		return readTravelGeography(bytes.NewReader(bundledTravelBoundaries), true)
+		return loadBundledTravelGeography(bundledTravelBoundaries)
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -65,7 +65,21 @@ func loadTravelGeography(path string) (*travelGeography, error) {
 	return readTravelGeography(file, strings.HasSuffix(strings.ToLower(path), ".gz"))
 }
 
+func loadBundledTravelGeography(bundle []byte) (*travelGeography, error) {
+	// The bundled collection has a canonical shape. The original parser
+	// remains the fallback for any noncanonical future collection.
+	g, err := readTravelGeographyWithParser(bytes.NewReader(bundle), true, parseBundledTravelGeography)
+	if err == nil {
+		return g, nil
+	}
+	return readTravelGeography(bytes.NewReader(bundle), true)
+}
+
 func readTravelGeography(reader io.Reader, compressed bool) (*travelGeography, error) {
+	return readTravelGeographyWithParser(reader, compressed, parseTravelGeography)
+}
+
+func readTravelGeographyWithParser(reader io.Reader, compressed bool, parse func(*json.Decoder) (*travelGeography, error)) (*travelGeography, error) {
 	if compressed {
 		z, err := gzip.NewReader(reader)
 		if err != nil {
@@ -75,11 +89,20 @@ func readTravelGeography(reader io.Reader, compressed bool) (*travelGeography, e
 		reader = z
 	}
 	limited := &io.LimitedReader{R: reader, N: travelBoundaryMaxSize + 1}
-	g, err := parseTravelGeography(json.NewDecoder(limited))
+	g, err := parse(json.NewDecoder(limited))
 	if limited.N <= 0 {
 		return nil, errors.New("boundary file exceeds size limit")
 	}
 	return g, err
+}
+
+type travelBoundaryFeature struct {
+	Type       string
+	Properties struct{ CountryCode, ProvinceCode string }
+	Geometry   struct {
+		Type        string
+		Coordinates json.RawMessage
+	}
 }
 
 func parseTravelGeography(dec *json.Decoder) (*travelGeography, error) {
@@ -87,14 +110,7 @@ func parseTravelGeography(dec *json.Decoder) (*travelGeography, error) {
 		Type           string
 		Version        string
 		CatalogVersion string
-		Features       []struct {
-			Type       string
-			Properties struct{ CountryCode, ProvinceCode string }
-			Geometry   struct {
-				Type        string
-				Coordinates json.RawMessage
-			}
-		}
+		Features       []travelBoundaryFeature
 	}
 	if err := dec.Decode(&doc); err != nil {
 		return nil, err
@@ -102,49 +118,180 @@ func parseTravelGeography(dec *json.Decoder) (*travelGeography, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return nil, errors.New("invalid trailing boundary data")
 	}
-	if doc.Type != "FeatureCollection" || strings.TrimSpace(doc.Version) == "" || doc.CatalogVersion != travelCatalogVersion {
+	if !validTravelBoundaryVersion(doc.Type, doc.Version, doc.CatalogVersion) {
 		return nil, errors.New("invalid boundary version")
 	}
 	g := &travelGeography{Version: doc.Version}
 	provinces := map[string]bool{}
 	countries := map[string]bool{}
 	for _, f := range doc.Features {
-		c, p := f.Properties.CountryCode, f.Properties.ProvinceCode
-		region, err := language.ParseRegion(c)
-		if f.Type != "Feature" || err != nil || len(c) != 2 || region.String() != c || !region.IsCountry() || (p != "" && (c != "VN" || !knownTravelProvince(p))) {
-			return nil, errors.New("invalid boundary feature code")
-		}
-		var polygons []travelPolygon
-		switch f.Geometry.Type {
-		case "Polygon":
-			var polygon travelPolygon
-			if err := json.Unmarshal(f.Geometry.Coordinates, &polygon); err != nil {
-				return nil, err
-			}
-			polygons = []travelPolygon{polygon}
-		case "MultiPolygon":
-			if err := json.Unmarshal(f.Geometry.Coordinates, &polygons); err != nil {
-				return nil, err
-			}
-		default:
-			return nil, errors.New("unsupported boundary geometry")
-		}
-		if len(polygons) == 0 {
-			return nil, errors.New("empty boundary")
-		}
-		for _, poly := range polygons {
-			area, err := newTravelArea(c, p, poly)
-			if err != nil {
-				return nil, err
-			}
-			g.Areas = append(g.Areas, area)
-		}
-		if p != "" {
-			provinces[p] = true
-		} else {
-			countries[c] = true
+		if err := appendTravelBoundaryFeature(g, provinces, countries, f); err != nil {
+			return nil, err
 		}
 	}
+	return finishTravelGeography(g, provinces, countries)
+}
+
+// Decode one feature at a time so neither the decoder's full-document buffer
+// nor all raw coordinate arrays are retained alongside the geometry index.
+func parseBundledTravelGeography(dec *json.Decoder) (*travelGeography, error) {
+	var docType, version, catalogVersion string
+	if err := expectTravelBoundaryTokens(dec, json.Delim('{'), "type"); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(&docType); err != nil {
+		return nil, err
+	}
+	if err := expectTravelBoundaryTokens(dec, "version"); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(&version); err != nil {
+		return nil, err
+	}
+	if err := expectTravelBoundaryTokens(dec, "catalogVersion"); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(&catalogVersion); err != nil {
+		return nil, err
+	}
+	if !validTravelBoundaryVersion(docType, version, catalogVersion) {
+		return nil, errors.New("invalid boundary version")
+	}
+	g := &travelGeography{Version: version}
+	provinces := map[string]bool{}
+	countries := map[string]bool{}
+	if err := expectTravelBoundaryTokens(dec, "features", json.Delim('[')); err != nil {
+		return nil, err
+	}
+	for dec.More() {
+		if err := decodeBundledTravelFeature(dec, g, provinces, countries); err != nil {
+			return nil, err
+		}
+	}
+	if err := expectTravelBoundaryTokens(dec, json.Delim(']'), json.Delim('}')); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return nil, errors.New("invalid trailing boundary data")
+	}
+	return finishTravelGeography(g, provinces, countries)
+}
+
+func validTravelBoundaryVersion(docType, version, catalogVersion string) bool {
+	return docType == "FeatureCollection" && strings.TrimSpace(version) != "" && catalogVersion == travelCatalogVersion
+}
+
+func expectTravelBoundaryTokens(dec *json.Decoder, tokens ...json.Token) error {
+	for _, want := range tokens {
+		got, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		if got != want {
+			return errors.New("noncanonical bundled boundary data")
+		}
+	}
+	return nil
+}
+
+// Canonical features have type and properties before geometry, and geometry
+// type before coordinates. Decode typed coordinates directly, without copying
+// a RawMessage and parsing the same coordinate array again.
+func decodeBundledTravelFeature(dec *json.Decoder, g *travelGeography, provinces, countries map[string]bool) error {
+	var f travelBoundaryFeature
+	if err := expectTravelBoundaryTokens(dec, json.Delim('{'), "type"); err != nil {
+		return err
+	}
+	if err := dec.Decode(&f.Type); err != nil {
+		return err
+	}
+	if err := expectTravelBoundaryTokens(dec, "properties"); err != nil {
+		return err
+	}
+	if err := dec.Decode(&f.Properties); err != nil {
+		return err
+	}
+	if !validTravelBoundaryFeature(f) {
+		return errors.New("invalid boundary feature code")
+	}
+	if err := expectTravelBoundaryTokens(dec, "geometry", json.Delim('{'), "type"); err != nil {
+		return err
+	}
+	if err := dec.Decode(&f.Geometry.Type); err != nil {
+		return err
+	}
+	if err := expectTravelBoundaryTokens(dec, "coordinates"); err != nil {
+		return err
+	}
+	var polygons []travelPolygon
+	switch f.Geometry.Type {
+	case "Polygon":
+		var polygon travelPolygon
+		if err := dec.Decode(&polygon); err != nil {
+			return err
+		}
+		polygons = []travelPolygon{polygon}
+	case "MultiPolygon":
+		if err := dec.Decode(&polygons); err != nil {
+			return err
+		}
+	default:
+		return errors.New("unsupported boundary geometry")
+	}
+	if err := expectTravelBoundaryTokens(dec, json.Delim('}'), json.Delim('}')); err != nil {
+		return err
+	}
+	return appendTravelBoundaryPolygons(g, provinces, countries, f.Properties.CountryCode, f.Properties.ProvinceCode, polygons)
+}
+
+func validTravelBoundaryFeature(f travelBoundaryFeature) bool {
+	c, p := f.Properties.CountryCode, f.Properties.ProvinceCode
+	region, err := language.ParseRegion(c)
+	return f.Type == "Feature" && err == nil && len(c) == 2 && region.String() == c && region.IsCountry() && (p == "" || c == "VN" && knownTravelProvince(p))
+}
+
+func appendTravelBoundaryFeature(g *travelGeography, provinces, countries map[string]bool, f travelBoundaryFeature) error {
+	if !validTravelBoundaryFeature(f) {
+		return errors.New("invalid boundary feature code")
+	}
+	var polygons []travelPolygon
+	switch f.Geometry.Type {
+	case "Polygon":
+		var polygon travelPolygon
+		if err := json.Unmarshal(f.Geometry.Coordinates, &polygon); err != nil {
+			return err
+		}
+		polygons = []travelPolygon{polygon}
+	case "MultiPolygon":
+		if err := json.Unmarshal(f.Geometry.Coordinates, &polygons); err != nil {
+			return err
+		}
+	default:
+		return errors.New("unsupported boundary geometry")
+	}
+	return appendTravelBoundaryPolygons(g, provinces, countries, f.Properties.CountryCode, f.Properties.ProvinceCode, polygons)
+}
+
+func appendTravelBoundaryPolygons(g *travelGeography, provinces, countries map[string]bool, c, p string, polygons []travelPolygon) error {
+	if len(polygons) == 0 {
+		return errors.New("empty boundary")
+	}
+	for _, poly := range polygons {
+		area, err := newTravelArea(c, p, poly)
+		if err != nil {
+			return err
+		}
+		g.Areas = append(g.Areas, area)
+	}
+	if p != "" {
+		provinces[p] = true
+	} else {
+		countries[c] = true
+	}
+	return nil
+}
+
+func finishTravelGeography(g *travelGeography, provinces, countries map[string]bool) (*travelGeography, error) {
 	if len(provinces) != len(travelProvinces) || len(countries) < 190 || !countries["VN"] {
 		return nil, fmt.Errorf("incomplete boundary coverage: %d provinces, %d countries", len(provinces), len(countries))
 	}
