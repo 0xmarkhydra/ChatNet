@@ -225,7 +225,7 @@ func (s *server) createCallTranslationSession(w http.ResponseWriter, r *http.Req
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil {
+	if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		httpx.Error(w, 400, "invalid request")
 		return
 	}

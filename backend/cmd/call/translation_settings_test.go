@@ -54,7 +54,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		tokens[i], err = authx.Sign("settings-fixture", ids[i], name, name)
+		tokens[i], err = authx.Sign("settings-fixture", ids[i], name, name, fmt.Sprintf("fixture-session-%d", i))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}}
 	mux := http.NewServeMux()
 	path := "/api/calls/translation/settings"
-	for route, h := range map[string]http.HandlerFunc{"GET " + path: s.getCallTranslationSettings, "PUT " + path: s.putCallTranslationSettings, "POST /api/calls/{id}/translation-session": s.createCallTranslationSession} {
+	for route, h := range map[string]http.HandlerFunc{"GET " + path: s.getCallTranslationSettings, "PUT " + path: s.putCallTranslationSettings, "POST /api/calls/{id}/translation-session": s.createCallTranslationSession, "GET /api/calls/{id}/translation-consent": s.getCallTranslationConsent, "POST /api/calls/{id}/translation-consent": s.setCallTranslationConsent} {
 		mux.Handle(route, authx.Middleware("settings-fixture", h))
 	}
 	call := func(actor int, method, path, body string, status int) []byte {
@@ -139,4 +139,94 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 			t.Fatal("consent check was bypassed")
 		}
 	}
+
+	consent := "/api/calls/" + id + "/translation-consent"
+	decision := func(actor int, method, body string, expected bool) {
+		t.Helper()
+		var result map[string]bool
+		if err := json.Unmarshal(call(actor, method, consent, body, 200), &result); err != nil {
+			t.Fatal(err)
+		}
+		if v, exists := result["allowed"]; !exists || v != expected || len(result) != 1 {
+			t.Fatalf("unexpected consent decision: %v", result)
+		}
+	}
+	request := fmt.Sprintf(`{"targetLanguage":"zh","speakerId":%q}`, participantIdentity(ids[1]))
+	// Reject malformed consent and ticket bodies.
+	{
+		for _, bad := range []string{"", "{}", "null", `{"allowed":null}`, `{"allowed":"true"}`, `{"allowed":true,"speakerId":"u_42"}`, `{"allowed":true} {}`, `{"allowed":true}` + strings.Repeat(" ", 4096)} {
+			call(1, "POST", consent, bad, 400)
+		}
+		for _, bad := range []string{request + " {}", request + " junk", request + strings.Repeat(" ", 4096), `{"targetLanguage":"xx","speakerId":"u_42"}`} {
+			call(0, "POST", session, bad, 400)
+		}
+		decision(1, "GET", "", false)
+	}
+	// Consent and ticket scope.
+	{
+		decision(0, "GET", "", false)
+		decision(1, "POST", `{"allowed":true}`, true)
+		decision(1, "GET", "", true)
+		decision(0, "GET", "", false)
+		key := translationConsentKey(id, ids[1])
+		defer rdb.Del(context.Background(), key)
+		ttl, err := rdb.TTL(ctx, key).Result()
+		if err != nil || ttl <= 0 || ttl > translationConsentTTL {
+			t.Fatalf("invalid consent TTL: %v, %v", ttl, err)
+		}
+		call(1, "POST", session, fmt.Sprintf(`{"targetLanguage":"vi","speakerId":%q}`, participantIdentity(ids[1])), 400)
+		var issued map[string]string
+		if err := json.Unmarshal(call(0, "POST", session, request, 200), &issued); err != nil {
+			t.Fatal(err)
+		}
+		rawTicket := issued["ticket"]
+		if len(issued) != 1 || len(rawTicket) != len("cnlt_")+48 || !strings.HasPrefix(rawTicket, "cnlt_") {
+			t.Fatal("invalid ticket response")
+		}
+		ticketKey := translationTicketKey(rawTicket)
+		defer rdb.Del(context.Background(), ticketKey)
+		raw, err := rdb.Get(ctx, ticketKey).Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored translationTicket
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			t.Fatal(err)
+		}
+		expected := translationTicket{CallID: id, UserID: ids[0], SessionID: "fixture-session-0", SpeakerID: ids[1], Target: "zh-Hans"}
+		if stored != expected {
+			t.Fatal("ticket not scoped to call, listener, session, speaker and language")
+		}
+		ttl, err = rdb.TTL(ctx, ticketKey).Result()
+		if err != nil || ttl <= 0 || ttl > translationTicketTTL {
+			t.Fatalf("invalid ticket TTL: %v, %v", ttl, err)
+		}
+		// Seed only the two adjacent time buckets for this synthetic account,
+		// avoiding a flaky 60-second boundary and avoiding unrelated keys.
+		bucket := time.Now().Unix() / 60
+		keys := []string{}
+		for _, b := range []int64{bucket, bucket + 1} {
+			k := fmt.Sprintf("chatnet:rate:call-translation-consent-grant:%d:u:%d", b, ids[1])
+			keys = append(keys, k)
+			if err := rdb.Set(ctx, k, 20, 90*time.Second).Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		defer rdb.Del(context.Background(), keys...)
+		call(1, "POST", consent, `{"allowed":true}`, 429)
+		decision(1, "POST", `{"allowed":false}`, false)
+		decision(1, "GET", "", false)
+		call(0, "POST", session, request, 403)
+	}
+	// Departed speakers and ended calls cannot grant consent.
+	{
+		exec("UPDATE call_participants SET left_at=NOW() WHERE call_id=$1 AND user_id=$2", id, ids[1])
+		call(1, "GET", consent, "", 403)
+		call(1, "POST", consent, `{"allowed":true}`, 403)
+		call(0, "POST", session, request, 403)
+		exec("UPDATE call_sessions SET status='ended',ended_at=NOW() WHERE id=$1", id)
+		call(0, "GET", consent, "", 403)
+		call(0, "POST", consent, `{"allowed":true}`, 403)
+	}
+
 }
