@@ -3578,6 +3578,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         context,
         'feedx.daysAgo',
       ).replaceFirst('{n}', '${elapsed.inDays}');
-    return displayDateTime(value);
+    return displayDateTime(context, value);
   }
 }

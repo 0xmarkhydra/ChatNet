@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +57,14 @@ Future<void> _show(WidgetTester t, Widget page) async {
   t.view.physicalSize = const Size(390, 1600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(MaterialApp(home: page));
+  await t.pumpWidget(
+    MaterialApp(
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: page,
+    ),
+  );
   await t.pumpAndSettle();
 }
 

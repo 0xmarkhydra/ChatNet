@@ -171,7 +171,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         context,
         'feedx.daysAgo',
       ).replaceFirst('{n}', '${elapsed.inDays}');
-    return displayDateTime(value);
+    return displayDateTime(context, value);
   }
 
   bool submitting = false;
