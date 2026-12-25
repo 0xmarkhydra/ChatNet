@@ -103,7 +103,11 @@ func (s *server) publishTravelNotices(ctx context.Context, ids []int64) {
 		return
 	}
 	for key, recipients := range groups {
-		err = s.push.SendForUsers(ctx, s.db, recipients, onesignalx.TravelActivity, onesignalx.Notification{Title: "ChatNet", MessageKey: key.kind, Args: []string{key.name, key.day}, Data: map[string]any{"type": key.kind, "tripId": key.trip, "tripOwnerId": key.owner, "stageDay": key.day}})
+		args := []string{key.name}
+		if key.kind == "travel_stage_changed" {
+			args = append(args, key.day)
+		}
+		err = s.push.SendForUsers(ctx, s.db, recipients, onesignalx.TravelActivity, onesignalx.Notification{Title: "ChatNet", MessageKey: key.kind, Args: args, Data: map[string]any{"type": key.kind, "tripId": key.trip, "tripOwnerId": key.owner, "stageDay": key.day}})
 		if err != nil {
 			log.Printf("travel notice push: %T", err)
 		}

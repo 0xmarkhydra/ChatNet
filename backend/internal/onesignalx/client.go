@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -136,11 +138,43 @@ func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []stri
 	}
 	defer resp.Body.Close()
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("onesignal status=%d", resp.StatusCode)
+	code := responseErrorCode(resp.Body)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if code != "" {
+			log.Printf("onesignal status=%d code=%s", resp.StatusCode, code)
+		}
+		return nil
 	}
-	return nil
+	if code != "" {
+		return fmt.Errorf("onesignal status=%d code=%s", resp.StatusCode, code)
+	}
+	return fmt.Errorf("onesignal status=%d", resp.StatusCode)
+}
+
+// responseErrorCode names a known delivery problem without exposing the body,
+// which can hold device IDs.
+func responseErrorCode(r io.Reader) string {
+	body, err := io.ReadAll(io.LimitReader(r, 64<<10))
+	if err != nil || len(body) == 64<<10 {
+		return ""
+	}
+	var response struct {
+		Errors json.RawMessage `json:"errors"`
+	}
+	if json.Unmarshal(body, &response) != nil {
+		return ""
+	}
+	var messages []string
+	if json.Unmarshal(response.Errors, &messages) == nil && slices.Contains(messages, "All included players are not subscribed") {
+		return "no_subscribed_recipients"
+	}
+	var fields struct {
+		InvalidPlayerIDs []string `json:"invalid_player_ids"`
+	}
+	if json.Unmarshal(response.Errors, &fields) == nil && len(fields.InvalidPlayerIDs) > 0 {
+		return "invalid_player_ids"
+	}
+	return ""
 }
 
 func Preview(text string, maxRunes int) string {
