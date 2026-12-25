@@ -119,18 +119,7 @@ type discoverPost struct {
 
 const discoverPostsTextSQL = "concat_ws(' ',u.username,u.display_name,p.content,l.name,array_to_string(p.topic_names,' '))"
 
-// Turn each folded needle rune into a literal or its one-rune accent class.
-// Escape every regex metacharacter; the generated pattern has no quantifiers.
-var discoverPostsSearchCTEs = `search_term AS MATERIALIZED (SELECT ` + searchx.FoldSQL("$3") + ` AS folded), search_classes AS MATERIALIZED (
- SELECT substr('` + searchx.To + `',i,1) AS target,string_agg(substr('` + searchx.From + `',i,1),'' ORDER BY i) AS variants
- FROM generate_series(1,char_length('` + searchx.From + `')) g(i) GROUP BY 1
- ), search_pattern AS MATERIALIZED (
- SELECT COALESCE(string_agg(CASE WHEN c.variants IS NOT NULL THEN '['||substr(t.folded,i,1)||c.variants||']'
- WHEN strpos('.*+?()[]{}^$|'||chr(92),substr(t.folded,i,1))>0 THEN chr(92)||substr(t.folded,i,1)
- ELSE substr(t.folded,i,1) END,'' ORDER BY i),'') AS pattern
- FROM search_term t CROSS JOIN LATERAL generate_series(1,char_length(t.folded)) g(i)
- LEFT JOIN search_classes c ON c.target=substr(t.folded,i,1)
- )`
+var discoverPostsSearchCTEs = searchx.LiteralFoldPatternCTEs("$3")
 
 // Keep lower's original collation; use exact character matching in C.
 // A boolean CASE avoids expensive regex-selectivity startup plans for common pages.

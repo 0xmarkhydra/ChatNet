@@ -200,7 +200,7 @@ func TestUserSearchRankParityIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := authx.Middleware(secret, http.HandlerFunc((&server{db: db, redis: rdb}).searchUsers))
-	for _, q := range []string{"  @" + strings.ToUpper(needle) + "  ", prefix + "only@example.invalid", "@", " ", strings.Repeat("ế", 86)} {
+	for _, q := range []string{"  @" + strings.ToUpper(needle) + "  ", prefix + "only@example.invalid", "@", " ", "@" + strings.Repeat("a", 254), strings.Repeat("a[", 127), strings.Repeat("ế", 84), strings.Repeat("ế", 86)} {
 		r := httptest.NewRequest("GET", "/api/users/search?q="+url.QueryEscape(q), nil)
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
@@ -228,9 +228,13 @@ func TestUserSearchRankParityIntegration(t *testing.T) {
 			if len(items) != 20 || items[0].ID != exact {
 				t.Fatalf("HTTP rank: %+v", items)
 			}
-		default:
+		case prefix + "only@example.invalid":
 			if len(items) != 1 || items[0].ID != emailOnly {
 				t.Fatalf("HTTP email: %+v", items)
+			}
+		default:
+			if len(items) != 0 {
+				t.Fatal("long valid query unexpectedly matched")
 			}
 		}
 		for _, item := range items {
@@ -242,7 +246,7 @@ func TestUserSearchRankParityIntegration(t *testing.T) {
 }
 
 // Compare actual PostgreSQL substring positions, not just the top-20 page.
-// The reduced map must preserve the original exact match and its prefix rank.
+// ASCII and no-target shortcuts and the literal regex must return the same position.
 func TestUserSearchFoldPositionParityIntegration(t *testing.T) {
 	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -264,6 +268,10 @@ func TestUserSearchFoldPositionParityIntegration(t *testing.T) {
 	alphabet := []rune(searchx.From + "aAbBdeiouyY 019%_@İıΣ̀̆̃旅行🙂")
 	values := []string{"", "ASCII only", "Đà Nẵng", "đà nẵng", "İ I ı Σ", "旅🙂 %_", "AEIOUYD", searchx.From}
 	terms := []string{"", "a", "e", "i", "o", "u", "y", "d", "aeiouyd", "đà", "ĐÀ NẴNG", "旅行", "🙂", "%", "_", "@", "İ", "I", "ı", "Σ", "à", "no match"}
+	alphabet = append(alphabet, []rune("[](){}.*+?^$|\\-\n\t")...)
+	values = append(values, "a.*(x)+[b]{2}^$|\\?", "aXYZxb", "x\ny", "x\ty", strings.Repeat("ă", 254), strings.Repeat("a[", 127), strings.Repeat("ế", 84), strings.Repeat("a", 255))
+	terms = append(terms, "[", "]", "^", "$", ".", "*", "+", "?", "(", ")", "{", "}", "|", "\\", "-", "a.*(x)+[b]{2}^$|\\?", "x\ny", "\n", "\t", "(?i)A", "[abc]", strings.Repeat("a", 254), strings.Repeat("a[", 127), strings.Repeat("ế", 84), strings.Repeat("[", 254))
+
 	for _, r := range searchx.From {
 		values = append(values, string(r), "z"+string(r)+"a")
 		terms = append(terms, string(r))
@@ -279,18 +287,21 @@ func TestUserSearchFoldPositionParityIntegration(t *testing.T) {
 			terms = append(terms, string(buf[:min(3, len(buf))]))
 		}
 	}
+	t.Logf("exact position comparisons: %d", 4*len(values)*len(terms))
 	for _, column := range []string{"value", `value COLLATE "C"`} {
-		query := userSearchTermSQL + `
+		for _, asciiFast := range []bool{true, false} {
+			query := userSearchTermSQL + `
  SELECT count(*) FROM unnest($1::text[]) u(value)
  WHERE strpos(` + searchx.FoldSQL(column) + `,(SELECT folded FROM search_term))
- IS DISTINCT FROM strpos(` + userSearchFoldSQL(column) + `,(SELECT folded FROM search_term))`
-		for _, needle := range terms {
-			var mismatches int
-			if err = db.QueryRow(ctx, query, values, needle).Scan(&mismatches); err != nil {
-				t.Fatal(err)
-			}
-			if mismatches != 0 {
-				t.Fatalf("%s needle %q: %d position mismatches", column, needle, mismatches)
+ IS DISTINCT FROM ` + userSearchPositionSQL(column, asciiFast)
+			for _, needle := range terms {
+				var mismatches int
+				if err = db.QueryRow(ctx, query, values, needle).Scan(&mismatches); err != nil {
+					t.Fatalf("%s ASCII=%v needle %q: %v", column, asciiFast, needle, err)
+				}
+				if mismatches != 0 {
+					t.Fatalf("%s ASCII=%v needle %q: %d position mismatches", column, asciiFast, needle, mismatches)
+				}
 			}
 		}
 	}

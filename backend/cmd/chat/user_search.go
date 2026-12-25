@@ -120,25 +120,20 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, items)
 }
 
-// ASCII lower-case text has no characters in the Vietnamese fold map.
-func userSearchFoldSQL(column string) string {
+// If the needle contains no fold target, every matching rune is unchanged
+// by folding. Compare byte lengths after deleting targets, not collation equality.
+// Usernames also have a cheap ASCII fast path under UTF8; names use the literal
+// regex directly otherwise. Both paths return the original character position.
+func userSearchPositionSQL(column string, asciiFast bool) string {
 	lower := "lower(" + column + ")"
-	return "(CASE WHEN current_setting('server_encoding')='UTF8' AND octet_length(" + lower + ")=char_length(" + lower + ") THEN " + lower +
-		" ELSE translate(" + lower + ",(SELECT from_chars FROM search_map),(SELECT to_chars FROM search_map)) END)"
+	guard := "(SELECT octet_length(translate(folded,'" + searchx.To + "',''))=octet_length(folded) FROM search_term)"
+	if asciiFast {
+		guard += " OR (current_setting('server_encoding')='UTF8' AND octet_length(" + lower + ")=char_length(" + lower + "))"
+	}
+	return "(CASE WHEN " + guard + " THEN strpos(" + lower + ",(SELECT folded FROM search_term)) ELSE regexp_instr(" + lower + " COLLATE \"C\",(SELECT pattern FROM search_pattern)) END)"
 }
 
-// The map contains only one-rune folds whose ASCII target occurs in the
-// needle. Omitting other folds cannot change an exact substring position.
-var userSearchTermSQL = `
-		WITH search_term AS MATERIALIZED (
-			SELECT ` + searchx.FoldSQL("$2") + ` AS folded
-		), search_map AS MATERIALIZED (
-			SELECT COALESCE(string_agg(substr('` + searchx.From + `',i,1),'' ORDER BY i),'') AS from_chars,
-			       COALESCE(string_agg(substr('` + searchx.To + `',i,1),'' ORDER BY i),'') AS to_chars
-			FROM generate_series(1,char_length('` + searchx.From + `')) g(i)
-			WHERE strpos((SELECT folded FROM search_term),substr('` + searchx.To + `',i,1))>0
-		)
-`
+var userSearchTermSQL = "WITH " + searchx.LiteralFoldPatternCTEs("$2") + "\n"
 
 var userSearchSQL = userSearchTermSQL + `
 		SELECT id,username,display_name,show_online_status
@@ -150,17 +145,17 @@ var userSearchSQL = userSearchTermSQL + `
 		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
 		  )
 		  AND (
-			(searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))>0)
+			(searchable_by_username AND ` + userSearchPositionSQL("username", true) + `>0)
 			OR (searchable_by_email AND lower(email)=$2)
-			OR (searchable_by_name AND strpos(` + userSearchFoldSQL("display_name") + `, (SELECT folded FROM search_term))>0)
+			OR (searchable_by_name AND ` + userSearchPositionSQL("display_name", false) + `>0)
 		  )
 		ORDER BY
 		  CASE
 			WHEN searchable_by_username AND lower(username)=$2 THEN 0
 			WHEN searchable_by_email AND lower(email)=$2 THEN 1
-			WHEN searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))=1 THEN 2
-			WHEN searchable_by_username AND strpos(` + userSearchFoldSQL("username") + `, (SELECT folded FROM search_term))>0 THEN 3
-			WHEN searchable_by_name AND strpos(` + userSearchFoldSQL("display_name") + `, (SELECT folded FROM search_term))=1 THEN 4
+			WHEN searchable_by_username AND ` + userSearchPositionSQL("username", true) + `=1 THEN 2
+			WHEN searchable_by_username AND ` + userSearchPositionSQL("username", true) + `>0 THEN 3
+			WHEN searchable_by_name AND ` + userSearchPositionSQL("display_name", false) + `=1 THEN 4
 			ELSE 5
 		  END,
 		  username ASC
