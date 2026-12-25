@@ -196,6 +196,150 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the arrow folds the filters to the chosen one and back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(MobileSubtabBar.resetFolding);
+    var selected = 1;
+    const keys = [
+      ValueKey('fold-all'),
+      ValueKey('fold-unread'),
+      ValueKey('fold-groups'),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: StatefulBuilder(
+              builder: (context, setState) => MobileSubtabBar(
+                key: const ValueKey('fold-strip'),
+                labels: const ['Tất cả', 'Chưa đọc', 'Nhóm'],
+                tabKeys: keys,
+                selectedIndex: selected,
+                onSelected: (index) => setState(() => selected = index),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const ValueKey('fold-strip'));
+    final arrow = find.byKey(const ValueKey('subtab-fold-toggle'));
+    expect(find.byTooltip('Thu gọn bộ lọc'), findsOneWidget);
+    expect(tester.getSize(arrow).height, 44);
+    for (final key in keys) {
+      expect(find.byKey(key), findsOneWidget);
+    }
+
+    // Fold: only the chosen filter stays, and the row keeps its height.
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    expect(find.byKey(keys[0]), findsNothing);
+    expect(find.byKey(keys[1]), findsOneWidget);
+    expect(find.byKey(keys[2]), findsNothing);
+    expect(tester.getSize(strip).height, 46);
+    expect(find.byTooltip('Mở bộ lọc'), findsOneWidget);
+
+    // Tapping the one chip opens the row again without changing the choice.
+    await tester.tap(find.byKey(keys[1]));
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+    for (final key in keys) {
+      expect(find.byKey(key), findsOneWidget);
+    }
+
+    // Fold, then open with the arrow; choosing still works.
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(keys[2]));
+    await tester.pumpAndSettle();
+    expect(selected, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opening the channel picker keeps the chat filters without a '
+      'bob', (tester) async {
+    addTearDown(MobileSubtabBar.resetFolding);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: false,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    final api = DemoApi();
+    api.stories.clear();
+    await open(tester, api);
+    final slot = key('mobile-filter-slot');
+    final row = key('rail-room-2');
+    final unread = key('chat-folder-unread');
+    expect(tester.getSize(slot).height, 46);
+    expect(unread.hitTestable(), findsOneWidget);
+
+    // Open the picker. The page header swaps in the first frame; after that
+    // the filter row keeps its height and the rail never slides.
+    await tester.tap(find.text('Sovo Design Team').first);
+    await tester.pump();
+    final pickerTop = tester.getTopLeft(row).dy;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getSize(slot).height, 46);
+      expect(tester.getTopLeft(row).dy, pickerTop);
+    }
+    await tester.pumpAndSettle();
+    expect(key('mobile-channel-picker'), findsOneWidget);
+    expect(tester.getTopLeft(row).dy, pickerTop);
+    // The filters wait, faded, under the picker.
+    expect(unread.hitTestable(), findsNothing);
+
+    // Closing the picker: the header swaps back, then nothing slides.
+    await tester.tap(key('topic-group-back'));
+    await tester.pump();
+    final listTop = tester.getTopLeft(row).dy;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getSize(slot).height, 46);
+      expect(tester.getTopLeft(row).dy, listTop);
+    }
+    await tester.pumpAndSettle();
+    expect(key('mobile-channel-picker'), findsNothing);
+    expect(unread.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each screen remembers its own folded filters', (tester) async {
+    addTearDown(MobileSubtabBar.resetFolding);
+    await open(tester, DemoApi());
+    await tap(tester, 'nav-feed');
+    await settleNav(tester);
+    final feedArrow = find.descendant(
+      of: key('feed-tabs'),
+      matching: find.byKey(const ValueKey('subtab-fold-toggle')),
+    );
+    await tester.tap(feedArrow);
+    await settleNav(tester);
+    expect(key('filter-feed.followingTab'), findsNothing);
+
+    // Explore is untouched by the feed's choice.
+    await tap(tester, 'nav-discover');
+    await settleNav(tester);
+    expect(key('explore-tab-people'), findsOneWidget);
+
+    // Back on the feed, its filters are still folded.
+    await tap(tester, 'nav-feed');
+    await settleNav(tester);
+    expect(key('filter-feed.followingTab'), findsNothing);
+    await tester.tap(feedArrow);
+    await settleNav(tester);
+    expect(key('filter-feed.followingTab'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Compact destinations reuse the inbox tab strip', (tester) async {
     await open(tester, DemoApi());
     for (final (nav, bar, tab) in [
