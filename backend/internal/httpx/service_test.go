@@ -119,7 +119,7 @@ func TestReadyMissingDependencies(t *testing.T) {
 }
 
 func TestReadyIntegration(t *testing.T) {
-	dsn, redisURL := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_REDIS_URL")
+	dsn, redisURL := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_URL")
 	if dsn == "" || redisURL == "" {
 		t.Skip("isolated PostgreSQL and Redis required")
 	}
