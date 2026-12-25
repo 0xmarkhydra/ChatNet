@@ -38,7 +38,7 @@ describe('travel collection presentation', () => {
     const html = markup('en', 'trips', { ...state, data: { ...data, trips } })
     const images = html.match(/<img\b[^>]*>/g) ?? []
     expect(images).toHaveLength(0)
-    expect(html).toContain('lucide-image')
+    expect(html).toContain('京都市</span></div>')
     expect(html).toContain('aria-hidden="true"')
     expect(html).not.toMatch(/\b\d+\s+days?\b/)
     const unknown = markup('en', 'trips', { ...state, data: { ...data, trips: trips.map(trip => ({ ...trip, destination: 'Unknown destination' })) } })

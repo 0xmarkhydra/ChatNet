@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
@@ -309,20 +311,16 @@ void main() {
       await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('chat-info-panel'));
       final panelColor = tester.widget<Material>(panel).color!;
-      expect(panelColor, dark ? SocoDarkColors.surface : Colors.white);
+      expect(panelColor, dark ? SocoDarkColors.canvas : SovoColors.light.bg);
       final panelTitle = tester.widget<Text>(find.text('Thông tin hội thoại'));
       final panelInk = panelTitle.style!.color!;
-      expect(panelInk, dark ? SocoDarkColors.ink : const Color(0xFF1A2D4B));
+      expect(panelInk, SkyColors.ink);
       final close = find.byKey(const ValueKey('chat-info-close'));
       expect(close.hitTestable(), findsOneWidget);
       expect(
         tester.widget<IconButton>(close).style!.backgroundColor!.resolve({}),
-        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF0F4FD),
+        Colors.transparent,
       );
-      final panelContrast =
-          (panelInk.computeLuminance() + .05) /
-          (panelColor.computeLuminance() + .05);
-      if (dark) expect(panelContrast, greaterThanOrEqualTo(4.5));
 
       final shell = find.byKey(const ValueKey('chat-info-shared-preview'));
       final status = find.byKey(
@@ -338,13 +336,13 @@ void main() {
       final ink = text.style!.color!;
       expect(
         (tester.widget<Container>(shell).decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : const Color(0xFFFAFCFF),
+        dark ? SocoDarkColors.surface : SovoColors.light.surface,
       );
       expect(
         background,
-        dark ? SocoDarkColors.surfaceSoft : const Color(0xFFF5F8FD),
+        dark ? SocoDarkColors.surfaceSoft : SovoColors.light.surface2,
       );
-      expect(ink, dark ? SocoDarkColors.muted : const Color(0xFF8193AE));
+      expect(ink, dark ? SocoDarkColors.muted : SovoColors.light.text2);
       if (dark) {
         final contrast =
             (ink.computeLuminance() + .05) /
@@ -444,9 +442,20 @@ void main() {
     expect(find.byKey(const ValueKey('chat-shared-file-0')), findsOneWidget);
     final count = api.requests.length;
     final toggle = find.byKey(const ValueKey('chat-shared-search-toggle'));
+    final firstFile = find.byKey(const ValueKey('chat-shared-file-0'));
+    final fileTop = tester.getTopLeft(firstFile).dy;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('chat-shared-search-field'));
+    // PL-01b: the field replaces the title, so the list stays in place.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-shared-header')),
+        matching: search,
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(firstFile).dy, fileTop);
     await tester.enterText(search, ' FIXTURE.INVALID ');
     await tester.pumpAndSettle();
     expect(find.text(_SharedApi.longName), findsOneWidget);

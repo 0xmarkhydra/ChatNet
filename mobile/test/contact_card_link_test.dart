@@ -29,6 +29,9 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+    // The demo answers after a short delay without scheduling a frame.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('contact-card-option-linhnguyen')),
     );
@@ -38,12 +41,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(QrImageView), findsOneWidget);
     expect(result, isNull);
-    await tester.tap(find.text('Quay lại'));
+    await tester.tap(find.text('Đổi người nhận'));
     await tester.pumpAndSettle();
     expect(result, isNull);
     await tester.tap(find.byKey(const ValueKey('contact-card-preview')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gửi danh thiếp'));
+    await tester.tap(find.byKey(const ValueKey('contact-card-confirm-send')));
     await tester.pumpAndSettle();
     expect(result, 'linhnguyen');
   });

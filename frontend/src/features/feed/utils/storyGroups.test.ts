@@ -29,7 +29,23 @@ describe('groupStories', () => {
     expect(groupStories(stories, new Set([1, 2]), 'me').find(group => group.author === 'an')?.openId).toBe(1)
   })
 
-  it('uses the newest story as the preview and the display name', () => {
+  it('does not mutate input order and keeps equal-time stories in their original order', () => {
+    const stories = [
+      story(3, 'an', '2026-11-24T09:00:00Z'),
+      { ...story(2, 'an', '2026-11-24T08:00:00Z'), authorDisplayName: 'First label' },
+      { ...story(1, 'an', '2026-11-24T08:00:00Z'), authorDisplayName: 'Second label' },
+    ]
+    Object.freeze(stories)
+
+    const [group] = groupStories(stories, new Set([2]), 'me')
+    expect(stories.map(item => item.id)).toEqual([3, 2, 1])
+    expect(group.stories.map(item => item.id)).toEqual([2, 1, 3])
+    expect(group.openId).toBe(1)
+    expect(group.latest.id).toBe(3)
+    expect(group.displayName).toBe('First label')
+  })
+
+  it('uses the newest story as the preview', () => {
     const group = groupStories(stories, new Set(), 'me').find(item => item.author === 'an')
     expect(group?.latest.id).toBe(2)
     expect(group?.displayName).toBe('AN')

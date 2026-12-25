@@ -2,22 +2,26 @@ import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
+
+import 'core/theme/soco_accent_palette.dart';
+import 'core/theme/sovo_hues.dart';
 
 export 'core/theme/sovo_colors.dart';
 
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
-const socoBlue = Color(0xFF2563EB);
+const socoBlue = SovoHues.blue600;
 const socoViolet = Color(0xFF7C3AED);
-const socoOrange = Color(0xFFFF9F0E);
-const socoTeal = Color(0xFF14B8A6);
-const socoRed = Color(0xFFE11D48);
-const socoNavy = Color(0xFF111B33);
-const socoText = Color(0xFF111B33);
-const socoMuted = Color(0xFF52627E);
-const socoLine = Color(0xFFE2E8F5);
-const socoCanvas = Color(0xFFF4F6FC);
-const socoSurfaceMuted = Color(0xFFF7F9FE);
-const socoSoftBlue = Color(0xFFEEF3FF);
+const socoOrange = Color(0xFFD97706);
+const socoTeal = SovoHues.teal600;
+const socoRed = SovoHues.rose600;
+const socoNavy = SovoHues.navy;
+const socoText = SovoHues.navy;
+const socoMuted = SovoHues.inkMuted;
+const socoLine = SovoHues.line;
+const socoCanvas = SovoHues.canvas;
+const socoSurfaceMuted = SovoHues.surfaceMuted;
+const socoSoftBlue = SovoHues.softBlue;
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
@@ -38,9 +42,11 @@ const socoStoryRingGradient = SweepGradient(
   ],
 );
 
-ThemeData buildSocoTheme() {
+ThemeData buildSocoTheme({
+  SocoAccentPalette accent = SocoAccentPalette.indigo,
+}) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: socoBlue,
+    seedColor: accent.primary,
     brightness: Brightness.light,
     surface: Colors.white,
   );
@@ -48,26 +54,27 @@ ThemeData buildSocoTheme() {
     extensions: const [SovoColors.light],
     useMaterial3: true,
     colorScheme: scheme.copyWith(
-      primary: socoBlue,
+      primary: accent.primary,
       secondary: socoViolet,
       tertiary: socoOrange,
       surface: Colors.white,
       outline: socoLine,
+      outlineVariant: socoLine,
     ),
     scaffoldBackgroundColor: socoCanvas,
-    fontFamily: 'Nunito',
+    fontFamily: kSovoFontFamily,
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,
         fontSize: 30,
         height: 1.15,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       headlineSmall: TextStyle(
         color: socoNavy,
         fontSize: 22,
         height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       titleLarge: TextStyle(
         color: socoNavy,
@@ -103,16 +110,17 @@ ThemeData buildSocoTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: socoBlue,
+        backgroundColor: accent.primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: socoButtonLabel,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: socoBlue,
+        textStyle: socoButtonLabel,
+        foregroundColor: accent.primary,
         minimumSize: const Size(48, 46),
         side: const BorderSide(color: Color(0xFFDCE5FB)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -120,9 +128,9 @@ ThemeData buildSocoTheme() {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: socoBlue,
-        backgroundColor: socoSoftBlue,
-        minimumSize: const Size.square(42),
+        foregroundColor: accent.primary,
+        backgroundColor: Colors.transparent,
+        minimumSize: const Size.square(44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),
@@ -139,6 +147,20 @@ ThemeData buildSocoTheme() {
       },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    chipTheme: sovoChipTheme(SovoColors.light),
+    // The outline token is a hairline, too faint for the "off" switch.
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.white
+            : SovoHues.slate500,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : SovoHues.slate500,
+      ),
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: socoNavy,

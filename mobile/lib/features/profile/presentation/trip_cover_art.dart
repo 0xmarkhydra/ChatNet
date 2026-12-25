@@ -571,6 +571,20 @@ class TripCoverArt extends StatelessWidget {
       _tripPresets.containsKey(cover?['preset']) ||
       (cover?['url'] is String && (cover!['url'] as String).trim().isNotEmpty);
 
+  /// The picture this cover shows, and a key naming it, or null when it
+  /// shows none. Same choice as [build]: a preset wins over a URL.
+  static (String, ImageProvider)? image(
+    Map<String, dynamic>? cover, {
+    String? fallbackUrl,
+  }) {
+    final name = cover?['preset'];
+    final preset = _tripPresets[name];
+    if (preset != null) return ('preset:$name', MemoryImage(preset));
+    final raw = cover?['url'] is String ? cover!['url'] as String : fallbackUrl;
+    final url = raw?.trim() ?? '';
+    return url.isEmpty ? null : ('url:$url', NetworkImage(url));
+  }
+
   @override
   Widget build(BuildContext context) {
     final preset = _tripPresets[cover?['preset']];

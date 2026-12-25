@@ -92,6 +92,21 @@ describe('session-scoped read-only cache synchronizer', () => {
     expect(apply).not.toHaveBeenCalled()
   })
 
+  it('retries after a synchronous failure in the read adapter', async () => {
+    const read = vi.fn<() => Promise<number>>()
+      .mockImplementationOnce(() => { throw new Error('read unavailable') })
+      .mockResolvedValueOnce(7)
+    const apply = vi.fn()
+    const onError = vi.fn()
+    const sync = createCacheSynchronizer({ read, apply, isCurrent: () => true, onError })
+    expect(await sync.synchronize('initial')).toBe(false)
+    expect(onError).toHaveBeenCalledOnce()
+    expect(apply).not.toHaveBeenCalled()
+    expect(await sync.synchronize('manual')).toBe(true)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(apply).toHaveBeenCalledExactlyOnceWith(7)
+  })
+
   it('defers reads behind active mutation; duplicate release does not repeat GET', async () => {
     const read = vi.fn(async () => 5)
     const apply = vi.fn()

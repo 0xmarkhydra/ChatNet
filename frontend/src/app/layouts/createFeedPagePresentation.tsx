@@ -63,7 +63,7 @@ export function createFeedPagePresentation(o: Options) {
   />;
   return {
     renderCommunities: (id: number | undefined, search: string, suggestions: ReactNode) => id ? (
-      <div className="mx-auto w-full min-w-0 max-w-[700px] overflow-clip rounded-2xl border border-border-subtle bg-card" data-slot="threads-feed">
+      <div className="mx-auto w-full min-w-0 max-w-feed-column overflow-clip rounded-2xl border border-border-subtle bg-card" data-slot="threads-feed">
         <CommunityBoard key={id} id={id} posts={ui.communityPosts} setPosts={ui.setCommunityPosts}
           onOpenChat={openChat} upload={presentation.uploadMediaFiles} uploading={Boolean(view.mediaUploading)}
           render={items => presentation.renderPosts(applyPostLikePreviews(items, ui.likePreviews), o.profile.isProfileDesktop, undefined, 'thread')} />

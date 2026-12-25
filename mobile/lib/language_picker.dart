@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'core/widgets/app_icon.dart';
@@ -149,7 +150,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
                   IconButton(
                     tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const AppIcon(LucideIcons.x),
                   ),
                 ],
               ),
@@ -161,7 +162,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
                 onChanged: (value) => setState(() => query = value),
                 decoration: InputDecoration(
                   hintText: tr(context, 'locale.searchPlaceholder'),
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: const AppIcon(LucideIcons.search),
                 ),
               ),
             ),
@@ -234,7 +235,7 @@ class _LanguageTile extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFFF2F5FA),
+          color: context.sovo.surface2,
           border: Border.all(
             color: selected ? socoBlue : Colors.transparent,
             width: 2,
@@ -246,7 +247,7 @@ class _LanguageTile extends StatelessWidget {
                 languageFlag(code) ?? code.toUpperCase(),
                 style: TextStyle(
                   fontSize: languageFlag(code) == null ? 11 : 19,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: socoMuted,
                 ),
               ),

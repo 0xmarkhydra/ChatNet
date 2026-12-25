@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'sovo_palette.g.dart';
+
 /// Role-based colour tokens for the Sovo design direction (Dec 2026).
 ///
 /// Every colour is named by what it does (background, surface, secondary
@@ -81,54 +83,57 @@ class SovoColors extends ThemeExtension<SovoColors> {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// Text and icons on [primary].
+  Color get onPrimary => isDark ? SovoDark.onPrimary : SovoLight.onPrimary;
+
+  /// Violet, for accents only.
+  Color get secondary => isDark ? SovoDark.secondary : SovoLight.secondary;
+
+  /// Status fills and icons. In light mode they are too pale for small text.
+  Color get success => isDark ? SovoDark.success : SovoLight.success;
+  Color get warning => isDark ? SovoDark.warning : SovoLight.warning;
+  Color get info => isDark ? SovoDark.info : SovoLight.info;
+
   static const light = SovoColors(
     brightness: Brightness.light,
-    bg: Color(0xFFF4F6FB),
-    surface: Color(0xFFFFFFFF),
-    surface2: Color(0xFFEEF1F7),
-    line: Color(0xFFE3E8F2),
-    text: Color(0xFF0F172A),
-    text2: Color(0xFF556079),
-    text3: Color(0xFF5E6A84),
-    accent: Color(0xFF2563EB),
-    primary: Color(0xFF2563EB),
-    primarySoft: Color(0xFFE8EFFF),
-    onPrimarySoft: Color(0xFF1D4ED8),
-    bubbleIn: Color(0xFFFFFFFF),
-    badge: Color(0xFFD61F4F),
-    like: Color(0xFFD61F4F),
-    online: Color(0xFF16A34A),
-    elevatedShadow: Color(0x1F213882),
-    bubbleOut: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF2563EB), Color(0xFF6D4AEF)],
-    ),
+    bg: SovoLight.bg,
+    surface: SovoLight.surface,
+    surface2: SovoLight.surface2,
+    line: SovoLight.line,
+    text: SovoLight.text,
+    text2: SovoLight.text2,
+    text3: SovoLight.text3,
+    accent: SovoLight.accent,
+    primary: SovoLight.primary,
+    primarySoft: SovoLight.primarySoft,
+    onPrimarySoft: SovoLight.onPrimarySoft,
+    bubbleIn: SovoLight.bubbleIn,
+    badge: SovoLight.badge,
+    like: SovoLight.like,
+    online: SovoLight.online,
+    elevatedShadow: SovoLight.elevatedShadow,
+    bubbleOut: SovoLight.bubbleOut,
   );
 
   static const dark = SovoColors(
     brightness: Brightness.dark,
-    bg: Color(0xFF0B1020),
-    surface: Color(0xFF141B2D),
-    surface2: Color(0xFF1C2438),
-    line: Color(0xFF263049),
-    text: Color(0xFFE8ECF6),
-    text2: Color(0xFFA3AEC6),
-    text3: Color(0xFF8A95B0),
-    accent: Color(0xFF7DA2FF),
-    primary: Color(0xFF3366F0),
-    primarySoft: Color(0xFF1E2B4F),
-    onPrimarySoft: Color(0xFFC9D8FF),
-    bubbleIn: Color(0xFF1C2438),
-    badge: Color(0xFFE11D48),
-    like: Color(0xFFFF6B8B),
-    online: Color(0xFF4ADE80),
-    elevatedShadow: Color(0x00000000),
-    bubbleOut: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF2E5BE6), Color(0xFF5B4BE0)],
-    ),
+    bg: SovoDark.bg,
+    surface: SovoDark.surface,
+    surface2: SovoDark.surface2,
+    line: SovoDark.line,
+    text: SovoDark.text,
+    text2: SovoDark.text2,
+    text3: SovoDark.text3,
+    accent: SovoDark.accent,
+    primary: SovoDark.primary,
+    primarySoft: SovoDark.primarySoft,
+    onPrimarySoft: SovoDark.onPrimarySoft,
+    bubbleIn: SovoDark.bubbleIn,
+    badge: SovoDark.badge,
+    like: SovoDark.like,
+    online: SovoDark.online,
+    elevatedShadow: SovoDark.elevatedShadow,
+    bubbleOut: SovoDark.bubbleOut,
   );
 
   static SovoColors of(Brightness brightness) =>
@@ -207,4 +212,28 @@ extension SovoThemeX on BuildContext {
   /// a widget is pumped without the Sovo theme (older tests).
   SovoColors get sovo =>
       Theme.of(this).extension<SovoColors>() ?? SovoColors.light;
+}
+
+/// Filter chips: white pill, filled with the primary colour when selected.
+ChipThemeData sovoChipTheme(SovoColors colors) {
+  T when<T>(Set<WidgetState> states, T selected, T normal) =>
+      states.contains(WidgetState.selected) ? selected : normal;
+  return ChipThemeData(
+    color: WidgetStateProperty.resolveWith(
+      (states) => when(states, colors.primary, colors.surface),
+    ),
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(color: when(states, colors.primary, colors.line)),
+    ),
+    shape: const StadiumBorder(),
+    showCheckmark: false,
+    labelStyle: TextStyle(
+      fontFamily: 'Be Vietnam Pro',
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: WidgetStateColor.resolveWith(
+        (states) => when(states, Colors.white, colors.text),
+      ),
+    ),
+  );
 }

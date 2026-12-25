@@ -249,10 +249,10 @@ class ChatLocalState {
             ),
           );
           if (!current) return;
-          if (result['id'] is! num ||
-              (result['conversationId'] != null &&
-                  result['conversationId'] != room) ||
-              ((result['channelId'] as num?)?.toInt() ?? 0) != channel) {
+          if (result['id'] is! int ||
+              (result['id'] as int) <= 0 ||
+              result['conversationId'] != room ||
+              (result['channelId'] ?? 0) != channel) {
             throw const ApiError('Chưa xác nhận được tin nhắn.');
           }
           if (storyId != null &&
@@ -261,6 +261,9 @@ class ChatLocalState {
                       ? result['replyToStoryId'] != null
                       : result['replyToStoryId'] != storyId))) {
             throw const ApiError('Unverified Story reply receipt.', 409);
+          }
+          if (result['clientId'] != row['clientId']) {
+            throw const ApiError('Chưa xác nhận được tin nhắn.');
           }
           outbox.remove(row);
           changes.add({

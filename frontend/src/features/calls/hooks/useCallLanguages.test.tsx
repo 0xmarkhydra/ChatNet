@@ -63,17 +63,94 @@ describe('call language async selection', () => {
     }
   })
 
-  it('preserves a new manual choice made while the catalog is pending', async () => {
+  it('preserves a new manual choice over a saved variant while the catalog is pending', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'zh-Hant' })
     const probe = setup()
     try {
       await probe.render('fr')
       await act(async () => probe.current?.setCallTargetLanguage('ja'))
-      await probe.resolve(['ja', 'en'])
+      await probe.resolve(['zh-Hant', 'ja', 'en'])
       expect(probe.current?.callTargetLanguage).toBe('ja')
     } finally {
       await probe.close()
     }
   })
+
+  it.each([['ZH-hAnt', 'zh-Hant'], ['PT-pt', 'pt-PT']])('restores supported saved language %s as %s', async (stored, expected) => {
+    vi.stubGlobal('localStorage', { getItem: () => stored })
+    const probe = setup()
+    try {
+      await probe.render('en')
+      await probe.render('fr')
+      await probe.resolve(['zh-Hans', 'zh-Hant', 'pt-BR', 'pt-PT', 'fr', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe(expected)
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses the latest setting over an unsupported initial selection with no saved preference', async () => {
+    const probe = setup()
+    try {
+      await probe.render('zh-Hant')
+      await probe.render('fr')
+      await probe.resolve(['zh-Hant', 'fr', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe('fr')
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses the latest setting when both the stale default and the latest setting are supported', async () => {
+    const probe = setup()
+    try {
+      await probe.render('en')
+      await probe.render('ja')
+      await probe.resolve(['en', 'ja'])
+      expect(probe.current?.callTargetLanguage).toBe('ja')
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses the exact supported initial setting when it has not changed', async () => {
+    const probe = setup()
+    try {
+      await probe.render('zh-Hant')
+      await probe.resolve(['zh-Hans', 'zh-Hant', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe('zh-Hant')
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses a supported exact latest variant when the initial option is unavailable', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'invalid' })
+    const probe = setup()
+    try {
+      await probe.render('de')
+      await probe.render('pt-PT')
+      await probe.resolve(['pt-BR', 'pt-PT', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe('pt-PT')
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it.each([['tl', 'fil'], ['zh-Hant', 'zh-Hans'], ['invalid', 'en'], [null, 'en']])(
+    'keeps the fallback for saved language %s when no exact supported variant exists',
+    async (stored, expected) => {
+      vi.stubGlobal('localStorage', { getItem: () => stored })
+      const probe = setup()
+      try {
+        await probe.render('de')
+        await probe.resolve(['fil', 'zh-Hans', 'en'])
+        expect(probe.current?.callTargetLanguage).toBe(expected)
+      } finally {
+        await probe.close()
+      }
+    },
+  )
 
   it('discards a catalog response after unmount', async () => {
     const probe = setup()

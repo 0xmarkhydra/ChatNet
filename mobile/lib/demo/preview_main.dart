@@ -24,13 +24,51 @@ void main() {
       'provincesTotal': 34,
       'countriesCount': 14,
       'tripsCount': 5,
+      'provinces': [
+        for (final (i, code) in [
+          '01',
+          '48',
+          '46',
+          '68',
+          '56',
+          '22',
+          '79',
+        ].indexed)
+          {'code': code, 'firstVisitedAt': '2026-0${i + 1}-12T00:00:00Z'},
+      ],
+      'countries': [
+        for (final (i, code) in ['VN', 'JP', 'KR', 'TH'].indexed)
+          {'code': code, 'firstVisitedAt': '2026-0${i + 2}-20T00:00:00Z'},
+      ],
       'badges': [
         'first_checkin',
         'ten_provinces',
         'east_asia',
         'ten_countries',
       ],
-      'currentTrip': {'title': 'Tokyo — Kamakura 2026', 'destination': 'Tokyo'},
+      'currentTrip': {
+        'title': 'Tokyo — Kamakura 2026',
+        'destination': 'Tokyo',
+        // Stops for the passport stamps: two behind, one today, two ahead.
+        'stages': [
+          for (final (offset, place) in [
+            (-3, 'Narita'),
+            (-1, 'Shibuya'),
+            (0, 'Tokyo'),
+            (1, 'Kamakura'),
+            (2, 'Enoshima'),
+          ])
+            {
+              'id': place,
+              'placeName': place,
+              'day': DateTime.now()
+                  .toUtc()
+                  .add(Duration(days: offset))
+                  .toIso8601String()
+                  .substring(0, 10),
+            },
+        ],
+      },
     },
   });
   api.preferences['autoTranslate'] = false;

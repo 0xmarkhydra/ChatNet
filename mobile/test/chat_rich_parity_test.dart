@@ -128,8 +128,9 @@ void main() {
       await tester.tap(find.byTooltip('Ghim hoạt động'));
       await tester.pumpAndSettle();
       expect(api.groupActivities[1]!.single['pinnedAt'], isNotNull);
-      await tester.ensureVisible(find.text('+ Ghi chú nhóm'));
-      await tester.tap(find.text('+ Ghi chú nhóm'));
+      final newNote = find.byKey(const ValueKey('activity-new-note'));
+      await tester.ensureVisible(newNote);
+      await tester.tap(newNote);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Nội dung'),
@@ -143,8 +144,9 @@ void main() {
         ),
         isTrue,
       );
-      await tester.ensureVisible(find.text('+ Nhắc hẹn nhóm'));
-      await tester.tap(find.text('+ Nhắc hẹn nhóm'));
+      final newReminder = find.byKey(const ValueKey('activity-new-reminder'));
+      await tester.ensureVisible(newReminder);
+      await tester.tap(newReminder);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Tạo mới'));
       await tester.tap(find.text('Tạo mới'));

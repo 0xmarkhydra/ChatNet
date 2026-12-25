@@ -71,6 +71,13 @@ func validCommunityFields(v communityFields) bool {
 	return (v.Visibility == "public" || v.Visibility == "private") && len([]rune(v.Description)) <= 500 &&
 		len([]rune(v.Topic)) <= 100 && len([]rune(v.Rules)) <= 5000
 }
+
+// Community metadata is restricted to the owner and eligible administrators;
+// the everyone edit-info setting applies only to the group name and avatar.
+func canEditCommunityProfile(role string, settings groupGovernanceSettings) bool {
+	return (role == "owner" || role == "admin") && groupPermission(role, settings, "edit")
+}
+
 func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -83,7 +90,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,
    CASE WHEN m.role IS NOT NULL THEN c.group_rules ELSE '' END,c.group_visibility,COALESCE(c.group_place_id,''),COALESCE((SELECT name FROM places WHERE id=c.group_place_id),''),
    (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id),
-   COALESCE(m.role,''),COALESCE(gs.admin_can_edit_info,TRUE),COALESCE(c.group_avatar_ref,''),
+   COALESCE(m.role,''),COALESCE(gs.who_can_edit_info,CASE WHEN COALESCE(gs.admin_can_edit_info,TRUE) THEN 'admins' ELSE 'owner' END),COALESCE(c.group_avatar_ref,''),
    EXISTS(SELECT 1 FROM group_join_requests WHERE conversation_id=c.id AND user_id=$2 AND status='pending')
    FROM conversations c
    LEFT JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$2
@@ -91,7 +98,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
    WHERE c.id=$1 AND c.type='group' AND (m.role IS NOT NULL OR
      ($3::boolean AND c.group_visibility='public' AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
        (b.blocker_id=$2 AND b.blocked_id=c.created_by) OR (b.blocked_id=$2 AND b.blocker_id=c.created_by))))`, id, claims.UserID, r.URL.Query().Get("preview") == "1").
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.PlaceID, &v.PlaceName, &v.MemberCount, &v.Role, &settings.AdminCanEditInfo, &avatar, &v.Pending)
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.PlaceID, &v.PlaceName, &v.MemberCount, &v.Role, &settings.WhoCanEditInfo, &avatar, &v.Pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "group not found")
 		return
@@ -100,7 +107,7 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot load group")
 		return
 	}
-	v.CanEdit = groupPermission(v.Role, settings, "edit")
+	v.CanEdit = canEditCommunityProfile(v.Role, settings)
 	if v.Role != "" && avatar != "" && s.storage != nil && s.storage.Configured() {
 		v.AvatarURL, _ = s.storage.SignedGetURL(avatar, time.Hour)
 	}
@@ -127,7 +134,7 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
-	if err != nil || !groupPermission(role, cfg, "edit") {
+	if err != nil || !canEditCommunityProfile(role, cfg) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
@@ -322,9 +329,10 @@ func (s *server) joinPublicCommunity(w http.ResponseWriter, r *http.Request) {
 }
 
 type groupNotificationPreferences struct {
-	MessageNotifications bool `json:"messageNotifications"`
-	MentionNotifications bool `json:"mentionNotifications"`
-	MuteMinutes          int  `json:"muteMinutes,omitempty"`
+	MessageNotifications bool       `json:"messageNotifications"`
+	MentionNotifications bool       `json:"mentionNotifications"`
+	MuteMinutes          int        `json:"muteMinutes,omitempty"`
+	MutedUntil           *time.Time `json:"mutedUntil,omitempty"`
 }
 
 func (s *server) getGroupNotificationPreferences(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +347,7 @@ func (s *server) getGroupNotificationPreferences(w http.ResponseWriter, r *http.
 		return
 	}
 	v := groupNotificationPreferences{MessageNotifications: true, MentionNotifications: true}
-	err := s.db.QueryRow(r.Context(), `SELECT message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications FROM group_notification_preferences WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID).Scan(&v.MessageNotifications, &v.MentionNotifications)
+	err := s.db.QueryRow(r.Context(), `SELECT message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications,CASE WHEN muted_until>NOW() THEN muted_until END FROM group_notification_preferences WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID).Scan(&v.MessageNotifications, &v.MentionNotifications, &v.MutedUntil)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 500, "cannot load preferences")
 		return
@@ -364,21 +372,19 @@ func (s *server) putGroupNotificationPreferences(w http.ResponseWriter, r *http.
 	if v.MuteMinutes > 0 {
 		v.MessageNotifications = true
 	}
-	tag, err := s.db.Exec(r.Context(), `INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications,muted_until)
+	err := s.db.QueryRow(r.Context(), `INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications,muted_until)
   SELECT cm.conversation_id,cm.user_id,$3,$4,CASE WHEN $5::int>0 THEN NOW()+make_interval(mins=>$5::int) ELSE NULL END FROM conversation_members cm
   WHERE cm.conversation_id=$1 AND cm.user_id=$2
   ON CONFLICT(conversation_id,user_id) DO UPDATE SET message_notifications=EXCLUDED.message_notifications,
-  mention_notifications=EXCLUDED.mention_notifications,muted_until=EXCLUDED.muted_until,updated_at=NOW()`, id, claims.UserID, v.MessageNotifications, v.MentionNotifications, v.MuteMinutes)
-	if err != nil {
-		httpx.Error(w, 500, "cannot save preferences")
-		return
-	}
-	if tag.RowsAffected() == 0 {
+  mention_notifications=EXCLUDED.mention_notifications,muted_until=EXCLUDED.muted_until,updated_at=NOW()
+ RETURNING message_notifications AND NOT COALESCE(muted_until>NOW(),FALSE),mention_notifications,CASE WHEN muted_until>NOW() THEN muted_until END`, id, claims.UserID, v.MessageNotifications, v.MentionNotifications, v.MuteMinutes).Scan(&v.MessageNotifications, &v.MentionNotifications, &v.MutedUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
-	if v.MuteMinutes > 0 {
-		v.MessageNotifications = false
+	if err != nil {
+		httpx.Error(w, 500, "cannot save preferences")
+		return
 	}
 	s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{Type: "conversation.updated", ConversationID: id})
 	httpx.JSON(w, 200, v)
@@ -393,12 +399,12 @@ func hasMention(message, username string) bool {
 	return false
 }
 
-func shouldPushGroupMessage(messagesEnabled, mentionsEnabled bool, text, username string) bool {
-	return messagesEnabled || (mentionsEnabled && (hasMention(text, username) || hasMention(text, "all")))
+func shouldPushGroupMessage(messagesEnabled, mentionsEnabled, mentionAllAllowed bool, text, username string) bool {
+	return messagesEnabled || (mentionsEnabled && ((strings.ToLower(username) != "all" && hasMention(text, username)) || (mentionAllAllowed && hasMention(text, "all"))))
 }
 
 // Only push delivery respects notification preferences; message persistence and SSE do not change.
-func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, channelID int64, candidates []int64, text string) []int64 {
+func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, channelID int64, senderID int64, candidates []int64, text string) []int64 {
 	if len(candidates) == 0 {
 		return candidates
 	}
@@ -428,12 +434,17 @@ func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, 
 		}
 		return result
 	}
+	mentionAllAllowed := false
+	if hasMention(text, "all") {
+		role, settings, err := s.groupGovernance(ctx, conversationID, senderID)
+		mentionAllAllowed = err == nil && groupPermission(role, settings, "mentionAll")
+	}
 	rows, err := s.db.Query(ctx, `SELECT u.id,u.username,(COALESCE(p.message_notifications,TRUE) AND NOT COALESCE(p.muted_until>NOW(),FALSE)),COALESCE(p.mention_notifications,TRUE)
   FROM conversation_members cm JOIN users u ON u.id=cm.user_id
   LEFT JOIN group_notification_preferences p ON p.conversation_id=cm.conversation_id AND p.user_id=cm.user_id
   LEFT JOIN group_channel_notification_preferences cp ON cp.conversation_id=cm.conversation_id
     AND cp.user_id=cm.user_id AND cp.channel_id=$3
-  WHERE cm.conversation_id=$1 AND cm.user_id=ANY($2::bigint[]) AND NOT COALESCE(cp.muted,FALSE)`, conversationID, candidates, channelID)
+  WHERE cm.conversation_id=$1 AND cm.user_id=ANY($2::bigint[]) AND chat_channel_visible($1,$3,cm.user_id) AND NOT COALESCE(cp.muted,FALSE)`, conversationID, candidates, channelID)
 	if err != nil {
 		return []int64{}
 	}
@@ -446,7 +457,7 @@ func (s *server) groupPushRecipients(ctx context.Context, conversationID int64, 
 		if rows.Scan(&uid, &username, &messages, &mentions) != nil {
 			return []int64{}
 		}
-		if shouldPushGroupMessage(messages, mentions, text, username) {
+		if shouldPushGroupMessage(messages, mentions, mentionAllAllowed, text, username) {
 			result = append(result, uid)
 		}
 	}

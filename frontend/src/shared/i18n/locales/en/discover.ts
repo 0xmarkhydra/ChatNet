@@ -283,5 +283,19 @@ export default {
   "discover.checkoutPendingCount": "{v1} checkout request(s) await confirmation. Review Orders or retry with the same cart when online.",
   "discover.marketplaceCachedCatalog": "Showing a locally cached public product list. Prices and availability may have changed; reconnect to refresh.",
   "discover.reviewPendingOrders": "Review orders",
-  "discover.checkoutUnconfirmed": "Checkout could not be confirmed. The server may have received it. Review Orders; retry only with the same cart to keep the original operation key."
+  "discover.checkoutUnconfirmed": "Checkout could not be confirmed. The server may have received it. Review Orders; retry only with the same cart to keep the original operation key.",
+  "discover.savedPlaces.title": "Saved places",
+  "discover.savedPlaces.namePlaceholder": "Place name",
+  "discover.savedPlaces.addressPlaceholder": "Address",
+  "discover.savedPlaces.add": "Save",
+  "discover.savedPlaces.loading": "Loading places...",
+  "discover.savedPlaces.empty": "No saved places yet.",
+  "discover.savedPlaces.delete": "Delete place",
+  "discover.savedPlaces.cat.all": "All",
+  "discover.savedPlaces.cat.food": "Food",
+  "discover.savedPlaces.cat.cafe": "Cafe",
+  "discover.savedPlaces.cat.hotel": "Hotel",
+  "discover.savedPlaces.cat.attraction": "Attraction",
+  "discover.savedPlaces.cat.shop": "Shopping",
+  "discover.savedPlaces.cat.other": "Other"
 } as const

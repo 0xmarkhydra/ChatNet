@@ -1,8 +1,13 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
+import '../../../../api.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../presentation/chat_information_sheet.dart';
+import '../../data/chat_wallpaper_prefs.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 typedef ChatWallpaperOption = ({String value, String label, Color color});
 
@@ -10,6 +15,7 @@ Future<String?> showChatWallpaperSheet(
   BuildContext context, {
   required List<ChatWallpaperOption> options,
   required String selected,
+  VoidCallback? onOpenPhotoWallpaper,
 }) => showModalBottomSheet<String>(
   context: context,
   showDragHandle: true,
@@ -28,6 +34,22 @@ Future<String?> showChatWallpaperSheet(
           closeKey: const ValueKey('chat-wallpaper-close'),
           onClose: () => Navigator.pop(context),
         ),
+        if (onOpenPhotoWallpaper != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: OutlinedButton.icon(
+              key: const ValueKey('chat-wallpaper-open-photo'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+              ),
+              onPressed: () {
+                Navigator.pop(context);
+                onOpenPhotoWallpaper();
+              },
+              icon: const AppIcon(LucideIcons.image, size: 18),
+              label: Text(tr(context, 'wallpaper.photo.title')),
+            ),
+          ),
         Flexible(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -60,6 +82,93 @@ Future<String?> showChatWallpaperSheet(
     ),
   ),
 );
+
+class ChatPhotoWallpaperBackground extends StatefulWidget {
+  const ChatPhotoWallpaperBackground({
+    super.key,
+    required this.api,
+    required this.conversationId,
+    required this.fallbackColor,
+    required this.child,
+  });
+
+  final Api api;
+  final int? conversationId;
+  final Color fallbackColor;
+  final Widget child;
+
+  @override
+  State<ChatPhotoWallpaperBackground> createState() =>
+      _ChatPhotoWallpaperBackgroundState();
+}
+
+class _ChatPhotoWallpaperBackgroundState
+    extends State<ChatPhotoWallpaperBackground> {
+  ChatPhotoWallpaper? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    wallpaperPrefsVersion.addListener(_load);
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ChatPhotoWallpaperBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api ||
+        oldWidget.conversationId != widget.conversationId) {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    wallpaperPrefsVersion.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final loaded = await loadPhotoWallpaper(
+      widget.api,
+      conversationId: widget.conversationId,
+    );
+    if (mounted) setState(() => _photo = loaded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = _photo;
+    if (photo == null) {
+      return ColoredBox(color: widget.fallbackColor, child: widget.child);
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: widget.fallbackColor),
+        ClipRect(
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: photo.blur,
+              sigmaY: photo.blur,
+            ),
+            child: Image.memory(
+              photo.bytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: ColoredBox(
+            color: SovoHues.nightPhoto.withValues(alpha: photo.dim),
+          ),
+        ),
+        widget.child,
+      ],
+    );
+  }
+}
 
 class _WallpaperTile extends StatelessWidget {
   const _WallpaperTile({

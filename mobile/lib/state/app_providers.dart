@@ -386,7 +386,8 @@ class EmailAuthNotifier extends AsyncNotifier<EmailChallenge?> {
     }, fallbackEmail: challenge.emailMasked);
   }
 
-  Future<void> verify(String code) async {
+  /// Returns the ticket of the second step when the account asks for one.
+  Future<String?> verify(String code) async {
     final challenge = state.asData?.value;
     if (challenge == null || code.trim().length != 6) {
       throw const FormatException('Mã xác minh không hợp lệ.');
@@ -399,8 +400,10 @@ class EmailAuthNotifier extends AsyncNotifier<EmailChallenge?> {
       }),
     );
     if (!ref.mounted) throw const ApiError('Phiên đã thay đổi.');
+    if (payload['twoFactorRequired'] == true) return '${payload['ticket']}';
     await api.authenticate(payload);
     if (ref.mounted) ref.invalidate(sessionSnapshotProvider);
+    return null;
   }
 
   void reset() => state = const AsyncData(null);

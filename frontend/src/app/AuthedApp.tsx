@@ -441,11 +441,10 @@ export default function AuthedApp({
     data: contactData, blocked: blockedState, search: friendSearch,
   });
 
-  const revokeMembership = createConversationRevoker({
-    inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
-    translation: translationState, responseCache, setNotice,
-  });
-  function purgeConversation(id: number) { revokeMembership(id); }
+  function purgeConversation(id: number, locked = false) {
+    createConversationRevoker({ inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
+      translation: translationState, responseCache, setNotice })(id, locked);
+  }
 
   function logout(revoke = true, clearStorage = true) {
     createAppLogout({
@@ -630,7 +629,7 @@ export default function AuthedApp({
   });
   const chatOverlays = createChatOverlayPresentation({
     panel: chatPanel, inbox: chatInbox, switchTab, setTab, selectConversation: selectRoutedConversation,
-    request: apiFetch, notify: setNotice, uploadFiles: uploadMediaFiles,
+    request: apiFetch, notify: setNotice,
     group: { ownerId: session.user.id, workspace: groupWorkspace, contacts: friendSearch, friends, createGroup },
     onPostSent: destinationName => setNotice(`Đã gửi bài viết đến ${destinationName}.`, "success"),
   });

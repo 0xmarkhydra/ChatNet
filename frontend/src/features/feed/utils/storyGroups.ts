@@ -23,15 +23,15 @@ export function groupStories(stories: Story[], seen: ReadonlySet<number>, userna
     else byAuthor.set(story.author, [story])
   }
   const groups = Array.from(byAuthor, ([author, items]): StoryGroup => {
-    const ordered = [...items].sort((a, b) => time(a) - time(b))
-    const unseen = ordered.filter(story => !seen.has(story.id))
+    const ordered = items.sort((a, b) => time(a) - time(b))
+    const firstUnseen = ordered.find(story => !seen.has(story.id))
     return {
       author,
       displayName: ordered[0].authorDisplayName || author,
       stories: ordered,
       latest: ordered[ordered.length - 1],
-      hasUnseen: unseen.length > 0,
-      openId: (unseen[0] ?? ordered[0]).id,
+      hasUnseen: firstUnseen !== undefined,
+      openId: (firstUnseen ?? ordered[0]).id,
       own: author === username,
     }
   })

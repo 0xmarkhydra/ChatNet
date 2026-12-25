@@ -88,8 +88,8 @@ func TestDisplayNamesChatIntegration(t *testing.T) {
 	}
 	first := send(0, `{"text":"Xin chào"}`)
 	second := send(1, fmt.Sprintf(`{"text":"Trả lời","replyToMessageId":%d}`, first.ID))
-	forwarded := send(0, `{"text":"Nội dung được chuyển tiếp","forwarded":true}`)
-	if !forwarded.Forwarded || forwarded.Text != "Nội dung được chuyển tiếp" {
+	forwarded := send(0, fmt.Sprintf(`{"forwarded":true,"forwardSourceMessageId":%d}`, first.ID))
+	if !forwarded.Forwarded || forwarded.Text != first.Text {
 		t.Fatalf("forwarded message metadata and content: %+v", forwarded)
 	}
 	if second.Forwarded || first.Forwarded {

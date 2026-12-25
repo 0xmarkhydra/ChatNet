@@ -9,5 +9,6 @@ export { parsePostExtras } from './utils/postExtras'
 export const loadPostMapPicker = () => import('./components/PostMapPicker')
 export { parseMapCheckIn, formatMapCheckIn } from './utils/publicPostLocation'
 export { default as PostExtrasView } from './components/PostExtrasView'
+export { dispatchFeedRealtimeUpdate } from './lib/feedNotificationEvents'
 export { default as PostTopicLinks } from './components/PostTopicLinks'
 export { default as PostLocationTag } from './components/PostLocationTag'

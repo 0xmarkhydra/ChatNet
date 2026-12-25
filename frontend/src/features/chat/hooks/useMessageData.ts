@@ -51,7 +51,7 @@ type Options = Omit<AppDataContext, 'setStatus'> &
     setMessageDrafts: Dispatch<SetStateAction<Record<number, MessageDraft>>>
     tabRef: RefObject<Tab>
     messagesScrollRef: RefObject<HTMLDivElement | null>
-    purgeConversation: (id: number) => void
+    purgeConversation: (id: number, locked?: boolean) => void
     jumpToMessage?: { conversationId: number; messageId: number; revision: number } | null
   }
 
@@ -260,6 +260,11 @@ export function useMessageData({
           setHistoryResult({ request: historyRequest, state: 'error' })
           removeConversationHistory(conversationId)
           purgeConversation(conversationId)
+          return
+        }
+        if (responses.some((response) => response.status === 423)) {
+          setHistoryResult({ request: historyRequest, state: 'error' })
+          purgeConversation(conversationId, true)
           return
         }
         if (responses.some((response) => !response.ok)) throw new Error('Không tải được tin nhắn')

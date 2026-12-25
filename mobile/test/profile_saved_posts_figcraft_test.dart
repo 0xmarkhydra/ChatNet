@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -93,7 +95,64 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+class _DeferredScopeApi extends DemoApi {
+  final requests = <String>[];
+  final pages = <String, Completer<List<Json>>>{};
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    final scope = Uri.parse(path).queryParameters['scope']!;
+    requests.add(scope);
+    return (pages[scope] = Completer<List<Json>>()).future;
+  }
+}
+
 void main() {
+  for (final forceRefresh in [false, true]) {
+    testWidgets(
+      'SOC-013 saved response cannot replace personal posts ($forceRefresh)',
+      (tester) async {
+        final api = _DeferredScopeApi();
+        addTearDown(api.dispose);
+        Widget page(bool saved) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ProfileTimeline(
+                api: api,
+                savedOnly: saved,
+                refreshRequest: !saved && forceRefresh ? 1 : 0,
+                username: 'reader',
+                displayName: 'Reader',
+                bio: '',
+                city: '',
+                email: '',
+                onOpenPost: (_) {},
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(page(true));
+        expect(api.requests, ['saved']);
+        await tester.pumpWidget(page(false));
+        expect(api.requests, ['saved', 'mine']);
+        api.pages['mine']!.complete([
+          {'id': 501, 'author': 'reader', 'content': 'Current personal post'},
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.text('Current personal post'), findsOneWidget);
+
+        api.pages['saved']!.complete([
+          {'id': 401, 'author': 'friend', 'content': 'Delayed saved post'},
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.text('Current personal post'), findsOneWidget);
+        expect(find.text('Delayed saved post'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('DM-14 saved posts use OLED surfaces and open the same record', (
     tester,
   ) async {

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/soco_tokens.dart';
+import '../theme/sovo_colors.dart';
+
 /// Inbox-style tabs shared by compact primary screens.
 class MobileSubtabBar extends StatefulWidget {
   const MobileSubtabBar({
@@ -11,7 +14,6 @@ class MobileSubtabBar extends StatefulWidget {
     this.badges = const {},
     this.longPressActions = const {},
     this.scrollKey,
-    this.useDarkPalette = false,
   }) : assert(labels.length == tabKeys.length);
 
   static const _touchHeight = 44.0;
@@ -24,7 +26,6 @@ class MobileSubtabBar extends StatefulWidget {
   final Map<int, Widget> badges;
   final Map<int, VoidCallback> longPressActions;
   final Key? scrollKey;
-  final bool useDarkPalette;
 
   /// Match the inbox swipe threshold; a slow drag or a boundary swipe is a no-op.
   static void selectAdjacent({
@@ -93,26 +94,23 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.sovo;
+    final primary = Theme.of(context).colorScheme.primary;
     _anchors.removeWhere((key, _) => !widget.tabKeys.contains(key));
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: 16,
         vertical: MobileSubtabBar._verticalInset,
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: widget.useDarkPalette ? colors.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
-        ),
+      child: SizedBox(
         height: MobileSubtabBar._touchHeight,
         width: double.infinity,
         child: SingleChildScrollView(
           key: widget.scrollKey,
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -122,27 +120,30 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                   selected: i == widget.selectedIndex,
                   button: true,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(15),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => widget.onSelected(i),
                     onLongPress: widget.longPressActions[i],
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 3,
-                        vertical: 7,
+                        horizontal: 4,
+                        vertical: 4,
                       ),
                       child: AnimatedContainer(
                         key: widget.tabKeys[i],
                         duration: duration,
                         curve: Curves.easeOutCubic,
                         alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
                           color: i == widget.selectedIndex
-                              ? (widget.useDarkPalette
-                                    ? colors.surfaceContainerHigh
-                                    : colors.primary)
+                              ? primary
                               : colors.surface,
-                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: i == widget.selectedIndex
+                                ? primary
+                                : colors.line,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -150,15 +151,11 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                             Text(
                               widget.labels[i],
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: SocoTokens.label,
                                 color: i == widget.selectedIndex
-                                    ? (widget.useDarkPalette
-                                          ? colors.secondary
-                                          : colors.onPrimary)
-                                    : colors.onSurface,
-                                fontWeight: i == widget.selectedIndex
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
+                                    ? Colors.white
+                                    : colors.text,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             if (widget.badges[i] != null) ...[

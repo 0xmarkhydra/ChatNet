@@ -5,17 +5,19 @@
  */
 :root {
   color-scheme: light;
-  --soco-blue: #2563eb;
-  --soco-violet: #8b5cf6;
-  --soco-orange: #ff9f0e;
-  --soco-teal: #14b8a6;
-  --soco-navy: #0f172a;
-  --soco-text: #17233d;
-  --soco-muted: #697894;
-  --soco-line: #e8ecf7;
-  --soco-surface: #ffffff;
-  --soco-canvas: #f5f7fd;
-  --soco-soft-blue: #eff4ff;
+  /* Brand and neutral roles come from the shared Sovo tokens (sovo-tokens.css,
+     generated from design/tokens/sovo.tokens.json), so web and mobile match. */
+  --soco-blue: var(--sovo-primary);
+  --soco-violet: var(--sovo-secondary);
+  --soco-orange: var(--sovo-warning);
+  --soco-teal: var(--sovo-info);
+  --soco-navy: var(--sovo-text);
+  --soco-text: var(--sovo-text);
+  --soco-muted: var(--sovo-text2);
+  --soco-line: var(--sovo-line);
+  --soco-surface: var(--sovo-surface);
+  --soco-canvas: var(--sovo-bg);
+  --soco-soft-blue: var(--sovo-primary-soft);
   /* Existing feature surface values, named by role without changing their appearance. */
   --soco-surface-input: #f8fafe;
   --soco-surface-page: #f7f9fd;
@@ -24,40 +26,41 @@
   --soco-reaction-like-hover: #fff2f6;
   --soco-gradient: linear-gradient(115deg, #1769f8 0%, #4267fd 49%, #8955f6 100%);
   --soco-shadow: 0 14px 40px rgba(33, 56, 130, .09);
-  --soco-radius-card: 22px;
+  --soco-radius-card: var(--sovo-radius-xl);
   /* Design system v1: opt-in semantic tokens; legacy screen dimensions remain unchanged. */
   --soco-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Arial, sans-serif;
   --soco-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --soco-type-caption: 12px;
-  --soco-type-label: 13px;
-  --soco-type-body: 14px;
-  --soco-type-subtitle: 16px;
-  --soco-type-section: 18px;
-  --soco-type-page: 20px;
-  --soco-type-display: 24px;
+  --soco-type-caption: var(--sovo-type-caption);
+  --soco-type-label: var(--sovo-type-label);
+  --soco-type-body: var(--sovo-type-body);
+  --soco-type-subtitle: var(--sovo-type-subtitle);
+  --soco-type-section: var(--sovo-type-section);
+  --soco-type-page: var(--sovo-type-page);
+  --soco-type-display: var(--sovo-type-display);
   --soco-leading-tight: 1.25;
   --soco-leading-normal: 1.5;
   --soco-leading-relaxed: 1.65;
-  --soco-space-1: 4px;
-  --soco-space-2: 8px;
-  --soco-space-3: 12px;
-  --soco-space-4: 16px;
-  --soco-space-5: 20px;
-  --soco-space-6: 24px;
-  --soco-space-8: 32px;
-  --soco-radius-sm: 8px;
-  --soco-radius-md: 12px;
-  --soco-radius-lg: 16px;
+  --soco-space-1: var(--sovo-space-1);
+  --soco-space-2: var(--sovo-space-2);
+  --soco-space-3: var(--sovo-space-3);
+  --soco-space-4: var(--sovo-space-4);
+  --soco-space-5: var(--sovo-space-5);
+  --soco-space-6: var(--sovo-space-6);
+  --soco-space-8: var(--sovo-space-8);
+  --soco-radius-sm: var(--sovo-radius-sm);
+  --soco-radius-md: var(--sovo-radius-md);
+  --soco-radius-lg: var(--sovo-radius-lg);
   --soco-radius-xl: var(--soco-radius-card);
   --soco-control-sm: 36px;
   --soco-control-md: 40px;
   --soco-control-touch: 44px;
-  --soco-icon-sm: 16px;
-  --soco-icon-md: 20px;
-  --soco-icon-lg: 24px;
+  --soco-icon-sm: var(--sovo-icon-sm);
+  --soco-icon-md: var(--sovo-icon-md);
+  --soco-icon-lg: var(--sovo-icon-lg);
+  /* Web keeps darker success/warning so they stay readable as text on white. */
   --soco-success: #15803d;
   --soco-warning: #a16207;
-  --soco-danger: #b91c1c;
+  --soco-danger: var(--sovo-danger);
   --soco-info: var(--soco-blue);
   --soco-focus-ring: rgba(37, 99, 235, .42);
   --soco-shadow-sm: 0 2px 8px rgba(33, 56, 130, .06);
@@ -68,9 +71,9 @@
   --soco-z-dropdown: 20;
   --soco-z-overlay: 400;
   --soco-z-modal: 401;
-  --soco-motion-fast: 120ms;
-  --soco-motion-normal: 200ms;
-  --soco-motion-slow: 320ms;
+  --soco-motion-fast: var(--sovo-motion-fast);
+  --soco-motion-normal: var(--sovo-motion-normal);
+  --soco-motion-slow: var(--sovo-motion-slow);
   --chatnet-accent: var(--soco-blue);
   --chatnet-accent-ink: #2353d6;
   --chatnet-accent-soft: #eef3ff;
@@ -422,8 +425,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
   background: rgba(255,255,255,.95);
   box-shadow: 0 22px 55px rgba(30,56,125,.10);
 }
-.auth-card input { border: 1px solid #e4e9f5; border-radius: 14px; background: #f8faff; }
-.auth-card input:focus { border-color: #9db7f8; box-shadow: 0 0 0 3px rgba(37,99,235,.07); }
 .auth-tabs { background: #f0f3fc; border-radius: 15px; }
 .auth-tabs button.active { color: var(--soco-blue); background: #fff; }
 .secure-call-overlay, .incoming-call-layer { color: #fff; }

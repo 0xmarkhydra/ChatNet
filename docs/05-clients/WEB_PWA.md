@@ -1,11 +1,11 @@
 ---
 document_id: WEB-PWA-001
 title: ChatNet Web and PWA
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Web Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -69,6 +69,11 @@ From frontend/:
 
 The package contains many additional feature-specific checks. See TEST_CATALOG.md for grouping. These commands were not executed as part of this documentation task.
 
+### Current Web feature scope
+
+[Router coverage](../../frontend/src/app/router/StoryRouting.test.tsx) distinguishes Story viewer and background navigation; the [Story editor](../../frontend/src/features/feed/components/StoryEditor.i18n.test.tsx) and [viewer audio](../../frontend/src/features/feed/components/StoryViewer.audio.test.tsx) have separate source checks. [Travel Passport](../../frontend/src/features/profile/components/TravelPassportPage.tsx) is a profile feature, not a proof of offline availability. [Chat reconnect](../../frontend/src/features/chat/hooks/useChatOutboxReconnect.ts) reconciles pending delivery separately from the service worker's public asset cache.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

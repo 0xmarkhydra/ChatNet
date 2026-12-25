@@ -4,7 +4,7 @@ import type { Conversation } from '../types'
 import { forwardMessageLegacy } from '../lib/forwardMessageLegacy'
 import type { MessageForwardPickerProps } from '../types/messageForwardPicker'
 
-export function useMessageForwardPicker({ message, conversations, request, uploadFiles, onClose, onFeedback }: MessageForwardPickerProps) {
+export function useMessageForwardPicker({ message, conversations, request, onClose, onFeedback }: MessageForwardPickerProps) {
   const { session, sessionRef } = useSession()
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,7 +38,7 @@ export function useMessageForwardPicker({ message, conversations, request, uploa
     try {
       const clientId = clientIds.current.get(destination.id) ?? crypto.randomUUID()
       clientIds.current.set(destination.id, clientId)
-      await forwardMessageLegacy({ message, destination, request, uploadFiles, clientId, isCurrent })
+      await forwardMessageLegacy({ message, destination, request, clientId, isCurrent })
       if (!isCurrent()) return
       onFeedback(`Đã chuyển tiếp đến ${destination.name}.`, 'success')
       onClose()

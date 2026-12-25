@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppRealtime } from './useAppRealtime'
 import type { Session } from '../../shared/types/session'
+import wireFixtures from '../../../../testdata/sse/phase1.json'
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 const previousAct = globals.IS_REACT_ACT_ENVIRONMENT
@@ -13,7 +14,21 @@ class TestEventSource {
   onerror: (() => void) | null = null
   closed = false
   constructor(_url: string) { TestEventSource.instances.push(this) }
-  addEventListener(_name: string, _listener: EventListener) {}
+  private readonly target = new EventTarget()
+  addEventListener(name: string, listener: EventListener) {
+    this.target.addEventListener(name, listener)
+  }
+  replay(wire: string) {
+    // Test adapter for this fixture subset only: complete LF-delimited
+    // records with one data line each, and optional event/comment lines.
+    for (const frame of wire.split('\n\n').slice(0, -1)) {
+      const lines = frame.split('\n')
+      const data = lines.find(line => line.startsWith('data: '))
+      if (!data) continue
+      const event = lines.find(line => line.startsWith('event: '))
+      this.target.dispatchEvent(new MessageEvent(event?.slice(7) ?? 'message', { data: data.slice(6) }))
+    }
+  }
   close() { this.closed = true }
 }
 beforeEach(() => {
@@ -49,6 +64,7 @@ async function setup() {
     refreshFriendConnections: vi.fn(async () => {}),
     reconcileConversationMemberships: vi.fn(async () => {}),
     setStatus: vi.fn(),
+    expireSession: vi.fn(),
     checkSession: vi.fn(async () => true),
     membershipSyncSequence: { current: 0 }, membershipEventSequence: { current: 0 },
     refreshCategoryConversations: vi.fn(),
@@ -134,4 +150,38 @@ it('coalesces passive membership refreshes in flight but starts a fresh scan aft
     await app.close()
     await act(async () => pending.forEach(resolve => resolve()))
   }
+})
+
+describe('Phase 1 shared SSE wire fixtures (observed Web behavior)', () => {
+  it.each(wireFixtures.cases)('$id', async (fixture) => {
+    const app = await setup()
+    const updateTypes: string[] = []
+    const feed = () => updateTypes.push('feed.notification.updated')
+    const activity = () => updateTypes.push('group.activity')
+    window.addEventListener('chatnet:feed-notification-updated', feed)
+    window.addEventListener('chatnet:group-activity', activity)
+    try {
+      await act(async () => {
+        app.transport.onopen?.()
+        app.transport.replay(fixture.wire)
+      })
+      expect(updateTypes).toEqual(fixture.observed.web.updateTypes)
+      expect(app.opts.expireSession).toHaveBeenCalledTimes(fixture.observed.web.revoked)
+
+      if (fixture.finish === 'disconnect' || fixture.id === 'eof') {
+        // Model the browser's error/reopen callbacks; the hook does not own
+        // the network retry or differentiate an EOF from a connection drop.
+        await act(async () => app.transport.onerror?.())
+        expect(app.events).toEqual([])
+        await act(async () => app.transport.onopen?.())
+        expect(app.events).toEqual(['A'])
+        expect(app.opts.expireSession).not.toHaveBeenCalled()
+      }
+    } finally {
+      window.removeEventListener('chatnet:feed-notification-updated', feed)
+      window.removeEventListener('chatnet:group-activity', activity)
+      await app.close()
+    }
+    expect(app.transport.closed).toBe(true)
+  })
 })

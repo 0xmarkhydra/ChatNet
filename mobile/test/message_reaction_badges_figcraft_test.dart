@@ -76,6 +76,8 @@ void main() {
       await Scrollable.ensureVisible(tester.element(target), alignment: .5);
       await tester.pumpAndSettle();
       await tester.tap(target.hitTestable());
+      // The bubble waits for a possible double tap before it accepts one tap.
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(api.reads.single.path, '/api/messages/301/reactions');
       expect(api.reads.single.queryParameters['emoji'], '😂');

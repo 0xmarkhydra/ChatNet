@@ -101,6 +101,8 @@ try {
     evidence.checks.push('packaged macOS microphone/camera privacy descriptions present')
   }
   // UI fixture only: no OS source capture. An expired selection must remain dismissible.
+  // The fixture asserts Vietnamese labels regardless of the host locale.
+  await page.evaluate(() => localStorage.setItem('chatnet-app-locale', 'vi'))
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('soco:screen:picker', {
     requestId: 'expired-qa-request', sources: [{ index: 0, name: 'QA fixture — not an actual screen', thumbnail: '' }],
   }))

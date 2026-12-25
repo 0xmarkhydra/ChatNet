@@ -11,7 +11,7 @@ import (
 	"chatnet/internal/mediax"
 )
 
-const visibleCommentSQL = `c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+const visibleCommentSQL = `c.post_id=$1 AND c.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`
 
 type commentPage struct {
@@ -167,6 +167,11 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot load comments")
 		return
 	}
+	finishCommentPage(&page, limit, root, engagement)
+	httpx.JSON(w, 200, page)
+}
+
+func finishCommentPage(page *commentPage, limit int, root int64, engagement bool) {
 	if len(page.Items) > limit {
 		page.Items = page.Items[:limit]
 		page.HasMore = true
@@ -179,7 +184,6 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	httpx.JSON(w, 200, page)
 }
 
 // Preview data is bounded independently of the total visible comment count.

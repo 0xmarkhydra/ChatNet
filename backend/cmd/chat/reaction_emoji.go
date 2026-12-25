@@ -1,20 +1,21 @@
 package main
 
-import (
-	"unicode/utf8"
-)
-
 // validChatReactionEmoji accepts a single Unicode emoji (including variation
 // selectors, skin tones, flags, and ZWJ sequences) rather than a hard-coded
 // shortlist. Reject ordinary text and multiple unrelated emojis.
 func validChatReactionEmoji(value string) bool {
-	if value == "" || len(value) > 64 || !utf8.ValidString(value) || utf8.RuneCountInString(value) > 12 {
+	if value == "" || len(value) > 64 {
 		return false
 	}
-	baseCount, regionalCount := 0, 0
+	runeCount, baseCount, regionalCount := 0, 0, 0
 	hasJoiner := false
 	var previous rune
+	// Malformed UTF-8 decodes to U+FFFD, which is not an emoji base.
 	for _, r := range value {
+		runeCount++
+		if runeCount > 12 {
+			return false
+		}
 		switch {
 		case r == 0x200d: // zero-width joiner: combines two emoji
 			if previous == 0 || previous == 0x200d {

@@ -79,18 +79,15 @@ describe("notification deep links", () => {
       await act(async () => root.render(<MemoryRouter initialEntries={["/discover"]}><Shell /></MemoryRouter>));
       for (const [tab, title] of [
         ["topics", "Chủ đề cho bạn"], ["people", "Mọi người"], ["posts", "Bài viết"],
-        ["communities", "Cộng đồng"], ["recent", "Gần đây"], ["places", "Địa điểm"],
+        ["communities", "Cộng đồng"], ["recent", "Quanh bạn"], ["places", "Địa điểm"],
       ] as const) {
         await act(async () => container.querySelector<HTMLButtonElement>(".explore-tabs button")?.click());
-        const shortcut = tab === "places"
-          ? container.querySelector<HTMLButtonElement>(".explore-feature-primary")
-          : [...container.querySelectorAll<HTMLButtonElement>(".explore-shortcut-grid button")].find(button => button.textContent === title);
+        const shortcut = container.querySelector<HTMLButtonElement>(`.explore-tabs button[data-tab="${tab}"]`);
         expect(shortcut).toBeTruthy();
         await act(async () => shortcut?.click());
         if (tab === "places" || tab === "recent") await act(async () => { await vi.dynamicImportSettled(); });
         expect(container.querySelector("output")?.textContent).toBe("/discover?tab=" + tab);
         expect(container.querySelector('.explore-tabs [aria-current="page"]')?.textContent).toBe(title);
-        expect(container.querySelector(".explore-shortcuts")).toBeNull();
       }
       expect(props.findNearby).not.toHaveBeenCalled();
     } finally {

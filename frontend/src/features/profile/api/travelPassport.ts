@@ -8,14 +8,17 @@ export type TravelVisit = { code: string; firstVisitedAt: string }
 export type TravelTrip = {
   id: string; title: string; destination: string; startDate: string; endDate: string
   stops?: { id:string; name:string }[]
+  cover?: { preset?: string; url?: string }
   shared: boolean; current: boolean; lookingForCompanion: boolean
 }
+export type TravelBadgeLevel = { code: string; level: number; value: number; goals: number[] }
 export type TravelPassport = {
   isOwner: boolean; visibility: TravelVisibility; geographyStatus: GeographyStatus
   catalogVersion: string; geographyVersion?: string; provincesVisited: number | null; provincesTotal: number | null
   countriesCount: number | null; tripsCount: number | null; tripsThisMonth: number | null
   provinces: TravelVisit[] | null; countries: TravelVisit[] | null
   trips: TravelTrip[] | null; currentTrip: TravelTrip | null; badges: string[] | null
+  badgeLevels?: TravelBadgeLevel[] | null
 }
 export type TravelCatalog = { version: string; provincesTotal: number; provinces: { code: string; name: string }[] }
 
@@ -29,6 +32,9 @@ const trip = (value: unknown): value is TravelTrip =>
   isRecord(value) && ['id', 'title', 'destination', 'startDate', 'endDate'].every(key => typeof value[key] === 'string') &&
   (value.stops === undefined || (Array.isArray(value.stops) && value.stops.every(stop => isRecord(stop) && typeof stop.id === 'string' && typeof stop.name === 'string'))) &&
   ['shared', 'current', 'lookingForCompanion'].every(key => typeof value[key] === 'boolean')
+const badgeLevel = (value: unknown): value is TravelBadgeLevel =>
+  isRecord(value) && typeof value.code === 'string' && count(value.level) !== null && count(value.value) !== null &&
+  Array.isArray(value.goals) && value.goals.length === 5 && value.goals.every(goal => count(goal) !== null) && Number(value.level) <= 5
 const array = <T,>(value: unknown, valid: (item: unknown) => item is T): T[] | null =>
   Array.isArray(value) && value.every(valid) ? value : null
 
@@ -55,6 +61,7 @@ export function parseTravelPassport(raw: unknown, owner: boolean): TravelPasspor
     trips: details ? array(raw.trips, trip)?.filter(item => owner || item.shared) ?? null : null,
     currentTrip: details && trip(raw.currentTrip) && (owner || raw.currentTrip.shared) ? raw.currentTrip : null,
     badges: details ? array(raw.badges, (value): value is string => typeof value === 'string') : null,
+    badgeLevels: details && resolved ? array(raw.badgeLevels, badgeLevel) : null,
   }
 }
 

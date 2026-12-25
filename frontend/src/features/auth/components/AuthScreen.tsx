@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { UiLocaleContext, createUiTranslator, resolveUiCopyLocale } from '../../../shared/i18n/locale'
 import { APP_LOCALES, APP_LOCALE_LABELS, normalizeAppLocale } from '../../../shared/i18n/supportedLocales'
 import {
@@ -27,6 +27,9 @@ import AuthSetup from './AuthSetup'
 
 type Props = ReturnType<typeof useAuthFlow>
 
+// Border and focus ring live here, not in legacy CSS, so aria-invalid can override them.
+const fieldInputClass = 'border border-[rgb(226_232_240/0.9)] focus:border-[rgb(59_130_246)] focus:ring-3 focus:ring-[rgb(59_130_246/0.15)] aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/12'
+
 export default function AuthScreen({
   authMode, setAuthMode, loginMethod, setLoginMethod, registerStep,
   authEmail, setAuthEmail, authPassword, setAuthPassword, rememberEmail, setRememberEmail,
@@ -34,6 +37,7 @@ export default function AuthScreen({
   submitAuth, verifyOTP, resendOTP, resetRegistration, finishSetup,
 }: Props) {
   const [showPassword, setShowPassword] = useState(false)
+  const [validationAttempted, setValidationAttempted] = useState(false)
   const [mobileLocale, setMobileLocale] = useState(() => {
     try { return normalizeAppLocale(loadAppLocalePreference()) } catch { return normalizeAppLocale(null) }
   })
@@ -46,7 +50,22 @@ export default function AuthScreen({
   const isOTP = registerStep === 'otp'
   const isSetup = registerStep === 'setup'
   const usingPassword = !isDesktopBuild && authMode === 'login' && loginMethod === 'password'
+  const emailError = !authEmail.trim() ? trUi('auth.emailRequired')
+    : /^\S+@\S+\.\S+$/.test(authEmail.trim()) ? '' : trUi('auth.emailInvalid')
+  const passwordError = usingPassword && !authPassword ? trUi('auth.passwordRequired') : ''
+  const showEmailError = validationAttempted && Boolean(emailError)
+  const showPasswordError = validationAttempted && Boolean(passwordError)
+  const showFieldErrors = showEmailError || showPasswordError
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    setValidationAttempted(true)
+    if (emailError || passwordError) {
+      event.preventDefault()
+      return
+    }
+    void submitAuth(event)
+  }
   const switchMode = (next: 'login' | 'register') => {
+    setValidationAttempted(false)
     setAuthMode(next)
     resetRegistration()
   }
@@ -169,7 +188,7 @@ export default function AuthScreen({
 
       </aside>
 
-      <section className="auth-content" aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
+      <section className="auth-content items-center overflow-x-hidden overflow-y-auto lg:min-h-0 lg:[@media(max-height:820px)]:items-start" aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
         {isSetup ? (
           <AuthSetup locale={mobileLocale} onLocaleChange={next => { setMobileLocale(next); saveAppLocalePreference(next) }} onComplete={finishSetup} />
         ) : isOTP ? (
@@ -207,7 +226,7 @@ export default function AuthScreen({
             <p className="auth-otp-safety"><ShieldCheck size={14} />{trUi("auth.otpSafety")}</p>
           </form>
         ) : (
-          <form className={`auth-card auth-login-card auth-login-card--${authMode}`} onSubmit={submitAuth}>
+          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showFieldErrors ? ' lg:[@media(max-height:820px)]:mx-auto' : ''}`} noValidate onSubmit={handleSubmit}>
             <div className="auth-form-intro">
               <h2>{authMode === 'login' ? trUi("auth.welcome") : trUi("auth.createSocco")}</h2>
               <p>{authMode === 'login' ? trUi("auth.discoverCommunity") : trUi("auth.connectEmail")}</p>
@@ -217,9 +236,11 @@ export default function AuthScreen({
               <button type="button" className={authMode === 'register' ? 'active' : ''} disabled={authLoading} onClick={() => switchMode('register')}>{trUi("auth.createAccount")}</button>
             </div>
             <label className="auth-field" htmlFor="auth-email">Email
-              <input id="auth-email" type="email" value={authEmail}
+              <input id="auth-email" className={fieldInputClass} type="email" value={authEmail}
                 onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com"
-                autoComplete="email" maxLength={254} required />
+                autoComplete="email" maxLength={254} required aria-invalid={showEmailError || undefined}
+                aria-describedby={showEmailError ? 'auth-email-error' : undefined} />
+              {showEmailError && <span id="auth-email-error" className="auth-field-error text-danger font-semibold tracking-normal normal-case" role="alert">{emailError}</span>}
             </label>
 
             {usingPassword ? (
@@ -227,21 +248,23 @@ export default function AuthScreen({
                 <div className="auth-field">
                   <label htmlFor="auth-password">{trUi("auth.password")}</label>
                   <span className="auth-password-wrap">
-                    <input id="auth-password" type={showPassword ? 'text' : 'password'}
+                    <input id="auth-password" className={fieldInputClass} type={showPassword ? 'text' : 'password'}
                       value={authPassword} onChange={(event) => setAuthPassword(event.target.value)}
-                      autoComplete="current-password" placeholder={trUi("auth.passwordPlaceholder")} required />
+                      autoComplete="current-password" placeholder={trUi("auth.passwordPlaceholder")} required aria-invalid={showPasswordError || undefined}
+                      aria-describedby={showPasswordError ? 'auth-password-error' : undefined} />
                     <button type="button" onClick={() => setShowPassword(!showPassword)}
                       aria-label={showPassword ? trUi("auth.hidePassword") : trUi("auth.showPassword")}>
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />} <span>{showPassword ? trUi("common.hidden") : trUi("common.show")}</span>
                     </button>
                   </span>
+                  {showPasswordError && <span id="auth-password-error" className="auth-field-error text-danger font-semibold tracking-normal normal-case" role="alert">{passwordError}</span>}
                 </div>
                 <div className="auth-login-options">
                   <label className="auth-remember">
-                    <input type="checkbox" checked={rememberEmail} onChange={(event) => setRememberEmail(event.target.checked)} />
+                    <input type="checkbox" className="focus:ring-3 focus:ring-[rgb(37_99_235/0.07)]" checked={rememberEmail} onChange={(event) => setRememberEmail(event.target.checked)} />
                     <span>{trUi("auth.rememberEmail")}</span>
                   </label>
-                  <button type="button" onClick={() => { setLoginMethod('otp'); resetRegistration() }}>{trUi("auth.forgotPassword")}</button>
+                  <button type="button" onClick={() => { setValidationAttempted(false); setLoginMethod('otp'); resetRegistration() }}>{trUi("auth.forgotPassword")}</button>
                 </div>
               </>
             ) : (
@@ -265,7 +288,7 @@ export default function AuthScreen({
 
             <div className="auth-secondary-actions">
               {authMode === 'login' && !isDesktopBuild && (
-                <button type="button" className="auth-action-btn" onClick={() => { setLoginMethod(usingPassword ? 'otp' : 'password'); resetRegistration() }}>
+                <button type="button" className="auth-action-btn" onClick={() => { setValidationAttempted(false); setLoginMethod(usingPassword ? 'otp' : 'password'); resetRegistration() }}>
                   <Smartphone className="auth-action-icon-desktop" size={16} />
                   {usingPassword && <Mail className="auth-action-icon-mobile" size={16} />}
                   <span>{usingPassword ? trUi("auth.otpLogin") : trUi("auth.passwordLogin")}</span>

@@ -7,6 +7,7 @@ import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import FeedDiscoverCard from './FeedDiscoverCard'
 import { sideCardClass, sideCardHeaderClass, sideCardHeadingClass, sideCardLinkClass, sideCardLinkLabelClass } from '../../../shared/ui/sideCardStyles'
+import SocialEventsPanel from './SocialEventsPanel'
 
 type Props = {
   username: string
@@ -117,6 +118,7 @@ export default function SocialFeedSidebar({
       </section>
       {communityCard}
       <FeedDiscoverCard />
+      <SocialEventsPanel request={request} />
     </aside>
   )
 }

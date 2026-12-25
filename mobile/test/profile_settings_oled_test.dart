@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/features/settings/presentation/appearance_picker.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/theme.dart';
 
 import 'profile_settings_parity_test.dart' show tapVisible;
 
@@ -32,14 +34,14 @@ void main() {
     );
     final canvas = find.byKey(const ValueKey('profile-settings-canvas'));
     final cards = find.byKey(const ValueKey('profile-settings-group-surface'));
-    expect(tester.widget<ColoredBox>(canvas).color, socoCanvas);
+    expect(tester.widget<ColoredBox>(canvas).color, SovoColors.light.bg);
     expect(cards, findsWidgets);
     for (final card in tester.widgetList<Container>(cards)) {
       expect((card.decoration! as BoxDecoration).color, Colors.white);
     }
     final selector = find.descendant(
       of: find.byKey(const ValueKey('profile-settings-theme')),
-      matching: find.byType(SegmentedButton<SocoAppearance>),
+      matching: find.byType(AppearancePicker),
     );
     await tapVisible(
       tester,
@@ -55,7 +57,7 @@ void main() {
     }
     expect(
       tester.widget<Text>(find.text('Cài đặt').first).style!.color,
-      SocoDarkColors.ink,
+      SkyColors.ink,
     );
     final logout = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('profile-logout')),

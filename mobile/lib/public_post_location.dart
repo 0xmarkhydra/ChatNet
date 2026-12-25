@@ -1,3 +1,5 @@
+import 'core/utils/post_extras.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -6,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'core/theme/sovo_colors.dart';
+import 'localization.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
   const PublicPostLocationPermissionDenied();
@@ -195,36 +199,40 @@ String checkInMapQuery(String value) {
 }
 
 String namedPostCheckIn(Map<String, dynamic> post) {
-  final lines = (post['content']?.toString() ?? '')
-      .replaceAll('\r\n', '\n')
-      .split('\n');
-  final first = lines.first.trim();
-  return first.startsWith('📍 ') ? first.substring('📍 '.length).trim() : '';
+  return PostExtras.parse(post['content']?.toString() ?? '').location;
 }
 
 String postContentWithoutLocation(Map<String, dynamic> post) {
   final content = post['content']?.toString() ?? '';
+  final extras = PostExtras.parse(content);
   // Preserve an explicitly entered extra check-in on a GPS-tagged public post.
-  final checkIn = namedPostCheckIn(post);
-  if (checkIn.isEmpty) return content;
-  if (post['visibility'] == 'public' && post['publishLocation'] is Map) {
-    return content.replaceFirst(
-      '📍 $checkIn',
-      '📍 ${checkInDisplayName(checkIn)}',
-    );
+  if (extras.location.isNotEmpty &&
+      post['visibility'] == 'public' &&
+      post['publishLocation'] is Map) {
+    return [
+      '📍 ${checkInDisplayName(extras.location)}',
+      if (extras.caption.isNotEmpty) extras.caption,
+    ].join('\n');
   }
-  return content.replaceAll('\r\n', '\n').split('\n').skip(1).join('\n').trim();
+  return extras.caption;
 }
 
 class PublicPostLocationLink extends StatelessWidget {
-  const PublicPostLocationLink({super.key, required this.post});
+  const PublicPostLocationLink({
+    super.key,
+    required this.post,
+    this.checkInOnly = false,
+  });
   final Map<String, dynamic> post;
+
+  /// Shows the typed check-in even when the post also has a GPS location.
+  final bool checkInOnly;
 
   @override
   Widget build(BuildContext context) {
     final location = post['publishLocation'];
     String label, query, tooltip;
-    if (post['visibility'] != 'public' || location is! Map) {
+    if (checkInOnly || post['visibility'] != 'public' || location is! Map) {
       final value = namedPostCheckIn(post);
       label = checkInDisplayName(value);
       if (label.isEmpty) return const SizedBox.shrink();
@@ -261,10 +269,10 @@ class PublicPostLocationLink extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Icon(
-              Icons.location_on_outlined,
+            child: AppIcon(
+              LucideIcons.mapPin,
               size: 14,
-              color: Colors.grey.shade600,
+              color: context.sovo.text2,
             ),
           ),
           const SizedBox(width: 4),
@@ -274,11 +282,15 @@ class PublicPostLocationLink extends StatelessWidget {
               child: Semantics(
                 link: true,
                 child: Material(
-                  color: Colors.grey.shade100,
+                  color: context.sovo.surface2,
                   borderRadius: BorderRadius.circular(6),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
-                    key: const ValueKey('post-location-name-link'),
+                    key: ValueKey(
+                      checkInOnly
+                          ? 'post-check-in-link'
+                          : 'post-location-name-link',
+                    ),
                     onTap: () => launchUrl(
                       Uri.https('www.google.com', '/maps/search/', {
                         'api': '1',
@@ -291,11 +303,13 @@ class PublicPostLocationLink extends StatelessWidget {
                         vertical: 2,
                       ),
                       child: Text(
-                        label,
+                        checkInOnly
+                            ? '${tr(context, 'feed.checkInShort')} · $label'
+                            : label,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
+                          color: context.sovo.text2,
                           fontWeight: FontWeight.w500,
                           height: 1.3,
                         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/public_post_location.dart';
 
 void main() {
@@ -79,13 +80,10 @@ void main() {
       final link = find.byKey(const ValueKey('post-location-name-link'));
       expect(link, findsOneWidget);
       expect(
-        find.descendant(
-          of: link,
-          matching: find.byIcon(Icons.location_on_outlined),
-        ),
+        find.descendant(of: link, matching: find.byIcon(LucideIcons.mapPin)),
         findsNothing,
       );
-      expect(find.byIcon(Icons.location_on_outlined), findsOneWidget);
+      expect(find.byIcon(LucideIcons.mapPin), findsOneWidget);
       expect(find.text(name), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

@@ -73,7 +73,7 @@ func (c *Client) Send(ctx context.Context, message Message, idempotencyKey strin
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.APIBaseURL+"/emails", bytes.NewReader(payload))
 	if err != nil {
-		return err
+		return errors.New("invalid mailer endpoint")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set("Content-Type", "application/json")
@@ -87,7 +87,10 @@ func (c *Client) Send(ctx context.Context, message Message, idempotencyKey strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("resend request failed")
 	}
 	defer resp.Body.Close()
 
@@ -95,10 +98,5 @@ func (c *Client) Send(ctx context.Context, message Message, idempotencyKey strin
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
 		return nil
 	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
-	detail := strings.TrimSpace(string(raw))
-	if detail == "" {
-		detail = resp.Status
-	}
-	return fmt.Errorf("resend request failed (%d): %s", resp.StatusCode, detail)
+	return fmt.Errorf("resend request failed (%d)", resp.StatusCode)
 }

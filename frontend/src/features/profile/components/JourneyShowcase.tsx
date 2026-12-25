@@ -8,6 +8,8 @@ import type { TravelPassport } from '../api/travelPassport'
 import type { MediaAttachment } from '@/shared/utils/media'
 import { badgeStyles } from './ProfileTravelCollection'
 import JourneyBadgeArt from './JourneyBadgeArt'
+import TravelBadgeArt from './TravelBadgeArt'
+import { earnedTravelBadges } from '../utils/travelBadgeLevels'
 
 import valley from '@/shared/assets/travel/p4.webp'
 import coast from '@/shared/assets/travel/p1.webp'
@@ -84,36 +86,53 @@ export function JourneyFootprint({ data, open }: { data: TravelPassport; open: (
     </section>
   )
 }
-export function JourneyMedals({ codes }: { codes: string[] }) {
+export function JourneyMedals({ data }: { data: TravelPassport }) {
   const t = useUiTranslation()
-  const rows = codes.flatMap((code) => {
-    const item = badgeStyles.get(code)
-    return item ? [{ code, ...item }] : []
-  })
+  const rows = [
+    ...earnedTravelBadges(data).map(({ code, level }) => ({
+      code: code as string,
+      label: t(`profile.badge_${code}`),
+      art: (className: string) => <TravelBadgeArt code={code} level={level} className={className} />,
+    })),
+    ...(data.badges ?? []).flatMap((code) => {
+      const item = badgeStyles.get(code)
+      if (!item) return []
+      return [
+        {
+          code,
+          label: t(item.label),
+          art: (className: string) => <JourneyBadgeArt Icon={item.Icon} tint={item.tint} earned className={className} />,
+        },
+      ]
+    }),
+  ]
   if (!rows.length) return null
   return (
     <section className="order-4 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:border-0 @min-[800px]:py-5">
       <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyAwards')}</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {rows.slice(0, 3).map(({ code, label, Icon }) => (
+        {rows.slice(0, 3).map(({ code, label, art }) => (
           <Dialog key={code}>
             <DialogTrigger asChild>
               <button
                 type="button"
                 className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-0 text-center text-ui-caption text-foreground hover:text-primary"
               >
-                <JourneyBadgeArt Icon={Icon} earned className="w-16" />
-                {t(label)}
+                {art('w-16')}
+                {label}
               </button>
             </DialogTrigger>
-            <DialogContent aria-describedby={undefined}>
-              <DialogTitle>{t(label)}</DialogTitle>
-              <JourneyBadgeArt Icon={Icon} earned className="mx-auto w-40" />
+            <DialogContent aria-describedby={undefined} className="max-h-[92dvh] overflow-y-auto">
+              <DialogTitle>{label}</DialogTitle>
+              {art('mx-auto w-40')}
               <div className="grid grid-cols-3 gap-3">
                 {rows.map((b) => (
-                  <div key={b.code} className="grid justify-items-center text-center text-ui-caption">
-                    <JourneyBadgeArt Icon={b.Icon} earned className="w-12" />
-                    {t(b.label)}
+                  <div
+                    key={b.code}
+                    className="grid content-start justify-items-center text-center text-ui-caption"
+                  >
+                    {b.art('w-12')}
+                    {b.label}
                   </div>
                 ))}
               </div>

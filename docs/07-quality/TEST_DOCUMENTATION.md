@@ -1,11 +1,11 @@
 ---
 document_id: QA-TDOC-001
 title: Hồ sơ và mẫu tài liệu kiểm thử ChatNet
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -161,6 +161,11 @@ Ví dụ minh họa cách điền mẫu 5.1 từ checkpoint hiện có. Không p
 | Điều kiện sau | Xóa hai tài khoản tổng hợp |
 | Kết quả hiện tại | NOT RUN |
 
+## 7. Baseline evidence examples
+
+For this commit, cite the [Flutter Web workflow](../../.github/workflows/flutter-web-ci.yml), [Web/PWA workflow](../../.github/workflows/web-pwa-ci.yml), or [travel privacy integration source](../../backend/cmd/feed/travel_privacy_integration_test.go) as the planned procedure. An execution record must include the exact invoked command, SHA, prerequisites and run output, including skipped cases; a workflow file alone is not a run record.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Bản nháp đầu tiên: ánh xạ hạng mục 29119-3, mẫu hồ sơ kiểm thử và ví dụ.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

@@ -1,16 +1,20 @@
+import 'core/utils/post_extras.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 
+import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/mobile_page_header.dart';
-
-import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'core/widgets/sky_scene.dart';
 
 import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sovo_card.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
-import 'features/discover/presentation/place_page.dart';
-import 'features/discover/presentation/travel_community_screen.dart';
+import 'features/discover/presentation/widgets/explore_entry_links.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
@@ -22,6 +26,7 @@ import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
 import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
+import 'core/theme/sovo_hues.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -45,6 +50,7 @@ class ExploreScreen extends StatefulWidget {
     this.onBack,
     this.onSearchRequested,
     this.headerSearch,
+    this.destination = '',
     this.onOpenMarket,
   });
 
@@ -71,6 +77,9 @@ class ExploreScreen extends StatefulWidget {
   /// hides its toolbar on this tab.
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+
+  /// Travel Mode destination, empty while Travel Mode is off.
+  final String destination;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -161,9 +170,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     tr(context, 'explore.recent'),
     tr(context, 'calls.ambientTab'),
   ];
-  static const purple = Color(0xFF4F46E5);
-  static const canvas = Color(0xFFF6F6FB);
-  static const muted = Color(0xFF5B5B7B);
 
   @override
   void initState() {
@@ -396,10 +402,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _tabs() {
     if (MediaQuery.sizeOf(context).width <= 760) {
       return ColoredBox(
-        color: _exploreTone(socoCanvas, SocoDarkColors.canvas),
+        color: context.sovo.bg,
         child: MobileSubtabBar(
           key: const ValueKey('explore-fixed-tabs'),
-          useDarkPalette: _exploreOled,
           scrollKey: const ValueKey('explore-horizontal-tabs'),
           labels: titles,
           tabKeys: [
@@ -411,13 +416,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    final surface = _exploreTone(Colors.white, SocoDarkColors.surface);
-    final border = _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line);
-    final selectedFill = _exploreTone(purple, SocoDarkColors.primary);
-    final neutralInk = _exploreTone(
-      const Color(0xFF19233C),
-      SocoDarkColors.ink,
-    );
+    final surface = context.sovo.surface;
+    final border = context.sovo.line;
+    final selectedFill = context.sovo.primary;
+    final neutralInk = context.sovo.text;
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
@@ -425,15 +427,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       decoration: BoxDecoration(
         color: surface,
         border: Border(bottom: BorderSide(color: border)),
-        boxShadow: _exploreOled
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x0A18274B),
-                  blurRadius: 8,
-                  offset: Offset(0, 3),
-                ),
-              ],
       ),
       child: SizedBox(
         height: 44,
@@ -484,7 +477,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final list = ListView(
       key: ValueKey('explore-scroll-$view'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SocoNavClearance.of(context)),
       children: [
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const SizedBox(height: 20),
@@ -519,31 +512,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  bool get _exploreOled => Theme.of(context).brightness == Brightness.dark;
-
-  Color _exploreTone(Color light, Color oled) => _exploreOled ? oled : light;
-
-  Widget _section({required String heading, required Widget child}) => Material(
-    color: _exploreTone(Colors.white, SocoDarkColors.surface),
-    borderRadius: BorderRadius.circular(18),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            heading,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: _exploreTone(const Color(0xFF19233C), SocoDarkColors.ink),
-            ),
-          ),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    ),
+  Widget _section({required String heading, required Widget child}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SovoSectionTitle(heading),
+      SovoCard(padding: const EdgeInsets.all(SocoTokens.space4), child: child),
+    ],
   );
 
   Widget _link(String label, VoidCallback? onTap, {bool primary = false}) =>
@@ -552,20 +526,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         child: OutlinedButton(
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            foregroundColor: primary
-                ? Colors.white
-                : _exploreTone(purple, SocoDarkColors.accentText),
+            minimumSize: const Size(0, SocoTokens.touch),
+            foregroundColor: primary ? Colors.white : context.sovo.accent,
             backgroundColor: primary
-                ? _exploreTone(purple, SocoDarkColors.primary)
-                : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft),
+                ? context.sovo.primary
+                : context.sovo.surface,
             side: BorderSide(
-              color: primary
-                  ? _exploreTone(purple, SocoDarkColors.primary)
-                  : _exploreTone(const Color(0xFFE3E3F0), SocoDarkColors.line),
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              color: primary ? context.sovo.primary : context.sovo.line,
             ),
           ),
           child: Text(label, textAlign: TextAlign.center),
@@ -588,7 +555,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             color: Colors.white,
             fontSize: 24,
             height: 1.2,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 12),
@@ -662,7 +629,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             const SizedBox(height: 6),
             Text(
               tr(context, 'explore.tryNearby'),
-              style: TextStyle(color: muted),
+              style: TextStyle(color: context.sovo.text2),
             ),
             const SizedBox(height: 12),
             _link(
@@ -697,7 +664,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
                 username: user['username']?.toString(),
-                online: user['online'] == true,
+                online:
+                    user['online'] == true && _relationship(user) == 'accepted',
                 fetchProfileImage: !widget.api.isDemo,
               ),
               title: Text(
@@ -735,7 +703,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           Text(
             tr(context, 'explore.communityDirectoryUnavailable'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           ),
           const SizedBox(height: 10),
           _link(tr(context, 'common.retry'), _loadCommunities),
@@ -764,12 +732,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Semantics(
               liveRegion: true,
-              child: Text(
-                notice,
-                style: TextStyle(
-                  color: _exploreTone(purple, SocoDarkColors.accentText),
-                ),
-              ),
+              child: Text(notice, style: TextStyle(color: context.sovo.accent)),
             ),
           ),
         // A failed refresh keeps the last loaded directory and offers Retry.
@@ -779,9 +742,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: Text(
               tr(context, 'explore.communityDirectoryUnavailable'),
               key: const ValueKey('explore-community-stale-error'),
-              style: TextStyle(
-                color: _exploreTone(muted, SocoDarkColors.muted),
-              ),
+              style: TextStyle(color: context.sovo.text2),
             ),
           ),
           const SizedBox(height: 8),
@@ -791,12 +752,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (communities.isEmpty)
           Text(
             tr(context, 'explore.communityDirectoryEmpty'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           )
         else if (groups.isEmpty)
           Text(
             tr(context, 'explore.noMatchingChatGroups'),
-            style: TextStyle(color: _exploreTone(muted, SocoDarkColors.muted)),
+            style: TextStyle(color: context.sovo.text2),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(
@@ -833,88 +794,102 @@ class _ExploreScreenState extends State<ExploreScreen> {
         for (final group in groups)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              key: ValueKey("explore-community-card-${group['id']}"),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
-                border: Border.all(
-                  color: _exploreTone(
-                    const Color(0xFFE3E3F0),
-                    SocoDarkColors.line,
+            child: _communityCard(group),
+          ),
+      ],
+    );
+  }
+
+  /// Photo card of a public community. The photo is decorative and picked by
+  /// id, because communities have no cover yet.
+  Widget _communityCard(Json group) {
+    final id = (group['id'] as num).toInt();
+    final description = group['description']?.toString() ?? '';
+    const photos = ['tokyo', 'hanoi', 'saigon', 'danang'];
+    return Container(
+      key: ValueKey('explore-community-card-$id'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: SovoHues.skyEvening,
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+        image: DecorationImage(
+          image: AssetImage(
+            'assets/travel/scenes/${photos[id.abs() % photos.length]}.jpg',
+          ),
+          fit: BoxFit.cover,
+          colorFilter: const ColorFilter.mode(
+            SovoHues.skyDuskDeepAB3,
+            BlendMode.srcOver,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.all(SocoTokens.space4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  group['name'].toString(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: SkyColors.ink,
+                    fontSize: SocoTokens.subtitle,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: const Color(0xFFEDEBFF),
-                        child: Text(
-                          (group['name'] as String).trim().isEmpty
-                              ? '?'
-                              : (group['name'] as String)
-                                    .trim()
-                                    .characters
-                                    .first
-                                    .toUpperCase(),
-                          style: const TextStyle(
-                            color: purple,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          group['name'].toString(),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if ((group['description']?.toString() ?? '').isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      group['description'].toString(),
-                      style: TextStyle(
-                        color: _exploreTone(muted, SocoDarkColors.muted),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
+                if (description.isNotEmpty)
                   Text(
-                    tr(context, 'explore.communityMemberCount').replaceAll(
-                      '{count}',
-                      (group['memberCount'] ?? 0).toString(),
-                    ),
-                    style: TextStyle(
-                      color: _exploreTone(muted, SocoDarkColors.muted),
-                      fontSize: 12,
-                    ),
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: SkyColors.ink, fontSize: 13),
                   ),
-                  const SizedBox(height: 8),
-                  _link(
-                    tr(
-                      context,
-                      joiningId == group['id']
-                          ? 'explore.communityJoining'
-                          : 'explore.communityJoin',
-                    ),
-                    joiningId == null ? () => _join(group) : null,
-                    primary: true,
+                const SizedBox(height: 2),
+                Text(
+                  tr(context, 'explore.communityMemberCount').replaceAll(
+                    '{count}',
+                    (group['memberCount'] ?? 0).toString(),
                   ),
-                ],
+                  style: const TextStyle(
+                    color: SkyColors.inkSoft,
+                    fontSize: SocoTokens.caption,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: SocoTokens.space3),
+          Flexible(
+            child: OutlinedButton(
+              onPressed: joiningId == null ? () => _join(group) : null,
+              style: OutlinedButton.styleFrom(
+                side: BorderSide.none,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SocoTokens.space4,
+                ),
+                backgroundColor: SkyColors.ink,
+                foregroundColor: const Color(0xFF1D4ED8),
+                disabledBackgroundColor: SkyColors.glassStrong,
+                disabledForegroundColor: SkyColors.ink,
+                minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
+                shape: const StadiumBorder(),
+              ),
+              child: Text(
+                textAlign: TextAlign.center,
+                tr(
+                  context,
+                  joiningId == id
+                      ? 'explore.communityJoining'
+                      : 'explore.communityJoin',
+                ),
               ),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -922,38 +897,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
     heading: tr(context, 'explore.nearYou'),
     child: Column(
       children: [
-        Text(tr(context, 'explore.scanHint'), style: TextStyle(color: muted)),
+        Text(
+          tr(context, 'explore.scanHint'),
+          style: TextStyle(color: context.sovo.text2),
+        ),
         const SizedBox(height: 12),
-        const Icon(Icons.radar_rounded, color: purple, size: 68),
+        AppIcon(LucideIcons.radar, color: context.sovo.accent, size: 68),
         const SizedBox(height: 12),
         _link(tr(context, 'explore.scan'), _scanNearby),
       ],
     ),
-  );
-
-  Widget _travelCommunityEntry() => ListTile(
-    leading: const AppIcon(LucideIcons.usersRound),
-    title: Text(tr(context, 'discover.hubNav')),
-    subtitle: Text(tr(context, 'discover.hubHint')),
-    trailing: const AppIcon(LucideIcons.chevronRight),
-    onTap: () => Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TravelCommunityScreen(
-          api: widget.api,
-          onOpenConversation: widget.onOpenConversation,
-          onOpenPost: widget.onOpenPost,
-        ),
-      ),
-    ),
-  );
-
-  Widget _placeEntry() => ListTile(
-    leading: const AppIcon(LucideIcons.mapPin),
-    title: Text(tr(context, 'discover.places')),
-    subtitle: Text(tr(context, 'discover.placeHint')),
-    trailing: const AppIcon(LucideIcons.chevronRight),
-    onTap: () => openPlaces(context, widget.api, widget.onOpenPost),
   );
 
   Widget _shortcuts() => _section(
@@ -965,52 +918,67 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ExploreCategory.people,
             tr(context, 'explore.people'),
             tr(context, 'explore.newConnections'),
-            Icons.person_add_alt_1_outlined,
+            LucideIcons.userPlus,
           ),
           (
             ExploreCategory.posts,
             tr(context, 'explore.posts'),
             tr(context, 'explore.publicNearby'),
-            Icons.article_outlined,
+            LucideIcons.newspaper,
           ),
           (
             ExploreCategory.communities,
             tr(context, 'explore.communities'),
             tr(context, 'explore.interest'),
-            Icons.groups_outlined,
+            LucideIcons.users,
           ),
           (
             ExploreCategory.recent,
             tr(context, 'explore.recent'),
             tr(context, 'explore.around'),
-            Icons.location_on_outlined,
+            LucideIcons.mapPin,
           ),
           (
             ExploreCategory.interpretation,
             tr(context, 'calls.ambientTab'),
             tr(context, 'calls.ambientTitle'),
-            Icons.translate_rounded,
+            LucideIcons.languages,
           ),
         ])
           ListTile(
             key: ValueKey('explore-shortcut-${item.$1.name}'),
             contentPadding: EdgeInsets.zero,
-            leading: Icon(item.$4, color: purple),
+            leading: AppIcon(item.$4, color: context.sovo.accent),
             title: Text(item.$2),
             subtitle: Text(item.$3),
-            trailing: const Icon(Icons.arrow_forward, size: 16),
+            trailing: AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: () => _select(item.$1),
           ),
         if (widget.onOpenMarket case final openMarket?)
           ListTile(
             key: const ValueKey('explore-shortcut-market'),
             contentPadding: EdgeInsets.zero,
-            leading: const AppIcon(LucideIcons.shoppingBag, color: purple),
+            leading: AppIcon(
+              LucideIcons.shoppingBag,
+              color: context.sovo.accent,
+            ),
             title: Text(tr(context, 'explore.marketTitle')),
             subtitle: Text(tr(context, 'explore.marketHint')),
-            trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+            trailing: AppIcon(LucideIcons.arrowRight, size: 16),
             onTap: openMarket,
           ),
+        ListTile(
+          key: const ValueKey('explore-shortcut-saved-places'),
+          contentPadding: EdgeInsets.zero,
+          leading: AppIcon(LucideIcons.bookmark, color: context.sovo.accent),
+          title: Text(tr(context, 'places.title')),
+          trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SavedPlacesScreen(api: widget.api),
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -1022,8 +990,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : _scroll('all', [
               _hero(),
               _shortcuts(),
-              _placeEntry(),
-              _travelCommunityEntry(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -1155,8 +1128,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  /// The place lines give way while the user searches or opens a section.
+  bool get _showsPlace =>
+      category == ExploreCategory.all &&
+      _query.isEmpty &&
+      MediaQuery.sizeOf(context).height >= 680;
+
   Widget _compactHeader(bool showSearch) => MobilePageHeader(
     title: tr(context, 'nav.exploreTab'),
+    scene: SkyScene.explore,
+    sceneHeight: _sceneHeight(showSearch),
     expandedSearch: widget.headerSearch,
     leading: widget.onBack == null
         ? null
@@ -1172,65 +1153,100 @@ class _ExploreScreenState extends State<ExploreScreen> {
           key: const ValueKey('explore-search'),
           tooltip: tr(context, 'common.search'),
           onPressed: widget.onSearchRequested,
-          icon: AppIcon(
-            LucideIcons.search,
-            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-          ),
+          icon: const AppIcon(LucideIcons.search, size: 22),
         ),
-      IconButton(
-        key: const ValueKey('explore-map'),
-        tooltip: tr(context, 'map.openMap'),
-        onPressed: _openMap,
-        icon: const AppIcon(LucideIcons.mapPin),
-      ),
+      _mapButton(),
     ],
-    search: showSearch ? _searchField() : null,
-  );
-
-  Widget _compactSectionTitle(
-    String title,
-    String action,
-    VoidCallback onTap,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: _exploreTone(socoText, SocoDarkColors.ink),
+    body: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_showsPlace)
+            SizedBox(
+              height: 102,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.destination.isEmpty
+                        ? tr(context, 'travel.explore')
+                        : widget.destination,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: SkyColors.ink,
+                      fontSize: SocoTokens.titleLg,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (widget.destination.isNotEmpty) ...[
+                    const SizedBox(height: SocoTokens.space1),
+                    GlassPill(
+                      tr(context, 'travel.modeOn'),
+                      icon: LucideIcons.plane,
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 44),
-            padding: EdgeInsets.zero,
-          ),
-          onPressed: onTap,
-          child: Text(
-            action,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: _exploreTone(socoBlue, SocoDarkColors.accentText),
+          if (showSearch)
+            SizedBox(
+              key: const ValueKey('explore-search-slot'),
+              height: SocoTokens.touch,
+              child: _searchField(),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
+
+  double _sceneHeight(bool showSearch) => _showsPlace
+      ? 256
+      : showSearch
+      ? 152
+      : MobilePageHeader.shortScene;
+
+  Widget _mapButton() {
+    final label = tr(context, 'map.openMap');
+    const ink = SovoHues.blue700;
+    // Narrow phones keep the icon only, so the title stays readable.
+    if (MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(10) > 12) {
+      return IconButton(
+        key: const ValueKey('explore-map'),
+        tooltip: label,
+        style: skyButtonStyle(solid: true),
+        onPressed: _openMap,
+        icon: const AppIcon(LucideIcons.map, size: 22),
+      );
+    }
+    return FilledButton.icon(
+      key: const ValueKey('explore-map'),
+      onPressed: _openMap,
+      style: FilledButton.styleFrom(
+        backgroundColor: SkyColors.ink,
+        foregroundColor: ink,
+        minimumSize: const Size(0, SocoTokens.touch),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: 'Be Vietnam Pro',
+          fontSize: SocoTokens.body,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      icon: const AppIcon(LucideIcons.map, color: ink),
+      label: Text(label),
+    );
+  }
 
   BoxDecoration get _card => BoxDecoration(
-    color: _exploreTone(Colors.white, SocoDarkColors.surface),
+    color: context.sovo.surface,
     borderRadius: BorderRadius.circular(20),
-    border: Border.all(
-      color: _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line),
-    ),
+    border: Border.all(color: context.sovo.line),
   );
 
   String _personSubtitle(String name, Json user) {
@@ -1257,12 +1273,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final relation = _relationship(user);
     final busy = friendBusyId == user['id'];
     final filled = relation == 'none' || relation == 'incoming';
-    final actionFill = filled
-        ? _exploreTone(socoBlue, SocoDarkColors.primary)
-        : _exploreTone(Colors.white, SocoDarkColors.surfaceSoft);
-    final actionInk = filled
-        ? Colors.white
-        : _exploreTone(socoBlue, SocoDarkColors.accentText);
+    final actionFill = filled ? context.sovo.primary : context.sovo.surface2;
+    final actionInk = filled ? Colors.white : context.sovo.accent;
     final name = user['displayName']?.toString() ?? '';
     final username = user['username']?.toString() ?? '';
     return Padding(
@@ -1273,7 +1285,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             name: name.isEmpty ? username : name,
             username: username,
             size: 46,
-            online: user['online'] == true,
+            online: user['online'] == true && relation == 'accepted',
             fetchProfileImage: !widget.api.isDemo,
           ),
           const SizedBox(width: 12),
@@ -1287,67 +1299,63 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: _exploreTone(socoText, SocoDarkColors.ink),
+                    fontWeight: FontWeight.w700,
+                    color: context.sovo.text,
                   ),
                 ),
                 Text(
                   _personSubtitle(name, user),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: _exploreTone(socoMuted, SocoDarkColors.muted),
-                  ),
+                  style: TextStyle(fontSize: 13, color: context.sovo.text2),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 38),
-              child: Material(
-                color: actionFill,
-                shape: StadiumBorder(
-                  side: BorderSide(
-                    color: filled
-                        ? actionFill
-                        : _exploreTone(
-                            const Color(0xFFD5DDF0),
-                            SocoDarkColors.line,
-                          ),
-                  ),
-                ),
-                child: InkWell(
-                  key: ValueKey('explore-person-${user['id']}'),
-                  customBorder: const StadiumBorder(),
-                  onTap: friendBusyId != null ? null : () => _friend(user),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 38),
+                child: Material(
+                  color: actionFill,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: filled ? actionFill : context.sovo.line,
                     ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: busy
-                          ? SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: actionInk,
+                  ),
+                  child: InkWell(
+                    key: ValueKey('explore-person-${user['id']}'),
+                    customBorder: const StadiumBorder(),
+                    onTap: friendBusyId != null ? null : () => _friend(user),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: busy
+                            ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: actionInk,
+                                ),
+                              )
+                            : Text(
+                                _friendLabel(user),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: actionInk,
+                                ),
                               ),
-                            )
-                          : Text(
-                              _friendLabel(user),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: actionInk,
-                              ),
-                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -1376,8 +1384,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   Text(
                     "${index + 1} · ${tr(context, 'explore.hot')}",
                     style: TextStyle(
-                      fontSize: 11.5,
-                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
+                      fontSize: SocoTokens.caption,
+                      color: context.sovo.text2,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1387,8 +1395,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: _exploreTone(socoText, SocoDarkColors.ink),
+                      fontWeight: FontWeight.w700,
+                      color: context.sovo.text,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1397,10 +1405,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       context,
                       'explore.postCount',
                     ).replaceAll('{n}', _count(posts)),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: _exploreTone(socoMuted, SocoDarkColors.muted),
-                    ),
+                    style: TextStyle(fontSize: 13, color: context.sovo.text2),
                   ),
                 ],
               ),
@@ -1410,19 +1415,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
               height: 56,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                color: _exploreOled ? SocoDarkColors.surfaceSoft : null,
-                gradient: _exploreOled
-                    ? null
-                    : const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
-                      ),
+                color: context.sovo.primarySoft,
               ),
-              child: AppIcon(
-                LucideIcons.hash,
-                color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-              ),
+              child: AppIcon(LucideIcons.hash, color: context.sovo.accent),
             ),
           ],
         ),
@@ -1435,7 +1430,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(tr(context, 'common.saved'))),
+          appBar: SkyAppBar(
+            scene: SkyScene.explore,
+            title: tr(context, 'common.saved'),
+          ),
           body: SafeArea(
             child: SingleChildScrollView(
               child: ProfileTimeline(
@@ -1493,43 +1491,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      key: const ValueKey('explore-quick-tiles'),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           for (final item in actions)
             Expanded(
               child: Material(
-                color: _exploreTone(Colors.white, SocoDarkColors.surface),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
-                  side: BorderSide(
-                    color: _exploreTone(socoLine, SocoDarkColors.line),
-                  ),
-                ),
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   key: ValueKey(item.$1),
                   onTap: item.$5,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 3,
-                      vertical: 10,
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 52,
+                          height: 52,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: item.$4,
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusMd,
-                            ),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: AppIcon(
                             item.$3,
-                            size: 18,
+                            size: 24,
                             color: Colors.white,
                           ),
                         ),
@@ -1539,9 +1530,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: _exploreTone(socoText, SocoDarkColors.ink),
+                            fontSize: SocoTokens.caption,
+                            fontWeight: FontWeight.w600,
+                            color: context.sovo.text,
                           ),
                         ),
                       ],
@@ -1556,8 +1547,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _searchField() {
-    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
-    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
+    final mutedInk = context.sovo.text2;
+    final line = context.sovo.line;
     return TextField(
       key: const ValueKey('explore-compact-search'),
       controller: _compactSearch,
@@ -1566,7 +1557,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       style: const TextStyle(fontSize: 15),
       decoration: InputDecoration(
         hintText: tr(context, 'explore.searchHint'),
-        hintStyle: TextStyle(color: mutedInk, fontSize: 14.5),
+        hintStyle: TextStyle(color: mutedInk, fontSize: 15),
         prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1593,17 +1584,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ],
         ),
         filled: true,
-        fillColor: _exploreTone(Colors.white, SocoDarkColors.surface),
+        fillColor: context.sovo.surface,
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
           borderSide: BorderSide(color: line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: BorderSide(
-            color: _exploreTone(socoBlue, SocoDarkColors.accentText),
-          ),
+          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+          borderSide: BorderSide(color: context.sovo.accent),
         ),
       ),
     );
@@ -1641,7 +1630,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         .toString(),
                   ),
                   subtitle: Text(
-                    (post['content'] ?? '').toString(),
+                    postPreviewText(post['content']),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1667,7 +1656,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (groups.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
-        _compactSectionTitle(
+        exploreCompactSectionTitle(
+          context,
           tr(context, 'explore.featured'),
           tr(context, 'explore.viewAll'),
           () => _select(ExploreCategory.communities),
@@ -1702,8 +1692,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _compactAll() {
     final needle = _query.trim().toLowerCase();
-    final mutedInk = _exploreTone(socoMuted, SocoDarkColors.muted);
-    final line = _exploreTone(const Color(0xFFEDF1F7), SocoDarkColors.line);
+    final mutedInk = context.sovo.text2;
+    final line = context.sovo.line;
     final people = peopleItems
         .where(
           (user) =>
@@ -1748,10 +1738,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
         child: ListView(
           key: const ValueKey('explore-compact-all'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, SocoNavClearance.of(context)),
           children: [
             if (needle.isEmpty) ...[
               _compactShortcuts(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               _link(tr(context, 'explore.scan'), _scanNearby),
               Padding(
                 padding: const EdgeInsets.only(top: 10, bottom: 6),
@@ -1782,7 +1779,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 17,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -1793,7 +1790,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ],
-            _compactSectionTitle(
+            exploreCompactSectionTitle(
+              context,
               tr(context, 'explore.familiar'),
               tr(context, 'explore.viewAll'),
               () => _select(ExploreCategory.people),
@@ -1838,7 +1836,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             if (topics.isNotEmpty) ...[
-              _compactSectionTitle(
+              exploreCompactSectionTitle(
+                context,
                 tr(context, 'explore.trending'),
                 tr(context, 'explore.more'),
                 () => _select(ExploreCategory.communities),
@@ -1869,11 +1868,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = showSearch && widget.headerSearch == null
-        ? MobilePageHeader.withSearch
+    final headerHeight = widget.headerSearch == null
+        ? _sceneHeight(showSearch)
         : MobilePageHeader.height;
     return Material(
-      color: _exploreTone(compact ? socoCanvas : canvas, SocoDarkColors.canvas),
+      color: context.sovo.bg,
       child: Column(
         children: [
           if (compact)
@@ -1885,6 +1884,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               curve: Curves.easeInOutCubic,
               height: widget.hideHeader ? 0 : headerHeight,
               child: ClipRect(
+                clipper: SkySlotClipper(skyTopInset(context)),
                 child: OverflowBox(
                   alignment: Alignment.bottomCenter,
                   minHeight: headerHeight,
@@ -1893,7 +1893,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ignoring: widget.hideHeader,
                     child: ExcludeSemantics(
                       excluding: widget.hideHeader,
-                      child: _compactHeader(showSearch),
+                      child: AnimatedOpacity(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 540),
+                        opacity: widget.hideHeader ? 0 : 1,
+                        child: _compactHeader(showSearch),
+                      ),
                     ),
                   ),
                 ),

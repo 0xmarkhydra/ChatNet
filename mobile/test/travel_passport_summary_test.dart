@@ -157,4 +157,51 @@ void main() {
       api.dispose();
     }
   });
+
+  for (final (mode, theme) in [
+    ('light', ThemeData.light()),
+    ('dark', buildSocoDarkTheme()),
+  ]) {
+    testWidgets(
+      'DM-18c renders earned badges without duplicate keys at 320px/1.6x in $mode',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _TravelApi({
+          'isOwner': true,
+          'geographyStatus': 'ready',
+          'provincesVisited': 18,
+          'provincesTotal': 34,
+          'countriesCount': 14,
+          'tripsCount': 4,
+          'badges': ['first_checkin', 'ten_provinces', 'three_countries'],
+        });
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: TravelPassportSummaryScreen(api: api),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final badgeCount = find.byKey(const ValueKey('travel-summary-badges'));
+        await tester.scrollUntilVisible(badgeCount, 120);
+        expect(badgeCount, findsOneWidget);
+        final openBadges = find.byKey(
+          const ValueKey('travel-summary-badges-open'),
+        );
+        await tester.scrollUntilVisible(openBadges, 120);
+        expect(openBadges, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

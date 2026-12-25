@@ -6,6 +6,7 @@ import type { Conversation } from '../../chat'
 import type { FriendConnection } from '../types'
 import { CallCenter } from '../../calls'
 import ContactCallConversationSection from './ContactCallConversationSection'
+import { filterGroupConversations, filterOtherContactConversations } from '../utils/contactConversationRows'
 import '../styles/unified-contacts.css'
 
 type Section = 'directory' | 'groups' | 'invitations' | 'overview' | 'calls' | 'translation' | 'interpretation'
@@ -75,15 +76,8 @@ export default function UnifiedContactsPage({
       navigate(paths[next])
     }
   }
-  const groups = useMemo(() => conversations.filter(conversation => conversation.type === 'group' && conversation.name.toLocaleLowerCase('vi-VN').includes(normalizedGroupQuery)), [conversations, normalizedGroupQuery])
-  const otherContacts = useMemo(() => {
-    const usernames = new Set(friends.map(friend => friend.username.toLocaleLowerCase('vi-VN')))
-    const userIds = new Set(friends.map(friend => friend.id))
-    return conversations.filter(conversation => conversation.type === 'direct'
-      && conversation.name.toLocaleLowerCase('vi-VN').includes(normalizedGroupQuery)
-      && !(conversation.otherUsername && usernames.has(conversation.otherUsername.toLocaleLowerCase('vi-VN')))
-      && !(conversation.otherUserId && userIds.has(conversation.otherUserId)))
-  }, [conversations, friends, normalizedGroupQuery])
+  const groups = useMemo(() => filterGroupConversations(conversations, normalizedGroupQuery), [conversations, normalizedGroupQuery])
+  const otherContacts = useMemo(() => filterOtherContactConversations(conversations, friends, normalizedGroupQuery), [conversations, friends, normalizedGroupQuery])
   if (section === 'interpretation') return <Navigate to="/discover?tab=interpretation" replace />
   const active = navItems.find(item => item.id === section)!
   const isCallSection = section === 'calls' || section === 'translation'

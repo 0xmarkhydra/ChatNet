@@ -1,4 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { sourceCopyBundle } from "../../../shared/i18n/locale";
 import type { ToastKind } from "../../../shared/utils/toast";
 import type { Conversation, GroupMember, Message, MessageDraft } from "../types";
 
@@ -34,23 +35,27 @@ export type ConversationRevocationDeps = MembershipRefs & {
   setNotice: (message: string, kind?: ToastKind) => void;
 };
 
+/** `locked` hides a chat behind the chat lock: the user is still a member and keeps the draft. */
 export function revokeConversationMembership(
   conversationId: number,
   deps: ConversationRevocationDeps,
+  locked = false,
 ) {
   deps.responseCache.current.invalidate(["conversations", "messages"]);
   window.dispatchEvent(new CustomEvent("chatnet:message-history-cleared", {
     detail: { conversationId },
   }));
-  deps.revokedConversationIds.current.add(conversationId);
-  deps.membershipSnapshot.current?.delete(conversationId);
-  deps.membershipEventSequence.current += 1;
   deps.setConversations(current => current.filter(item => item.id !== conversationId));
-  deps.setMessageDrafts(current => {
-    const next = { ...current };
-    delete next[conversationId];
-    return next;
-  });
+  if (!locked) {
+    deps.revokedConversationIds.current.add(conversationId);
+    deps.membershipSnapshot.current?.delete(conversationId);
+    deps.membershipEventSequence.current += 1;
+    deps.setMessageDrafts(current => {
+      const next = { ...current };
+      delete next[conversationId];
+      return next;
+    });
+  }
   if (deps.activeConversationIdRef.current !== conversationId) return;
 
   deps.activeConversationIdRef.current = null;
@@ -62,7 +67,7 @@ export function revokeConversationMembership(
   deps.setTranslations({});
   deps.setReplyingTo(null);
   deps.setMessageActionId(null);
-  deps.setNotice("Bạn không còn là thành viên của nhóm này.");
+  deps.setNotice(locked ? sourceCopyBundle["copy.chat.lock.lockedNotice"] : "Bạn không còn là thành viên của nhóm này.");
 }
 
 type RevocationOwners = Pick<ConversationRevocationDeps, "responseCache" | "setNotice"> & {
@@ -75,7 +80,7 @@ type RevocationOwners = Pick<ConversationRevocationDeps, "responseCache" | "setN
 
 /** Keep the membership-to-state-owner mapping in Chat rather than the composition root. */
 export function createConversationRevoker({ inbox, panel, room, drafts, translation, responseCache, setNotice }: RevocationOwners) {
-  return (id: number) => revokeConversationMembership(id, {
+  return (id: number, locked = false) => revokeConversationMembership(id, {
     revokedConversationIds: inbox.revokedConversationIds,
     membershipSnapshot: inbox.membershipSnapshot,
     membershipEventSequence: inbox.membershipEventSequence,
@@ -91,7 +96,7 @@ export function createConversationRevoker({ inbox, panel, room, drafts, translat
     setMessageDrafts: drafts.setMessageDrafts,
     setTranslations: translation.setTranslations,
     responseCache, setNotice,
-  });
+  }, locked);
 }
 
 export type NotificationConversationDeps = Pick<MembershipRefs, "revokedConversationIds" | "membershipSnapshot"> & {

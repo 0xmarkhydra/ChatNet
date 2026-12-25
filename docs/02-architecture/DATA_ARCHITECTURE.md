@@ -1,11 +1,11 @@
 ---
 document_id: ARC-DATA-001
 title: ChatNet Data Architecture
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: ISO/IEC/IEEE 42010:2022
 ---
 
@@ -31,7 +31,7 @@ This document describes the durable and ephemeral data stores identified in the 
 
 ## 3. Relational domains
 
-The base schema file contains 30 CREATE TABLE statements. Incremental migrations add or alter further structures.
+The base schema file contains 31 CREATE TABLE statements. Incremental migrations add or alter further structures.
 
 | Domain | Tables in base schema |
 |---|---|
@@ -39,7 +39,7 @@ The base schema file contains 30 CREATE TABLE statements. Incremental migrations
 | Conversation and membership | conversations, conversation_members |
 | Social graph and safety | friend_connections, user_blocks, user_reports, friend_request_events, friend_contact_metadata |
 | Messaging and attachments | messages, message_reactions, message_attachments |
-| Feed and moderation | posts, post_mentions, saved_posts, feed_reports, feed_moderators, post_attachments, stories, post_likes, comments |
+| Feed and moderation | posts, post_mentions, saved_posts, feed_reports, feed_moderators, post_attachments, stories, post_likes, comments, feed_create_receipts |
 | User preferences and translation | user_preferences, message_translations |
 | Push | push_subscriptions |
 | Calls | call_sessions, call_participants |
@@ -108,6 +108,13 @@ Distributed peer storage, erasure coding, storage-node placement and paid recove
 - [Media storage](../04-backend/MEDIA_STORAGE.md)
 - [Security overview](../06-security/SECURITY_OVERVIEW.md)
 
+## Baseline delta: Travel Passport and message receipts
+
+Travel Passport is defined in [migration 028](../../backend/internal/database/migrations/028_travel_passport.sql) and registered in the embedded [migration runner](../../backend/internal/database/migrate.go). The unchanged legacy [bootstrap SQL](../../backend/migrations/001_init.sql) is not the current schema inventory. The migration adds `travel_passport_settings` and owner-keyed `travel_trips`, cascading user foreign keys, a partial unique current-trip index, and indexes for shared trips and public-post evidence. It does not introduce a second travel store. Private notes, wishlist and yearly insights from separate work are outside this baseline.
+
+Web [chat outbox](../../frontend/src/features/chat/lib/chatOutbox.ts) is recoverable client state; server message history remains authoritative. [Receipt reconciliation](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.ts) scopes confirmation to the user's messages with a client ID and does not make Redis authoritative.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

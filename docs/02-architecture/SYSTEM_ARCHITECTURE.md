@@ -1,11 +1,11 @@
 ---
 document_id: ARC-SYS-001
 title: ChatNet System Architecture
-version: 1.1.1
+version: 1.1.2
 status: Draft
 owner: System Architecture
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: ISO/IEC/IEEE 42010:2022
 ---
 
@@ -25,7 +25,7 @@ ChatNet is a multi-client monorepo with a shared React Web/Desktop renderer, a F
 |---|---|---|
 | Backend entrypoint | backend/cmd/auth | Registration, login, sessions and E2EE device/key-package endpoints |
 | Backend entrypoint | backend/cmd/chat | Conversations, messages, contacts, profile, privacy, media, groups, preferences and SSE |
-| Backend entrypoint | backend/cmd/feed | Posts, comments, reactions, stories, moderation and marketplace |
+| Backend entrypoint | backend/cmd/feed | Posts, comments, reactions, stories, topic discovery, Travel Passport, moderation and marketplace |
 | Backend entrypoint | backend/cmd/call | Call lifecycle, LiveKit, participant consent and call translation |
 | Backend entrypoint | backend/cmd/translate | Text/UI translation and provider health |
 | Backend entrypoint | backend/cmd/gateway | Public routing, health and SPA fallback |
@@ -109,7 +109,7 @@ Flutter source provides screens for auth, chat, calls, contacts, feed, profile, 
 ## 7. Architecture risks and open questions
 
 - Chat service currently owns many domain concerns; service extraction or bounded-context refactoring would require explicit ADR and compatibility plan.
-- The gateway route table is manually maintained; the limited OpenAPI sample does not automate full gateway/service drift detection.
+- The Gateway route table is maintained manually. The Level A inventory checks source and documentation drift; handler-level behavior and full payload schemas still require independent checks.
 - Realtime event payloads are not yet documented in a complete versioned schema.
 - Mobile support/release status is not established by this source baseline.
 - Deployment topology runs several Go services as child processes in one backend container; process supervision and health behavior should be monitored.
@@ -174,10 +174,10 @@ ADR-0002, 0004 là hồi cứu và chưa có lý do gốc. Không coi chúng là
 
 ### Kiểm tra nhất quán đã thực hiện
 
-Ngày 2026-11-19, đối chiếu tay tài liệu với source tại baseline:
+Đối chiếu lại với source tại baseline 16071abb:
 
 - Sáu entrypoint (Gateway, Auth, Chat, Feed, Translation, Call) nhất quán giữa bối cảnh, kiến trúc và triển khai. Cổng 8081–8085 khớp [backend-run.sh](../../backend-run.sh) và URL mặc định ở [Gateway](../../backend/cmd/gateway/main.go).
-- Bảng route của Gateway so với route đăng ký ở từng dịch vụ: đã kiểm bằng script cùng ngày, 179 thao tác `/api/*` đều khớp một mẫu Gateway và đúng dịch vụ đích. Kết quả ở [bản ghi kiểm OpenAPI](../03-interfaces/CONTRACT_GOVERNANCE.md#51-bản-ghi-kiểm-openapi-020). Đây là kiểm tại một thời điểm. Chưa có kiểm tự động trong CI.
+- Kiểm kê Level A đối chiếu 219 thao tác công khai, gồm health do Gateway xử lý và 218 thao tác theo mẫu chuyển tiếp đúng dịch vụ. Xem [bản ghi kiểm kê](../03-interfaces/CONTRACT_GOVERNANCE.md#52-rebaseline-16071abb-level-a). Kiểm kê này chưa chạy tự động trong CI.
 - **Chưa kiểm:** khóa ngoại trong view dữ liệu so với `schema.sql`.
 
 ## 8. Architecture references
@@ -188,8 +188,13 @@ Ngày 2026-11-19, đối chiếu tay tài liệu với source tại baseline:
 - [Backend overview](../04-backend/BACKEND_OVERVIEW.md)
 - [API catalog](../03-interfaces/API_CATALOG.md)
 
+## 9. Realtime delivery and client reconciliation
+
+[Chat SSE](../../backend/cmd/chat/main.go) streams per-user Redis notifications through the [Gateway](../../backend/cmd/gateway/main.go). [Presence publisher](../../backend/cmd/chat/presence.go) sends an invalidation event consumed by [Flutter providers](../../mobile/lib/state/app_providers.dart), while Web [realtime](../../frontend/src/app/hooks/useAppRealtime.ts) and [outbox receipt reconciliation](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.ts) refresh after reconnect and reconcile confirmed messages by conversation, sender and client ID. SSE is not the durable message store or a guarantee of delivery. [Feed Travel routes](../../backend/cmd/feed/travel_routes.go) add the authenticated Travel Passport catalog, summaries, trips and owner updates within Feed, not a new service.
+
 ## Lịch sử thay đổi
 
 - 1.1.1 (2026-11-19) — Cập nhật kết quả kiểm route Gateway.
 - 1.1.0 (2026-11-19) — Thêm stakeholder và mối quan tâm, viewpoint mở rộng, quy tắc đối chiếu, bảng lý do quyết định và bản ghi kiểm tra nhất quán theo 42010.
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.2 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

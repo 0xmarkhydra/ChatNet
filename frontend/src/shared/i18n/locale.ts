@@ -28,12 +28,40 @@ export function resolveUiCopyLocale(locale: string) {
 
 export function createUiTranslator(locale: string, bundle?: CopyBundle) {
   const dictionary = dictionaries[resolveUiCopyLocale(locale)] ?? vi
+  let formatterLocale: AppLocale | undefined
+  let pluralRules: Intl.PluralRules | undefined
+  let numberFormat: Intl.NumberFormat | undefined
+
+  function getFormatterLocale() {
+    const resolved = resolveUiCopyLocale(locale)
+    // A saved "auto" locale can track device language between calls.
+    if (resolved !== formatterLocale) {
+      formatterLocale = resolved
+      pluralRules = undefined
+      numberFormat = undefined
+    }
+    return resolved
+  }
+
   return (key: UiCopyKey, values?: Values): string => {
-    const category = typeof values?.count === 'number' ? new Intl.PluralRules(resolveUiCopyLocale(locale)).select(values.count) : null
+    let callLocale: AppLocale | undefined
+    let category: Intl.LDMLPluralRule | null = null
+    if (typeof values?.count === 'number') {
+      callLocale = getFormatterLocale()
+      pluralRules ??= new Intl.PluralRules(callLocale)
+      category = pluralRules.select(values.count)
+    }
     const variant = category ? `${key}.${category}` as UiCopyKey : key
     const selected = Object.hasOwn(dictionary, variant) ? variant : key
     const template = bundle?.[`copy.${selected}`] || dictionary[selected] || vi[selected]
-    return values ? template.replace(/\{(\w+)\}/g, (match, name: string) => Object.hasOwn(values, name) ? (typeof values[name] === 'number' ? new Intl.NumberFormat(resolveUiCopyLocale(locale)).format(values[name] as number) : String(values[name])) : match) : template
+    return values ? template.replace(/\{(\w+)\}/g, (match, name: string) => {
+      if (!Object.hasOwn(values, name)) return match
+      const value = values[name]
+      if (typeof value !== 'number') return String(value)
+      callLocale ??= getFormatterLocale()
+      numberFormat ??= new Intl.NumberFormat(callLocale)
+      return numberFormat.format(value)
+    }) : template
   }
 }
 

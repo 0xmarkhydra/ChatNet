@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, MessageCircle, UserPlus, UserMinus, UserCheck } from 'lucide-react'
 import UserAvatar, { profileAssetUrl, avatarTone } from '../../../shared/ui/UserAvatar'
 import { userLabel } from '../../../shared/utils/userLabel'
@@ -22,6 +22,7 @@ export type VisitorProfileData = FriendSearchResult & {
 
 type Props = {
   mobile?: boolean
+  stats?: ReactNode
   profile: VisitorProfileData
   online?: boolean
   relation: string
@@ -34,7 +35,7 @@ type Props = {
 }
 
 export default function VisitorProfileHero({
-  profile, mobile = false, online = false, relation, friendBusy, action, request, onMessage, onFriendAction, onRemoveFriendAction,
+  profile, stats, mobile = false, online = false, relation, friendBusy, action, request, onMessage, onFriendAction, onRemoveFriendAction,
 }: Props) {
   const trUi = useUiTranslation()
 
@@ -59,7 +60,7 @@ export default function VisitorProfileHero({
   const buttonWrap = mobile ? 'contents' : profileButtonWrapClass
   return <ProfileHero centered={mobile} desktopMasthead={!mobile} bio={profile.bio} fallbackCoverTone={mobile ? avatarTone(displayName) : undefined}
     note={mobile ? <ProfileNote username={profile.username} request={request} refreshKey={relation} /> : undefined} displayName={displayName} username={profile.username} city={profile.city}
-    workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount}
+    workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount} stats={stats}
     coverUrl={profile.coverSet ? profileAssetUrl(profile.username, 'cover', profile.updatedAt) : undefined}
     avatar={<>
       <UserAvatar username={profile.username} name={displayName} className={mobile ? "profile-hero-avatar profile-visitor-mobile-avatar size-full rounded-full text-5xl font-black [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar rounded-full [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online}

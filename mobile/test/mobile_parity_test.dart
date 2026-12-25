@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/api.dart';
+import 'package:soco/call_history_screen.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -308,9 +309,9 @@ void main() {
       });
     }
     await openMobile(tester, api);
-    final tab = find.byKey(const ValueKey('nav-chat'));
+    final nav = find.byKey(const ValueKey('bottom-navigation'));
     expect(
-      find.descendant(of: tab, matching: find.text('99+')),
+      find.descendant(of: nav, matching: find.text('99+')),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -364,7 +365,7 @@ void main() {
       final rowRect = tester.getRect(row);
       final badgeRect = tester.getRect(badge);
       expect(badgeRect.center.dy, closeTo(rowRect.center.dy, 1));
-      expect(rowRect.right - badgeRect.right, closeTo(10, 1));
+      expect(rowRect.right - badgeRect.right, closeTo(16, 1));
       expect(badgeRect.left, greaterThan(rowRect.center.dx));
     }
     expect(
@@ -509,7 +510,7 @@ void main() {
 
     final closeSearch = find.descendant(
       of: find.byKey(const ValueKey('conversation-header')),
-      matching: find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+      matching: find.widgetWithIcon(IconButton, LucideIcons.arrowLeft),
     );
     await tester.tap(closeSearch);
     await tester.pumpAndSettle();
@@ -523,14 +524,15 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    api.messages[2]!.firstWhere((m) => m['id'] == 20)['attachments'] = [
+      {'id': 1, 'name': 'a.pdf', 'contentType': 'application/pdf'},
+    ];
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
 
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
     expect(find.text('Ghim'), findsOneWidget);
     expect(find.text('Chuyển tiếp'), findsOneWidget);
@@ -541,14 +543,14 @@ void main() {
 
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-forward')));
     await tester.pumpAndSettle();
     expect(find.text('Tìm cá nhân hoặc nhóm'), findsOneWidget);
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
     expect(api.messages[3]!.last['forwarded'], isTrue);
+    expect(api.messages[3]!.last['forwardSourceMessageId'], 20);
+    expect(api.messages[3]!.last['attachments'], hasLength(1));
     expect(api.messages[3]!.last['text'], 'Mình vừa cập nhật bảng màu mới.');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 300));
@@ -835,16 +837,16 @@ void main() {
     await openMobile(tester, api);
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
-    expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
-    expect(find.text('Tắt theo thời hạn'), findsNothing);
-    await tester.tap(find.text('Tắt thông báo hội thoại'));
+    await tester.tap(find.byKey(const ValueKey('chat-peek-mute')));
     await tester.pumpAndSettle();
-    expect(find.text('1 giờ'), findsOneWidget);
-    expect(find.text('4 giờ'), findsOneWidget);
-    expect(find.text('24 giờ'), findsOneWidget);
-    expect(find.text('7 ngày'), findsOneWidget);
+    expect(find.text('Trong 1 giờ'), findsOneWidget);
+    expect(find.text('Trong 4 giờ'), findsOneWidget);
+    expect(find.text('Trong 24 giờ'), findsOneWidget);
+    expect(find.text('Trong 7 ngày'), findsOneWidget);
     expect(api.notificationSettings[1]?['messageNotifications'], isNot(false));
-    await tester.tap(find.text('Vô thời hạn'));
+    await tester.tap(find.text('Đến khi bật lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-choice-confirm')));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(api.notificationSettings[1]?['messageNotifications'], false);
@@ -853,7 +855,7 @@ void main() {
 
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
-    expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
+    expect(find.text('Bật thông báo'), findsOneWidget);
   });
 
   testWidgets('contacts plus starts chat instead of opening invitations', (
@@ -866,16 +868,8 @@ void main() {
     expect(add, findsOneWidget);
     await tester.tap(add);
     await tester.pumpAndSettle();
-    final sheet = find.byType(BottomSheet);
-    expect(sheet, findsOneWidget);
-    expect(
-      find.descendant(of: sheet, matching: find.text('Chat riêng')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: sheet, matching: find.text('Tạo nhóm')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('new-chat-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-chat-group')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
       findsNothing,
@@ -1210,7 +1204,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuộc gọi'));
     await tester.pumpAndSettle();
-    expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
+    expect(find.byType(CallHistoryScreen), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsWidgets);
     await tester.tap(find.text('Linh Nguyễn').last);
     await tester.pumpAndSettle();

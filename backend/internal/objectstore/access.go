@@ -3,12 +3,15 @@ package objectstore
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var ErrObjectNotFound = errors.New("storage returned HTTP 404")
 
 // Open never exposes a raw S3 GET capability to browsers. The chat service
 // verifies authorization against PostgreSQL before each call.
@@ -38,6 +41,9 @@ func (c *Client) Open(ctx context.Context, storageRef, byteRange string) (*http.
 	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, ErrObjectNotFound
+		}
 		return nil, fmt.Errorf("storage returned HTTP %d", resp.StatusCode)
 	}
 	return resp, nil

@@ -134,7 +134,11 @@ func interpretationLanguageMatches(code, expected string) bool {
 	}
 	// Providers may emit regional tags for a base language. Do not conflate
 	// separately selected Chinese scripts or Portuguese variants.
-	return !strings.Contains(expected, "-") && strings.EqualFold(strings.Split(code, "-")[0], expected)
+	if strings.Contains(expected, "-") {
+		return false
+	}
+	base, _, _ := strings.Cut(code, "-")
+	return strings.EqualFold(base, expected)
 }
 
 func interpretationEvents(raw []byte, source, target string) []interpretationEvent {
@@ -218,6 +222,8 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer client.Close()
+	stopOnCancel := context.AfterFunc(r.Context(), func() { _ = client.Close() })
+	defer stopOnCancel()
 	client.SetReadLimit(2048)
 	_ = client.SetReadDeadline(time.Now().Add(8 * time.Second))
 	var hello struct {

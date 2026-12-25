@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
@@ -62,11 +63,11 @@ void main() {
       );
       expect(
         name.style?.color,
-        dark ? SocoDarkColors.ink : const Color(0xFF0F172A),
+        dark ? SocoDarkColors.ink : SovoColors.light.text,
       );
       expect([
         dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A),
-        dark ? SocoDarkColors.muted : const Color(0xFF94A3B8),
+        dark ? SocoDarkColors.muted : SovoColors.light.text2,
       ], contains(status.style?.color));
       for (final action in ['chat', 'call']) {
         final button = find.byKey(ValueKey('friend-$action-2'));

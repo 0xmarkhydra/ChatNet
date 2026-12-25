@@ -267,6 +267,9 @@ export default {
   "feed.commentMediaUploading": "Đang tải ảnh…",
   "feed.saveVerified": "Đã xác minh trạng thái lưu bài viết từ máy chủ.",
   "feed.saveUnconfirmed": "Máy chủ chưa xác nhận thay đổi lưu bài viết.",
+  "feed.repostVerified": "Đã xác minh trạng thái đăng lại từ máy chủ.",
+  "feed.repostUnconfirmed": "Máy chủ chưa xác nhận thay đổi đăng lại. Bạn có thể thử lại.",
+  "feed.quoteMaybePosted": "Bài trích dẫn có thể đã được đăng. Hãy kiểm tra trước khi gửi lại.",
   "feed.reactionVerified": "Đã xác minh cảm xúc từ máy chủ.",
   "feed.reactionUnconfirmed": "Máy chủ chưa xác nhận thay đổi cảm xúc.",
   "feed.reactionVerifyFailed": "Không thể xác minh lượt thích.",
@@ -343,5 +346,15 @@ export default {
   "feed.storyReplyFailed": "Không thể chuẩn bị phản hồi Story. Vui lòng thử lại.",
   "feed.storyReplyEncrypted": "Cuộc trò chuyện yêu cầu mã hóa. Hãy gửi từ Chat khi thiết bị đã sẵn sàng.",
   "feed.storyReplyQueueFailed": "Không lưu được phản hồi vào hàng đợi. Nội dung vẫn được giữ lại.",
-  "feed.storyReplyQueued": "Phản hồi đã vào hàng đợi gửi tin nhắn."
+  "feed.storyReplyQueued": "Phản hồi đã vào hàng đợi gửi tin nhắn.",
+  "feed.events.title": "Sự kiện",
+  "feed.events.titlePlaceholder": "Tên sự kiện",
+  "feed.events.locationPlaceholder": "Địa điểm",
+  "feed.events.create": "Tạo",
+  "feed.events.loading": "Đang tải sự kiện...",
+  "feed.events.empty": "Chưa có sự kiện nào.",
+  "feed.events.counts": "{going} tham gia · {interested} quan tâm",
+  "feed.events.rsvp.going": "Tham gia",
+  "feed.events.rsvp.interested": "Quan tâm",
+  "feed.events.rsvp.declined": "Không đi"
 } as const

@@ -41,7 +41,12 @@ function SearchField({ value, onValueChange, size, className, clearLabel, traili
         <button
           type="button"
           aria-label={clearLabel ?? trUi("common.ui.clearKeyword")}
-          onClick={() => onValueChange("")}
+          onClick={({ currentTarget }) => {
+            if (currentTarget.ownerDocument.activeElement === currentTarget) {
+              currentTarget.parentElement?.querySelector<HTMLInputElement>(":scope > input")?.focus()
+            }
+            onValueChange("")
+          }}
           className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X size={16} aria-hidden="true" />

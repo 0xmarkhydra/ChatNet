@@ -11,7 +11,7 @@ it('shows actionable connection suggestions without the unused feed sections', a
   document.body.append(host)
   const root = createRoot(host)
   const friend = { id: 2, username: 'linh', displayName: 'Linh' }
-  const request = vi.fn(async () => Response.json([friend]))
+  const request = vi.fn(async (path: string) => Response.json(path.startsWith('/api/users/suggestions') ? [friend] : []))
   const onFriend = vi.fn()
   const onSearchSubmit = vi.fn()
   try {
@@ -23,8 +23,8 @@ it('shows actionable connection suggestions without the unused feed sections', a
           communityCard={<section aria-label="Cộng đồng của bạn"><h2>Cộng đồng của bạn</h2></section>} />
       </MemoryRouter>,
     ))
-    expect(Array.from(host.querySelectorAll('aside section'), section => section.getAttribute('aria-label')))
-      .toEqual(['Tìm kiếm trên Bảng tin', 'Gợi ý kết nối', 'Cộng đồng của bạn'])
+    expect(Array.from(host.querySelectorAll('aside section'), section => section.getAttribute('aria-label') ?? section.getAttribute('aria-labelledby')))
+      .toEqual(['Tìm kiếm trên Bảng tin', 'Gợi ý kết nối', 'Cộng đồng của bạn', 'social-events-heading'])
     expect(host.querySelector('aside nav')?.getAttribute('aria-label')).toBe('Khám phá')
     expect([...host.querySelectorAll('aside nav a')].map(link => link.getAttribute('href')))
       .toEqual(['/discover', '/discover?tab=places', '/discover?tab=topics', '/discover?tab=posts'])

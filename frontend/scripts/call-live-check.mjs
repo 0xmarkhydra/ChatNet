@@ -21,6 +21,7 @@ const lifecycle = read('src/features/calls/hooks/useCallRoomLifecycle.ts')
 const transport = read('src/features/calls/lib/callMediaInterpreter.ts')
 const backend = read('../backend/cmd/call/translation.go')
 const callRoutes = read('../backend/cmd/call/main.go')
+const callKeyRoutes = read('../backend/cmd/call/call_e2ee.go')
 const groupRoutes = read('../backend/cmd/chat/groups.go')
 const revocations = read('../backend/cmd/call/revocations.go')
 const secrets = ['GEMINI_API_KEY', 'generativelanguage.googleapis.com', 'auth_tokens', 'BidiGenerateContent', 'liveConnectConstraints', 'gemini-3.5-live']
@@ -41,8 +42,8 @@ assert.ok(backend.includes('GetDel('), 'one-time tickets must be consumed once')
 assert.ok(ui.includes('/translation-consent') && ui.includes('updateVoiceConsent('), 'speaker consent must persist through authenticated API')
 assert.ok(callRoutes.includes('POST /api/calls/{id}/translation-consent') &&
   callRoutes.includes('GET /api/calls/{id}/translation-consent'), 'authenticated consent routes must be registered')
-assert.ok(callRoutes.includes('joinedCallParticipant(') &&
-  callRoutes.includes('joinedCallUserIDs('), 'E2EE key access must require joined call membership')
+assert.ok(callKeyRoutes.includes('joinedCallParticipant(') &&
+  callKeyRoutes.includes('joinedCallUserIDs('), 'E2EE key access must require joined call membership')
 assert.ok(groupRoutes.includes("VALUES('member_removed',$1,$2,$3)") &&
   revocations.includes('case "member_removed":') &&
   revocations.includes('revokeCallParticipant(ctx, call.callSession, job.TargetUserID)') &&

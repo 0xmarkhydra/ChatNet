@@ -23,7 +23,7 @@ export function mutationTags(path: string): string[] {
  if (p.startsWith('/api/stories')) return ['stories']
  if (p.startsWith('/api/conversation-categories')) return ['categories','conversations']
  if (/^\/api\/conversations\/\d+\/category$/.test(p)) return ['conversations']
- if (p.startsWith('/api/conversations') || p.startsWith('/api/messages')) return ['messages','conversations']
+ if (p.startsWith('/api/chat-lock') || p.startsWith('/api/conversations') || p.startsWith('/api/messages')) return ['messages','conversations']
  return []
 }
 export class SessionCacheInvalidatedError extends Error {

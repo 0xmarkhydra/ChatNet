@@ -1,11 +1,11 @@
 ---
 document_id: QA-CAT-001
 title: ChatNet Test and Check Catalog
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -41,6 +41,7 @@ Run from frontend/. The scripts below are defined in frontend/package.json at th
 - check:incoming-sound-browser
 - check:incoming-sound-sse
 - check:desktop-session
+- check:desktop-notifications
 
 ### Messaging and conversations
 
@@ -119,7 +120,7 @@ From mobile/:
 - flutter test
 - flutter build web --release
 
-The current source inventory includes a Flutter widget test. Physical-device acceptance remains separate.
+The current source inventory includes contact, chat, Story and other widget tests under [mobile/test/](../../mobile/test/). Physical-device acceptance remains separate.
 
 ## 5. Test evidence state
 
@@ -129,6 +130,16 @@ This catalog records available commands and test areas only. It does not report 
 
 When package scripts or workflow commands change, update this catalog from package.json, Go test packages, pubspec and workflow source. Do not keep removed scripts as active instructions.
 
+## 7. Commit-pinned regression sources
+
+| Area | Test source or workflow | Evidence scope |
+|---|---|---|
+| Travel | [Passport unit tests](../../backend/cmd/feed/travel_passport_test.go), [privacy integration](../../backend/cmd/feed/travel_privacy_integration_test.go), [scale integration](../../backend/cmd/feed/travel_scale_integration_test.go), [Web recovery](../../frontend/src/features/profile/lib/travelRecovery.test.ts) | Repository coverage candidates; scale test presence is not a production capacity claim. |
+| Realtime and Chat | [Presence](../../backend/cmd/chat/presence_test.go), [Story reply](../../backend/cmd/chat/story_reply_test.go), [Web outbox](../../frontend/src/features/chat/hooks/useOutboxDelivery.test.ts) | Service and client regression sources. |
+| Flutter Web and policy | [Flutter workflow](../../.github/workflows/flutter-web-ci.yml), [mobile policy workflow](../../.github/workflows/mobile-policy-ci.yml) | Workflow definitions; execution evidence is separate. |
+| Web static and localization | [Package manifest](../../frontend/package.json) | Also includes `check:i18n`, `check:design-system`, `check:tailwind-policy` and `check:authedapp-growth`. |
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

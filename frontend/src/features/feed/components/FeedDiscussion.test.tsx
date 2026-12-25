@@ -375,11 +375,11 @@ it('always shows the first reply, and reveals more only for threads with additio
   const parent = { id: 1, author: 'alice', content: 'Root', createdAt }
   const child = { id: 2, parentId: 1, author: 'bob', content: 'Reply', createdAt }
   const next = { id: 3, parentId: 2, author: 'alice', content: 'More reply', createdAt }
-  function Harness({ multiple }: { multiple: boolean }) {
+  function Harness({ multiple, serverReplyCount }: { multiple: boolean; serverReplyCount?: number }) {
     const [editor, updateEditor] = useState<DiscussionDraft>({ drafts: {}, replyTo: null })
     return <CommentComposerTarget.Provider value={target}>
       <FeedDiscussion api="" token="" target="" currentUser="me" postAuthor="bob" variant="post-page"
-        comments={multiple ? [parent, child, next] : [parent, child]} editor={editor} updateEditor={updateEditor}
+        comments={multiple ? [{ ...parent, replyCount: serverReplyCount }, child, next] : [parent, child]} editor={editor} updateEditor={updateEditor}
         submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
     </CommentComposerTarget.Provider>
   }
@@ -389,6 +389,12 @@ it('always shows the first reply, and reveals more only for threads with additio
     expect(host.querySelector('[data-slot="comment-replies"]')?.textContent).toContain('Tác giả')
     expect(host.querySelector('[data-slot="reply-more"]')).toBeNull()
     act(() => root.render(<Harness multiple />))
+    const replyCount = (id: number) => host.querySelector(`[data-comment-id="${id}"] button[aria-label^="Trả lời"] .comment-count`)
+    expect(replyCount(1)?.textContent).toBe('1')
+    expect(replyCount(2)?.textContent).toBe('1')
+    act(() => root.render(<Harness multiple serverReplyCount={0} />))
+    expect(replyCount(1)).toBeNull()
+    expect(replyCount(2)?.textContent).toBe('1')
     const toggle = () => host.querySelector<HTMLButtonElement>('[data-slot="reply-more"]')!
     expect(toggle().textContent).toContain('Hiển thị câu trả lời')
     expect(host.querySelector('[data-comment-id="3"]')).toBeNull()
@@ -469,7 +475,7 @@ it('uses the post owner and selected reply author in the comment placeholder', (
     expect(container.querySelector('textarea')?.placeholder).toBe('Bình luận cho Alice Nguyen...')
   } finally { act(() => root.unmount()) }
 })
-it('opens a URL-neutral image reply composer and keeps multiple uploaded images as a removable carousel', async () => {
+function setupImageReplyComposer() {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
   const host = document.createElement('div')
@@ -488,37 +494,48 @@ it('opens a URL-neutral image reply composer and keeps multiple uploaded images 
       submit={submit} onEdit={async () => {}} onDelete={async () => {}}
       onReport={async () => {}} onAuthorOpen={() => {}} />
   }
-  try {
-    const render = (locale: string) => act(async () => root.render(
-      <UiLocaleContext.Provider value={{ locale }}><Fixture /></UiLocaleContext.Provider>,
-    ))
+  const render = (locale: string) => act(async () => root.render(
+    <UiLocaleContext.Provider value={{ locale }}><Fixture /></UiLocaleContext.Provider>,
+  ))
+  const openButton = () => [...host.querySelectorAll<HTMLButtonElement>('[data-slot="comment-composer-tools"] > button')].at(-1)
+  const fileInput = () => host.querySelector<HTMLInputElement>('[data-slot="reply-composer-file-input"]')
+  const replyModal = () => document.querySelector<HTMLElement>('[data-slot="feed-reply-composer-modal"]')
+  async function selectImages(files: File[]) {
+    const picker = fileInput()!
+    Object.defineProperty(picker, 'files', { configurable: true, value: files })
+    await act(async () => picker.dispatchEvent(new Event('change', { bubbles: true })))
+  }
+  return { before, upload, submit, render, openButton, fileInput, replyModal, selectImages, async close() {
+    await act(async () => root.unmount())
+    host.remove()
+  } }
+}
+
+async function withImageReplyComposer(run: (composer: ReturnType<typeof setupImageReplyComposer>) => Promise<void>) {
+  const composer = setupImageReplyComposer()
+  try { await run(composer) }
+  finally { await composer.close() }
+}
+
+it('opens a URL-neutral image reply composer and keeps multiple uploaded images as a removable carousel', async () => {
+  await withImageReplyComposer(async ({ before, upload, submit, render, openButton, fileInput, replyModal, selectImages }) => {
     await render('vi')
-    const open = [...host.querySelectorAll<HTMLButtonElement>('[data-slot="comment-composer-tools"] > button')].at(-1)
+    const open = openButton()
     expect(open).not.toBeNull()
-    const picker = host.querySelector<HTMLInputElement>('[data-slot="reply-composer-file-input"]')
+    const picker = fileInput()
     expect(picker?.multiple).toBe(true)
     const chooseFiles = vi.spyOn(picker!, 'click')
     await act(async () => open?.click())
     expect(chooseFiles).toHaveBeenCalledOnce()
-    const modal = document.querySelector<HTMLElement>('[data-slot="feed-reply-composer-modal"]')
+    const modal = replyModal()
     expect(modal).not.toBeNull()
     expect(modal?.textContent).toContain('Original post content')
     expect(window.location.href).toBe(before)
     const one = new File(['first'], 'one.png', { type: 'image/png' })
     const two = new File(['second'], 'two.png', { type: 'image/png' })
     expect(document.activeElement).toBe(modal?.querySelector('header button'))
-    async function selectImages(files: File[]) {
-      Object.defineProperty(picker, 'files', { configurable: true, value: files })
-      await act(async () => picker?.dispatchEvent(new Event('change', { bubbles: true })))
-    }
     await selectImages(Array.from({ length: 13 }, () => one))
     expect(upload).not.toHaveBeenCalled()
-    for (const locale of ['en', 'zh', 'ja', 'ko', 'vi']) {
-      await render(locale)
-      await selectImages(Array.from({ length: 13 }, () => one))
-      expect(modal?.querySelector('[role="alert"]')?.textContent)
-        .toBe(createUiTranslator(locale)('feed.commentMediaInvalid', { count: 12 }))
-    }
     await selectImages([one, two])
     expect(upload).toHaveBeenCalledTimes(2)
     expect(modal?.querySelectorAll('[data-slot="post-media-carousel"] [data-attachment-index]')).toHaveLength(2)
@@ -543,7 +560,29 @@ it('opens a URL-neutral image reply composer and keeps multiple uploaded images 
     expect(document.querySelector('[data-slot="feed-reply-composer-modal"]')).toBeNull()
     expect(window.location.href).toBe(before)
     await vi.waitFor(() => expect(document.activeElement).toBe(open))
+  })
+})
 
+it.each(['en', 'zh', 'ja', 'ko', 'vi'])('localizes rejected image replies in %s without uploading them', async (locale) => {
+  await withImageReplyComposer(async ({ upload, render, openButton, replyModal, selectImages }) => {
+    await render('vi')
+    await act(async () => openButton()?.click())
+    const modal = replyModal()
+    expect(modal).not.toBeNull()
+    await render(locale)
+    const image = new File(['first'], 'one.png', { type: 'image/png' })
+    await selectImages(Array.from({ length: 13 }, () => image))
+    expect(modal?.querySelector('[role="alert"]')?.textContent)
+      .toBe(createUiTranslator(locale)('feed.commentMediaInvalid', { count: 12 }))
+    expect(upload).not.toHaveBeenCalled()
+  })
+})
+
+it('ignores a late image upload after discarding and reopening the reply composer', async () => {
+  await withImageReplyComposer(async ({ upload, render, openButton, selectImages }) => {
+    await render('vi')
+    const open = openButton()
+    const one = new File(['first'], 'one.png', { type: 'image/png' })
     let finishUpload: (() => void) | undefined
     upload.mockImplementationOnce(file => new Promise(resolve => {
       finishUpload = () => resolve([{
@@ -563,10 +602,7 @@ it('opens a URL-neutral image reply composer and keeps multiple uploaded images 
     await act(async () => finishUpload?.())
     expect(finishUpload).toBeTypeOf('function')
     expect(document.querySelector('img[alt="one.png"]')).toBeNull()
-  } finally {
-    await act(async () => root.unmount())
-    host.remove()
-  }
+  })
 })
 
 it('previews a comment edit immediately and restores its draft when the server rejects it', async () => {

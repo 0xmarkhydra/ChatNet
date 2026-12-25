@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/home_shell.dart';
 import 'package:soco/state/app_providers.dart';
@@ -32,13 +33,13 @@ void main() {
       await tester.pumpAndSettle();
       final header = find.byKey(const ValueKey('web-appbar'));
       expect(
-        tester.widget<Container>(header).color,
-        dark ? SocoDarkColors.canvas : socoCanvas,
+        find.descendant(of: header, matching: find.byType(SkyBackdrop)),
+        findsOneWidget,
       );
       final title = tester.widget<Text>(
         find.descendant(of: header, matching: find.text('Tin nhắn')),
       );
-      expect(title.style?.color, dark ? SocoDarkColors.ink : socoNavy);
+      expect(title.style?.color, SkyColors.ink);
       final search = find.byKey(const ValueKey('header-search-open'));
       final box = tester.widget<Container>(
         find.descendant(of: search, matching: find.byType(Container)).first,
@@ -48,6 +49,8 @@ void main() {
         dark ? SocoDarkColors.surface : Colors.white,
       );
       await tester.tap(search);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
       expect(tester.takeException(), isNull);

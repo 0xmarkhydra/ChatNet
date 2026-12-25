@@ -2,539 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'localization.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/theme/sovo_colors.dart';
 import 'core/widgets/app_icon.dart';
-import 'features/chat/presentation/group_invites_screen.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
+import 'features/chat/data/chat_records.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-Future<Json?> showCreateGroupDialog(BuildContext context, Api api) {
-  return showDialog<Json>(
-    context: context,
-    builder: (context) => _CreateGroupDialog(api: api),
-  );
-}
-
-class _CreateGroupDialog extends StatefulWidget {
-  const _CreateGroupDialog({required this.api});
-
-  final Api api;
-
-  @override
-  State<_CreateGroupDialog> createState() => _CreateGroupDialogState();
-}
-
-class _CreateGroupDialogState extends State<_CreateGroupDialog> {
-  final nameController = TextEditingController();
-  List<Json> friends = [];
-  final selected = <String>{};
-  bool loading = true;
-  bool saving = false;
-  String error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final data = objects(await widget.api.request('GET', '/api/friends'));
-      if (mounted) {
-        setState(() {
-          friends = data;
-          loading = false;
-        });
-      }
-    } catch (value) {
-      if (mounted) {
-        setState(() {
-          error = value.toString();
-          loading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _create() async {
-    final name = nameController.text.trim();
-    if (name.isEmpty || selected.isEmpty) return;
-    setState(() {
-      saving = true;
-      error = '';
-    });
-    try {
-      final room = object(
-        await widget.api.request('POST', '/api/conversations/groups', {
-          'name': name,
-          'usernames': selected.toList(),
-        }),
-      );
-      if (mounted) Navigator.pop(context, room);
-    } catch (value) {
-      if (mounted) setState(() => error = value.toString());
-    } finally {
-      if (mounted) setState(() => saving = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    nameController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Tạo nhóm mới'),
-      content: SizedBox(
-        width: 460,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              maxLength: 120,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Tên nhóm',
-                counterText: '',
-                prefixIcon: Icon(Icons.groups_rounded),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Chọn bạn bè · ${selected.length} đã chọn',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : friends.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.people_outline,
-                      title: 'Chưa có bạn bè',
-                      description: 'Kết bạn trước khi tạo nhóm.',
-                    )
-                  : ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final friend in friends)
-                          CheckboxListTile(
-                            value: selected.contains(friend['username']),
-                            onChanged: saving
-                                ? null
-                                : (checked) {
-                                    setState(() {
-                                      if (checked == true) {
-                                        selected.add(friend['username']);
-                                      } else {
-                                        selected.remove(friend['username']);
-                                      }
-                                    });
-                                  },
-                            secondary: UserAvatar(
-                              name:
-                                  friend['displayName']?.toString() ??
-                                  friend['username']?.toString() ??
-                                  '',
-                              username: friend['username']?.toString(),
-                              size: 42,
-                              online: friend['online'] == true,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            title: Text(
-                              friend['displayName']?.toString() ??
-                                  friend['username']?.toString() ??
-                                  '',
-                            ),
-                            subtitle: Text('@${friend['username']}'),
-                          ),
-                      ],
-                    ),
-            ),
-            if (error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  error,
-                  style: const TextStyle(color: Color(0xFFBE123C)),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: saving ? null : () => Navigator.pop(context),
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed:
-              saving || nameController.text.trim().isEmpty || selected.isEmpty
-              ? null
-              : _create,
-          child: Text(saving ? 'Đang tạo...' : 'Tạo nhóm'),
-        ),
-      ],
-    );
-  }
-}
-
-Future<bool> showGroupSettings(
-  BuildContext context,
-  Api api,
-  Json conversation,
-) async {
-  return await showModalBottomSheet<bool>(
-        context: context,
-        isScrollControlled: true,
-        builder: (context) =>
-            _GroupSettingsSheet(api: api, conversation: conversation),
-      ) ??
-      false;
-}
-
-class _GroupSettingsSheet extends StatefulWidget {
-  const _GroupSettingsSheet({required this.api, required this.conversation});
-
-  final Api api;
-  final Json conversation;
-
-  @override
-  State<_GroupSettingsSheet> createState() => _GroupSettingsSheetState();
-}
-
-class _GroupSettingsSheetState extends State<_GroupSettingsSheet> {
-  late final nameController = TextEditingController(
-    text: widget.conversation['name']?.toString(),
-  );
-  final inviteController = TextEditingController();
-  List<Json> members = [];
-  bool loading = true;
-  bool busy = false;
-  String error = '';
-
-  int get roomId => (widget.conversation['id'] as num).toInt();
-  Json? get currentMember {
-    final found = members.where(
-      (member) => member['id'] == widget.api.user['id'],
-    );
-    return found.isEmpty ? null : found.first;
-  }
-
-  bool get canManage =>
-      currentMember?['role'] == 'owner' || currentMember?['role'] == 'admin';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final data = objects(
-        await widget.api.request('GET', '/api/conversations/$roomId/members'),
-      );
-      if (mounted) {
-        setState(() {
-          members = data;
-          loading = false;
-          error = '';
-        });
-      }
-    } catch (value) {
-      if (mounted) {
-        setState(() {
-          error = value.toString();
-          loading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _rename() async {
-    final name = nameController.text.trim();
-    if (name.isEmpty || name == widget.conversation['name']) return;
-    await _run(() async {
-      final updated = object(
-        await widget.api.request('PATCH', '/api/conversations/$roomId', {
-          'name': name,
-        }),
-      );
-      widget.conversation
-        ..clear()
-        ..addAll(updated);
-    });
-  }
-
-  Future<void> _invite() async {
-    final usernames = inviteController.text
-        .split(RegExp(r'[\s,]+'))
-        .map((item) => item.trim().replaceFirst('@', ''))
-        .where((item) => item.isNotEmpty)
-        .toSet()
-        .toList();
-    if (usernames.isEmpty) return;
-    await _run(() async {
-      await widget.api.request('POST', '/api/conversations/$roomId/members', {
-        'usernames': usernames,
-      });
-      inviteController.clear();
-      await _load();
-    });
-  }
-
-  Future<void> _role(Json member, String role) async {
-    await _run(() async {
-      await widget.api.request(
-        'PATCH',
-        '/api/conversations/$roomId/members/${member['id']}',
-        {'role': role},
-      );
-      await _load();
-    });
-  }
-
-  Future<void> _remove(Json member) async {
-    await _run(() async {
-      await widget.api.request(
-        'DELETE',
-        '/api/conversations/$roomId/members/${member['id']}',
-      );
-      if (member['id'] == widget.api.user['id'] && mounted) {
-        Navigator.pop(context, true);
-      } else {
-        await _load();
-      }
-    });
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    try {
-      await action();
-    } catch (value) {
-      if (mounted) setState(() => error = value.toString());
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    nameController.dispose();
-    inviteController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 16,
-        ),
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .82,
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Quản lý nhóm',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        Text(
-                          currentMember?['role'] == 'owner'
-                              ? 'Bạn là chủ nhóm'
-                              : currentMember?['role'] == 'admin'
-                              ? 'Bạn là quản trị viên'
-                              : 'Bạn là thành viên',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: tr(context, 'common.close'),
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              if (canManage) ...[
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: nameController,
-                        enabled: !busy,
-                        maxLength: 120,
-                        decoration: const InputDecoration(
-                          labelText: 'Tên nhóm',
-                          counterText: '',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: busy ? null : _rename,
-                      child: const Text('Đổi tên'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: inviteController,
-                        enabled: !busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Mời bằng @username',
-                          hintText: 'linh, alex',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Thêm thành viên',
-                      onPressed: busy ? null : _invite,
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
-                    ),
-                    IconButton(
-                      key: const ValueKey('group-invites-open'),
-                      tooltip: tr(context, 'group.invites.title'),
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => GroupInvitesScreen(
-                            api: widget.api,
-                            conversationId: roomId,
-                          ),
-                        ),
-                      ),
-                      icon: const AppIcon(LucideIcons.link),
-                    ),
-                  ],
-                ),
-              ],
-              if (error.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    error,
-                    style: const TextStyle(color: Color(0xFFBE123C)),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : ListView.separated(
-                        itemCount: members.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final member = members[index];
-                          final self = member['id'] == widget.api.user['id'];
-                          final owner = currentMember?['role'] == 'owner';
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: UserAvatar(
-                              name:
-                                  member['displayName']?.toString() ??
-                                  member['username']?.toString() ??
-                                  '',
-                              username: member['username']?.toString(),
-                              size: 44,
-                              online: member['online'] == true,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            title: Text(
-                              '${member['displayName'] ?? member['username']}${self ? ' · Bạn' : ''}',
-                            ),
-                            subtitle: Text(
-                              '${member['role'] == 'owner'
-                                  ? 'Chủ nhóm'
-                                  : member['role'] == 'admin'
-                                  ? 'Quản trị viên'
-                                  : 'Thành viên'}${member['online'] == true ? ' · online' : ''}',
-                            ),
-                            trailing: self && member['role'] != 'owner'
-                                ? TextButton(
-                                    onPressed: busy
-                                        ? null
-                                        : () => _remove(member),
-                                    child: const Text(
-                                      'Rời nhóm',
-                                      style: TextStyle(color: Colors.red),
-                                    ),
-                                  )
-                                : owner && member['role'] != 'owner'
-                                ? PopupMenuButton<String>(
-                                    enabled: !busy,
-                                    onSelected: (value) {
-                                      if (value == 'remove') {
-                                        _remove(member);
-                                      } else {
-                                        _role(member, value);
-                                      }
-                                    },
-                                    itemBuilder: (context) => [
-                                      PopupMenuItem(
-                                        value: member['role'] == 'admin'
-                                            ? 'member'
-                                            : 'admin',
-                                        child: Text(
-                                          member['role'] == 'admin'
-                                              ? 'Gỡ admin'
-                                              : 'Đặt admin',
-                                        ),
-                                      ),
-                                      const PopupMenuItem(
-                                        value: 'owner',
-                                        child: Text('Chuyển chủ nhóm'),
-                                      ),
-                                      const PopupMenuItem(
-                                        value: 'remove',
-                                        child: Text(
-                                          'Xóa khỏi nhóm',
-                                          style: TextStyle(color: Colors.red),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : null,
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showSharedContent(
   BuildContext context,
@@ -542,19 +20,19 @@ Future<void> showSharedContent(
   Json conversation, {
   int channelId = 0,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => _SharedContentSheet(
-      api: api,
-      conversation: conversation,
-      channelId: channelId,
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => _SharedContentScreen(
+        api: api,
+        conversation: conversation,
+        channelId: channelId,
+      ),
     ),
   );
 }
 
-class _SharedContentSheet extends StatefulWidget {
-  const _SharedContentSheet({
+class _SharedContentScreen extends StatefulWidget {
+  const _SharedContentScreen({
     required this.api,
     required this.conversation,
     required this.channelId,
@@ -565,10 +43,10 @@ class _SharedContentSheet extends StatefulWidget {
   final int channelId;
 
   @override
-  State<_SharedContentSheet> createState() => _SharedContentSheetState();
+  State<_SharedContentScreen> createState() => _SharedContentScreenState();
 }
 
-class _SharedContentSheetState extends State<_SharedContentSheet>
+class _SharedContentScreenState extends State<_SharedContentScreen>
     with SingleTickerProviderStateMixin {
   static const _tabs = ['media', 'files', 'links', 'audio'];
   late final controller = TabController(length: _tabs.length, vsync: this);
@@ -601,11 +79,45 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   void initState() {
     super.initState();
     _load('media');
+    _loadStats();
     controller.addListener(() {
       if (!controller.indexIsChanging) {
         _load(_requestKind(_tabs[controller.index]));
       }
     });
+  }
+
+  Json? _stats;
+
+  Future<void> _loadStats() async {
+    try {
+      final data = await ChatRecords(
+        widget.api,
+      ).sharedStats(widget.conversation['id'], widget.channelId);
+      if (mounted) setState(() => _stats = data);
+    } catch (_) {
+      // The totals are extra; the lists below load on their own.
+    }
+  }
+
+  /// Totals of the open tab, or null while they are unknown or zero.
+  String? _statsLine(String tab) {
+    final row = _stats?['byKind'];
+    final value = row is Map ? row[tab] : null;
+    if (value is! Map || value['count'] is! num || value['count'] == 0) {
+      return null;
+    }
+    final bytes = (value['bytes'] as num? ?? 0).toDouble();
+    final size = bytes >= 1 << 30
+        ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB'
+        : bytes >= 1 << 20
+        ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
+        : '${(bytes / 1024).ceil()} KB';
+    final count = tr(
+      context,
+      'chatx.itemCount',
+    ).replaceAll('{n}', '${value['count']}');
+    return bytes > 0 ? '$count · $size' : count;
   }
 
   Future<void> _load(String kind, {bool append = false}) async {
@@ -661,20 +173,70 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .8,
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(SocoTokens.label) > 15;
+    return Scaffold(
+      backgroundColor: context.sovo.bg,
+      body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+            // PL-01b: the search field replaces the title inside the same
+            // header, so opening search never moves the list.
+            SkyBar(
+              key: const ValueKey('chat-shared-header'),
               child: Row(
                 children: [
+                  IconButton(
+                    key: const ValueKey('chat-shared-back'),
+                    tooltip: tr(context, 'common.back'),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const AppIcon(LucideIcons.chevronLeft),
+                  ),
                   Expanded(
-                    child: Text(
-                      'Nội dung đã chia sẻ',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                    child: _searchOpen
+                        ? TextField(
+                            key: const ValueKey('chat-shared-search-field'),
+                            autofocus: true,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              fillColor: context.sovo.surface,
+                              hintText: tr(context, 'chat.sharedSearch.hint'),
+                            ),
+                            onChanged: (value) => setState(
+                              () => _query = value.trim().toLowerCase(),
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  tr(context, 'chat.options.shared'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: SkyColors.ink,
+                                    fontSize: SocoTokens.section,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (widget.conversation['name'] case final name?)
+                                Text(
+                                  '$name',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: SkyColors.inkSoft,
+                                    fontSize: SocoTokens.caption,
+                                  ),
+                                ),
+                            ],
+                          ),
                   ),
                   IconButton(
                     key: const ValueKey('chat-shared-search-toggle'),
@@ -692,40 +254,65 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                     icon: const AppIcon(LucideIcons.search),
                     selectedIcon: const AppIcon(LucideIcons.x),
                   ),
-                  IconButton(
-                    tooltip: tr(context, 'common.close'),
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
                 ],
               ),
             ),
-            if (_searchOpen)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                child: TextField(
-                  key: const ValueKey('chat-shared-search-field'),
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: tr(context, 'chat.sharedSearch.hint'),
-                  ),
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
-                ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: context.sovo.surface2,
+                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
               ),
-            TabBar(
-              controller: controller,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                for (final tab in _tabs)
-                  Tab(
-                    key: ValueKey('chat-shared-tab-$tab'),
-                    text: tr(context, 'chat.sharedTab.$tab'),
-                  ),
-              ],
+              child: TabBar(
+                controller: controller,
+                isScrollable: compact,
+                tabAlignment: compact ? TabAlignment.start : TabAlignment.fill,
+                labelPadding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 2,
+                ),
+                dividerColor: Colors.transparent,
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: BoxDecoration(
+                  color: context.sovo.surface,
+                  border: Border.all(color: context.sovo.line),
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd - 2),
+                ),
+                labelColor: context.sovo.accent,
+                unselectedLabelColor: context.sovo.text2,
+                labelStyle: const TextStyle(
+                  fontFamily: 'Be Vietnam Pro',
+                  fontSize: SocoTokens.label,
+                  fontWeight: FontWeight.w600,
+                ),
+                tabs: [
+                  for (final tab in _tabs)
+                    Tab(
+                      key: ValueKey('chat-shared-tab-$tab'),
+                      height: SocoTokens.touch,
+                      text: tr(context, 'chat.sharedTab.$tab'),
+                    ),
+                ],
+              ),
+            ),
+            AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final line = _statsLine(_tabs[controller.index]);
+                return line == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: SocoTokens.space2),
+                        child: Text(
+                          line,
+                          key: const ValueKey('chat-shared-stats'),
+                          style: TextStyle(
+                            fontSize: SocoTokens.caption,
+                            color: context.sovo.text2,
+                          ),
+                        ),
+                      );
+              },
             ),
             Expanded(
               child: TabBarView(
@@ -782,9 +369,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   );
 
   Widget _emptyState({Widget? footer}) => _scrollableState(
-    icon: Icons.collections_outlined,
-    title: 'Chưa có nội dung',
-    description: 'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+    icon: LucideIcons.images,
+    title: tr(context, 'shared.empty'),
+    description: tr(context, 'shared.emptyHint'),
     footer: footer,
   );
 
@@ -820,8 +407,8 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     final error = errors[requestKind];
     if (error != null && error.isNotEmpty && items == null) {
       return _scrollableState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được nội dung',
+        icon: LucideIcons.cloudOff,
+        title: tr(context, 'shared.loadFailed'),
         description: error,
       );
     }
@@ -862,6 +449,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
           return _SharedContentRow(
             key: ValueKey('chat-shared-link-$index'),
             glyph: LucideIcons.link,
+            color: SovoHues.blue600,
             title: item.url,
             subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
             onOpen: () =>
@@ -972,7 +560,8 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
           key: ValueKey(
             'chat-shared-${kind == 'audio' ? 'audio' : 'file'}-$index',
           ),
-          title: item['name']?.toString() ?? 'Nội dung',
+          title:
+              item['name']?.toString() ?? tr(context, 'chat.sharedTab.files'),
           sizeBytes: item['sizeBytes'],
           host: Uri.tryParse(item['url']?.toString() ?? '')?.host ?? '',
           onOpen: () => openAttachment(context, item),
@@ -1025,6 +614,7 @@ class _SharedFileRow extends StatelessWidget {
     final size = _formattedSize;
     return _SharedContentRow(
       glyph: LucideIcons.fileText,
+      color: const Color(0xFFBE123C),
       title: title,
       subtitle: [?size, if (host.isNotEmpty) host].join(' · '),
       onOpen: onOpen,
@@ -1036,12 +626,14 @@ class _SharedContentRow extends StatelessWidget {
   const _SharedContentRow({
     super.key,
     required this.glyph,
+    required this.color,
     required this.title,
     required this.subtitle,
     required this.onOpen,
   });
 
   final IconData glyph;
+  final Color color;
   final String title;
   final String subtitle;
   final VoidCallback onOpen;
@@ -1049,12 +641,7 @@ class _SharedContentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(12);
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
+    return SovoCard(
       child: InkWell(
         onTap: onOpen,
         child: ConstrainedBox(
@@ -1063,20 +650,7 @@ class _SharedContentRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: colors.secondaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: AppIcon(
-                    glyph,
-                    size: 18,
-                    color: colors.onSecondaryContainer,
-                  ),
-                ),
+                SovoIconTile(glyph, color: color),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1097,7 +671,7 @@ class _SharedContentRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                            color: context.sovo.text2,
                           ),
                         ),
                     ],
@@ -1107,7 +681,7 @@ class _SharedContentRow extends StatelessWidget {
                 AppIcon(
                   LucideIcons.externalLink,
                   size: 16,
-                  color: colors.primary,
+                  color: context.sovo.accent,
                 ),
               ],
             ),

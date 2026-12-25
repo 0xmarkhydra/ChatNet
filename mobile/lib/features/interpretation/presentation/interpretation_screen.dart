@@ -9,12 +9,18 @@ import 'package:share_plus/share_plus.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 
 import '../../../api.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../data/interpretation_speech.dart';
 import '../data/ambient_live.dart';
 import '../data/interpretation_playback.dart';
 import '../data/interpretation_languages.dart';
 import '../data/interpretation_preview.dart';
+import 'phrasebook_screen.dart';
 
 part 'live_interpretation.dart';
 
@@ -71,9 +77,13 @@ class InterpretationScreen extends StatefulWidget {
     required this.api,
     required this.visible,
     this.liveTarget,
+    this.standalone = false,
   });
   final Api api;
   final bool visible;
+
+  /// A pushed page with its own app bar, not the tab inside Explore.
+  final bool standalone;
   final String? liveTarget;
 
   @override
@@ -133,7 +143,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return id is int && id > 0 ? 'chatnet.interpretation.history.$id' : null;
   }
 
-  double _readSpeed = 1;
+  /// UP-04: read speed is remembered per language pair.
+  final _pairReadSpeeds = <String, double>{};
+  double get _readSpeed =>
+      _pairReadSpeeds[interpretationPairKey(_source, _target)] ?? 1;
+  set _readSpeed(double value) =>
+      _pairReadSpeeds[interpretationPairKey(_source, _target)] = value;
 
   /// AI-003: the chosen mode and language pair survive the next session.
   String? get _prefsKey {
@@ -177,11 +192,22 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       if (source is! String || target is! String) return;
       final pair = interpretationPair(mode, source, target);
       final speed = (saved['readSpeed'] as num?)?.toDouble();
+      final speeds = saved['readSpeeds'];
       _update(() {
         _mode = mode;
         _source = pair.$1;
         _target = pair.$2;
-        if (interpretationReadSpeeds.contains(speed)) _readSpeed = speed!;
+        if (speeds is Map) {
+          for (final MapEntry(:key, :value) in speeds.entries) {
+            final rate = value is num ? value.toDouble() : null;
+            if (key is String && interpretationReadSpeeds.contains(rate)) {
+              _pairReadSpeeds[key] = rate!;
+            }
+          }
+        } else if (interpretationReadSpeeds.contains(speed)) {
+          // Older saves kept one speed; apply it to the restored pair.
+          _readSpeed = speed!;
+        }
       });
     } catch (_) {
       /* Defaults stay when local storage is unavailable or malformed. */
@@ -200,7 +226,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               'mode': _mode,
               'source': _source,
               'target': _target,
-              'readSpeed': _readSpeed,
+              'readSpeeds': _pairReadSpeeds,
             }),
           )
           .catchError((Object _) {}),
@@ -759,7 +785,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       trailing: IconButton(
                         tooltip:
                             '${t('common.clear')} · ${_historyTimestamp(item)}',
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const AppIcon(LucideIcons.trash2),
                         onPressed: () async {
                           final key = _storageKey;
                           if (key == null) return;
@@ -921,7 +947,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           IconButton(
                             tooltip: t('common.close'),
                             onPressed: () => Navigator.pop(sheetContext),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const AppIcon(LucideIcons.x),
                           ),
                         ],
                       ),
@@ -934,8 +960,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             setSheetState(() => query = value),
                         decoration: InputDecoration(
                           hintText: t('common.search'),
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
+                          prefixIcon: const AppIcon(
+                            LucideIcons.search,
                             size: 20,
                           ),
                           isDense: true,
@@ -972,7 +998,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                 final selected = e.key == value;
                                 return Material(
                                   color: selected
-                                      ? colors.primaryContainer
+                                      ? context.sovo.primarySoft
                                       : Colors.transparent,
                                   borderRadius: BorderRadius.circular(12),
                                   child: ListTile(
@@ -1020,9 +1046,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                       ),
                                     ),
                                     trailing: selected
-                                        ? Icon(
-                                            Icons.check_rounded,
-                                            color: colors.primary,
+                                        ? AppIcon(
+                                            LucideIcons.check,
+                                            color: context.sovo.accent,
                                           )
                                         : null,
                                     selected: selected,
@@ -1116,9 +1142,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                   label,
                   softWrap: true,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: colors.onSurfaceVariant,
+                    color: context.sovo.text2,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1129,7 +1155,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       height: 23,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: colors.primaryContainer,
+                        color: context.sovo.primarySoft,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -1150,8 +1176,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         ),
                       ),
                     ),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
+                    AppIcon(
+                      LucideIcons.chevronDown,
                       size: 16,
                       color: colors.onSurfaceVariant,
                     ),
@@ -1288,7 +1314,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       final child = Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 19),
+          AppIcon(icon, size: 19),
           const SizedBox(width: 7),
           Flexible(
             child: Text(
@@ -1353,16 +1379,21 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         if (_speaking)
           action(
             t('calls.ambientStopRead'),
-            Icons.stop_rounded,
+            LucideIcons.circleStop,
             _stopPlayback,
             outlined: true,
           )
         else if (_connecting)
-          action(t('common.cancel'), Icons.stop_rounded, _stop, outlined: true)
+          action(
+            t('common.cancel'),
+            LucideIcons.circleStop,
+            _stop,
+            outlined: true,
+          )
         else if (_active)
           action(
             t('calls.ambientStop'),
-            Icons.stop_rounded,
+            LucideIcons.circleStop,
             _stop,
             destructive: true,
           )
@@ -1372,7 +1403,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               Expanded(
                 child: action(
                   t('calls.ambientYou'),
-                  Icons.mic_rounded,
+                  LucideIcons.mic,
                   enabled ? () => _start(true) : null,
                 ),
               ),
@@ -1380,7 +1411,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               Expanded(
                 child: action(
                   t('calls.ambientOther'),
-                  Icons.mic_none,
+                  LucideIcons.mic,
                   enabled ? () => _start(false) : null,
                   outlined: true,
                 ),
@@ -1390,7 +1421,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         else
           action(
             t(_auto ? 'calls.ambientAutoStart' : 'calls.ambientStart'),
-            Icons.mic_rounded,
+            LucideIcons.mic,
             enabled ? () => _start(false) : null,
           ),
         if (showClear && _segments.any((item) => item.unknown)) ...[
@@ -1404,7 +1435,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         if (showClear)
           TextButton.icon(
             onPressed: _segments.isEmpty ? null : _clear,
-            icon: const Icon(Icons.delete_outline),
+            icon: const AppIcon(LucideIcons.trash2),
             label: Text(t('calls.ambientClear')),
           ),
       ],
@@ -1423,329 +1454,364 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   Future<void> _full(bool face) async {
     await showDialog<void>(
       context: context,
+      useSafeArea: false,
       builder: (dialogContext) => Dialog.fullscreen(
-        child: SafeArea(
-          child: ValueListenableBuilder<int>(
-            valueListenable: _changes,
-            builder: (_, _, _) {
-              final colors = Theme.of(context).colorScheme;
-              Widget panel(
-                _Segment? item, {
-                bool rotated = false,
-                bool showDraft = false,
-                bool showOriginal = false,
-                String? audience,
-                String? fallbackLanguage,
-              }) {
-                final displayingDraft = showDraft && _partial.isNotEmpty;
-                final translation = displayingDraft
-                    ? (_draft?.translation ?? t('calls.translating'))
-                    : item?.translation ?? t('calls.ambientEmpty');
-                final original = showOriginal
-                    ? (displayingDraft ? _partial : item?.original)
-                    : null;
-                final languageCode = item?.target ?? fallbackLanguage;
-                final languageName = _languages[languageCode]?.$2;
-                return Expanded(
-                  child: RotatedBox(
-                    quarterTurns: rotated ? 2 : 0,
-                    child: ColoredBox(
-                      color: rotated
-                          ? colors.surfaceContainerHighest
-                          : colors.primaryContainer,
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (audience != null && languageName != null) ...[
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    '$audience · $languageName',
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelLarge,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              Text(
-                                translation,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (original != null &&
-                                  original.trim().isNotEmpty &&
-                                  original != translation) ...[
-                                const Divider(height: 24),
-                                Text(
-                                  original,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: rotated
-                                        ? colors.onSurfaceVariant
-                                        : colors.onPrimaryContainer,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }
-
-              return Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            face
-                                ? '${t('calls.ambientFace')} · '
-                                      '${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'
-                                : t('calls.ambientLargeText'),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: t('common.close'),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(48),
-                          visualDensity: VisualDensity.standard,
-                        ),
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  if (face) ...[
-                    panel(
-                      _latest(true),
-                      rotated: true,
-                      showOriginal: true,
-                      audience: t('calls.ambientOther'),
-                      fallbackLanguage: _target,
-                    ),
-                    const Divider(),
-                    panel(
-                      _latest(false),
-                      showOriginal: true,
-                      audience: t('calls.ambientYou'),
-                      fallbackLanguage: _source,
-                    ),
-                  ] else
-                    panel(_latest(), showDraft: true, showOriginal: true),
-                  if (_error != null) Text(t(_error!)),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: _controls(showClear: true),
-                  ),
-                ],
-              );
-            },
-          ),
+        backgroundColor: context.sovo.bg,
+        child: ValueListenableBuilder<int>(
+          valueListenable: _changes,
+          builder: (_, _, _) =>
+              face ? _faceToFace(dialogContext) : _largeText(dialogContext),
         ),
       ),
     );
   }
 
-  Widget _bubble(_Segment item, double maxWidth) {
-    final colors = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: item.self
-          ? MainAxisAlignment.end
-          : MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      textDirection: item.self ? TextDirection.rtl : TextDirection.ltr,
+  Widget _closeFull(BuildContext dialogContext, Color color) => IconButton(
+    tooltip: t('common.close'),
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(48),
+      foregroundColor: color,
+      backgroundColor: Colors.transparent,
+    ),
+    onPressed: () => Navigator.of(dialogContext).pop(),
+    icon: const AppIcon(LucideIcons.x),
+  );
+
+  Widget _fullControls() => SovoBottomBar(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          margin: const EdgeInsets.only(top: 6),
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: item.self ? colors.primary : colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Icon(
-            Icons.translate_rounded,
-            size: 17,
-            color: item.self ? colors.onPrimary : colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.all(13),
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            decoration: BoxDecoration(
-              color: item.self
-                  ? colors.primaryContainer.withValues(alpha: .55)
-                  : colors.surface,
-              border: Border.all(
-                color: item.self
-                    ? colors.primary.withValues(alpha: .18)
-                    : colors.outlineVariant,
-              ),
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(item.self ? 18 : 5),
-                topRight: Radius.circular(item.self ? 5 : 18),
-                bottomLeft: const Radius.circular(18),
-                bottomRight: const Radius.circular(18),
-              ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SocoTokens.space2),
+            child: Text(
+              t(_error!),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              textDirection: TextDirection.ltr,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (_mode != 'listen')
-                      Text(
-                        t(
-                          item.unknown
-                              ? 'calls.ambientVoiceUnknown'
-                              : item.byLanguage
-                              ? 'calls.ambientVoiceByLanguage'
-                              : item.self
-                              ? 'calls.ambientYou'
-                              : 'calls.ambientOther',
-                        ),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    if (!item.unknown) ...[
-                      Text(
-                        '${_languages[item.source]!.$5} ${_languages[item.source]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      Icon(
-                        Icons.arrow_forward,
-                        size: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      Text(
-                        '${_languages[item.target]!.$5} ${_languages[item.target]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  item.original,
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  item.unknown
-                      ? t('calls.ambientVoiceChoose')
-                      : item.translation ??
-                            t(
-                              item.failed
-                                  ? 'calls.ambientTranslateError'
-                                  : 'calls.translating',
-                            ),
-                  style: TextStyle(
-                    color: item.failed ? colors.error : colors.onSurface,
-                    fontSize: 22,
-                    height: 1.35,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (item.unknown)
-                  _speakerChoices(item)
-                else if (item.translation != null)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: t('common.copy'),
-                        onPressed: () => Clipboard.setData(
-                          ClipboardData(text: item.translation!),
-                        ),
-                        icon: const Icon(Icons.copy_outlined, size: 17),
-                      ),
-                      IconButton(
-                        tooltip: t('calls.ambientRead'),
-                        onPressed: _speaking ? null : () => _read(item),
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size(44, 44),
-                        ),
-                        icon: const AppIcon(LucideIcons.volume2, size: 18),
-                      ),
-                      Semantics(
-                        button: true,
-                        label: t('calls.ambientReadSpeed').replaceAll(
-                          '{rate}',
-                          interpretationReadSpeedLabel(_readSpeed),
-                        ),
-                        excludeSemantics: true,
-                        child: TextButton(
-                          key: const ValueKey('interpretation-read-speed'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(44, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                          onPressed: () {
-                            _update(
-                              () => _readSpeed = nextInterpretationReadSpeed(
-                                _readSpeed,
+          ),
+        _controls(showClear: true),
+      ],
+    ),
+  );
+
+  /// Two halves on one phone; the far half is turned to the other person.
+  Widget _faceToFace(BuildContext dialogContext) {
+    Widget half(_Segment? item, {required bool far}) {
+      final ink = far ? SkyColors.ink : context.sovo.text;
+      final soft = far ? SkyColors.inkSoft : context.sovo.text2;
+      final language =
+          _languages[item?.target ?? (far ? _target : _source)]?.$2;
+      final audience = t(far ? 'calls.ambientOther' : 'calls.ambientYou');
+      final translation = item?.translation ?? t('calls.ambientEmpty');
+      final original = item?.original.trim() ?? '';
+      return Expanded(
+        child: ColoredBox(
+          color: far ? SovoTileColors.violet : context.sovo.bg,
+          child: SafeArea(
+            top: far,
+            bottom: false,
+            child: RotatedBox(
+              quarterTurns: far ? 2 : 0,
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(SocoTokens.space4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (language != null) ...[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              '$audience · $language',
+                              style: TextStyle(
+                                fontSize: SocoTokens.label,
+                                fontWeight: FontWeight.w600,
+                                color: far ? soft : context.sovo.accent,
                               ),
-                            );
-                            _savePrefs();
-                          },
-                          child: Text(interpretationReadSpeedLabel(_readSpeed)),
+                            ),
+                          ),
+                          const SizedBox(height: SocoTokens.space2),
+                        ],
+                        Text(
+                          translation,
+                          style: TextStyle(
+                            fontSize: 26,
+                            height: 1.35,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
                         ),
-                      ),
-                    ],
-                  )
-                else if (item.failed)
-                  TextButton(
-                    onPressed: () => _translate(item),
-                    child: Text(t('common.retry')),
+                        if (original.isNotEmpty && original != translation) ...[
+                          const SizedBox(height: SocoTokens.space3),
+                          Text(
+                            original,
+                            style: TextStyle(fontSize: 15, color: soft),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
         ),
+      );
+    }
+
+    return Column(
+      children: [
+        half(_latest(true), far: true),
+        ColoredBox(
+          color: context.sovo.surface,
+          child: Row(
+            children: [
+              _closeFull(dialogContext, context.sovo.text),
+              Expanded(
+                child: Text(
+                  '${t('calls.ambientFace')} · '
+                  '${_source.toUpperCase()} ↔ ${_target.toUpperCase()}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: context.sovo.text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 48),
+            ],
+          ),
+        ),
+        half(_latest(false), far: false),
+        _fullControls(),
       ],
     );
   }
 
-  Widget _panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) {
+  /// The translation in large type, to show to the other person.
+  Widget _largeText(BuildContext dialogContext) {
+    final item = _latest();
+    final draft = _partial.isNotEmpty;
+    final translation = draft
+        ? (_draft?.translation ?? t('calls.translating'))
+        : item?.translation ?? t('calls.ambientEmpty');
+    final original = (draft ? _partial : item?.original ?? '').trim();
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: SkyBackdrop(scene: SkyScene.explore, waveHeight: 0),
+              ),
+              const Positioned.fill(
+                child: ColoredBox(color: SkyColors.glassStrong),
+              ),
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        _closeFull(dialogContext, SkyColors.ink),
+                        Expanded(
+                          child: Text(
+                            t('calls.ambientLargeText'),
+                            style: const TextStyle(
+                              fontSize: SocoTokens.subtitle,
+                              fontWeight: FontWeight.w600,
+                              color: SkyColors.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(SocoTokens.space4),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  translation,
+                                  style: const TextStyle(
+                                    fontSize: SocoTokens.titleXxl,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w700,
+                                    color: SkyColors.ink,
+                                  ),
+                                ),
+                                if (original.isNotEmpty &&
+                                    original != translation) ...[
+                                  const SizedBox(height: SocoTokens.space5),
+                                  Text(
+                                    original,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      height: 1.45,
+                                      color: SkyColors.inkSoft,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _fullControls(),
+      ],
+    );
+  }
+
+  Widget _bubble(_Segment item) {
     final colors = Theme.of(context).colorScheme;
+    final sovo = context.sovo;
+    final languages =
+        '${_languages[item.source]!.$2} · ${_languages[item.target]!.$2}';
+    final speaker = t(
+      item.unknown
+          ? 'calls.ambientVoiceUnknown'
+          : item.byLanguage
+          ? 'calls.ambientVoiceByLanguage'
+          : item.self
+          ? 'calls.ambientYou'
+          : 'calls.ambientOther',
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+      child: SovoCard(
+        padding: const EdgeInsets.all(SocoTokens.space3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [
+                if (_mode != 'listen') speaker,
+                if (!item.unknown) languages,
+              ].join(' · '),
+              style: TextStyle(
+                fontSize: SocoTokens.caption,
+                fontWeight: FontWeight.w600,
+                color: sovo.accent,
+              ),
+            ),
+            const SizedBox(height: SocoTokens.space2),
+            Text(
+              item.original,
+              style: TextStyle(
+                color: sovo.text,
+                fontSize: 17,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Divider(height: SocoTokens.space5),
+            Text(
+              item.unknown
+                  ? t('calls.ambientVoiceChoose')
+                  : item.translation ??
+                        t(
+                          item.failed
+                              ? 'calls.ambientTranslateError'
+                              : 'calls.translating',
+                        ),
+              style: TextStyle(
+                color: item.failed ? colors.error : sovo.text2,
+                fontSize: 17,
+                height: 1.45,
+              ),
+            ),
+            if (item.unknown)
+              _speakerChoices(item)
+            else if (item.translation != null)
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Semantics(
+                    button: true,
+                    label: t('calls.ambientReadSpeed').replaceAll(
+                      '{rate}',
+                      interpretationReadSpeedLabel(_readSpeed),
+                    ),
+                    excludeSemantics: true,
+                    child: TextButton(
+                      key: const ValueKey('interpretation-read-speed'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: sovo.accent,
+                        minimumSize: const Size(44, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      onPressed: () {
+                        _update(
+                          () => _readSpeed = nextInterpretationReadSpeed(
+                            _readSpeed,
+                          ),
+                        );
+                        _savePrefs();
+                      },
+                      child: Text(interpretationReadSpeedLabel(_readSpeed)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: t('common.copy'),
+                    style: _plainIcon,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: item.translation!),
+                    ),
+                    icon: const AppIcon(LucideIcons.copy, size: 18),
+                  ),
+                  IconButton(
+                    tooltip: t('calls.ambientRead'),
+                    onPressed: _speaking ? null : () => _read(item),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      shape: const CircleBorder(),
+                      foregroundColor: sovo.accent,
+                      backgroundColor: sovo.primarySoft,
+                    ),
+                    icon: const AppIcon(LucideIcons.volume2, size: 18),
+                  ),
+                ],
+              )
+            else if (item.failed)
+              TextButton(
+                onPressed: () => _translate(item),
+                child: Text(t('common.retry')),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ButtonStyle get _plainIcon => IconButton.styleFrom(
+    minimumSize: const Size(44, 44),
+    foregroundColor: context.sovo.text2,
+    backgroundColor: Colors.transparent,
+  );
+
+  Widget _panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(20),
+        color: context.sovo.surface,
+        border: Border.all(color: context.sovo.line),
+        borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
       ),
       child: child,
     );
@@ -1803,8 +1869,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         foregroundColor: colors.brightness == Brightness.dark
             ? colors.secondary
             : colors.primary,
-        fixedSize: const Size(40, 40),
-        minimumSize: const Size(40, 40),
+        fixedSize: const Size(44, 44),
+        minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
@@ -1823,129 +1889,31 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               });
               _savePrefs();
             },
-      icon: Icon(wide ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded),
+      icon: AppIcon(
+        wide ? LucideIcons.arrowUpDown : LucideIcons.arrowLeftRight,
+      ),
     );
     return _panel(
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final choices = <Widget>[
-                  for (final entry in const [
-                    ('auto', 'calls.ambientAuto', Icons.graphic_eq_rounded),
-                    (
-                      'conversation',
-                      'calls.ambientManual',
-                      Icons.forum_outlined,
-                    ),
-                    ('listen', 'calls.ambientListen', Icons.headphones_rounded),
-                  ])
-                    Semantics(
-                      selected: _mode == entry.$1,
-                      button: true,
-                      child: SizedBox(
-                        height: compact
-                            ? 48
-                            : wide
-                            ? 52
-                            : 54,
-                        child: FilledButton(
-                          key: ValueKey('interpretation-mode-${entry.$1}'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _mode == entry.$1
-                                ? colors.primary
-                                : Colors.transparent,
-                            foregroundColor: _mode == entry.$1
-                                ? colors.onPrimary
-                                : colors.onSurfaceVariant,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: wide ? 10 : 2,
-                              vertical: 2,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed:
-                              _active ||
-                                  _speaking ||
-                                  _connecting ||
-                                  _stopping != null
-                              ? null
-                              : () => _changeMode(entry.$1),
-                          child: wide
-                              ? Row(
-                                  children: [
-                                    Icon(entry.$3, size: 17),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        t(entry.$2),
-                                        softWrap: true,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    if (_mode == entry.$1)
-                                      const Icon(Icons.check_rounded, size: 16),
-                                  ],
-                                )
-                              : Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(entry.$3, size: compact ? 14 : 17),
-                                    const SizedBox(height: 2),
-                                    Flexible(
-                                      child: Text(
-                                        t(entry.$2),
-                                        textAlign: TextAlign.center,
-                                        softWrap: true,
-                                        style: TextStyle(
-                                          fontSize: compact ? 10 : 11,
-                                          height: 1.05,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ),
-                ];
-                return wide
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < choices.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 3),
-                            choices[i],
-                          ],
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          for (var i = 0; i < choices.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 3),
-                            Expanded(child: choices[i]),
-                          ],
-                        ],
-                      );
-              },
-            ),
+          Wrap(
+            spacing: SocoTokens.space2,
+            children: [
+              for (final (mode, label) in const [
+                ('auto', 'calls.ambientAuto'),
+                ('conversation', 'calls.ambientManual'),
+                ('listen', 'calls.ambientListen'),
+              ])
+                ChoiceChip(
+                  key: ValueKey('interpretation-mode-$mode'),
+                  label: Text(t(label)),
+                  selected: _mode == mode,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  onSelected: _settingsLocked ? null : (_) => _changeMode(mode),
+                ),
+            ],
           ),
           if (wide) ...[
             const SizedBox(height: 14),
@@ -2028,8 +1996,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 ),
                 style: TextStyle(
                   color: colors.onSurfaceVariant,
-                  fontSize: 10,
-                  height: 1.2,
+                  fontSize: 12,
+                  height: 1.35,
                 ),
               ),
             ),
@@ -2044,21 +2012,42 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               ),
             ),
           const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(44, 44),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: _privacy,
+                icon: const AppIcon(LucideIcons.shieldCheck, size: 16),
+                label: Text(
+                  t('calls.dataTransparency'),
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
-              onPressed: _privacy,
-              icon: const Icon(Icons.verified_user_outlined, size: 15),
-              label: Text(
-                t('calls.dataTransparency'),
-                style: const TextStyle(fontSize: 12),
+              TextButton.icon(
+                key: const ValueKey('interpretation-open-phrasebook'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PhrasebookScreen(api: widget.api),
+                  ),
+                ),
+                icon: const AppIcon(LucideIcons.bookOpen, size: 15),
+                label: Text(
+                  t('phrasebook.title'),
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -2078,7 +2067,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     final body = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: ColoredBox(
-        color: colors.surfaceContainerLowest,
+        color: context.sovo.bg,
         child: _segments.isEmpty && _partial.isEmpty
             ? Center(
                 child: Padding(
@@ -2091,13 +2080,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         height: wide ? 110 : 56,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: colors.primaryContainer.withValues(alpha: .6),
-                          border: Border.all(
-                            color: colors.primary.withValues(alpha: .14),
-                          ),
+                          color: context.sovo.primarySoft,
                         ),
                         child: AppIcon(
-                          Icons.translate_rounded,
+                          LucideIcons.languages,
                           key: const ValueKey(
                             'interpretation-transcript-empty-icon',
                           ),
@@ -2138,12 +2124,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 physics: embedded ? const NeverScrollableScrollPhysics() : null,
                 padding: EdgeInsets.all(wide ? 14 : 7),
                 children: [
-                  ..._segments.map((item) => _bubble(item, wide ? 800 : 520)),
+                  ..._segments.map(_bubble),
                   if (_partial.isNotEmpty)
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: colors.primaryContainer.withValues(alpha: .4),
+                        color: context.sovo.primarySoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -2153,7 +2139,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             t('calls.listening'),
                             style: TextStyle(
                               color: accent,
-                              fontSize: 11,
+                              fontSize: SocoTokens.caption,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -2176,7 +2162,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                               t('calls.ambientPreview'),
                               style: TextStyle(
                                 color: colors.onSurfaceVariant,
-                                fontSize: 11,
+                                fontSize: SocoTokens.caption,
                               ),
                             ),
                           ],
@@ -2187,42 +2173,39 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               ),
       ),
     );
-    return _panel(
-      Column(
+    return Padding(
+      padding: EdgeInsets.all(wide ? 16 : 4),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.subtitles_outlined, size: 19, color: colors.primary),
-              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   t('calls.ambientTranscript'),
                   softWrap: true,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontSize: SocoTokens.subtitle,
+                    color: context.sovo.text,
                   ),
                 ),
               ),
               if (_segments.isNotEmpty)
                 Text(
                   '${_segments.length}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
+                  style: TextStyle(fontSize: 13, color: context.sovo.text2),
                 ),
               IconButton(
                 tooltip: t('calls.ambientClear'),
+                style: _plainIcon,
                 onPressed: _segments.isEmpty && _partial.isEmpty
                     ? null
                     : _clear,
-                icon: const Icon(Icons.delete_outline, size: 19),
+                icon: const AppIcon(LucideIcons.trash2, size: 19),
               ),
             ],
           ),
-          Divider(height: 1, color: colors.outlineVariant),
           if (embedded)
             ConstrainedBox(
               constraints: BoxConstraints(minHeight: minBodyHeight),
@@ -2235,12 +2218,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 t(_error!),
-                style: TextStyle(color: colors.error, fontSize: 12),
+                style: TextStyle(
+                  color: colors.error,
+                  fontSize: SocoTokens.caption,
+                ),
               ),
             ),
         ],
       ),
-      padding: EdgeInsets.all(wide ? 16 : 8),
     );
   }
 
@@ -2289,7 +2274,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 18),
+                  AppIcon(icon, size: 18),
                   if (!compact) ...[
                     const SizedBox(height: 3),
                     Text(
@@ -2298,7 +2283,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: SocoTokens.caption,
                         height: 1.1,
                         fontWeight: FontWeight.w500,
                       ),
@@ -2322,22 +2307,22 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           Row(
             children: [
               tool(
-                Icons.flip_camera_android_outlined,
+                LucideIcons.switchCamera,
                 t('calls.ambientFace'),
                 _mode != 'listen' ? () => _full(true) : null,
               ),
               tool(
-                Icons.volume_up_outlined,
+                LucideIcons.volume2,
                 t('calls.ambientRead'),
                 last == null || _speaking ? null : () => _read(last),
               ),
               tool(
-                Icons.share_outlined,
+                LucideIcons.share2,
                 t('common.download'),
                 last == null ? null : _export,
               ),
               tool(
-                Icons.save_outlined,
+                LucideIcons.save,
                 t('common.save'),
                 last == null || _active || _connecting || _storageKey == null
                     ? null
@@ -2360,6 +2345,35 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   @override
   Widget build(BuildContext context) {
     if (widget.liveTarget != null) return _liveView();
+    if (!widget.standalone) return _page();
+    return Scaffold(
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: t('calls.ambientTab'),
+        subtitle: '${_languages[_source]!.$2} · ${_languages[_target]!.$2}',
+        actions: _headerActions(null),
+      ),
+      body: SafeArea(top: false, child: _page()),
+    );
+  }
+
+  List<Widget> _headerActions(ButtonStyle? style) => [
+    IconButton(
+      tooltip: t('calls.historyShort'),
+      style: style,
+      onPressed: _storageKey == null ? null : _showHistory,
+      icon: const AppIcon(LucideIcons.history),
+    ),
+    IconButton(
+      tooltip: t('calls.ambientFullscreen'),
+      style: style,
+      onPressed: () => _full(false),
+      icon: const AppIcon(LucideIcons.maximize),
+    ),
+  ];
+
+  Widget _page() {
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2373,20 +2387,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         final header = _panel(
           Row(
             children: [
-              Container(
-                width: wide ? 48 : 40,
-                height: wide ? 48 : 40,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(
-                  Icons.graphic_eq_rounded,
-                  color: colors.onPrimaryContainer,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2395,59 +2395,38 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       t('calls.ambientTitle'),
                       softWrap: true,
                       style: TextStyle(
-                        fontSize: wide ? 21 : 15,
-                        fontWeight: FontWeight.w800,
+                        fontSize: wide ? 21 : 16,
+                        fontWeight: FontWeight.w700,
+                        color: context.sovo.text,
                       ),
                     ),
                     if (wide)
                       Text(
                         t('calls.ambientHint'),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: SocoTokens.caption,
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: t('calls.historyShort'),
-                style: IconButton.styleFrom(
-                  fixedSize: const Size(40, 40),
-                  backgroundColor: colors.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: colors.outlineVariant),
-                  ),
-                ),
-                onPressed: _storageKey == null ? null : _showHistory,
-                icon: const Icon(Icons.history_rounded),
-              ),
-              IconButton(
-                tooltip: t('calls.ambientFullscreen'),
-                style: IconButton.styleFrom(
-                  fixedSize: const Size(40, 40),
-                  backgroundColor: colors.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: colors.outlineVariant),
-                  ),
-                ),
-                onPressed: () => _full(false),
-                icon: const Icon(Icons.fullscreen_rounded),
-              ),
+              ..._headerActions(_plainIcon),
             ],
           ),
           padding: EdgeInsets.all(wide ? 14 : 8),
         );
         return ColoredBox(
-          color: colors.surfaceContainerLow,
+          color: context.sovo.bg,
           child: Padding(
             padding: EdgeInsets.all(padding),
             child: Column(
               key: const ValueKey('ambient-interpretation-screen'),
               children: [
-                if (!scrollHeader) ...[header, const SizedBox(height: 8)],
+                if (!scrollHeader && !widget.standalone) ...[
+                  header,
+                  const SizedBox(height: 8),
+                ],
                 Expanded(
                   child: wide
                       ? Row(
@@ -2493,13 +2472,21 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          if (scrollHeader) ...[
+                                          if (scrollHeader &&
+                                              !widget.standalone) ...[
                                             header,
                                             const SizedBox(height: 8),
                                           ],
                                           OutlinedButton.icon(
                                             key: const ValueKey(
                                               'interpretation-settings-toggle',
+                                            ),
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor:
+                                                  context.sovo.accent,
+                                              side: BorderSide(
+                                                color: context.sovo.line,
+                                              ),
                                             ),
                                             onPressed: () => _update(
                                               () => _settingsExpanded =
@@ -2577,6 +2564,15 @@ double nextInterpretationReadSpeed(double current) {
 
 /// flutter_tts uses 0.5 as the normal rate on iOS and Android.
 double interpretationTtsRate(double speed) => 0.5 * speed;
+
+/// Order-free key so swapping source and target keeps the same speed.
+String interpretationPairKey(String source, String target) {
+  final pair = [
+    interpretationLanguageBase(source),
+    interpretationLanguageBase(target),
+  ]..sort();
+  return pair.join('|');
+}
 
 String interpretationReadSpeedLabel(double speed) =>
     '${speed == speed.roundToDouble() ? speed.toInt() : speed}×';

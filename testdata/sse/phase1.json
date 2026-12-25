@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "source": "docs/03-interfaces/realtime.asyncapi.json; backend/cmd/chat/main.go",
+  "cases": [
+    {
+      "id": "update",
+      "wire": "event: update\ndata: {\"type\":\"feed.notification.updated\",\"conversationId\":0}\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [
+            "feed.notification.updated"
+          ],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [
+            "feed.notification.updated"
+          ],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "consecutive",
+      "wire": "event: update\ndata: {\"type\":\"feed.notification.updated\",\"conversationId\":0}\n\n: ping\n\nevent: update\ndata: {\"type\":\"group.activity\",\"conversationId\":17}\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [
+            "feed.notification.updated",
+            "group.activity"
+          ],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [
+            "feed.notification.updated",
+            "group.activity"
+          ],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "heartbeat",
+      "wire": ": connected\n\n: ping\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "malformed",
+      "wire": "event: update\ndata: {invalid}\n\nevent: update\ndata: {\"type\":\"group.activity\",\"conversationId\":17}\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [
+            "group.activity"
+          ],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [
+            "group.activity"
+          ],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "eof",
+      "wire": "event: update\ndata: {\"type\":\"feed.notification.updated\",\"conversationId\":0}\n\n: closing\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [
+            "feed.notification.updated"
+          ],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [
+            "feed.notification.updated"
+          ],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "disconnect",
+      "wire": "event: update\ndata: {\"type\":\"group.activity\",\"conversationId\":17}\n\nevent: update\ndata: {",
+      "finish": "disconnect",
+      "observed": {
+        "web": {
+          "updateTypes": [
+            "group.activity"
+          ],
+          "revoked": 0
+        },
+        "flutter": {
+          "updateTypes": [
+            "group.activity"
+          ],
+          "revoked": 0
+        }
+      },
+      "target": "Capture current client behavior only."
+    },
+    {
+      "id": "named-revoke",
+      "wire": "event: session-revoked\ndata: {}\n\n",
+      "finish": "eof",
+      "observed": {
+        "web": {
+          "updateTypes": [],
+          "revoked": 1
+        },
+        "flutter": {
+          "updateTypes": [],
+          "revoked": 1
+        }
+      },
+      "target": "A complete named frame revokes its active session; it is not an ordinary update."
+    }
+  ]
+}

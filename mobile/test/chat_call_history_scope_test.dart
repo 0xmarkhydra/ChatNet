@@ -23,21 +23,30 @@ class _TwoRoomCallsApi extends DemoApi {
   }
 }
 
-Future<void> _pump(WidgetTester tester, Api api, int? conversationId) =>
-    tester.pumpWidget(
-      ProviderScope(
-        overrides: [apiProvider.overrideWithValue(api)],
-        child: MaterialApp(
-          home: Scaffold(
-            body: CallHistoryScreen(
-              api: api,
-              conversationId: conversationId,
-              onOpenConversation: (_) {},
-            ),
-          ),
+Future<void> _pump(
+  WidgetTester tester,
+  Api api,
+  int? conversationId, {
+  String? title,
+  VoidCallback? onBack,
+  VoidCallback? onStartCall,
+}) => tester.pumpWidget(
+  ProviderScope(
+    overrides: [apiProvider.overrideWithValue(api)],
+    child: MaterialApp(
+      home: Scaffold(
+        body: CallHistoryScreen(
+          api: api,
+          conversationId: conversationId,
+          conversationTitle: title,
+          onBack: onBack,
+          onStartCall: onStartCall,
+          onOpenConversation: (_) {},
         ),
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   testWidgets('MSG-012 call history can be scoped to one conversation', (
@@ -69,6 +78,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('UP-07 scoped history has a page header and two filters', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var backs = 0;
+    final api = _TwoRoomCallsApi();
+    await _pump(tester, api, 2, title: 'Maya Chen', onBack: () => backs++);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-history-scope-header')), findsOne);
+    expect(find.byKey(const ValueKey('calls-statistics')), findsNothing);
+    expect(find.text('Trong hội thoại · Maya Chen'), findsOne);
+    final back = find.byKey(const ValueKey('call-history-scope-back'));
+    expect(tester.getSize(back), const Size.square(44));
+    for (final key in ['all', 'missed']) {
+      final chip = find.byKey(ValueKey('call-history-scope-filter-$key'));
+      expect(tester.getSize(chip).height, greaterThanOrEqualTo(44));
+    }
+    expect(find.textContaining('Nhỡ ('), findsOne);
+    await tester.tap(back);
+    expect(backs, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('UP-07 an empty conversation offers the first call', (
+    tester,
+  ) async {
+    var calls = 0;
+    final api = _TwoRoomCallsApi();
+    await _pump(
+      tester,
+      api,
+      404,
+      title: 'Maya Chen',
+      onStartCall: () => calls++,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Chưa có cuộc gọi nào với Maya Chen. Lịch sử sẽ xuất hiện tại đây sau cuộc gọi đầu tiên.',
+      ),
+      findsOne,
+    );
+    await tester.tap(find.byKey(const ValueKey('call-history-scope-call')));
+    expect(calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   test('MSG-012 chat information offers call history', () {
     expect(ChatInfoAction.values, contains(ChatInfoAction.callHistory));
   });
@@ -88,7 +146,17 @@ void main() {
           ),
         ),
       );
-      expect(tr(captured, 'chat.callHistory'), isNot('chat.callHistory'));
+      for (final key in [
+        'chat.callHistory',
+        'calls.history.inConversation',
+        'calls.history.filterAll',
+        'calls.history.filterMissed',
+        'calls.history.emptyWith',
+        'calls.history.emptyConversation',
+        'calls.history.callNow',
+      ]) {
+        expect(tr(captured, key), isNot(key));
+      }
     });
   }
 }

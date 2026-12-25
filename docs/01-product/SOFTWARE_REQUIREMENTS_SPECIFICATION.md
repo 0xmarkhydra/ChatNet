@@ -99,7 +99,7 @@ Bảng dưới suy từ danh sách stakeholder ở [tổng quan sản phẩm](PR
 - Phân quyền do server quyết định. Trạng thái UI không thay cho chính sách server ([nguyên tắc sản phẩm 1–3](PRODUCT_OVERVIEW.md#4-product-principles)).
 - Khóa nhà cung cấp AI chỉ nằm phía server. Bundle Web và Desktop không chứa khóa (REQ-AI-001/002).
 - Dữ liệu bền ở PostgreSQL, trạng thái tạm ở Redis. Redis TTL không phải nguồn phân quyền bền.
-- Phase 1 phát hành Web và PWA. Không thêm công việc phát hành iOS hoặc Android native khi chưa có yêu cầu rõ ràng.
+- Web và PWA tiếp tục được phát hành và bảo trì. Từ 22/12/2026, chủ dự án duyệt làm lại ứng dụng Flutter cho iOS và Android đến bản RC. Phát hành store và deploy production vẫn cần chủ dự án duyệt riêng.
 - Stack hiện tại: React 19, TypeScript, Vite cho frontend. Go, PostgreSQL, Redis cho backend. Chi tiết ở [kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md#6-architecture-constraints).
 
 ### 2.5 Giả định và phụ thuộc

@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_accent_palette.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_density.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
@@ -40,26 +42,55 @@ class _SocoAppState extends State<SocoApp> {
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
+  Api? _revocationSource;
+  bool _reauthenticationRequired = false;
 
   @override
   void initState() {
     super.initState();
+    _watchRevocations(api);
     unawaited(loadDarkMode(api));
+    unawaited(loadDensity(api));
+    unawaited(loadAccentPalette(api));
     unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
   }
 
+  void _watchRevocations(Api next) {
+    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
+    _revocationSource = next;
+    next.sessionRevocations.addListener(_onSessionRevoked);
+  }
+
+  void _onSessionRevoked() {
+    final previous = api;
+    if (!mounted || !identical(_revocationSource, previous)) return;
+    final next = Api(storage: previous.storage);
+    _watchRevocations(next);
+    ++localeRequest;
+    setState(() {
+      api = next;
+      messages = uiSourceMessages;
+      _reauthenticationRequired = true;
+      uiLocale = 'vi';
+    });
+    scheduleMicrotask(previous.dispose);
+  }
+
   @override
   void dispose() {
+    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
     _motion.dispose();
     super.dispose();
   }
 
   void _authenticated(Api next) {
     ++localeRequest;
+    _watchRevocations(next);
     setState(() {
       api = next;
       messages = uiSourceMessages;
+      _reauthenticationRequired = false;
       uiLocale = 'vi';
     });
     unawaited(_loadLocale());
@@ -217,6 +248,8 @@ class _SocoAppState extends State<SocoApp> {
         ++localeRequest;
         setState(() {
           api = Api();
+          _watchRevocations(api);
+          _reauthenticationRequired = false;
           messages = uiSourceMessages;
           uiLocale = 'vi';
         });
@@ -227,7 +260,10 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
-    MaterialApp materialApp(SocoAppearance appearance) {
+    MaterialApp materialApp(
+      SocoAppearance appearance,
+      SocoAccentPalette accent,
+    ) {
       final mode = switch (appearance) {
         SocoAppearance.dark => ThemeMode.dark,
         SocoAppearance.system => ThemeMode.system,
@@ -236,8 +272,8 @@ class _SocoAppState extends State<SocoApp> {
       return MaterialApp(
         title: 'Sovo',
         debugShowCheckedModeBanner: false,
-        theme: buildSocoTheme(),
-        darkTheme: buildSocoDarkTheme(),
+        theme: buildSocoTheme(accent: accent),
+        darkTheme: buildSocoDarkTheme(accent: accent),
         themeMode: mode,
         builder: (context, child) => SocoMotionScope(
           preference: _motion,
@@ -287,6 +323,7 @@ class _SocoAppState extends State<SocoApp> {
         home: api.session == null
             ? AuthScreen(
                 api: api,
+                reauthenticationRequired: _reauthenticationRequired,
                 onAuthenticated: () => _authenticated(api),
                 onDemo: () => _authenticated(DemoApi()),
               )
@@ -307,7 +344,11 @@ class _SocoAppState extends State<SocoApp> {
         locale: uiLocale,
         child: ValueListenableBuilder<SocoAppearance>(
           valueListenable: appearanceNotifier,
-          builder: (_, appearance, _) => materialApp(appearance),
+          builder: (_, appearance, _) =>
+              ValueListenableBuilder<SocoAccentPalette>(
+                valueListenable: accentPaletteNotifier,
+                builder: (_, accent, _) => materialApp(appearance, accent),
+              ),
         ),
       ),
     );

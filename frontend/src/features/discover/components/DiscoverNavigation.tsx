@@ -3,13 +3,14 @@ import { ChevronUp, Ellipsis } from 'lucide-react'
 import { useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 
-export type ExploreTab = 'all' | 'places' | 'topics' | 'people' | 'travel' | 'companions' | 'posts' | 'communities' | 'recent' | 'interpretation'
+export type ExploreTab = 'all' | 'places' | 'topics' | 'people' | 'travel' | 'companions' | 'posts' | 'communities' | 'recent' | 'saved' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
   { id: 'places', title: 'discover.places' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
   { id: 'recent', title: 'discover.recent' },
+  { id: 'saved', title: 'discover.savedPlaces.title' },
   { id: 'topics', title: 'discover.topics' },
   { id: 'travel', title: 'discover.hubNav' },
   { id: 'companions', title: 'discover.companions' },

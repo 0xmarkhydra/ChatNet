@@ -81,6 +81,7 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	mux.HandleFunc("GET /api/feed/travel/me/trips/{id}/members", srv.travelMembers)
 	mux.HandleFunc("PUT /api/feed/travel/me/trips/{id}/members/{username}", srv.travelMemberWrite)
 	mux.HandleFunc("DELETE /api/feed/travel/me/trips/{id}/members/{username}", srv.travelMemberWrite)
+	mux.HandleFunc("PUT /api/feed/travel/me/trips/{id}/members/{username}/editor", srv.travelStageEditorWrite)
 	mux.HandleFunc("GET /api/feed/travel/me/invitations", srv.travelInvitations)
 	mux.HandleFunc("PUT /api/feed/travel/me/invitations/{username}/{id}", srv.travelInvitationWrite)
 	mux.HandleFunc("DELETE /api/feed/travel/me/invitations/{username}/{id}", srv.travelInvitationWrite)
@@ -206,6 +207,8 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	}
 	version := page.Stages[0].Version
 	edit := fmt.Sprintf(`{"day":"2026-12-16","note":"Edited together","placeId":"vn-01","version":%d}`, version)
+	request(1, "PUT", shared+"/"+item, edit, 403)
+	request(0, "PUT", member+"/editor", `{"canEdit":true}`, 200)
 	request(1, "PUT", shared+"/"+item, edit, 204)
 	request(1, "PUT", shared+"/"+item, edit, 409)
 	request(0, "PUT", stage, fmt.Sprintf(`{"day":"2026-12-15","note":"Old copy","version":%d}`, version), 409)
@@ -230,7 +233,12 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 		t.Fatal("private recap leaked")
 	}
 	request(0, "DELETE", note, "", 204)
-	request(0, "DELETE", stage, "", 204)
+	// An old client cannot silently delete a stage edited by someone else.
+	request(0, "DELETE", stage, "", 409)
+	if err = json.Unmarshal([]byte(request(0, "GET", trip+"/stages", "", 200)), &page); err != nil || len(page.Stages) != 1 {
+		t.Fatal("latest stage unavailable", err)
+	}
+	request(0, "DELETE", stage+fmt.Sprintf("?version=%d", page.Stages[0].Version), "", 204)
 	request(0, "DELETE", own, "", 204)
 	request(0, "GET", read, "", 404)
 }

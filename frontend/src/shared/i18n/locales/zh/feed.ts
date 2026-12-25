@@ -267,6 +267,9 @@ export default {
   "feed.commentMediaUploading": "正在上传图片…",
   "feed.saveVerified": "已向服务器确认帖子保存状态。",
   "feed.saveUnconfirmed": "服务器尚未确认帖子保存状态变更。",
+  "feed.repostVerified": "已向服务器确认转发状态。",
+  "feed.repostUnconfirmed": "服务器尚未确认转发变更，您可以重试。",
+  "feed.quoteMaybePosted": "引用帖子可能已发布，请先检查再重新发送。",
   "feed.reactionVerified": "已向服务器确认表情回应。",
   "feed.reactionUnconfirmed": "服务器尚未确认表情回应变更。",
   "feed.reactionVerifyFailed": "无法确认点赞状态。",
@@ -343,5 +346,15 @@ export default {
   "feed.storyReplyFailed": "无法准备快拍回复，请重试。",
   "feed.storyReplyEncrypted": "此对话需要加密，请在设备准备就绪后通过聊天发送。",
   "feed.storyReplyQueueFailed": "无法将回复保存到发送队列，草稿仍保留。",
-  "feed.storyReplyQueued": "回复已加入发送队列。"
+  "feed.storyReplyQueued": "回复已加入发送队列。",
+  "feed.events.title": "活动",
+  "feed.events.titlePlaceholder": "活动名称",
+  "feed.events.locationPlaceholder": "地点",
+  "feed.events.create": "创建",
+  "feed.events.loading": "正在加载活动...",
+  "feed.events.empty": "暂无活动。",
+  "feed.events.counts": "{going} 人参加 · {interested} 人感兴趣",
+  "feed.events.rsvp.going": "参加",
+  "feed.events.rsvp.interested": "感兴趣",
+  "feed.events.rsvp.declined": "不去"
 } as const

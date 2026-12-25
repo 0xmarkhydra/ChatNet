@@ -46,8 +46,10 @@ func scheduledJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func scheduledError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errScheduledBody), errors.Is(err, errScheduledTime), errors.Is(err, errScheduledID), errors.Is(err, errScheduledRoom):
+	case errors.Is(err, errScheduledBody), errors.Is(err, errScheduledTime), errors.Is(err, errScheduledID), errors.Is(err, errScheduledRoom), errors.Is(err, errScheduledExpiry):
 		httpx.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, errScheduledExpiryUnavailable):
+		httpx.Error(w, 503, err.Error())
 	case errors.Is(err, errScheduledForbidden):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, pgx.ErrNoRows):
@@ -80,8 +82,11 @@ func (s *server) listScheduledMessages(w http.ResponseWriter, r *http.Request) {
 		scheduledError(w, errScheduledForbidden)
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, room, claims) {
+		return
+	}
 	rows, err := s.db.Query(ctx, "SELECT "+scheduledColumns+` FROM scheduled_messages m
-		WHERE m.user_id=$1 AND m.conversation_id=$2 AND state='pending'
+		WHERE m.user_id=$1 AND m.conversation_id=$2 AND state='pending' AND chat_channel_visible(m.conversation_id,m.channel_id,$1)
 		  AND EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.user_id=$1 AND cm.conversation_id=$2)
 		ORDER BY send_at,id LIMIT $3`, claims.UserID, room, scheduledMessageLimit)
 	if err != nil {
@@ -116,6 +121,13 @@ func (s *server) scheduleMessage(w http.ResponseWriter, r *http.Request) {
 	if !scheduledJSON(w, r, &in) {
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, room, claims) {
+		return
+	}
+	if in.Channel > 0 && !s.groupChannelVisible(r.Context(), room, in.Channel, claims.UserID) {
+		httpx.Error(w, 404, "channel not found")
+		return
+	}
 	m, err := s.createScheduledMessage(r.Context(), room, claims.UserID, in)
 	if err != nil {
 		scheduledError(w, err)
@@ -141,6 +153,9 @@ func (s *server) moveScheduledMessage(w http.ResponseWriter, r *http.Request) {
 	if !scheduledJSON(w, r, &in) {
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, room, claims) {
+		return
+	}
 	m, err := s.rescheduleMessage(r.Context(), room, claims.UserID, id, in.SendAt)
 	if err != nil {
 		scheduledError(w, err)
@@ -158,6 +173,9 @@ func (s *server) removeScheduledMessage(w http.ResponseWriter, r *http.Request) 
 	}
 	id, ok := parseID(w, r.PathValue("scheduleId"))
 	if !ok {
+		return
+	}
+	if s.rejectIfConversationLocked(w, r, room, claims) {
 		return
 	}
 	_, err := s.cancelScheduledMessage(r.Context(), room, claims.UserID, id)

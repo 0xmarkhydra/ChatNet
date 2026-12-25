@@ -22,10 +22,10 @@ export default function PageHeader({ title, tabs, activeTab, onTabChange, search
   const centered = layout === 'centered' && !tabs?.length
 
   return (
-    <header className={cn('flex min-h-14 min-w-0 flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2 md:px-6', centered && 'grid min-h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-y-2 bg-card @min-[760px]:grid-cols-[minmax(220px,1fr)_minmax(0,460px)_minmax(220px,1fr)] @min-[760px]:py-0', className)}>
+    <header className={cn('flex min-h-14 min-w-0 flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2 md:px-6', centered && 'grid min-h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-y-2 bg-card @page-header-centered:grid-cols-[minmax(220px,1fr)_minmax(0,460px)_minmax(220px,1fr)] @page-header-centered:py-0', className)}>
       {centered ? (
         <div className="appbar-start min-w-0">
-          <HeaderHeading title={title} className="app-mobile:flex! app-mobile:text-ui-section app-mobile:font-bold app-mobile:leading-tight" />
+          <HeaderHeading title={title} className="hidden app-mobile:flex app-mobile:text-ui-section app-mobile:font-bold app-mobile:leading-tight" />
         </div>
       ) : <h1 className="m-0 min-w-0 shrink-0 text-lg font-bold text-foreground">{title}</h1>}
       {tabs && tabs.length > 0 && (
@@ -57,8 +57,8 @@ export default function PageHeader({ title, tabs, activeTab, onTabChange, search
           ))}
         </div>
       )}
-      {search && <div className={cn('min-w-0 flex-1', centered && 'col-span-2 row-start-2 @min-[760px]:col-span-1 @min-[760px]:col-start-2 @min-[760px]:row-start-1')}>{search}</div>}
-      {actions && <div className={cn('ml-auto flex items-center gap-2', centered && 'row-start-1 col-start-2 @min-[760px]:col-start-3')}>{actions}</div>}
+      {search && <div className={cn('min-w-0 flex-1', centered && 'col-span-2 row-start-2 @page-header-centered:col-span-1 @page-header-centered:col-start-2 @page-header-centered:row-start-1')}>{search}</div>}
+      {actions && <div className={cn('ml-auto flex items-center gap-2', centered && 'row-start-1 col-start-2 @page-header-centered:col-start-3')}>{actions}</div>}
     </header>
   )
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,17 +19,23 @@ import (
 )
 
 type groupActivity struct {
-	ID          int64      `json:"id"`
-	Kind        string     `json:"kind"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body"`
-	Options     []string   `json:"options"`
-	Counts      []int      `json:"counts"`
-	MyVote      *int       `json:"myVote"`
-	ScheduledAt *time.Time `json:"scheduledAt,omitempty"`
-	PinnedAt    *time.Time `json:"pinnedAt,omitempty"`
-	CreatorName string     `json:"creatorName"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	ID                  int64      `json:"id"`
+	Kind                string     `json:"kind"`
+	Title               string     `json:"title"`
+	Body                string     `json:"body"`
+	Options             []string   `json:"options"`
+	Counts              []int      `json:"counts"`
+	MyVote              *int       `json:"myVote"`
+	MyVotes             []int      `json:"myVotes"`
+	MultipleChoice      bool       `json:"multipleChoice"`
+	Anonymous           bool       `json:"anonymous"`
+	ClosesAt            *time.Time `json:"closesAt,omitempty"`
+	Closed              bool       `json:"closed"`
+	ScheduledAt         *time.Time `json:"scheduledAt,omitempty"`
+	RemindBeforeMinutes int        `json:"remindBeforeMinutes"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	CreatorName         string     `json:"creatorName"`
+	CreatedAt           time.Time  `json:"createdAt"`
 }
 
 type groupActivityEvent struct {
@@ -40,15 +47,33 @@ type groupActivityEvent struct {
 }
 
 type newGroupActivity struct {
-	Kind        string     `json:"kind"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body"`
-	Options     []string   `json:"options"`
-	ScheduledAt *time.Time `json:"scheduledAt"`
-	Pin         bool       `json:"pin"`
+	Kind                string     `json:"kind"`
+	Title               string     `json:"title"`
+	Body                string     `json:"body"`
+	Options             []string   `json:"options"`
+	ScheduledAt         *time.Time `json:"scheduledAt"`
+	RemindBeforeMinutes int        `json:"remindBeforeMinutes"`
+	Pin                 bool       `json:"pin"`
+	MultipleChoice      bool       `json:"multipleChoice"`
+	Anonymous           bool       `json:"anonymous"`
+	ClosesAt            *time.Time `json:"closesAt"`
 }
 
-func validGroupActivity(v *newGroupActivity) bool {
+func validGroupActivity(v *newGroupActivity, now func() time.Time) bool {
+	if v.Kind != "poll" && (v.MultipleChoice || v.Anonymous || v.ClosesAt != nil) {
+		return false
+	}
+	if v.ClosesAt != nil && !v.ClosesAt.After(now()) {
+		return false
+	}
+	switch v.RemindBeforeMinutes {
+	case 0, 10, 30, 60, 1440:
+	default:
+		return false
+	}
+	if v.Kind != "reminder" && v.RemindBeforeMinutes != 0 {
+		return false
+	}
 	v.Title = strings.TrimSpace(v.Title)
 	v.Body = strings.TrimSpace(v.Body)
 	if v.Title == "" {
@@ -84,7 +109,7 @@ func validGroupActivity(v *newGroupActivity) bool {
 			return false
 		}
 	case "reminder":
-		if len(v.Options) != 0 || v.ScheduledAt == nil || !v.ScheduledAt.After(time.Now()) {
+		if len(v.Options) != 0 || v.ScheduledAt == nil || !v.ScheduledAt.After(now()) {
 			return false
 		}
 	default:
@@ -93,8 +118,12 @@ func validGroupActivity(v *newGroupActivity) bool {
 	return true
 }
 
-// Lock membership for the whole write, so removing a member cannot race a creation/vote.
+// Lock the parent before membership, matching governance and pin writes.
 func groupActivityMemberTx(ctx context.Context, tx pgx.Tx, conversationID, userID int64) error {
+	var parent int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM conversations WHERE id=$1 AND type='group' FOR SHARE`, conversationID).Scan(&parent); err != nil {
+		return err
+	}
 	var role string
 	return tx.QueryRow(ctx, `SELECT cm.role FROM conversation_members cm
         JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
@@ -112,11 +141,15 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "not a group member")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	activities := make([]groupActivity, 0)
-	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.kind,a.title,a.body,a.options,a.scheduled_at,a.pinned_at,a.created_at,
+	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.kind,a.title,a.body,a.options,a.scheduled_at,a.remind_before_minutes,a.pinned_at,a.created_at,a.poll_multiple_choice,a.poll_anonymous,a.poll_closes_at,
+        (a.poll_closed_at IS NOT NULL OR COALESCE(a.poll_closes_at<=NOW(),FALSE)),
         COALESCE(NULLIF(u.display_name,''),u.username,'Thành viên đã rời')
         FROM group_activities a LEFT JOIN users u ON u.id=a.creator_id
-        WHERE a.conversation_id=$1 AND a.id IN (
+        WHERE a.conversation_id=$1 AND a.reminder_cancelled_at IS NULL AND a.id IN (
           SELECT id FROM (SELECT id FROM group_activities WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent
           UNION
           SELECT activity_id FROM (SELECT activity_id FROM group_activity_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent_events
@@ -134,13 +167,14 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var a groupActivity
 		var raw []byte
-		if err = rows.Scan(&a.ID, &a.Kind, &a.Title, &a.Body, &raw, &a.ScheduledAt, &a.PinnedAt, &a.CreatedAt, &a.CreatorName); err != nil {
+		if err = rows.Scan(&a.ID, &a.Kind, &a.Title, &a.Body, &raw, &a.ScheduledAt, &a.RemindBeforeMinutes, &a.PinnedAt, &a.CreatedAt, &a.MultipleChoice, &a.Anonymous, &a.ClosesAt, &a.Closed, &a.CreatorName); err != nil {
 			break
 		}
 		if err = json.Unmarshal(raw, &a.Options); err != nil {
 			break
 		}
 		a.Counts = make([]int, len(a.Options))
+		a.MyVotes = []int{}
 		activities = append(activities, a)
 	}
 	if err == nil {
@@ -155,10 +189,11 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 	for i := range activities {
 		byID[activities[i].ID] = &activities[i]
 	}
-	voteRows, err := s.db.Query(r.Context(), `SELECT v.activity_id,v.option_index,count(*)::int,
+	voteRows, err := s.db.Query(r.Context(), `SELECT v.activity_id,choice.option_index,count(*)::int,
         bool_or(v.user_id=$2) FROM group_activity_votes v
         JOIN group_activities a ON a.id=v.activity_id
-        WHERE a.conversation_id=$1 AND a.id IN (
+        CROSS JOIN LATERAL unnest(COALESCE(v.option_indices,ARRAY[v.option_index::integer])) AS choice(option_index)
+        WHERE a.conversation_id=$1 AND a.reminder_cancelled_at IS NULL AND a.id IN (
           SELECT id FROM (SELECT id FROM group_activities WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent
           UNION
           SELECT activity_id FROM (SELECT activity_id FROM group_activity_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent_events
@@ -167,7 +202,7 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id=$2 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$2 AND b.blocker_id=a.creator_id)
           OR (b.blocker_id=$2 AND b.blocked_id=v.user_id) OR (b.blocked_id=$2 AND b.blocker_id=v.user_id))
-        GROUP BY v.activity_id,v.option_index`, id, claims.UserID)
+        GROUP BY v.activity_id,choice.option_index ORDER BY v.activity_id,choice.option_index`, id, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load votes")
 		return
@@ -182,8 +217,11 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 		if item := byID[activityID]; item != nil && index >= 0 && index < len(item.Counts) {
 			item.Counts[index] = count
 			if mine {
-				selected := index
-				item.MyVote = &selected
+				item.MyVotes = append(item.MyVotes, index)
+				if item.MyVote == nil {
+					selected := index
+					item.MyVote = &selected
+				}
 			}
 		}
 	}
@@ -201,7 +239,8 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
         COALESCE(NULLIF(u.display_name,''),u.username,'Thành viên đã rời'),e.created_at
         FROM group_activity_events e LEFT JOIN users u ON u.id=e.actor_id
         JOIN group_activities a ON a.id=e.activity_id
-        WHERE e.conversation_id=$1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+        WHERE e.conversation_id=$1 AND a.reminder_cancelled_at IS NULL
+        AND NOT (a.poll_anonymous AND e.kind IN ('voted','vote_changed')) AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id=$2 AND b.blocked_id=e.actor_id) OR (b.blocked_id=$2 AND b.blocker_id=e.actor_id)
           OR (b.blocker_id=$2 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$2 AND b.blocker_id=a.creator_id))
         ORDER BY e.id DESC LIMIT 200`, id, claims.UserID)
@@ -234,7 +273,7 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body newGroupActivity
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&body) != nil || !validGroupActivity(&body) {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&body) != nil || !validGroupActivity(&body, time.Now) {
 		httpx.Error(w, 400, "invalid activity")
 		return
 	}
@@ -244,8 +283,13 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if err := groupActivityMemberTx(r.Context(), tx, id, claims.UserID); err != nil {
-		httpx.Error(w, 403, "not a group member")
+	role, cfg, err := groupGovernanceTx(r.Context(), tx, id, claims.UserID, true)
+	if err != nil || !groupPermission(role, cfg, "send") {
+		httpx.Error(w, 403, "group send permission required")
+		return
+	}
+	if body.Pin && !groupPermission(role, cfg, "pin") {
+		httpx.Error(w, 403, "group pin permission required")
 		return
 	}
 	if body.Options == nil {
@@ -254,11 +298,11 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 	options, _ := json.Marshal(body.Options)
 	var activityID int64
 	err = tx.QueryRow(r.Context(), `INSERT INTO group_activities
-        (conversation_id,creator_id,kind,title,body,options,scheduled_at,pinned_at,pinned_by)
+        (conversation_id,creator_id,kind,title,body,options,scheduled_at,pinned_at,pinned_by,remind_before_minutes,poll_multiple_choice,poll_anonymous,poll_closes_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,
           CASE WHEN $8::boolean THEN NOW() ELSE NULL END,
-          CASE WHEN $8::boolean THEN $2::bigint ELSE NULL END) RETURNING id`,
-		id, claims.UserID, body.Kind, body.Title, body.Body, options, body.ScheduledAt, body.Pin).Scan(&activityID)
+          CASE WHEN $8::boolean THEN $2::bigint ELSE NULL END,$9,$10,$11,$12) RETURNING id`,
+		id, claims.UserID, body.Kind, body.Title, body.Body, options, body.ScheduledAt, body.Pin, body.RemindBeforeMinutes, body.MultipleChoice, body.Anonymous, body.ClosesAt).Scan(&activityID)
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_events
             (conversation_id,activity_id,actor_id,kind) VALUES ($1,$2,$3,'created')`,
@@ -281,8 +325,7 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 201, map[string]any{"activityId": activityID})
 }
 
-// Every group member may pin or unpin an activity. Pins are shared by the group,
-// whereas the activity content itself stays immutable.
+// Activity pins follow the group's pin permission. The activity content stays immutable.
 func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	conversationID, ok := parseID(w, r.PathValue("id"))
@@ -299,13 +342,14 @@ func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if err = groupActivityMemberTx(r.Context(), tx, conversationID, claims.UserID); err != nil {
-		httpx.Error(w, 403, "not a group member")
+	role, cfg, err := groupGovernanceTx(r.Context(), tx, conversationID, claims.UserID, true)
+	if err != nil || !groupPermission(role, cfg, "pin") {
+		httpx.Error(w, 403, "group pin permission required")
 		return
 	}
 	var previous *time.Time
 	err = tx.QueryRow(r.Context(), `SELECT a.pinned_at FROM group_activities a
-        WHERE a.id=$1 AND a.conversation_id=$2
+        WHERE a.id=$1 AND a.conversation_id=$2 AND a.reminder_cancelled_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
             (b.blocker_id=$3 AND b.blocked_id=a.creator_id) OR
             (b.blocked_id=$3 AND b.blocker_id=a.creator_id))
@@ -323,7 +367,7 @@ func (s *server) setGroupActivityPin(w http.ResponseWriter, r *http.Request) {
 	if changed {
 		_, err = tx.Exec(r.Context(), `UPDATE group_activities
             SET pinned_at=CASE WHEN $2::boolean THEN NOW() ELSE NULL END,
-                pinned_by=CASE WHEN $2::boolean THEN $3 ELSE NULL END
+                pinned_by=CASE WHEN $2::boolean THEN $3::bigint ELSE NULL END
             WHERE id=$1`, activityID, pin, claims.UserID)
 		if err != nil {
 			httpx.Error(w, 500, "cannot change activity pin")
@@ -352,9 +396,10 @@ func (s *server) voteGroupActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		OptionIndex *int `json:"optionIndex"`
+		OptionIndex   *int  `json:"optionIndex"`
+		OptionIndices []int `json:"optionIndices"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body) != nil || body.OptionIndex == nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body) != nil || (body.OptionIndex == nil && len(body.OptionIndices) == 0) || (body.OptionIndex != nil && body.OptionIndices != nil) {
 		httpx.Error(w, 400, "invalid vote")
 		return
 	}
@@ -370,11 +415,14 @@ func (s *server) voteGroupActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	var kind string
 	var total int
-	err = tx.QueryRow(r.Context(), `SELECT kind,jsonb_array_length(options)
-        FROM group_activities a WHERE a.id=$1 AND a.conversation_id=$2
+	var multiple, anonymous, closed bool
+	var closesAt *time.Time
+	err = tx.QueryRow(r.Context(), `SELECT kind,jsonb_array_length(options),poll_multiple_choice,poll_anonymous,
+        poll_closed_at IS NOT NULL,poll_closes_at
+        FROM group_activities a WHERE a.id=$1 AND a.conversation_id=$2 AND a.reminder_cancelled_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id=$3 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$3 AND b.blocker_id=a.creator_id))
-        FOR UPDATE`, activityID, conversationID, claims.UserID).Scan(&kind, &total)
+        FOR UPDATE`, activityID, conversationID, claims.UserID).Scan(&kind, &total, &multiple, &anonymous, &closed, &closesAt)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && kind != "poll") {
 		httpx.Error(w, 404, "poll not found")
 		return
@@ -383,36 +431,49 @@ func (s *server) voteGroupActivity(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 500, "cannot vote")
 		return
 	}
-	if *body.OptionIndex < 0 || *body.OptionIndex >= total {
+	if closed || (closesAt != nil && !closesAt.After(time.Now())) {
+		httpx.Error(w, 409, "poll closed")
+		return
+	}
+	selected := body.OptionIndices
+	if body.OptionIndex != nil {
+		selected = []int{*body.OptionIndex}
+	}
+	if len(selected) == 0 || len(selected) > total || (!multiple && len(selected) != 1) {
 		httpx.Error(w, 400, "invalid poll option")
 		return
 	}
-	var previous int
-	previousErr := tx.QueryRow(r.Context(), `SELECT option_index FROM group_activity_votes
-        WHERE activity_id=$1 AND user_id=$2`, activityID, claims.UserID).Scan(&previous)
+	slices.Sort(selected)
+	for i, index := range selected {
+		if index < 0 || index >= total || (i > 0 && selected[i-1] == index) {
+			httpx.Error(w, 400, "invalid poll option")
+			return
+		}
+	}
+	var previous []int
+	previousErr := tx.QueryRow(r.Context(), `SELECT COALESCE(option_indices,ARRAY[option_index::integer]) FROM group_activity_votes
+ WHERE activity_id=$1 AND user_id=$2`, activityID, claims.UserID).Scan(&previous)
 	if previousErr != nil && !errors.Is(previousErr, pgx.ErrNoRows) {
 		httpx.Error(w, 500, "cannot vote")
 		return
 	}
-	if previousErr == nil && previous == *body.OptionIndex {
+	if previousErr == nil && slices.Equal(previous, selected) {
 		httpx.JSON(w, 200, map[string]any{"changed": false})
 		return
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_votes(activity_id,user_id,option_index)
-        VALUES ($1,$2,$3) ON CONFLICT(activity_id,user_id)
-        DO UPDATE SET option_index=EXCLUDED.option_index,updated_at=NOW()`,
-		activityID, claims.UserID, *body.OptionIndex)
+	_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_votes(activity_id,user_id,option_index,option_indices)
+ VALUES($1,$2,$3,$4) ON CONFLICT(activity_id,user_id) DO UPDATE SET option_index=EXCLUDED.option_index,
+ option_indices=EXCLUDED.option_indices,updated_at=NOW()`, activityID, claims.UserID, selected[0], selected)
 	eventKind := "voted"
 	if previousErr == nil {
 		eventKind = "vote_changed"
 	}
-	if err == nil {
-		_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_events
-            (conversation_id,activity_id,actor_id,kind) VALUES ($1,$2,$3,$4)`,
-			conversationID, activityID, claims.UserID, eventKind)
+	if err == nil && !anonymous {
+		_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_events(conversation_id,activity_id,actor_id,kind)
+   VALUES($1,$2,$3,$4)`, conversationID, activityID, claims.UserID, eventKind)
 	}
 	var recipients []int64
-	if err == nil && previousErr != nil {
+	if err == nil && previousErr != nil && !anonymous {
 		recipients, err = insertGroupActivityNotifications(r.Context(), tx, conversationID, activityID, claims.UserID, "group_vote")
 	}
 	if err == nil {
@@ -477,5 +538,5 @@ func (s *server) notifyGroupActivity(ctx context.Context, recipients []int64, co
 	if rows.Err() != nil {
 		return
 	}
-	s.sendPushAsync(ids, onesignalx.Notification{Title: "ChatNet", Body: "Bạn có hoạt động mới trong nhóm.", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", conversationID), Data: map[string]any{"type": "group.activity", "conversationId": conversationID, "activityId": activityID}})
+	s.sendPushAsync(ids, onesignalx.Notification{Title: "ChatNet", MessageKey: "group.activity", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", conversationID), Data: map[string]any{"type": "group.activity", "conversationId": conversationID, "activityId": activityID}})
 }

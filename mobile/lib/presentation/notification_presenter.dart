@@ -103,6 +103,8 @@ List<MobileNotification> buildMobileNotifications({
               'notifications.groupVoteSubtitle',
               'đã tham gia bình chọn trong nhóm',
             ),
+            'safety_help' => label('safety.notiHelp', 'cần hỗ trợ ngay'),
+            'safety_safe' => label('safety.notiSafe', 'báo đã an toàn'),
             _ => label(
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',

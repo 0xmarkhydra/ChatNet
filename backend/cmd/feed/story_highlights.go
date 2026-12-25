@@ -34,7 +34,7 @@ func (s *server) listStoryHighlights(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
 		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.highlight_title
 		FROM stories s JOIN users u ON u.id=s.user_id
-		WHERE u.username=$1 AND s.highlight_title IS NOT NULL AND `+storyNotBlockedSQL+`
+		WHERE u.username=$1 AND s.highlight_title IS NOT NULL AND `+storyViewerAllowedSQL+`
 		ORDER BY s.created_at DESC,s.id DESC LIMIT $3`, username, claims.UserID, storyHighlightLimit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story highlights")
@@ -52,7 +52,7 @@ func (s *server) listStoryHighlights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if attachment.Kind != "text" {
-			mediax.SignAttachment(s.storage, &attachment)
+			s.signStoryMedia(&attachment, item.ID, claims.UserID)
 			item.Attachment = &attachment
 		}
 		items = append(items, item)
@@ -74,7 +74,7 @@ func (s *server) changeStoryHighlight(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if r.Method == http.MethodDelete {
 		tag, err := s.db.Exec(ctx, `UPDATE stories SET highlight_title=NULL
-			WHERE id=$1 AND user_id=$2 AND (highlight_title IS NOT NULL OR expires_at>NOW())`, id, claims.UserID)
+			WHERE id=$1 AND user_id=$2 AND moderation_removed_at IS NULL AND (highlight_title IS NOT NULL OR expires_at>NOW())`, id, claims.UserID)
 		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot remove story highlight")
 			return
@@ -112,7 +112,7 @@ func (s *server) changeStoryHighlight(w http.ResponseWriter, r *http.Request) {
 	}
 	var pinned bool
 	err = tx.QueryRow(ctx, `SELECT highlight_title IS NOT NULL FROM stories
-		WHERE id=$1 AND user_id=$2 AND (expires_at>NOW() OR highlight_title IS NOT NULL)
+		WHERE id=$1 AND user_id=$2 AND moderation_removed_at IS NULL AND (expires_at>NOW() OR highlight_title IS NOT NULL)
 		FOR UPDATE`, id, claims.UserID).Scan(&pinned)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusNotFound, "story not found")

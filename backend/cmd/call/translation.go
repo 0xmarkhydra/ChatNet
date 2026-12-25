@@ -314,6 +314,8 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer client.Close()
+	stopOnCancel := context.AfterFunc(r.Context(), func() { _ = client.Close() })
+	defer stopOnCancel()
 
 	client.SetReadLimit(2048)
 	_ = client.SetReadDeadline(time.Now().Add(8 * time.Second))
@@ -602,12 +604,12 @@ func connectGeminiLiveWithSetup(ctx context.Context, setup map[string]any) (*web
 }
 
 // One protected startup probe checks model access without voice or exposing credentials.
-func diagnoseGeminiLiveOnBoot() {
+func diagnoseGeminiLiveOnBoot(parent context.Context) {
 	if strings.TrimSpace(config.Env("GEMINI_API_KEY", "")) == "" {
 		log.Print("Gemini Live diagnostic: GEMINI_API_KEY missing on backend")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 18*time.Second)
 	defer cancel()
 	session, err := connectGeminiLive(ctx, "en")
 	if err != nil {

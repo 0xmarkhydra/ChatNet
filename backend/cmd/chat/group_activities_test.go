@@ -7,7 +7,8 @@ import (
 )
 
 func TestGroupActivityUntitledDefaults(t *testing.T) {
-	future := time.Now().Add(time.Hour)
+	now := func() time.Time { return time.Unix(1700000000, 0) }
+	future := now().Add(time.Hour)
 	cases := []struct {
 		kind  string
 		title string
@@ -19,7 +20,7 @@ func TestGroupActivityUntitledDefaults(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
-			if !validGroupActivity(&tc.value) {
+			if !validGroupActivity(&tc.value, now) {
 				t.Fatal("untitled activity should be valid")
 			}
 			if tc.value.Title != tc.title || !tc.value.Pin {
@@ -30,8 +31,9 @@ func TestGroupActivityUntitledDefaults(t *testing.T) {
 }
 
 func TestGroupActivityValidation(t *testing.T) {
-	future := time.Now().Add(2 * time.Hour)
-	past := time.Now().Add(-2 * time.Hour)
+	now := func() time.Time { return time.Unix(1700000000, 0) }
+	future := now().Add(2 * time.Hour)
+	past := now().Add(-2 * time.Hour)
 	cases := []struct {
 		name  string
 		value newGroupActivity
@@ -55,12 +57,43 @@ func TestGroupActivityValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := validGroupActivity(&tc.value)
+			actual := validGroupActivity(&tc.value, now)
 			if actual != tc.valid {
 				t.Fatalf("valid=%v, want %v", actual, tc.valid)
 			}
 			if actual && tc.value.Kind == "poll" && tc.value.Options[0] != "Hà Nội" && tc.name == "poll" {
 				t.Fatal("poll options were not trimmed")
+			}
+		})
+	}
+}
+
+func TestGroupActivityReminderBoundary(t *testing.T) {
+	stamp := time.Unix(1700000000, 123456789)
+	past, future := stamp.Add(-time.Nanosecond), stamp.Add(time.Nanosecond)
+	for _, tt := range []struct {
+		name      string
+		input     newGroupActivity
+		want      bool
+		wantReads int
+	}{
+		{"before", newGroupActivity{Kind: "reminder", ScheduledAt: &past}, false, 1},
+		{"equal", newGroupActivity{Kind: "reminder", ScheduledAt: &stamp}, false, 1},
+		{"after", newGroupActivity{Kind: "reminder", ScheduledAt: &future}, true, 1},
+		{"missing schedule", newGroupActivity{Kind: "reminder"}, false, 0},
+		{"reminder with options", newGroupActivity{Kind: "reminder", Options: []string{"A"}, ScheduledAt: &future}, false, 0},
+		{"reminder with long title", newGroupActivity{Kind: "reminder", Title: strings.Repeat("x", 201), ScheduledAt: &future}, false, 0},
+		{"note", newGroupActivity{Kind: "note", Body: "text"}, true, 0},
+		{"poll", newGroupActivity{Kind: "poll", Options: []string{"A", "B"}}, true, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reads := 0
+			now := func() time.Time {
+				reads++
+				return stamp
+			}
+			if got := validGroupActivity(&tt.input, now); got != tt.want || reads != tt.wantReads {
+				t.Fatalf("valid=%t, clock reads=%d; want %t, %d", got, reads, tt.want, tt.wantReads)
 			}
 		})
 	}

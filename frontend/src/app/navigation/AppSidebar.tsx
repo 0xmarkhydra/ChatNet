@@ -45,15 +45,15 @@ export default function AppSidebar({
   ]
 
   return (
-    <ExpandableSidebar label={t("nav.sidebar")} navLabel={t("nav.sections")} collapsible={!settingsActive} className="z-[180]"
+    <ExpandableSidebar label={t("nav.sidebar")} navLabel={t("nav.sections")} collapsible={!settingsActive} className="z-180"
       items={mainItems.map(item => ({ ...item, keyShortcuts: item.key === 'common.search' ? 'Control+K Meta+K' : undefined, describedBy: unreadDescriptionId }))}
-      header={<div className="app-sidebar-brand mb-5 flex min-h-[61px] w-[232px] shrink-0 items-center gap-[11px] px-1 pointer-events-none">
-        <span className="app-sidebar-logo grid size-12 shrink-0 place-items-center rounded-[15px] [&>img]:size-[38px] [&>img]:object-contain"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
-        <span className={cn("app-sidebar-brand-copy flex min-w-0 flex-col", sidebarCopyClass)}><strong className="text-2xl font-extrabold leading-[1.1] tracking-[-.75px]">Sovo</strong><small className="mt-[5px] whitespace-nowrap text-[10px] text-muted-foreground">{t("nav.community")}</small></span>
+      header={<div className="app-sidebar-brand mb-5 flex min-h-15.25 w-sidebar-content shrink-0 items-center gap-2.75 px-1 pointer-events-none">
+        <span className="app-sidebar-logo grid size-12 shrink-0 place-items-center rounded-sidebar-logo [&>img]:size-9.5 [&>img]:object-contain"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
+        <span className={cn("app-sidebar-brand-copy flex min-w-0 flex-col", sidebarCopyClass)}><strong className="text-2xl font-extrabold leading-[1.1] tracking-[-.75px]">Sovo</strong><small className="mt-1.25 whitespace-nowrap text-ui-micro text-muted-foreground">{t("nav.community")}</small></span>
       </div>}
       navDescription={unreadTotal > 0 && <span id={unreadDescriptionId} hidden>{formatUnreadMessageDescription(unreadTotal, t("nav.chatUnread"))}</span>}
       footer={<>
-      <div className={cn("app-sidebar-secondary my-[11px] mb-3 flex shrink-0 flex-col gap-0.5 border-0 border-t border-solid border-border-subtle pt-3 pointer-events-none", sidebarWidthClass)} role="group" aria-label={t("nav.tools")}>
+      <div className={cn("app-sidebar-secondary my-2.75 mb-3 flex shrink-0 flex-col gap-0.5 border-0 border-t border-solid border-border-subtle pt-3 pointer-events-none", sidebarWidthClass)} role="group" aria-label={t("nav.tools")}>
       {onScreenshot && (
         <Button
           type="button"
@@ -80,9 +80,9 @@ export default function AppSidebar({
           <Settings size={22} strokeWidth={1.8} aria-hidden="true" /><span className={sidebarLabelClass}>{t("nav.settings")}</span>
         </Button>
       </div>
-      <Button variant="ghost" className={cn('app-sidebar-account relative box-border h-[66px] min-h-[66px] min-w-0 shrink-0 justify-start gap-[11px] rounded-[13px] bg-surface-input px-1.5 py-2 text-start text-foreground hover:bg-accent pointer-events-auto', sidebarWidthClass, tab === 'profile' && !settingsActive && sidebarActiveClass)} onClick={() => onNavigate('profile')} aria-label={t("nav.profile")} aria-current={tab === 'profile' && !settingsActive ? 'page' : undefined}>
-        <UserAvatar username={username} name={displayName} className="app-sidebar-avatar relative box-border grid size-[43px] shrink-0 place-items-center overflow-visible rounded-full text-center leading-none [&_.avatar-initials]:grid [&_.avatar-initials]:size-full [&_.avatar-initials]:place-items-center [&_.presence-dot]:absolute [&_.presence-dot]:right-0 [&_.presence-dot]:bottom-0" online />
-        <span className={cn("app-sidebar-account-copy absolute left-[60px] top-[18px] flex w-[155px] min-w-0 flex-col", sidebarCopyClass)}><strong className="max-w-[135px] truncate text-xs font-bold">{displayName}</strong><small className="mt-1 text-[11px] text-success">{t("nav.active")}</small></span>
+      <Button variant="ghost" className={cn('app-sidebar-account relative box-border h-16.5 min-h-16.5 min-w-0 shrink-0 justify-start gap-2.75 rounded-sidebar-account bg-surface-input px-1.5 py-2 text-start text-foreground hover:bg-accent pointer-events-auto', sidebarWidthClass, tab === 'profile' && !settingsActive && sidebarActiveClass)} onClick={() => onNavigate('profile')} aria-label={t("nav.profile")} aria-current={tab === 'profile' && !settingsActive ? 'page' : undefined}>
+        <UserAvatar username={username} name={displayName} className="app-sidebar-avatar relative box-border grid size-10.75 shrink-0 place-items-center overflow-visible rounded-full text-center leading-none [&_.avatar-initials]:grid [&_.avatar-initials]:size-full [&_.avatar-initials]:place-items-center [&_.presence-dot]:absolute [&_.presence-dot]:right-0 [&_.presence-dot]:bottom-0" online />
+        <span className={cn("app-sidebar-account-copy absolute left-15 top-4.5 flex w-38.75 min-w-0 flex-col", sidebarCopyClass)}><strong className="max-w-33.75 truncate text-xs font-bold">{displayName}</strong><small className="mt-1 text-ui-fine text-success">{t("nav.active")}</small></span>
       </Button>
       </>}
     />

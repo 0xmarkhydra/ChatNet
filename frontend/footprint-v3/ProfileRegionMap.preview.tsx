@@ -231,7 +231,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
   </div><MapSources/></div>
 }
 
-export default function ProfileRegionMap({ data, catalog }: { data: TravelPassport; catalog: TravelCatalog | null }) {
+export default function ProfileRegionMap({ data, catalog, fullPage = false }: { data: TravelPassport; catalog: TravelCatalog | null; fullPage?: boolean }) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const [mode, setMode] = useState<Mode>(() => data.provinces != null ? 'vietnam' : 'world')
@@ -276,9 +276,10 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
     <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-muted-foreground/25" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
   </div>
   const visitDetails = <>
-    {visits.length > 0 && <DestinationTray mode={active} locale={locale} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>
-      {visits.map(item => {const d=new Date(item.firstVisitedAt); const month=Number.isNaN(d.getTime())?null:new Intl.DateTimeFormat(locale,{month:'2-digit',year:'numeric',timeZone:'UTC'}).format(d);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={month} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}
-    </DestinationTray>}
+    {visits.length > 0 && (fullPage ? <section className="grid min-w-0 gap-3">
+      <div className="flex items-center justify-between gap-2"><h3 className="m-0 text-ui-subtitle font-semibold">{t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')}</h3><span className="text-ui-caption text-muted-foreground">{formatUiNumber(visits.length,locale)}</span></div>
+      <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3">{visits.map(item => {const d=new Date(item.firstVisitedAt); const month=Number.isNaN(d.getTime())?null:new Intl.DateTimeFormat(locale,{month:'2-digit',year:'numeric',timeZone:'UTC'}).format(d);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={month} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}</div>
+    </section> : <DestinationTray mode={active} locale={locale} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>{visits.map(item => {const d=new Date(item.firstVisitedAt); const month=Number.isNaN(d.getTime())?null:new Intl.DateTimeFormat(locale,{month:'2-digit',year:'numeric',timeZone:'UTC'}).format(d);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={month} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}</DestinationTray>)}
     {selectedVisit && <p role="status" className="m-0 rounded-ui-md bg-accent p-ui-3 text-ui-body"><strong>{label(selectedVisit.code)}</strong>{date && <> · {t('profile.travelFirstRecorded', { date })}</>}</p>}
   </>
 

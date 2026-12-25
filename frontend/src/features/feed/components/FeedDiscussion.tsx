@@ -1,6 +1,7 @@
 import DetailCommentPage from './DetailCommentPage'
 import { CommentDetailControls, type ThreadItemVariant } from './commentDetailControls'
 import type { FeedComment } from '../commentTypes'
+import { groupCommentThreads, orderCommentThreads } from '../utils/commentThreads'
 import { useUiTranslation, useUiLocale, formatUiRelativeTime, formatUiDate, formatUiNumber, resolveUiCopyLocale } from '@/shared/i18n/locale'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { cn } from '../../../shared/lib/utils'
@@ -375,25 +376,8 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   }
 
   const byID = new Map(comments.map((comment) => [comment.id, comment]))
-  const rootByID = new Map<number, number>()
-  const threads = new Map<number, FeedComment[]>()
-  // ponytail: one visual indent keeps deep replies readable; parentId preserves the full tree.
-  for (const comment of [...comments].sort((a, b) => a.id - b.id)) {
-    const root = (comment.parentId && rootByID.get(comment.parentId)) || comment.id
-    rootByID.set(comment.id, root)
-    if (!threads.has(root)) threads.set(root, [])
-    threads.get(root)!.push(comment)
-  }
-
-  const orderedThreads = [...threads].sort(([a, aComments], [b, bComments]) => {
-    if (sortOrder === 'engagement') {
-      const score = (entries: FeedComment[]) => (entries[0]?.likes ?? 0) + (entries[0]?.threadReplyCount ?? entries.length - 1)
-      const difference = score(bComments) - score(aComments)
-      if (difference) return difference
-    }
-    const dateDiff = Date.parse(aComments[0]?.createdAt || '') - Date.parse(bComments[0]?.createdAt || '')
-    return (sortOrder === 'oldest' ? 1 : -1) * (Number.isFinite(dateDiff) && dateDiff !== 0 ? dateDiff : a - b)
-  })
+  const { rootByID, threads, directReplies } = groupCommentThreads(comments)
+  const orderedThreads = orderCommentThreads(threads, sortOrder)
 
   function reply(comment: FeedComment) {
     if (onOpenComment && comment.id > 0) {
@@ -484,7 +468,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     const authorName = userLabel(comment.authorDisplayName, comment.author)
     const translationKey = JSON.stringify([comment.content, translation.target])
     const wantsTranslation = manualTranslations[comment.id] !== translationKey
-    const replyCount = comment.replyCount ?? comments.filter(item => item.parentId === comment.id).length
+    const replyCount = comment.replyCount ?? directReplies.get(comment.id) ?? 0
     return (
       <div className={focused ? "feed-comment-row comment-row-focused group/comment grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2" : "feed-comment-row group/comment flex min-w-0 items-start gap-3"} data-comment-id={comment.id} data-thread-variant={itemVariant}>
         {variant === 'post-page'

@@ -40,29 +40,57 @@ export function countUnreadNotificationItems(items: readonly NotificationItem[])
   return items.filter(isUnreadNotificationItem).length
 }
 
+function uniqueByNotificationId<T extends { id: number }>(items: readonly T[]): T[] {
+  // Keep first insertion order and let the last eligible row supply the value.
+  return [...new Map(items.map(item => [String(item.id), item])).values()]
+}
+
+function selectNotificationSources(
+  requests: readonly FriendConnection[],
+  conversations: readonly Conversation[],
+  mentions: readonly PostMentionNotification[],
+) {
+  return {
+    pending: uniqueByNotificationId(requests.filter(isIncomingFriendRequest)),
+    unreadChats: uniqueByNotificationId(conversations.filter(hasUnreadConversation)),
+    mentions: uniqueByNotificationId(mentions),
+  }
+}
+
+export function countUnreadNotificationSources(
+  requests: readonly FriendConnection[],
+  conversations: readonly Conversation[],
+  mentions: readonly PostMentionNotification[],
+): number {
+  const selected = selectNotificationSources(requests, conversations, mentions)
+  return selected.pending.length + selected.unreadChats.length
+    + selected.mentions.filter(mention => !mention.readAt).length
+}
+
 export function buildNotificationItems(
   requests: readonly FriendConnection[],
   conversations: readonly Conversation[],
   mentions: readonly PostMentionNotification[],
   trUi = createUiTranslator('vi'),
 ): NotificationItem[] {
-  const pending: NotificationItem[] = requests.filter(isIncomingFriendRequest).map(friend => ({
+  const selected = selectNotificationSources(requests, conversations, mentions)
+  const pending: NotificationItem[] = selected.pending.map(friend => ({
     key: 'friend:' + friend.id, kind: 'friend', name: friend.displayName || friend.username,
     subtitle: trUi('notifications.friendSubtitle'), date: friend.updatedAt || '',
     username: friend.username, friend,
   }))
-  const unreadChats: NotificationItem[] = conversations.filter(hasUnreadConversation).map(conversation => ({
+  const unreadChats: NotificationItem[] = selected.unreadChats.map(conversation => ({
     key: 'chat:' + conversation.id, kind: 'message', name: conversation.name,
     subtitle: trUi('notifications.messageSubtitle', { count: conversation.unreadCount }),
     date: conversation.lastMessageAt || conversation.createdAt || '', conversation,
   }))
-  const taggedPosts: NotificationItem[] = mentions.map(mention => ({
+  const taggedPosts: NotificationItem[] = selected.mentions.map(mention => ({
     key: 'mention:' + mention.id, kind: 'mention',
     name: mention.authorDisplayName || mention.author,
     subtitle: trUi(activityLabel(mention.kind)),
     date: mention.createdAt, username: mention.author, mention,
   }))
-  return [...new Map([...pending, ...unreadChats, ...taggedPosts].map(item => [item.key, item])).values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  return [...pending, ...unreadChats, ...taggedPosts].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 }
 export function activityLabel(kind: PostMentionNotification['kind']) {
   switch (kind) {

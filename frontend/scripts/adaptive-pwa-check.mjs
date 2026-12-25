@@ -541,6 +541,7 @@ try {
         await picker.waitFor({ state: 'hidden' })
         assert.equal(forwardedPayload?.text, 'Ừ', 'Forward should send the original message to another conversation')
         assert.equal(forwardedPayload?.forwarded, true, 'Forward request must persist forwarding metadata')
+        assert.ok(forwardedPayload?.forwardSourceMessageId > 0, 'Forward request must identify the source message')
         console.log('PASS: compact desktop hover toolbar, expanded hit area, mirrored controls and forwarding')
       }
       await page.screenshot({ path: 'output/playwright/layout/adaptive-chat-desktop-' + width + '.png' })

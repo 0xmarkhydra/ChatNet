@@ -30,6 +30,22 @@ void main() {
     expect(find.text('Chưa chặn người dùng nào.'), findsOneWidget);
   });
 
+  testWidgets('who can message is chosen and sent with every privacy value', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-settings-open'));
+    await tapVisible(tester, key('profile-settings-privacy'));
+    expect(find.text('Bạn bè'), findsWidgets);
+    await tapVisible(tester, key('privacy-whoCanMessage'));
+    await tester.tap(key('who-can-message-everyone'));
+    await tester.pumpAndSettle();
+    expect(api.privacy['whoCanMessage'], 'everyone');
+    expect(api.privacy['searchableByUsername'], isTrue);
+    expect(find.text('Mọi người'), findsOneWidget);
+  });
+
   testWidgets('saved posts can be opened from profile settings', (
     tester,
   ) async {
@@ -55,6 +71,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profileNote?['content'], 'Chào ChatNet');
     expect(api.profileNote?['visibility'], 'friends');
+    // The demo answers after a short delay without scheduling a frame.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await tapVisible(tester, key('profile-note'));
     await tester.tap(find.widgetWithText(FilledButton, 'Xóa ghi chú'));
     await tester.pumpAndSettle();
@@ -62,6 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profileNote, isNull);
     expect(find.text('Chia sẻ suy nghĩ...'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('owner can remove a highlight without deleting its story', (
@@ -82,6 +102,7 @@ void main() {
     api.stories.add(story);
     await openProfile(tester, api);
     expect(key('profile-highlight-501'), findsOneWidget);
+    await tapVisible(tester, key('profile-highlights-manage'));
     await tapVisible(tester, key('profile-highlight-remove-501'));
     await tester.tap(find.widgetWithText(FilledButton, 'Gỡ'));
     await tester.pumpAndSettle();

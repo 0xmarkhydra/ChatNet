@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/sovo_font.dart';
 
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/mobile_page_header.dart';
-import '../../../core/widgets/mobile_subtab_bar.dart';
+import '../../../core/theme/soco_tokens.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../api.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../public_post_location.dart';
+import '../models/travel_badge_level.dart';
 import 'journey_data.dart';
 import 'journey_visuals.dart';
 import 'journey_widgets.dart';
+import 'travel_badge_gallery.dart';
 import 'trip_cover_art.dart';
 
 const _tabs = [
@@ -107,7 +112,7 @@ class _JourneyPageState extends State<JourneyPage> {
       index = i;
     });
     final anchor = keys[i].currentContext;
-    if (anchor != null && MediaQuery.sizeOf(context).width > 760) {
+    if (anchor != null) {
       Scrollable.ensureVisible(
         anchor,
         alignment: 0.5,
@@ -198,7 +203,6 @@ class _JourneyPageState extends State<JourneyPage> {
                 ),
               ),
     ];
-    final leading = secondary ? BackButton(onPressed: () => go(0)) : null;
     final title = t(secondary ? _tabs[index].$1 : 'Journey');
     final searchField = searching && !tripTab
         ? TextField(
@@ -229,113 +233,44 @@ class _JourneyPageState extends State<JourneyPage> {
         : null;
     return Scaffold(
       backgroundColor: s.bg,
-      appBar: compact
-          ? PreferredSize(
-              preferredSize: Size.fromHeight(
-                searchField == null
-                    ? MobilePageHeader.height
-                    : MobilePageHeader.withSearch,
-              ),
-              child: SafeArea(
-                bottom: false,
-                child: MobilePageHeader(
-                  title: title,
-                  leading: leading,
-                  actions: actions,
-                  search: searchField,
-                ),
-              ),
-            )
-          : AppBar(
-              titleSpacing: 12,
-              backgroundColor: s.surface,
-              foregroundColor: s.text,
-              surfaceTintColor: Colors.transparent,
-              leading: leading,
-              title: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -.3,
-                  height: 1.2,
-                  color: s.text,
-                ),
-              ),
-              actions: actions,
-            ),
+      appBar: SkyAppBar(
+        scene: SkyScene.explore,
+        title: title,
+        onBack: secondary ? () => go(0) : null,
+        actions: actions,
+        bodyHeight: searchField == null
+            ? 0
+            : SocoTokens.touch + SocoTokens.space2,
+        body: searchField,
+      ),
       body: SafeArea(
         top: false,
         child: Column(
           children: [
-            if (!compact && searchField != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: searchField,
-              ),
             if (!secondary)
-              if (compact)
-                MobileSubtabBar(
-                  key: const ValueKey('journey-tabs'),
-                  labels: [for (final i in primary) t(_tabs[i].$1)],
-                  tabKeys: [
-                    for (final i in primary) ValueKey('journey-tab-$i'),
-                  ],
-                  selectedIndex: query.isEmpty ? primary.indexOf(index) : -1,
-                  onSelected: (i) => go(primary[i]),
-                )
-              else
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: s.surface,
-                    border: Border(bottom: BorderSide(color: s.line)),
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          for (final i in primary)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                end: 8,
-                              ),
-                              child: Semantics(
-                                selected: index == i && query.isEmpty,
-                                child: TextButton(
-                                  key: keys[i],
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(64, 36),
-                                    shape: const StadiumBorder(),
-                                    backgroundColor: index == i && query.isEmpty
-                                        ? s.primary
-                                        : s.surface2,
-                                    foregroundColor: index == i && query.isEmpty
-                                        ? Colors.white
-                                        : s.text2,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    textStyle: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  onPressed: () => go(i),
-                                  child: Text(t(_tabs[i].$1)),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+              SingleChildScrollView(
+                key: const ValueKey('journey-tabs'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SocoTokens.space4,
                 ),
+                child: Row(
+                  spacing: SocoTokens.space2,
+                  children: [
+                    for (final i in primary)
+                      KeyedSubtree(
+                        key: keys[i],
+                        child: ChoiceChip(
+                          key: ValueKey('journey-tab-$i'),
+                          label: Text(t(_tabs[i].$1)),
+                          selected: index == i && query.isEmpty,
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onSelected: (_) => go(i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             Expanded(
               child: tripTab
                   ? widget.tripsSection!(
@@ -383,7 +318,7 @@ class _JourneyPageState extends State<JourneyPage> {
               t(name),
               style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 letterSpacing: -.2,
                 height: 1.25,
                 color: s.text,
@@ -397,6 +332,7 @@ class _JourneyPageState extends State<JourneyPage> {
                 foregroundColor: s.accent,
                 minimumSize: const Size(44, 36),
                 textStyle: const TextStyle(
+                  fontFamily: kSovoFontFamily,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -433,7 +369,6 @@ class _JourneyPageState extends State<JourneyPage> {
       await refresh();
     }
   }
-
 
   Widget overview(BuildContext context) {
     final s = context.sovo;
@@ -522,6 +457,7 @@ class _JourneyPageState extends State<JourneyPage> {
                         minimumSize: const Size(0, 40),
                         shape: const StadiumBorder(),
                         textStyle: const TextStyle(
+                          fontFamily: kSovoFontFamily,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
@@ -562,11 +498,7 @@ class _JourneyPageState extends State<JourneyPage> {
               ),
             ),
           ],
-          heading(
-            context,
-            'TripUpcoming',
-            target: upcoming.isEmpty ? null : 2,
-          ),
+          heading(context, 'TripUpcoming', target: upcoming.isEmpty ? null : 2),
           if (upcoming.isNotEmpty)
             card(
               child: Column(
@@ -724,7 +656,7 @@ class _JourneyPageState extends State<JourneyPage> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 22,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: -.4,
                               height: 1.2,
                               color: Colors.white,
@@ -844,6 +776,7 @@ class _JourneyPageState extends State<JourneyPage> {
                   foregroundColor: s.accent,
                   minimumSize: const Size(44, 44),
                   textStyle: const TextStyle(
+                    fontFamily: kSovoFontFamily,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -864,6 +797,7 @@ class _JourneyPageState extends State<JourneyPage> {
     final media = data.media;
     final trips = data.rows('trips');
     final badges = (p['badges'] as List?) ?? [];
+    final badgeLevels = TravelBadgeLevel.parse(p['badgeLevels']);
     final active = query.isEmpty ? index : -1;
     final children = <Widget>[];
     if (active == 1) {
@@ -919,7 +853,18 @@ class _JourneyPageState extends State<JourneyPage> {
         );
       }
     }
-    if (active == 6) {
+    if (active == 6 && badgeLevels.isNotEmpty) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TravelBadgeGallery(
+            earned: badges.whereType<String>().toSet(),
+            levels: badgeLevels,
+            preview: false,
+          ),
+        ),
+      );
+    } else if (active == 6) {
       children.add(
         Padding(
           padding: const EdgeInsets.all(12),
@@ -967,7 +912,7 @@ class _JourneyPageState extends State<JourneyPage> {
                       context,
                     ).formatShortDate(album.date!.toLocal()),
                   ),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const AppIcon(LucideIcons.chevronRight),
             onTap: () => openJourneyAlbum(context, album, widget.onOpenPost),
           ),
       ]);

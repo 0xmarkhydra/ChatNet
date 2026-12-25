@@ -16,7 +16,8 @@ try {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.goto(`http://127.0.0.1:${address.port}/scripts/fixtures/desktop-notifications.html`)
+  // A cold Vite cache compiles the hook graph on first load (30+ s); an aborted run never warms it.
+  await page.goto(`http://127.0.0.1:${address.port}/scripts/fixtures/desktop-notifications.html`, { timeout: 120000 })
   await page.waitForFunction(() => window.qa?.syncs.at(-1)?.unreadCount === 12)
   await page.getByRole('button', { name: 'Disable', exact: true }).click()
   await page.waitForFunction(() => window.qa.syncs.at(-1)?.enabled === false)

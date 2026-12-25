@@ -10,6 +10,10 @@ import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
+import 'core/theme/sovo_colors.dart';
+import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
 
 const storyBackgrounds = <String, List<Color>>{
   'berry': [Color(0xFFB82C78), Color(0xFF702F9D)],
@@ -17,16 +21,20 @@ const storyBackgrounds = <String, List<Color>>{
   'teal': [Color(0xFF087F8C), Color(0xFF22A88A)],
   'sunset': [Color(0xFFF17A41), Color(0xFFD94E86)],
 };
+
+/// Copy key of the problem with a picked file, or null when it can be posted.
 String? validateStoryMedia(String name, int? size) {
   const images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'};
   const videos = {'mp4', 'mov', 'm4v', 'webm'};
   final extension = name.split('.').last.toLowerCase();
   if (!images.contains(extension) && !videos.contains(extension)) {
-    return 'Chỉ hỗ trợ ảnh JPG, PNG, WebP, GIF, HEIC hoặc video MP4, MOV, M4V, WebM.';
+    return 'storyx.badType';
   }
   final maxMB = videos.contains(extension) ? 150 : 20;
   if (size == null || size <= 0 || size > maxMB * 1024 * 1024) {
-    return 'Dung lượng tối đa cho ${videos.contains(extension) ? 'video' : 'ảnh'} là $maxMB MB.';
+    return videos.contains(extension)
+        ? 'storyx.videoTooBig'
+        : 'storyx.photoTooBig';
   }
   return null;
 }
@@ -83,7 +91,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       if (!mounted) return;
       final issue = validateStoryMedia(file.name, size);
       if (issue != null) {
-        setState(() => error = issue);
+        setState(() => error = tr(context, issue));
         return;
       }
       final previous = videoController;
@@ -108,9 +116,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       await previous?.dispose();
     } catch (_) {
       if (mounted) {
-        setState(
-          () => error = 'Không thể đọc tệp. Hãy chọn lại ảnh hoặc video.',
-        );
+        setState(() => error = tr(context, 'storyx.readFailed'));
       }
     } finally {
       if (mounted) setState(() => picking = false);
@@ -143,8 +149,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               File(file.path!),
               fit: BoxFit.contain,
               frameBuilder: DarkImageGuard.frame,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.broken_image_outlined,
+              errorBuilder: (_, _, _) => const AppIcon(
+                LucideIcons.imageOff,
                 color: Colors.white,
                 size: 64,
               ),
@@ -157,16 +163,16 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                     snapshot.data!,
                     fit: BoxFit.contain,
                     frameBuilder: DarkImageGuard.frame,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.broken_image_outlined,
+                    errorBuilder: (_, _, _) => const AppIcon(
+                      LucideIcons.imageOff,
                       color: Colors.white,
                     ),
                   );
                 }
                 if (snapshot.hasError) {
-                  return const Center(
+                  return Center(
                     child: Text(
-                      'Không thể xem trước ảnh này.',
+                      tr(context, 'storyx.noPhotoPreview'),
                       style: TextStyle(color: Colors.white),
                     ),
                   );
@@ -175,9 +181,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               },
             );
     } else if (controller == null) {
-      content = const Center(
+      content = Center(
         child: Text(
-          'Không thể xem trước video trên thiết bị này.',
+          tr(context, 'storyx.noVideoDevice'),
           style: TextStyle(color: Colors.white),
         ),
       );
@@ -189,9 +195,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError || !controller.value.isInitialized) {
-            return const Center(
+            return Center(
               child: Text(
-                'Không thể xem trước video này.',
+                tr(context, 'storyx.noVideoPreview'),
                 style: TextStyle(color: Colors.white),
               ),
             );
@@ -206,17 +212,19 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                 ),
               ),
               IconButton.filledTonal(
-                tooltip: controller.value.isPlaying ? 'Tạm dừng' : 'Phát video',
+                tooltip: controller.value.isPlaying
+                    ? tr(context, 'media.pause')
+                    : tr(context, 'storyx.playVideo'),
                 onPressed: () {
                   controller.value.isPlaying
                       ? controller.pause()
                       : controller.play();
                   setState(() {});
                 },
-                icon: Icon(
+                icon: AppIcon(
                   controller.value.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+                      ? LucideIcons.pause
+                      : LucideIcons.play,
                 ),
               ),
             ],
@@ -272,7 +280,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     if (busy || picking || confirmingDiscard || allowPop) return;
     if (editingText || selectedMedia != null) {
       if (selectedMedia != null &&
-          !await _confirmDiscard('Bỏ ảnh hoặc video đã chọn?')) {
+          !await _confirmDiscard(tr(context, 'storyx.dropMedia'))) {
         return;
       }
       if (!mounted) return;
@@ -290,15 +298,15 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             context: context,
             builder: (context) => AlertDialog(
               title: Text(title),
-              content: const Text('Nội dung chưa đăng sẽ bị mất.'),
+              content: Text(tr(context, 'storyx.dropBody')),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Tiếp tục chỉnh sửa'),
+                  child: Text(tr(context, 'storyx.keepEditing')),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Bỏ bản nháp'),
+                  child: Text(tr(context, 'storyx.dropDraft')),
                 ),
               ],
             ),
@@ -311,7 +319,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
 
   Future<void> _close() async {
     if (busy || picking || confirmingDiscard || allowPop) return;
-    if (hasDraft && !await _confirmDiscard('Bỏ bản nháp?')) return;
+    if (hasDraft && !await _confirmDiscard(tr(context, 'storyx.dropDraftAsk')))
+      return;
     if (!mounted) return;
     setState(() => allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -319,45 +328,29 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     });
   }
 
-  Widget _header(bool editing) => Row(
-    children: [
-      IconButton(
-        key: const ValueKey('story-back-to-choice'),
-        tooltip: tr(
-          context,
-          editing ? 'story.create.backToTypes' : 'story.create.close',
-        ),
-        onPressed: busy || picking ? null : _exit,
-        icon: AppIcon(
-          editing ? LucideIcons.arrowLeft : LucideIcons.x,
-          size: 24,
-        ),
-      ),
-      Expanded(
-        child: Text(
-          tr(
-            context,
-            editingText
-                ? 'story.create.textEditor'
-                : selectedMedia != null
-                ? 'story.create.preview'
-                : 'story.create.title',
-          ),
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: SocoTokens.section,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
+  Widget _header(bool editing) => SkyAppBar(
+    title: tr(
+      context,
+      editingText
+          ? 'story.create.textEditor'
+          : selectedMedia != null
+          ? 'story.create.preview'
+          : 'story.create.title',
+    ),
+    scene: SkyScene.feed,
+    backKey: const ValueKey('story-back-to-choice'),
+    backTooltip: tr(
+      context,
+      editing ? 'story.create.backToTypes' : 'story.create.close',
+    ),
+    onBack: busy || picking ? null : _exit,
+    actions: [
       if (editing)
         IconButton(
           tooltip: tr(context, 'story.create.close'),
           onPressed: busy || picking ? null : _close,
-          icon: const AppIcon(LucideIcons.x, size: 24),
-        )
-      else
-        const SizedBox(width: 48),
+          icon: const AppIcon(LucideIcons.x),
+        ),
     ],
   );
 
@@ -394,20 +387,15 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
         ],
       ),
       const SizedBox(height: 24),
-      Text(
-        tr(context, 'story.create.mediaHeading'),
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 8),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const AppIcon(LucideIcons.folderOpen, size: 24),
-        title: Text(tr(context, 'story.create.deviceLabel')),
-        subtitle: Text(tr(context, 'story.create.deviceHint')),
-        trailing: const AppIcon(LucideIcons.chevronRight),
-        onTap: busy || picking ? null : _chooseMedia,
+      SovoSectionTitle(tr(context, 'story.create.mediaHeading')),
+      SovoCard(
+        child: SovoRow(
+          title: tr(context, 'story.create.deviceLabel'),
+          subtitle: tr(context, 'story.create.deviceHint'),
+          icon: LucideIcons.folderOpen,
+          color: SovoTileColors.blue,
+          onTap: busy || picking ? null : _chooseMedia,
+        ),
       ),
       if (picking) const Center(child: CircularProgressIndicator()),
     ],
@@ -591,11 +579,13 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: true,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _header(editing),
-              Expanded(
+        backgroundColor: context.sovo.bg,
+        body: Column(
+          children: [
+            _header(editing),
+            Expanded(
+              child: SafeArea(
+                top: false,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: SocoTokens.space3,
@@ -603,6 +593,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                   child: editing
                       ? _editor()
                       : ListView(
+                          padding: EdgeInsets.zero,
                           children: [
                             _choices(),
                             if (error.isNotEmpty)
@@ -616,8 +607,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                         ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -637,10 +628,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       key: key,
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 82),
+        constraints: const BoxConstraints(minHeight: 132),
         child: Ink(
           decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(SocoTokens.space3),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -656,8 +647,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w700,
+                    fontSize: SocoTokens.body,
                   ),
                 ),
               ],

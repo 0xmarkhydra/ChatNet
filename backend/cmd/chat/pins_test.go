@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,9 +14,39 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
+
+func TestLoadPinnedMessages(t *testing.T) {
+	at := time.Now()
+	pins := []pinRow{{id: 1, at: at, actorID: 9, actorUsername: "actor"}, {id: 2}, {id: 3}, {id: 4}}
+	items, err := loadPinnedMessages(pins, func(id int64) (message, error) {
+		switch id {
+		case 2:
+			return message{}, pgx.ErrNoRows
+		case 3:
+			return message{Deleted: true}, nil
+		default:
+			return message{ID: id}, nil
+		}
+	})
+	if err != nil || len(items) != 2 || items[0].Message.ID != 1 || items[0].PinnedAt != at || items[0].PinnedByID != 9 || items[0].PinnedByUsername != "actor" || items[1].Message.ID != 4 {
+		t.Fatalf("unexpected pins: %v, %v", items, err)
+	}
+
+	failure := errors.New("storage unavailable")
+	items, err = loadPinnedMessages(pins, func(id int64) (message, error) {
+		if id == 2 {
+			return message{}, failure
+		}
+		return message{ID: id}, nil
+	})
+	if !errors.Is(err, failure) || items != nil {
+		t.Fatalf("expected failure without partial results: %v, %v", items, err)
+	}
+}
 
 func TestMessagePinPermissionMatrix(t *testing.T) {
 	for _, tc := range []struct {

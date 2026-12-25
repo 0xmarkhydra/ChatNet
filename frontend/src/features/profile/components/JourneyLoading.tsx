@@ -1,8 +1,7 @@
-import { ChevronLeft, ChevronRight, Globe2, MapPin } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { Skeleton as BaseSkeleton } from '@/shared/ui/skeleton'
 import { cn } from '@/shared/lib/utils'
-import { formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
-import type { TravelPassport } from '../api/travelPassport'
+import { useUiTranslation } from '@/shared/i18n/locale'
 
 const mix = 'bg-[color-mix(in_srgb,var(--soco-blue)_8%,var(--soco-canvas))]'
 const sheen = "before:pointer-events-none before:absolute before:inset-0 before:bg-[linear-gradient(110deg,transparent_20%,color-mix(in_srgb,var(--soco-canvas)_65%,transparent)_50%,transparent_80%)] before:content-[''] before:[transform:translateX(-100%)] before:animate-journey-shimmer motion-reduce:before:hidden motion-reduce:before:animate-none"
@@ -19,33 +18,6 @@ function Skeleton({ className, ...props }: React.ComponentProps<typeof BaseSkele
 
 const card = 'min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card'
 const split = 'grid min-w-0 gap-4 @min-[760px]:grid-cols-[minmax(0,1.92fr)_minmax(272px,1fr)]'
-
-export function JourneyProgress({ data, loading = false }: { data: TravelPassport | null; loading?: boolean }) {
-  const t = useUiTranslation()
-  const locale = useUiLocale()
-  const total = data?.provincesTotal
-  const visited = data?.provincesVisited
-  const known = total != null && total > 0 && visited != null
-  const value = known ? Math.min(total, Math.max(0, visited)) : 0
-  const number = (n: number | null | undefined) => n == null ? '—' : formatUiNumber(n, locale)
-  return <div className="mt-3 grid gap-3 border-0 border-t border-solid border-border-subtle px-2 pt-4">
-    <div className="grid gap-2.5">
-      <div className="flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-ui-md bg-primary/10 text-primary"><MapPin size={16} aria-hidden="true"/></span>
-        <span className="min-w-0 flex-1 text-ui-caption font-medium text-muted-foreground">{t('profile.visitedProvinces')}</span>
-        {loading ? <Skeleton className="h-4 w-10"/> : <strong className="shrink-0 text-ui-label tabular-nums">{number(visited)} <span className="font-normal text-muted-foreground">/ {number(total)}</span></strong>}
-      </div>
-      {loading ? <Skeleton className="h-2.5 w-full rounded-full"/> : known ? <div role="progressbar" aria-label={t('profile.visitedProvinces')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={value} className="flex h-2.5 gap-[2px] overflow-hidden rounded-full">
-        {Array.from({ length: Math.min(total, 60) }, (_, i) => <span aria-hidden="true" key={i} className={cn('min-w-0 flex-1 rounded-sm', i < Math.floor(value / total * Math.min(total,60)) ? 'bg-primary' : 'bg-primary/12')}/>)}
-      </div> : <div aria-hidden="true" className="h-2.5 rounded-full bg-muted"/>}
-    </div>
-    <div className="flex items-center gap-2">
-      <span className="grid size-8 shrink-0 place-items-center rounded-ui-md bg-success/10 text-success"><Globe2 size={16} aria-hidden="true"/></span>
-      <span className="min-w-0 flex-1 text-ui-caption font-medium text-muted-foreground">{t('profile.visitedCountries')}</span>
-      {loading ? <Skeleton className="h-4 w-6"/> : <strong className="text-ui-label tabular-nums">{number(data?.countriesCount)}</strong>}
-    </div>
-  </div>
-}
 
 export function JourneyLoading({ children, className }: { children: React.ReactNode; className?: string }) {
   const t = useUiTranslation()
@@ -80,7 +52,7 @@ function PanelSkeleton({ journal = false }: { journal?: boolean }) {
 }
 export function JourneyContentSkeleton({ tab = 'overview' }: { tab?: string }) {
   return <JourneyLoading>
-    {tab === 'overview' ? <><div className={split}><JourneyHeroSkeleton/><div className="grid gap-4"><PanelSkeleton/><PanelSkeleton journal/></div></div><div className={split}><div className={cn(card,'grid gap-3 p-4')}><Skeleton className="h-5 w-36"/><JourneyCardsSkeleton kind="memories"/></div><PanelSkeleton journal/></div></> :
+    {tab === 'overview' ? <><Skeleton className="h-6 w-64 rounded-full"/><div className={split}><JourneyHeroSkeleton stats={false}/><div className="grid gap-4"><PanelSkeleton/><PanelSkeleton journal/></div></div><div className={split}><div className={cn(card,'grid gap-3 p-4')}><Skeleton className="h-5 w-36"/><JourneyCardsSkeleton kind="memories"/></div><PanelSkeleton journal/></div></> :
       tab === 'year' ? <JourneyHeroSkeleton/> :
       tab === 'timeline' ? <div className="grid gap-4 @min-[760px]:grid-cols-[28%_1fr]"><PanelSkeleton journal/><div className={cn(card,'grid gap-4 p-5')}><Skeleton className="h-8 w-2/3"/><Skeleton className="aspect-video w-full"/><Skeleton className="h-4 w-full"/><Skeleton className="h-4 w-3/4"/></div></div> :
       tab === 'passport' ? <><JourneyHeroSkeleton stats={false}/><JourneyCardsSkeleton kind="badges" count={4}/></> :
@@ -91,7 +63,7 @@ export function JourneyPageSkeleton({ tab }: { tab?: string }) {
   return <div className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-background">
     <div aria-hidden="true" className="flex items-center justify-between gap-4 border-b border-border-subtle bg-card p-4"><Skeleton className="h-7 w-28"/><Skeleton className="hidden h-10 w-1/3 sm:block"/><Skeleton className="h-10 w-24"/></div>
     <div className="mx-auto grid w-full max-w-[1420px] @container gap-4 p-4 @min-[960px]:grid-cols-[250px_minmax(0,1fr)]">
-      <aside aria-hidden="true" className={cn(card,'hidden h-fit gap-4 p-4 @min-[960px]:grid')}><Skeleton className="h-12 w-full"/>{Array.from({length:8},(_,i)=><Skeleton key={i} className="h-9 w-full"/>)}<JourneyProgress data={null} loading/></aside>
+      <aside aria-hidden="true" className={cn(card,'hidden h-fit gap-4 p-4 @min-[960px]:grid')}><Skeleton className="h-12 w-full"/>{Array.from({length:8},(_,i)=><Skeleton key={i} className="h-9 w-full"/>)}</aside>
       <div aria-hidden="true" className="flex gap-2 overflow-hidden @min-[960px]:hidden">{Array.from({length:5},(_,i)=><Skeleton key={i} className="h-9 w-24 shrink-0 rounded-full"/>)}</div>
       <div className="@container grid min-w-0 gap-4"><Skeleton className="h-8 w-40"/><JourneyContentSkeleton tab={tab}/></div>
     </div>

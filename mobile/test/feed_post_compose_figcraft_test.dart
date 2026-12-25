@@ -47,10 +47,7 @@ void main() {
       final launcherSurface = tester.widget<Container>(
         find.byKey(const ValueKey('feed-composer-launcher-surface')),
       );
-      expect(
-        (launcherSurface.decoration! as BoxDecoration).color,
-        SocoDarkColors.surface,
-      );
+      expect(launcherSurface.color, SocoDarkColors.canvas);
       expect(
         tester
             .widget<ColoredBox>(
@@ -189,7 +186,10 @@ void main() {
       expect(tester.getSize(next).height, greaterThanOrEqualTo(44));
       expect(tester.widget<FilledButton>(next).onPressed, isNull);
       expect(
-        find.ancestor(of: next, matching: find.byType(AppBar)),
+        find.ancestor(
+          of: next,
+          matching: find.byKey(const ValueKey('feed-compose-media-tools')),
+        ),
         findsOneWidget,
       );
       const draft = 'Bài viết thử giao diện';

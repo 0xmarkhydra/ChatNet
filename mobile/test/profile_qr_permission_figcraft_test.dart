@@ -7,9 +7,33 @@ import 'package:soco/localization.dart';
 import 'package:soco/profile_qr.dart';
 
 void main() {
-  for (final (size, locale, message) in [
-    (const Size(390, 844), 'vi', 'Bạn chưa cấp quyền camera.'),
-    (const Size(320, 640), 'en', 'Camera permission was denied.'),
+  for (final (size, locale, message, copy) in [
+    (
+      const Size(390, 844),
+      'vi',
+      'Bạn chưa cấp quyền camera.',
+      (
+        close: 'Tắt camera',
+        open: 'Mở camera quét QR',
+        image: 'Chọn ảnh QR',
+        paste: 'Dán link',
+        invalid: 'Link không phải hồ sơ Sovo hợp lệ.',
+        connect: 'Kết nối @fixtureuser',
+      ),
+    ),
+    (
+      const Size(320, 640),
+      'en',
+      'Camera permission was denied.',
+      (
+        close: 'Turn camera off',
+        open: 'Open camera to scan',
+        image: 'Choose QR image',
+        paste: 'Paste link',
+        invalid: 'This is not a valid Sovo profile link.',
+        connect: 'Connect @fixtureuser',
+      ),
+    ),
   ]) {
     testWidgets(
       'QR offers the manual fallback after camera denial in $locale',
@@ -98,29 +122,29 @@ void main() {
 
         await tap(find.text('Open QR'));
         expect(calls.where((m) => m == 'request'), isEmpty);
-        await tap(find.text('Kết nối'));
+        await tap(find.byKey(const ValueKey('profile-qr-mode-scan')));
         expect(find.textContaining(message), findsOneWidget);
         expect(find.textContaining('permissionDenied'), findsNothing);
         expect(calls.where((m) => m == 'request'), hasLength(1));
         expect(calls, isNot(contains('start')));
 
-        await tap(find.byTooltip('Tắt camera'));
-        await tap(find.text('Mở camera quét QR'));
+        await tap(find.byTooltip(copy.close));
+        await tap(find.text(copy.open));
         expect(find.textContaining(message), findsOneWidget);
         expect(calls.where((m) => m == 'request'), hasLength(2));
         expect(calls, isNot(contains('start')));
 
-        expect(find.text('Chọn ảnh QR'), findsOneWidget);
-        await tap(find.text('Dán link'));
-        expect(find.text('Link không phải hồ sơ Sovo hợp lệ.'), findsOneWidget);
+        expect(find.text(copy.image), findsOneWidget);
+        await tap(find.text(copy.paste));
+        expect(find.text(copy.invalid), findsOneWidget);
         expect(connected, isEmpty);
         clipboard = '${Api.siteUrl}/?connect=fixtureuser';
-        await tap(find.text('Dán link'));
+        await tap(find.text(copy.paste));
         expect(connected, isEmpty);
         expect(calls.where((m) => m == 'request'), hasLength(2));
-        await tap(find.text('Kết nối @fixtureuser'));
+        await tap(find.text(copy.connect));
         expect(connected, ['fixtureuser']);
-        expect(find.text('Kết nối @fixtureuser'), findsNothing);
+        expect(find.text(copy.connect), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

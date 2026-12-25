@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildNotificationItems, countUnreadNotificationItems, filterNotificationItems, groupNotificationItems, type NotificationItem } from './notification-items'
+import { buildNotificationItems, countUnreadNotificationItems, countUnreadNotificationSources, filterNotificationItems, groupNotificationItems, type NotificationItem } from './notification-items'
 
 const items: NotificationItem[] = [
   { key: 'friend:1', kind: 'friend', name: 'An', subtitle: 'đã gửi lời mời kết bạn', date: '', friend: { direction: 'incoming', status: 'pending' } as NonNullable<NotificationItem['friend']> },
@@ -36,5 +36,37 @@ describe('activity notifications', () => {
     expect(days).toHaveLength(2)
     expect(days[0].groups.map(g => g.length)).toEqual([2, 1, 1, 1])
     expect(days[0].groups[0].map(g => g.key)).toEqual(['mention:1', 'mention:2'])
+  })
+})
+
+describe('unread count source projection', () => {
+  it('matches visible unread rows for duplicate IDs, equal dates, and unknown activity', () => {
+    const date = '2026-12-10'
+    const pending = { id: 3, direction: 'incoming', status: 'pending', username: 'a', updatedAt: date } as NonNullable<NotificationItem['friend']>
+    const chat = { id: 3, unreadCount: 2, name: 'old', createdAt: date } as NonNullable<NotificationItem['conversation']>
+    const mention = { id: 3, author: 'a', postId: 4, authorDisplayName: 'old', createdAt: date }
+    const requests = [pending, { ...pending, username: 'new' }, { ...pending, direction: 'outgoing' as const }]
+    const conversations = [chat, { ...chat, name: 'new' }, { ...chat, unreadCount: 0 }]
+    const mentions = [
+      mention, { ...mention, id: 4, kind: 'unknown' as unknown as NonNullable<NotificationItem['mention']>['kind'] },
+      { ...mention, authorDisplayName: 'new', readAt: date },
+    ]
+
+    const visible = buildNotificationItems(requests, conversations, mentions)
+    expect(visible.map(row => row.key)).toEqual(['friend:3', 'chat:3', 'mention:3', 'mention:4'])
+    expect(visible.map(row => row.name)).toEqual(['new', 'new', 'new', 'old'])
+    expect(countUnreadNotificationSources(requests, conversations, mentions)).toBe(3)
+    expect(countUnreadNotificationSources(requests, conversations, mentions)).toBe(countUnreadNotificationItems(visible))
+  })
+
+  it('counts unread statuses without accessing display fields', () => {
+    const mention = {
+      id: 4, postId: 10, author: 'peer', authorDisplayName: 'Peer',
+      get createdAt(): string { throw new Error('badge must not read dates') },
+      get kind(): NonNullable<NotificationItem['mention']>['kind'] { throw new Error('badge must not resolve labels') },
+    }
+
+    expect(countUnreadNotificationSources([], [], [mention])).toBe(1)
+    expect(() => buildNotificationItems([], [], [mention])).toThrow('badge must not resolve labels')
   })
 })
