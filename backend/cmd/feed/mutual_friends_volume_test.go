@@ -25,7 +25,7 @@ func newMutualVolumeFixture(t testing.TB, contacts, perTarget int) *mutualVolume
 
 func newMutualVolumeFixtureForTargets(t testing.TB, contacts, perTarget, targetLimit int) *mutualVolumeFixture {
 	t.Helper()
-	f := &mutualVolumeFixture{reactionVolumeFixture: newReactionVolumeFixture(t, 100, contacts), want: map[int64]int64{}}
+	f := &mutualVolumeFixture{reactionVolumeFixture: newReactionVolumeFixture(t, max(100, targetLimit*2), contacts), want: map[int64]int64{}}
 	ctx := context.Background()
 	var eligible []int64
 	rows, err := f.db.Query(ctx, `SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS id FROM friend_connections WHERE status='accepted' AND (user_low=$1 OR user_high=$1) ORDER BY id`, f.viewer)
@@ -175,7 +175,7 @@ func TestMutualFriendsDenseVolumeIntegration(t *testing.T) {
 // High-overlap pages exercise the plan shape that sparse candidate probes
 // can regress. The independent fixture also includes pending/block exclusions.
 func TestMutualFriendsHighOverlapIntegration(t *testing.T) {
-	for _, tc := range []struct{ perTarget, targets int }{{1000, 50}, {5000, 5}} {
+	for _, tc := range []struct{ perTarget, targets int }{{1000, 50}, {5000, 5}, {120, 150}} {
 		t.Run(fmt.Sprintf("%d_%d", tc.perTarget, tc.targets), func(t *testing.T) {
 			f := newMutualVolumeFixtureForTargets(t, 5000, tc.perTarget, tc.targets)
 			for range 8 {

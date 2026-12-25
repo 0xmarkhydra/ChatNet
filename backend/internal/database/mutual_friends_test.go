@@ -301,3 +301,31 @@ func TestMutualFriendsQueryErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMutualFriendsPageQueryBoundary(t *testing.T) {
+	for _, n := range []int{1, 100, 101, 5000} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			page := make([]int64, n)
+			for i := range page {
+				page[i] = int64(i + 10)
+			}
+			rows := &mutualTestRows{}
+			got, err := MutualFriendsCounts(context.Background(), mutualQueryFunc(func(_ context.Context, query string, args ...any) (pgx.Rows, error) {
+				want := MutualFriendsSQL
+				if n > 100 {
+					want = mutualFriendsLargePageSQL
+				}
+				if query != want {
+					t.Fatal("unexpected query shape")
+				}
+				if len(args) != 2 || len(args[0].([]int64)) != n || args[1].(int64) != 1 {
+					t.Fatal("unexpected args")
+				}
+				return rows, nil
+			}), 1, page)
+			if err != nil || len(got) != 0 || !rows.closed {
+				t.Fatal("invalid empty result", err)
+			}
+		})
+	}
+}
