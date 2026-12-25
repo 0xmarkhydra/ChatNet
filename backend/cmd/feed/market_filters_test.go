@@ -150,6 +150,60 @@ func TestMarketFiltersIntegration(t *testing.T) {
 	for _, invalid := range []string{"?minPrice=200&maxPrice=100", "?minPrice=-1", "?maxPrice=1.5", "?sort=price_asc&before=2", "?sort=price_desc&beforePrice=100", "?beforePrice=100", "?sort=unknown", "?condition=bad", "?city=12.34", "?minPrice=9223372036854775808"} {
 		req(invalid, 400)
 	}
+
+	// Literal query characters are not wildcards, and the original concat order and
+	// accent folding still apply to the boundary between title and description.
+	needle := "Nguyễn fixture [%_]\\ 🙂"
+	literal := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	decoy := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	hidden := insert(users[2], 200, city, district, "new", "electronics", "published", false)
+	draft := insert(users[1], 200, city, district, "new", "electronics", "draft", false)
+	removed := insert(users[1], 200, city, district, "new", "electronics", "published", true)
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title='Nguyễn fixture',description=$2 WHERE id=ANY($1::bigint[])", []int64{literal, hidden, draft, removed}, "[%_]\\ 🙂"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title='Nguyễn fixture',description='Xxy 🙂' WHERE id=$1", decoy); e != nil {
+		t.Fatal(e)
+	}
+	// Ensure the public list excludes the block, draft and moderation removal.
+	check(list("?q="+url.QueryEscape(needle)), literal)
+	check(list("?q="+url.QueryEscape("NGUYEN FIXTURE [%_]\\ 🙂")), literal)
+	check(list("?q=" + url.QueryEscape(needle) + "&city=ho%20chi"))
+	check(list("?q="+url.QueryEscape(needle)+"&city=ho%20chi%20minh&minPrice=200&maxPrice=200"), literal)
+	// Reverse the block direction and verify the same public result.
+	if _, e = db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", users[2], users[1]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", users[1], users[2]); e != nil {
+		t.Fatal(e)
+	}
+	check(list("?q="+url.QueryEscape(needle)), literal)
+	// Owners retain access to drafts/moderated products, with the latter reported as archived.
+	mine := authx.Middleware(secret, http.HandlerFunc(s.marketProductsMine))
+	r := httptest.NewRequest("GET", "/api/marketplace/products/mine?q="+url.QueryEscape(needle), nil).WithContext(ctx)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	mine.ServeHTTP(w, r)
+	var own page
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if e = json.Unmarshal(w.Body.Bytes(), &own); e != nil {
+		t.Fatal(e)
+	}
+	check(own, removed, draft)
+	if own.Products[0].Status != "archived" || own.Products[1].Status != "draft" {
+		t.Fatal(own.Products)
+	}
+	long := strings.Repeat("à", 120)
+	longID := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title=$2 WHERE id=$1", longID, long); e != nil {
+		t.Fatal(e)
+	}
+	check(list("?q="+url.QueryEscape(strings.Repeat("a", 120))), longID)
+	req("?q="+url.QueryEscape(strings.Repeat("a", 121)), 400)
+	req("?q="+url.QueryEscape("x\x00y"), 400)
+
 	// An isolated synthetic catalog exercises representative SQL and records its plan.
 	// No production catalog or customer data is read.
 	if _, e = db.Exec(ctx, `INSERT INTO market_products(seller_id,title,description,price_amount,price_unit,stock,status,city,district,item_condition,category)

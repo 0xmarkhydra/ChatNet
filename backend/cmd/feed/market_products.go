@@ -18,6 +18,9 @@ import (
 )
 
 const maxMarketImages = 10
+
+var marketProductSearchCTEs = searchx.LiteralFoldPatternCTEs("$6")
+
 const marketNotBlockedSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$2))`
 const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amount,p.price_unit,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END,
@@ -234,9 +237,15 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 	}
 	// Only fixed SQL clauses selected above are interpolated. Filter values
 	// are bound; area names follow the existing accent-insensitive search.
-	query := marketProductSelect + ` WHERE ` + cursor + ` AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published' AND p.moderation_removed_at IS NULL))
+	search := "strpos(" + searchx.FoldSQL("concat_ws(' ',p.title,p.description,p.city,p.district)") + "," + searchx.FoldSQL("$6") + ")>0"
+	queryPrefix := ""
+	if q != "" {
+		queryPrefix = "WITH " + marketProductSearchCTEs + " "
+		search = "CASE WHEN (lower(concat_ws(' ',p.title,p.description,p.city,p.district)) COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
+	}
+	query := queryPrefix + marketProductSelect + ` WHERE ` + cursor + ` AND (($3 AND p.seller_id=$2) OR (NOT $3 AND p.status='published' AND p.moderation_removed_at IS NULL))
  AND ` + marketNotBlockedSQL + ` AND ($5='' OR p.category=$5)
- AND ($6='' OR strpos(` + searchx.FoldSQL("concat_ws(' ',p.title,p.description,p.city,p.district)") + `,` + searchx.FoldSQL("$6") + `)>0)
+ AND ($6='' OR ` + search + `)
  AND ($7='' OR ` + searchx.FoldSQL("p.city") + `=` + searchx.FoldSQL("$7") + `)
  AND ($8='' OR ` + searchx.FoldSQL("p.district") + `=` + searchx.FoldSQL("$8") + `)
  AND ($9='' OR p.item_condition=$9)
