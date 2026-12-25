@@ -94,6 +94,8 @@ func TestPrivateNotificationRemovesPreview(t *testing.T) {
 		{map[string]any{"type": "event_updated", "eventId": int64(3), "title": "private event"}, map[string]any{"type": "event_updated", "eventId": int64(3)}},
 		{map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4), "stageDay": "2026-12-30"},
 			map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4)}},
+		{map[string]any{"type": "order_status", "orderId": int64(5), "orderStatus": "shipping", "notificationSource": "order", "notificationId": int64(6)},
+			map[string]any{"type": "order_status", "orderId": int64(5), "notificationSource": "order", "notificationId": int64(6)}},
 	} {
 		if got := privateNotification(Notification{Data: c.data}).Data; !reflect.DeepEqual(got, c.want) {
 			t.Fatalf("private routing data = %v, want %v", got, c.want)
