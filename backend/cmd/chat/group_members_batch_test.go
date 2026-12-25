@@ -156,7 +156,9 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	}
 	raw, q, trips := call(s.createGroup, 0, groupBody(names[1:51]), 201)
 	var created conversation
-	if err := json.Unmarshal(raw, &created); err != nil || created.MemberCount != 51 || q > 6 || trips != 1 {
+	// Creating a group checks the community write limit first, then publishes
+	// every member's event in one pipeline: two Redis round trips in total.
+	if err := json.Unmarshal(raw, &created); err != nil || created.MemberCount != 51 || q > 6 || trips != 2 {
 		t.Fatalf("create count=%d SQL=%d Redis=%d err=%v", created.MemberCount, q, trips, err)
 	}
 	checkEvents(created.ID, "conversation.created")

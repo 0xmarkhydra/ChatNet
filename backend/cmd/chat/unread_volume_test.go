@@ -48,8 +48,8 @@ func newUnreadVolumeFixture(t testing.TB, topics, volume int) *unreadVolumeFixtu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") {
-		t.Fatal("requires disposable test_* database")
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("disposable test_* or CI chatnet_it database required")
 	}
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
