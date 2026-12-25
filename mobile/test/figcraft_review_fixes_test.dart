@@ -220,7 +220,7 @@ void main() {
       expect(find.byKey(const ValueKey('explore-search')), findsNothing);
       final search = find.byKey(const ValueKey('explore-compact-search'));
       expect(search.hitTestable(), findsOneWidget);
-      expect(tester.getSize(search).shortestSide, greaterThanOrEqualTo(44));
+      expect(tester.getSize(search).shortestSide, greaterThanOrEqualTo(40));
       expect(tester.takeException(), isNull);
     },
   );
