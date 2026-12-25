@@ -90,19 +90,22 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A group call can still reach C when A blocks B: exclude B from A's invite.
-	eligible := make([]participant, 0, len(members))
+	candidates := make([]int64, 0, len(members))
 	for _, item := range members {
 		if item.UserID != claims.UserID {
-			blocked, err := s.blockedPair(r.Context(), claims.UserID, item.UserID)
-			if err != nil {
-				httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
-				return
-			}
-			if blocked {
-				continue
-			}
+			candidates = append(candidates, item.UserID)
 		}
-		eligible = append(eligible, item)
+	}
+	blocked, err := s.blockedCallMembers(r.Context(), claims.UserID, candidates)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
+		return
+	}
+	eligible := members[:0]
+	for _, item := range members {
+		if _, excluded := blocked[item.UserID]; !excluded {
+			eligible = append(eligible, item)
+		}
 	}
 	members = eligible
 	if len(members) < 2 {
