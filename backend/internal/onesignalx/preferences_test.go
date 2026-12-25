@@ -89,6 +89,16 @@ func TestPrivateNotificationRemovesPreview(t *testing.T) {
 	if len(n.Data) != 5 || n.Title != "synthetic group" {
 		t.Fatal("original notification mutated")
 	}
+
+	for _, c := range []struct{ data, want map[string]any }{
+		{map[string]any{"type": "event_updated", "eventId": int64(3), "title": "private event"}, map[string]any{"type": "event_updated", "eventId": int64(3)}},
+		{map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4), "stageDay": "2026-12-30"},
+			map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4)}},
+	} {
+		if got := privateNotification(Notification{Data: c.data}).Data; !reflect.DeepEqual(got, c.want) {
+			t.Fatalf("private routing data = %v, want %v", got, c.want)
+		}
+	}
 }
 
 type capturePushTransport func(*http.Request) (*http.Response, error)
@@ -146,7 +156,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 	type payload struct {
 		IDs                []string `json:"include_subscription_ids"`
 		Headings, Contents map[string]string
-		URL                string
+		URL                string `json:"web_url"`
 		Data               map[string]any
 	}
 	got := map[string]payload{}
@@ -210,7 +220,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 	if v, ok := got[subscriptions[1]]; !ok || v.Contents["en"] != tn.Body {
 		t.Fatal("travel preview missing")
 	}
-	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == tn.Body || len(v.Data) != 1 || v.Data["type"] != "travel_stage_changed" {
+	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == tn.Body || len(v.Data) != 2 || v.Data["type"] != "travel_stage_changed" || v.Data["tripId"] != "private-trip" {
 		t.Fatal("hidden travel preview leaked", v)
 	}
 	p, err = LoadPreferences(ctx, db, users[0])

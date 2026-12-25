@@ -114,7 +114,8 @@ func (c *Client) SendToSubscriptions(ctx context.Context, subscriptionIDs []stri
 		payload["is_wp_wns"] = false
 	}
 	if strings.TrimSpace(n.URL) != "" {
-		payload["url"] = n.URL
+		// A plain "url" opens the browser on phones; the app routes from data.
+		payload["web_url"] = n.URL
 	}
 	if len(n.Data) > 0 {
 		payload["data"] = n.Data
