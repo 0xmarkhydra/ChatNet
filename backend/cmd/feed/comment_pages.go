@@ -197,31 +197,38 @@ func finishCommentPage(page *commentPage, limit int, root int64, engagement bool
 	}
 }
 
+// Both user_blocks endpoints and comment authors are non-null.
+const previewVisibleCommentViewerSQL = `c.moderation_removed_at IS NULL AND c.user_id NOT IN (
+ SELECT blocked_id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2)`
+
 // Preview data is bounded independently of the total visible comment count.
 // Return the newest root in each category (friend, self, other), preserving
 // the feed's existing friend-first choice without transferring entire threads.
 func (s *server) attachCommentPreview(r *http.Request, p *post, uid int64) error {
 	var count int
-	if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM comments c WHERE `+visibleCommentSQL, p.ID, uid).Scan(&count); err != nil {
-		return err
-	}
 	p.CommentCount = &count
 	p.Comments = []comment{}
-	if count == 0 {
-		return nil
-	}
 	rows, err := s.db.Query(r.Context(), `WITH visible AS MATERIALIZED (
-  SELECT c.id,c.parent_id,c.user_id,c.created_at FROM comments c WHERE `+visibleCommentSQL+`
+  SELECT c.id,c.parent_id,c.user_id,c.created_at FROM comments c WHERE c.post_id=$1 AND `+previewVisibleCommentViewerSQL+`
+ ), counts AS MATERIALIZED (
+  SELECT COUNT(*) AS total FROM visible
+ ), friends AS MATERIALIZED (
+  SELECT a.user_id AS id FROM (SELECT DISTINCT user_id FROM visible WHERE user_id<>$2) a
+  JOIN friend_connections f ON f.user_low=LEAST(a.user_id,$2) AND f.user_high=GREATEST(a.user_id,$2) AND f.status='accepted'
  ), ranked AS (
-  SELECT v.*, CASE WHEN v.user_id=$2 THEN 1 WHEN EXISTS(SELECT 1 FROM friend_connections f WHERE f.user_low=LEAST(v.user_id,$2) AND f.user_high=GREATEST(v.user_id,$2) AND f.status='accepted') THEN 0 ELSE 2 END AS category
-  FROM visible v WHERE v.parent_id IS NULL OR NOT EXISTS(SELECT 1 FROM visible parent WHERE parent.id=v.parent_id)
+  SELECT v.*, CASE WHEN v.user_id=$2 THEN 1 WHEN v.user_id IN (SELECT id FROM friends) THEN 0 ELSE 2 END AS category
+  FROM visible v WHERE v.parent_id IS NULL OR v.parent_id NOT IN (SELECT id FROM visible)
  ), selected AS (
   SELECT DISTINCT ON (category) id FROM ranked ORDER BY category,created_at DESC,id DESC
+ ), direct_counts AS MATERIALIZED (
+  SELECT v.parent_id,COUNT(*) AS replies FROM visible v JOIN selected x ON x.id=v.parent_id GROUP BY v.parent_id
  ) SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
- EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
- (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id),
- (SELECT COUNT(*) FROM visible v WHERE v.parent_id=c.id)
- FROM selected x JOIN comments c ON c.id=x.id JOIN users u ON u.id=c.user_id ORDER BY c.id`, p.ID, uid)
+ reaction.liked,reaction.likes,
+ COALESCE(dc.replies,0),counts.total
+ FROM selected x CROSS JOIN counts JOIN comments c ON c.id=x.id JOIN users u ON u.id=c.user_id
+ JOIN LATERAL (SELECT COALESCE(BOOL_OR(l.user_id=$2),FALSE) AS liked,COUNT(*) AS likes FROM comment_likes l WHERE l.comment_id=c.id) reaction ON TRUE
+ LEFT JOIN direct_counts dc ON dc.parent_id=c.id ORDER BY c.id`, p.ID, uid)
 	if err != nil {
 		return err
 	}
@@ -229,7 +236,7 @@ func (s *server) attachCommentPreview(r *http.Request, p *post, uid int64) error
 	for rows.Next() {
 		var c comment
 		var replies int
-		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &replies); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &replies, &count); err != nil {
 			return err
 		}
 		for i := range c.Attachments {

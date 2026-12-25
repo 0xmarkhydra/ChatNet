@@ -140,49 +140,37 @@ func (s *server) attachPageComments(ctx context.Context, page feedPageIndex, vie
 		}
 		return nil
 	}
-	counts, err := s.db.Query(ctx, `SELECT c.post_id,COUNT(*) FROM comments c WHERE c.post_id=ANY($1::bigint[]) AND `+visibleCommentViewerSQL+` GROUP BY c.post_id`, page.ids, viewer)
-	if err != nil {
-		return err
-	}
-	visibleIDs := make([]int64, 0, len(page.ids))
-	for counts.Next() {
-		var id int64
-		var count int
-		if err := counts.Scan(&id, &count); err != nil {
-			counts.Close()
-			return err
-		}
-		*page.byID[id].CommentCount = count
-		visibleIDs = append(visibleIDs, id)
-	}
-	counts.Close()
-	if err := counts.Err(); err != nil {
-		return err
-	}
-	if len(visibleIDs) == 0 {
-		return nil
-	}
 	rows, err := s.db.Query(ctx, `WITH visible AS MATERIALIZED (
- SELECT c.post_id,c.id,c.parent_id,c.user_id,c.created_at FROM comments c WHERE c.post_id=ANY($1::bigint[]) AND `+visibleCommentViewerSQL+`
+ SELECT c.post_id,c.id,c.parent_id,c.user_id,c.created_at FROM comments c WHERE c.post_id=ANY($1::bigint[]) AND `+previewVisibleCommentViewerSQL+`
+ ), counts AS MATERIALIZED (
+ SELECT post_id,COUNT(*) AS total FROM visible GROUP BY post_id
+ ), friends AS MATERIALIZED (
+ SELECT a.user_id AS id FROM (SELECT DISTINCT user_id FROM visible WHERE user_id<>$2) a
+ JOIN friend_connections f ON f.user_low=LEAST(a.user_id,$2) AND f.user_high=GREATEST(a.user_id,$2) AND f.status='accepted'
  ), ranked AS (
- SELECT v.*,CASE WHEN v.user_id=$2 THEN 1 WHEN EXISTS(SELECT 1 FROM friend_connections f WHERE f.user_low=LEAST(v.user_id,$2) AND f.user_high=GREATEST(v.user_id,$2) AND f.status='accepted') THEN 0 ELSE 2 END AS category
- FROM visible v WHERE v.parent_id IS NULL OR NOT EXISTS(SELECT 1 FROM visible parent WHERE parent.post_id=v.post_id AND parent.id=v.parent_id)
+ SELECT v.*,CASE WHEN v.user_id=$2 THEN 1 WHEN v.user_id IN (SELECT id FROM friends) THEN 0 ELSE 2 END AS category
+ FROM visible v WHERE v.parent_id IS NULL OR v.parent_id NOT IN (SELECT id FROM visible)
  ), selected AS (
  SELECT DISTINCT ON (post_id,category) post_id,id FROM ranked ORDER BY post_id,category,created_at DESC,id DESC
+ ), direct_counts AS MATERIALIZED (
+ SELECT v.post_id,v.parent_id,COUNT(*) AS replies FROM visible v JOIN selected x ON x.id=v.parent_id
+ GROUP BY v.post_id,v.parent_id
  ) SELECT c.post_id,c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
- EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
- (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id),
- (SELECT COUNT(*) FROM visible v WHERE v.post_id=c.post_id AND v.parent_id=c.id)
- FROM selected x JOIN comments c ON c.id=x.id JOIN users u ON u.id=c.user_id ORDER BY c.post_id,c.id`, visibleIDs, viewer)
+ reaction.liked,reaction.likes,
+ COALESCE(dc.replies,0),COUNT(*) OVER(PARTITION BY c.post_id),counts.total
+ FROM selected x JOIN counts ON counts.post_id=x.post_id JOIN comments c ON c.id=x.id JOIN users u ON u.id=c.user_id
+ JOIN LATERAL (SELECT COALESCE(BOOL_OR(l.user_id=$2),FALSE) AS liked,COUNT(*) AS likes FROM comment_likes l WHERE l.comment_id=c.id) reaction ON TRUE
+ LEFT JOIN direct_counts dc ON dc.post_id=c.post_id AND dc.parent_id=c.id ORDER BY c.post_id,c.id`, page.ids, viewer)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var id int64
+	var previewCount, total int
 	for rows.Next() {
-		var id int64
 		var c comment
 		var replies int
-		if err := rows.Scan(&id, &c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &replies); err != nil {
+		if err := rows.Scan(&id, &c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &replies, &previewCount, &total); err != nil {
 			return err
 		}
 		for i := range c.Attachments {
@@ -190,6 +178,10 @@ func (s *server) attachPageComments(ctx context.Context, page feedPageIndex, vie
 		}
 		c.ReplyCount, c.ThreadReplyCount = &replies, &replies
 		p := page.byID[id]
+		*p.CommentCount = total
+		if len(p.Comments) == 0 {
+			p.Comments = make([]comment, 0, min(previewCount, 3))
+		}
 		p.Comments = append(p.Comments, c)
 	}
 	return rows.Err()
