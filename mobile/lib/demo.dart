@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'api.dart';
 import 'features/chat/data/chat_records_demo.dart';
+import 'features/chat/models/message_reaction.dart';
 import 'features/profile/data/travel_badge_demo.dart';
 
 class DemoApi extends Api {
@@ -1264,16 +1265,12 @@ class DemoApi extends Api {
           'editedAt': DateTime.now().toIso8601String(),
         });
       } else {
-        final reactions = objects(m['reactions']);
-        final old = reactions
-            .where((r) => r['emoji'] == data['emoji'])
-            .firstOrNull;
-        if (old != null) {
-          reactions.remove(old);
-        } else {
-          reactions.add({'emoji': data['emoji'], 'count': 1, 'mine': true});
-        }
-        m['reactions'] = reactions;
+        // Like the server: one reaction per viewer, the same emoji again
+        // takes it off, and other people's reactions stay.
+        m['reactions'] = optimisticMessageReactions(
+          objects(m['reactions']),
+          data['emoji'].toString(),
+        );
       }
       return m;
     }

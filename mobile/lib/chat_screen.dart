@@ -871,6 +871,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     if (type == 'reconnect') unawaited(_drainOutbox());
+    if (type == 'message.updated' && _patchReactionUpdate(event)) return;
     if (![
       'reconnect',
       'message',
@@ -3224,63 +3225,96 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   List<Json> _visibleReactions(Json message) =>
       _pendingReactions[_reactionKey(message)] ?? objects(message['reactions']);
 
+  /// The reaction the viewer wants on each message while requests run,
+  /// keyed like [_pendingReactions]; null means "no reaction".
+  final _reactionTargets = <String, String?>{};
+  final _reactionsInFlight = <String>{};
+
+  /// The server keeps one reaction per viewer and toggles the same emoji
+  /// off. Every tap updates the screen at once; the requests then follow
+  /// the latest wish, so quick changes ("❤️ then 😂", or a tap to undo)
+  /// are never lost, and a burst of taps costs at most one extra request.
   Future<void> _react(Json message, String emoji) async {
     final api = widget.api;
     final epoch = api.generation;
     final key = _reactionKey(message);
-    if (_pendingReactions.containsKey(key)) return;
-    final optimistic = optimisticMessageReactions(
-      objects(message['reactions']),
-      emoji,
-    );
-    final burstKey = '${message['id']}:$emoji';
-    final adding = !_visibleReactions(
-      message,
-    ).any((r) => r['mine'] == true && r['emoji'] == emoji);
+    final id = message['id'];
+    final visible = _visibleReactions(message);
+    final wanted = mineReactionEmoji(visible) == emoji ? null : emoji;
+    final burstKey = '$id:$emoji';
     setState(() {
-      _pendingReactions[key] = optimistic;
+      _pendingReactions[key] = optimisticMessageReactions(visible, emoji);
+      _reactionTargets[key] = wanted;
       _reactionBursts.removeWhere(
         (_, start) => DateTime.now().difference(start) > ReactionBurst.duration,
       );
-      if (adding) _reactionBursts[burstKey] = DateTime.now();
+      if (wanted != null) {
+        _reactionBursts[burstKey] = DateTime.now();
+      } else {
+        _reactionBursts.remove(burstKey);
+      }
     });
-    if (adding) unawaited(HapticFeedback.lightImpact());
+    if (wanted != null) unawaited(HapticFeedback.lightImpact());
+    // A request for this message is already running; it reads the new wish
+    // when it returns.
+    if (!_reactionsInFlight.add(key)) return;
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
+    Json server =
+        [
+          ...messages,
+          ...pinnedMessages.map((pin) => object(pin['message'])),
+        ].where((row) => row['id'] == id).firstOrNull ??
+        message;
     try {
-      final updated = object(
-        await api.request('POST', '/api/messages/${message['id']}/reactions', {
-          'emoji': emoji,
-        }),
-      );
-      if (current()) _replaceMessage(updated);
-    } catch (value) {
-      if (current()) {
+      // Each round moves the server one step towards the wish; two rounds
+      // cover any change, the rest guards against a misbehaving server.
+      for (var round = 0; round < 4 && current(); round++) {
+        final want = _reactionTargets[key];
+        final have = mineReactionEmoji(objects(server['reactions']));
+        if (want == have) break;
+        server = object(
+          await api.request('POST', '/api/messages/$id/reactions', {
+            // Sending the current emoji again takes it off.
+            'emoji': want ?? have,
+          }),
+        );
+        if (current()) _replaceMessage(server);
+      }
+    } catch (_) {
+      if (mounted && current()) {
         _reactionBursts.remove(burstKey);
-        _show(value.toString());
+        _show(tr(context, 'feedx.reactionFailed'));
       }
     } finally {
-      if (identical(_pendingReactions[key], optimistic)) {
-        if (mounted) {
-          setState(() => _pendingReactions.remove(key));
-        } else {
-          _pendingReactions.remove(key);
-        }
+      // Nothing awaits between the last check above and here, so no tap can
+      // slip in after the loop decided it was done.
+      _reactionsInFlight.remove(key);
+      _reactionTargets.remove(key);
+      if (mounted) {
+        setState(() => _pendingReactions.remove(key));
+      } else {
+        _pendingReactions.remove(key);
       }
     }
   }
 
   void _replaceMessage(Json updated) {
     if (!mounted) return;
+    // A reaction-only change keeps the rest of the message as it is, so
+    // freshly re-signed media links do not reload images on every tap.
+    Json merged(Json item) => isReactionOnlyUpdate(item, updated)
+        ? {...item, 'reactions': updated['reactions']}
+        : updated;
     setState(() {
       messages = [
         for (final item in messages)
-          if (item['id'] == updated['id']) updated else item,
+          if (item['id'] == updated['id']) merged(item) else item,
       ];
       pinnedMessages = [
         for (final pin in pinnedMessages)
           if (object(pin['message'])['id'] == updated['id'])
-            {...pin, 'message': updated}
+            {...pin, 'message': merged(object(pin['message']))}
           else
             pin,
       ];
@@ -3288,10 +3322,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (search != null) {
         serverSearchResults = [
           for (final item in search)
-            if (item['id'] == updated['id']) updated else item,
+            if (item['id'] == updated['id']) merged(item) else item,
         ];
       }
     });
+  }
+
+  /// Someone reacted to a message in the open timeline: patch that one
+  /// message instead of reloading the inbox and the whole history.
+  bool _patchReactionUpdate(Json event) {
+    final message = object(event['message']);
+    final room = active?['id'];
+    if (message.isEmpty || room == null) return false;
+    if ((event['conversationId'] ?? message['conversationId']) != room) {
+      return false;
+    }
+    final channel = (message['channelId'] as num?)?.toInt() ?? 0;
+    if (channel != selectedChannelId) return false;
+    final existing = messages
+        .where((row) => row['id'] == message['id'])
+        .firstOrNull;
+    if (existing == null || !isReactionOnlyUpdate(existing, message)) {
+      return false;
+    }
+    _replaceMessage(message);
+    return true;
   }
 
   Future<void> _forwardMessage(
@@ -3614,7 +3669,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (latest['senderId'] == api.user['id']) await _edit(latest);
     } else if (action == 'recall') {
       if (latest['senderId'] == api.user['id']) await _recall(latest);
-    } else {
+    } else if (!RegExp(r'^[a-z_-]+$').hasMatch(action)) {
+      // Only emoji reach here; an unknown action word is never sent as one.
       unawaited(_react(latest, action));
     }
   }
@@ -7946,6 +8002,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             MergeSemantics(
                               child: Semantics(
                                 button: !conversationBlocked,
+                                selected: reaction['mine'] == true,
                                 child: InkWell(
                                   customBorder: const StadiumBorder(),
                                   onTap: conversationBlocked
@@ -7968,17 +8025,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       widthFactor: 1,
                                       heightFactor: 1,
                                       child: Container(
+                                        key: ValueKey(
+                                          'chat-reaction-${message['id']}-${reaction['emoji']}',
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 10,
                                           vertical: 3,
                                         ),
+                                        // The viewer's own reaction stands
+                                        // out from everyone else's.
                                         decoration: BoxDecoration(
-                                          color: context.sovo.surface,
+                                          color: reaction['mine'] == true
+                                              ? context.sovo.primarySoft
+                                              : context.sovo.surface,
                                           borderRadius: BorderRadius.circular(
                                             SocoTokens.radiusLg,
                                           ),
                                           border: Border.all(
-                                            color: context.sovo.line,
+                                            color: reaction['mine'] == true
+                                                ? context.sovo.primary
+                                                : context.sovo.line,
                                           ),
                                         ),
                                         child: ReactionBurst(
@@ -7991,7 +8057,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 '${reaction['emoji']} ${reaction['count'] ?? 1}',
                                             style: TextStyle(
                                               fontSize: SocoTokens.label,
-                                              color: context.sovo.text,
+                                              color: reaction['mine'] == true
+                                                  ? context.sovo.onPrimarySoft
+                                                  : context.sovo.text,
+                                              fontWeight:
+                                                  reaction['mine'] == true
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w400,
                                             ),
                                           ),
                                         ),
