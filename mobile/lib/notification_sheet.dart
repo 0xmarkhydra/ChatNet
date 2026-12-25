@@ -10,6 +10,7 @@ import 'core/widgets/sky_app_bar.dart';
 import 'features/feed/presentation/events_screen.dart';
 import 'features/market/market.dart';
 import 'features/profile/profile.dart';
+import 'features/settings/presentation/security_sessions_screen.dart';
 import 'features/travel/travel.dart';
 import 'feed_visitor_profile.dart';
 import 'localization.dart';
@@ -87,6 +88,9 @@ Future<VoidCallback?> notificationTarget(
   }
   if (kind == 'friend.request') {
     return () => _leaveTo(navigator, onOpenInvitations);
+  }
+  if (kind == 'security.login') {
+    return page((_) => SecuritySessionsScreen(api: api));
   }
   if (kind.startsWith('event_')) {
     return page((_) => SocialEventsScreen(api: api));
