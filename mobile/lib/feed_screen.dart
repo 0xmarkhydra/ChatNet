@@ -52,6 +52,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.query,
     this.createRequest = 0,
+    this.scrollTopRequest = 0,
     this.openPostRequest = 0,
     this.openPostId,
     this.showCommunities = false,
@@ -64,6 +65,9 @@ class FeedScreen extends ConsumerStatefulWidget {
   final Api api;
   final String query;
   final int createRequest;
+
+  /// Bumped by the shell's back-to-top arrow to bring the timeline home.
+  final int scrollTopRequest;
   final int openPostRequest;
   final int? openPostId;
   final bool showCommunities;
@@ -82,6 +86,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final postController = TextEditingController();
   final _postTranslationCache = <(String, String), Future<String>>{};
   final postFocusNode = FocusNode();
+  final _timeline = ScrollController();
   List<Json> posts = [];
   List<Json> stories = [];
   List<Json> attachments = [];
@@ -145,6 +150,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
       _schedulePostSearch();
+    }
+    if (widget.scrollTopRequest != oldWidget.scrollTopRequest &&
+        _timeline.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _timeline.jumpTo(_timeline.position.minScrollExtent);
+      } else {
+        _timeline.animateTo(
+          _timeline.position.minScrollExtent,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        );
+      }
     }
     if (widget.createRequest != oldWidget.createRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2831,6 +2848,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     _searchRevision++;
     postController.dispose();
     postFocusNode.dispose();
+    _timeline.dispose();
     super.dispose();
   }
 
@@ -2889,6 +2907,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         child: NotificationListener<ScrollNotification>(
           onNotification: _onFeedScroll,
           child: CustomScrollView(
+            controller: _timeline,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (widget.showCommunities) ...[
