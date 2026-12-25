@@ -1002,13 +1002,13 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
     final items = <(String, String)>[
       if (counts?.provinces != null)
         (
-          'travel.provinces',
+          'profile.passportProvinces',
           counts!.total == null
               ? '${counts.provinces}'
               : '${counts.provinces}/${counts.total}',
         ),
       if (counts?.countries != null)
-        ('travel.countries', '${counts!.countries}'),
+        ('profile.passportCountries', '${counts!.countries}'),
       if (counts?.badges != null)
         ('travel.badges', '${counts!.badges}')
       else if (counts?.trips != null)
@@ -1056,7 +1056,7 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                       ),
                       Text(
                         theme.assetPath == null
-                            ? 'VN EDITION · $year'
+                            ? '${tr(context, 'travel.vietnam')} · $year'
                             : '${theme.name.toUpperCase()} EDITION · $year',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1152,68 +1152,43 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
                   color: SovoHues.whiteA1A,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
+                  spacing: 8,
                   children: [
-                    Row(
-                      spacing: 8,
-                      children: [
-                        for (final (label, value) in items)
-                          Expanded(
-                            // The last label is the short one.
-                            flex: label == 'travel.badges' ? 3 : 4,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  label == 'travel.provinces' &&
-                                          counts?.provinces != null &&
-                                          (counts?.total ?? 0) > 0
-                                      ? '$value · ${(counts!.provinces! / counts.total! * 100).round()}%'
-                                      : value,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: SkyColors.ink,
-                                    fontSize: 16,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  tr(context, label),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: SkyColors.inkSoft,
-                                    fontSize: SocoTokens.caption,
-                                    height: 1.25,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
+                    for (final (label, value) in items)
+                      Expanded(
+                        // The last label is the short one.
+                        flex: label == 'travel.badges' ? 3 : 4,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: label == 'travel.badges'
+                                    ? accent
+                                    : SkyColors.ink,
+                                fontSize: 16,
+                                height: 1.2,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                    if (counts?.provinces != null &&
-                        (counts?.total ?? 0) > 0) ...[
-                      const SizedBox(height: 6),
-                      LinearProgressIndicator(
-                        key: const ValueKey('passport-card-province-progress'),
-                        value: (counts!.provinces! / counts.total!).clamp(
-                          0.0,
-                          1.0,
+                            Text(
+                              tr(context, label),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: SkyColors.inkSoft,
+                                fontSize: SocoTokens.caption,
+                                height: 1.25,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
-                        minHeight: 4,
-                        borderRadius: BorderRadius.circular(
-                          SocoTokens.radiusFull,
-                        ),
-                        backgroundColor: SovoHues.whiteA1A,
-                        color: accent,
                       ),
-                    ],
                   ],
                 ),
               ),
