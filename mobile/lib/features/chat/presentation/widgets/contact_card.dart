@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../api.dart';
-import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -188,7 +187,7 @@ class _ContactCardState extends State<ContactCard> {
                             decoration: BoxDecoration(
                               color: isFriend
                                   ? (dark
-                                        ? SocoDarkColors.emeraldText.withValues(
+                                        ? context.sovo.success.withValues(
                                             alpha: 0.14,
                                           )
                                         : colors.tertiary.withValues(
@@ -213,7 +212,7 @@ class _ContactCardState extends State<ContactCard> {
                                       height: 6,
                                       decoration: BoxDecoration(
                                         color: dark
-                                            ? SocoDarkColors.emeraldText
+                                            ? context.sovo.success
                                             : colors.tertiary,
                                         shape: BoxShape.circle,
                                       ),
@@ -228,7 +227,7 @@ class _ContactCardState extends State<ContactCard> {
                                       letterSpacing: 0.3,
                                       color: isFriend
                                           ? (dark
-                                                ? SocoDarkColors.emeraldText
+                                                ? context.sovo.success
                                                 : colors.tertiary)
                                           : Colors.white,
                                       fontWeight: FontWeight.w700,
