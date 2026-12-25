@@ -109,6 +109,19 @@ func (s *server) rejectIfConversationLocked(w http.ResponseWriter, r *http.Reque
 	return false
 }
 
+// requireUnlockedConversation answers 423 before h runs when this session has
+// not entered the PIN for the conversation named by the {id} path value.
+func (s *server) requireUnlockedConversation(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := authx.ClaimsFromContext(r.Context())
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if ok && err == nil && id > 0 && s.rejectIfConversationLocked(w, r, id, claims) {
+			return
+		}
+		h(w, r)
+	}
+}
+
 func (s *server) registerChatLock(mux *http.ServeMux) {
 	wrap := func(h http.HandlerFunc) http.Handler {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
