@@ -438,6 +438,7 @@ class DemoApi extends Api {
     // Membership/group prefetch is instantaneous in demo mode so that
     // unawaited refreshes cannot leave fake timers after a widget is removed.
     if (!path.startsWith('/api/conversations?type=group&') &&
+        !path.startsWith('/api/conversations?type=direct&') &&
         path != '/api/conversations?limit=100' &&
         !path.endsWith('/read') &&
         !path.endsWith('/channel-read')) {

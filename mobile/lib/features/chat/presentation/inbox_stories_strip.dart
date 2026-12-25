@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_scene.dart';
@@ -9,12 +10,19 @@ import '../../../state/app_providers.dart';
 import '../../../widgets.dart';
 import '../../../core/theme/sovo_hues.dart';
 
-/// Inbox stories as stops on a flight path: "Đăng tin" plus one stop per
-/// author. Sits on the chat scene, so its colours do not follow dark mode.
+/// Inbox stories as stops on a flight path: "Đăng tin", one stop per author,
+/// then the people the user writes to most. Sits on the chat scene, so its colours do not follow dark mode.
 class InboxStoriesStrip extends ConsumerStatefulWidget {
-  const InboxStoriesStrip({super.key, required this.onOpen});
+  const InboxStoriesStrip({
+    super.key,
+    required this.onOpen,
+    required this.onOpenChat,
+  });
 
   final VoidCallback onOpen;
+
+  /// Opens the direct chat of a person who has no story.
+  final ValueChanged<Json> onOpenChat;
 
   static const height = 92.0;
 
@@ -55,7 +63,24 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
         () => story.authorDisplayName ?? story.author,
       );
     }
-    final entries = authors.entries.toList();
+    int rank(String author) =>
+        statuses[author] == AvatarStoryStatus.unseen ? 0 : 1;
+    final stops = [
+      // Stories always come first, and the unseen ones lead.
+      for (final wanted in const [0, 1])
+        for (final MapEntry(:key, :value) in authors.entries)
+          if (rank(key) == wanted) (username: key, name: value, room: null),
+      for (final room
+          in ref.watch(frequentContactsProvider).value ?? const <Json>[])
+        if (_account(room) case final username
+            when username.isNotEmpty && !authors.containsKey(username))
+          (
+            username: username,
+            name: room['name']?.toString() ?? username,
+            room: room,
+          ),
+    ];
+    final fetchPhotos = !ref.watch(apiProvider).isDemo;
     return SizedBox(
       key: const ValueKey('inbox-stories-strip'),
       height: InboxStoriesStrip.height,
@@ -72,25 +97,33 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: _lead),
             itemExtent: _step,
-            itemCount: entries.length + 1,
+            itemCount: stops.length + 1,
             itemBuilder: (context, index) {
-              final entry = index == 0 ? null : entries[index - 1];
+              final entry = index == 0 ? null : stops[index - 1];
+              final room = entry?.room;
               final stop = _stop(
                 key: entry == null
                     ? const ValueKey('inbox-story-add')
-                    : ValueKey('inbox-story-${entry.key}'),
-                label: entry?.value ?? tr(context, 'feed.createStory'),
+                    : ValueKey(
+                        room == null
+                            ? 'inbox-story-${entry.username}'
+                            : 'inbox-contact-${entry.username}',
+                      ),
+                onTap: room == null
+                    ? widget.onOpen
+                    : () => widget.onOpenChat(room),
+                label: entry?.name ?? tr(context, 'feed.createStory'),
                 child: entry == null
                     ? const _AddStop(size: _ring)
                     : UserAvatar(
-                        name: entry.value,
-                        username: entry.key,
+                        name: entry.name,
+                        username: entry.username,
                         size: _ring - 6,
                         circular: true,
                         showShadow: false,
                         storyStatus:
-                            statuses[entry.key] ?? AvatarStoryStatus.none,
-                        fetchProfileImage: false,
+                            statuses[entry.username] ?? AvatarStoryStatus.none,
+                        fetchProfileImage: fetchPhotos,
                       ),
               );
               return AnimatedBuilder(
@@ -115,15 +148,19 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
     );
   }
 
+  static String _account(Json room) =>
+      (room['otherUsername'] ?? room['name'] ?? '').toString();
+
   Widget _stop({
     required Key key,
+    required VoidCallback onTap,
     required String label,
     required Widget child,
   }) => Align(
     alignment: Alignment.topCenter,
     child: InkWell(
       key: key,
-      onTap: widget.onOpen,
+      onTap: onTap,
       borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
       child: SizedBox(
         width: 74,

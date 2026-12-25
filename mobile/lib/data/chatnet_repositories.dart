@@ -20,6 +20,17 @@ class ChatRepository {
     return List.unmodifiable(items.map(Conversation.fromJson));
   }
 
+  /// Direct chats with the people the user writes to most, best match first.
+  Future<List<Json>> frequentContacts({int limit = 12}) async => [
+    for (final room in objects(
+      await api.request(
+        'GET',
+        '/api/conversations?type=direct&sort=frequent&limit=$limit',
+      ),
+    ))
+      if (room['blockedByMe'] != true && room['blockedByOther'] != true) room,
+  ];
+
   Future<List<ChatMessage>> messages(
     int conversationId, {
     int channelId = 0,
