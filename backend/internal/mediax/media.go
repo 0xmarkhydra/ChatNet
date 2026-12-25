@@ -207,7 +207,8 @@ func classify(scope, fileName, contentType string) (string, int64, error) {
 	}
 
 	ext := strings.ToLower(path.Ext(strings.TrimSpace(fileName)))
-	mime := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	baseType, _, _ := strings.Cut(contentType, ";")
+	mime := strings.ToLower(strings.TrimSpace(baseType))
 	// Browser-provided MIME and extensions must agree. Generic prefixes such
 	// as image/* accepted image/svg+xml disguised as a JPEG, and arbitrary
 	// document MIME types could serve executable content through S3 links.

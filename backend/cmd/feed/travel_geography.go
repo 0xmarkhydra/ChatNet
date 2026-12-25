@@ -206,6 +206,9 @@ func (r travelRingIndex) bucket(y float64) int {
 }
 
 func travelEdge(a, b travelPoint, x, y float64) (boundary, crosses bool) {
+	if (y < a[1] && y < b[1]) || (y > a[1] && y > b[1]) {
+		return false, false
+	}
 	cross := (x-a[0])*(b[1]-a[1]) - (y-a[1])*(b[0]-a[0])
 	if math.Abs(cross) < 1e-12 && x >= math.Min(a[0], b[0]) && x <= math.Max(a[0], b[0]) && y >= math.Min(a[1], b[1]) && y <= math.Max(a[1], b[1]) {
 		return true, false
