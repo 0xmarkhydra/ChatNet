@@ -110,6 +110,22 @@ func TestTravelEdgeLatitudeRejectMatchesOriginal(t *testing.T) {
 	}
 }
 
+func FuzzTravelEdgeParity(f *testing.F) {
+	for _, v := range [][6]float64{{0, 0, 1, 1, 0.5, 0.5}, {1, 0, 0, 0, 0, 0}, {179, 89, -179, -89, 0, 0}, {0, 0, 1e-13, 1e-13, 1e-13, 0}, {1, 1, 1, 1, 1, 1}, {0, 0, 1, 1, -1, -1}, {0, 0, 1, 1, 1, 2}} {
+		f.Add(v[0], v[1], v[2], v[3], v[4], v[5])
+	}
+	f.Fuzz(func(t *testing.T, ax, ay, bx, by, x, y float64) {
+		a, b := travelPoint{ax, ay}, travelPoint{bx, by}
+		cross := (x-ax)*(by-ay) - (y-ay)*(bx-ax)
+		wantBoundary := math.Abs(cross) < 1e-12 && x >= math.Min(ax, bx) && x <= math.Max(ax, bx) && y >= math.Min(ay, by) && y <= math.Max(ay, by)
+		wantCrosses := !wantBoundary && (ay > y) != (by > y) && x < (bx-ax)*(y-ay)/(by-ay)+ax
+		boundary, crosses := travelEdge(a, b, x, y)
+		if boundary != wantBoundary || crosses != wantCrosses {
+			t.Fatalf("edge %v-%v at (%v,%v): got %t/%t want %t/%t", a, b, x, y, boundary, crosses, wantBoundary, wantCrosses)
+		}
+	})
+}
+
 func BenchmarkTravelBundledGeography(b *testing.B) {
 	g, err := loadTravelGeography("")
 	if err != nil {
