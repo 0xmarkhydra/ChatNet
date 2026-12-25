@@ -1,11 +1,11 @@
 ---
 document_id: QA-ACC-001
 title: Các ca nghiệm thu theo yêu cầu
-version: 1.0.1
+version: 1.0.2
 status: Draft
 owner: Quality Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+last_updated: 2026-12-25
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -17,7 +17,7 @@ Tất cả ca dưới đây là **NOT RUN** trong đợt tài liệu. Đây là 
 |---|---|---|---|
 | TC-AUTH-001 | Nhận OTP test, thử sai/hết hạn, xác minh hợp lệ, login/refresh/logout, liệt kê và revoke phiên từ thiết bị thứ hai. Thử lại không có bearer hoặc bearer sai. | OTP sai không tạo phiên. Phiên hợp lệ được cấp. Danh sách chỉ thấy phiên của mình. API có kiểm phiên từ chối phiên thu hồi. Phân loại riêng route chỉ kiểm JWT. | Go + staging email; auth/session tests |
 | TC-CHAT-001 | Dùng A/B/C. A và B tạo direct đồng thời, A tạo nhóm và kênh, thử thêm/xóa thành viên theo vai trò. Gửi/sửa/thu hồi, reaction, ghim và read/unread. C chưa có quyền thử đọc. Ngắt mạng và nối lại. | Chỉ một direct cho cặp. Vai trò sai hoặc C ngoài nhóm bị từ chối. Tổng chưa đọc hội tụ sau refresh, luồng SSE không lộ dữ liệu ngoài quyền. | Go PG/Redis + hai browser; check:chat, check:outbox |
-| TC-PRIV-001 | A chặn B khi có direct, cùng nhóm với C và có bài Story/Feed. Kiểm tìm kiếm theo thiết lập, bạn bè, report, Chat/Feed/Call, SSE, rồi bỏ chặn. | Hai phía bị hạn chế theo policy. C giữ quyền hợp lệ. Bỏ chặn không xóa lịch sử. Báo riêng cửa sổ token Call đã cấp. | Hai hoặc ba phiên test, PG/Redis, LiveKit nếu đo media |
+| TC-PRIV-001 | A chặn B khi có direct, cùng nhóm với C và có bài Story/Feed. Kiểm tìm kiếm theo thiết lập, bạn bè, report, Chat/Feed/Call, SSE, rồi bỏ chặn. | Hai phía bị hạn chế theo policy. Chat riêng cũ vẫn ở danh sách và chữ cũ vẫn đọc được, nhưng gửi, sửa, tệp và gọi bị chặn. C giữ quyền hợp lệ. Bỏ chặn không xóa lịch sử. Báo riêng cửa sổ token Call đã cấp. | Hai hoặc ba phiên test, PG/Redis, LiveKit nếu đo media |
 | TC-FEED-001 | Tạo bài với từng audience được hỗ trợ, tạo phản ứng/bình luận và Story. Thử cập nhật/xóa với tài khoản khác, gửi report và xét duyệt bằng hai vai trò. | Quyền xem nhất quán giữa list/detail/mutation. Phản ứng bài và đăng bình luận hợp lệ được lưu, Story hiển thị đúng cho người được phép. Report của người dùng không tự chuyển thành quyết định moderator. Không dùng test của checkout khác làm bằng chứng. | Go Feed + Web/PWA; check:feed-api, check:social-ui |
 | TC-CALL-001 | Hai tài khoản gọi thật. Thử người ngoài nhóm. Người nói từ chối, đồng ý rồi thu hồi đồng ý. Kiểm trên một lần reconnect. | Chỉ thành viên có quyền nhận credential. Không chuyển âm thanh sang provider trước consent hoặc sau thu hồi. Báo riêng mỗi OS/provider và giới hạn credential đã cấp. | LiveKit + mock provider để đo số frame thu hồi. Dùng provider staging và thiết bị thật cho nghiệm thu tích hợp riêng |
 | TC-AI-001 | Kiểm cấu hình backend và bundle Web/Desktop của build cần phát hành. Mô phỏng provider không cấu hình bằng dữ liệu thử. | Bundle và phản hồi không chứa khóa. Lỗi provider rõ và không giả vờ dịch thành công. Bằng chứng lọc giá trị bí mật. | Kiểm cấu hình/build và kiểm runtime |
@@ -137,7 +137,7 @@ Dùng trình tự và môi trường ở bảng trên để thiết lập fixtur
 
 | Checkpoint | Yêu cầu | Thao tác và điều kiện đạt | Kết quả |
 |---|---|---|---|
-| <a name="ac-priv-001"></a>AC-PRIV-001 | [NFR-PRIV-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-priv-001) | Sau chặn hoặc mất tư cách thành viên, kiểm thêm hồ sơ theo policy và gọi mới để đọc tin hoặc media. Không dùng dữ liệu đã tải hoặc URL provider đã cấp để suy ra kết quả. | NOT RUN |
+| <a name="ac-priv-001"></a>AC-PRIV-001 | [NFR-PRIV-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-priv-001) | Sau chặn hoặc mất tư cách thành viên, kiểm thêm hồ sơ theo policy và gọi mới để đọc tin hoặc media. Riêng chữ cũ của chat riêng sau khi chặn vẫn đọc được (D-01); media và tệp trong chat đó vẫn bị từ chối. Không dùng dữ liệu đã tải hoặc URL provider đã cấp để suy ra kết quả. | NOT RUN |
 
 ### TC-REL-001
 
@@ -196,3 +196,4 @@ These are candidate execution cases, not new SRS requirements or recorded result
 
 - 1.0.0 (2026-11-19) — Bản nháp đối chiếu theo baseline. Bổ sung điều kiện đạt riêng cho từng yêu cầu.
 - 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+- 1.0.2 (2026-12-25) — D-01: TC-PRIV-001 và AC-PRIV-001 ghi rõ chữ cũ của chat riêng vẫn đọc được sau khi chặn.

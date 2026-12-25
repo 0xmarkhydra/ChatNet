@@ -1,11 +1,11 @@
 ---
 document_id: SEC-ID-001
 title: Identity, Privacy and Blocking Security Policy
-version: 1.0.1
+version: 1.0.2
 status: Draft
 owner: Security and Identity Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+last_updated: 2026-12-25
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -31,7 +31,7 @@ This document summarizes the identity, privacy and blocking policy across Auth, 
 The retained policy models user_blocks as a directional database record but treats the relationship symmetrically for communication and visibility: if either party blocks the other, both sides are treated as blocked for the specified interaction surfaces.
 
 The intended effect covers:
-- direct conversation visibility and writes;
+- direct conversation writes: new messages, edits, reactions, pins, shared files/links and media downloads. The old text of an existing direct chat stays readable to both people and the chat stays in the conversation list (decision D-01, 25/12/2026);
 - user search/discovery and friend actions;
 - group content visibility for the blocked pair;
 - replies and reaction visibility;
@@ -64,7 +64,7 @@ Do not promise instant call termination without a verified LiveKit participant e
 ## 7. Verification matrix
 
 For each pair A/B, test A blocks B and B blocks A. Include:
-- direct conversation list/detail/messages;
+- direct conversation: still listed and old text still readable for both people; new messages, edits, reactions, pins, shared files/links and media downloads denied;
 - group list/history/channels and third-member visibility;
 - reply, reaction and shared attachment paths;
 - search, suggestions, nearby and link preview;
@@ -83,3 +83,4 @@ Run tests against isolated PostgreSQL and Redis. Use a real LiveKit environment 
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
+- 1.0.2 (2026-12-25) — D-01: chủ dự án chọn giữ đọc được chữ cũ của chat riêng sau khi chặn; ghi rõ các thao tác vẫn bị chặn.
