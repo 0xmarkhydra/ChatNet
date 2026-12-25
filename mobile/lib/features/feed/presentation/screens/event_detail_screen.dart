@@ -13,6 +13,7 @@ import '../../../../core/widgets/sky_scene.dart';
 import '../../../../core/widgets/soco_skeleton.dart';
 import '../../../../core/widgets/sovo_card.dart';
 import '../../../../localization.dart';
+import '../../../../presentation/chat_rich_media.dart' show roomMessagePreview;
 import '../../../../widgets.dart';
 import '../../data/social_events.dart';
 
@@ -391,7 +392,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   List<Widget> _chat(Json event, String Function(String, String) count) {
     final sovo = context.sovo;
     final message = _room?['lastMessage']?.toString() ?? '';
-    final sender = _room?['lastMessageSender']?.toString() ?? '';
+    final author = _room?['lastMessageSender']?.toString() ?? '';
+    final authorId = _room?['lastMessageSenderId'];
+    final sender = authorId != null && authorId == widget.api.user['id']
+        ? tr(context, 'group.you')
+        : author;
     return [
       Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -416,15 +421,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               Row(
                 children: [
                   UserAvatar(
-                    name: sender,
-                    username: sender,
+                    name: author,
+                    username: author,
                     size: 36,
                     showShadow: false,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '$sender: $message',
+                      '$sender: ${roomMessagePreview(context, message)}',
                       key: const ValueKey('event-last-message'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

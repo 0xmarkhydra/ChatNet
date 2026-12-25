@@ -9,6 +9,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/events_screen.dart';
 import 'package:soco/features/feed/presentation/screens/event_detail_screen.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/presentation/chat_rich_media.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
 
@@ -16,6 +17,8 @@ class _EventApi extends DemoApi {
   _EventApi([this.changes = const {}, this.join = 'member']);
   final Json changes;
   final String join;
+  String lastMessage = 'Meet at gate 2';
+  int senderId = 77;
   bool offline = false;
   final calls = <String>[];
 
@@ -58,7 +61,8 @@ class _EventApi extends DemoApi {
           {
             'id': 2,
             'type': 'group',
-            'lastMessage': 'Meet at gate 2',
+            'lastMessage': lastMessage,
+            'lastMessageSenderId': senderId,
             'lastMessageSender': 'minhanh',
           },
         ];
@@ -212,6 +216,69 @@ void main() {
       await _show(tester, _EventApi(changes));
       expect(_k('event-open-chat'), findsNothing);
       expect(find.text(_copy('groupChat')), findsNothing);
+    });
+  }
+
+  for (final (raw, vi, en) in [
+    ('[Ảnh]', 'Ảnh', 'Photo'),
+    ('[Video]', 'Video', 'Video'),
+    ('[Âm thanh]', 'Tin nhắn thoại', 'Voice message'),
+    ('[Tệp]', 'Tệp', 'File'),
+    ('Contact card', 'Danh thiếp', 'Contact card'),
+    ('Trip card', 'Lịch trình', 'Itinerary'),
+    ('Location', 'Vị trí', 'Location'),
+    ('Live location', 'Vị trí trực tiếp', 'Live location'),
+    ('https://media1.giphy.com/media/a/giphy.gif', 'Sticker', 'Sticker'),
+  ]) {
+    for (final (locale, shown) in [('vi', vi), ('en', en)]) {
+      testWidgets('latest message "$raw" in $locale', (tester) async {
+        await _show(tester, _EventApi()..lastMessage = raw, locale: locale);
+        expect(find.text('minhanh: $shown'), findsOneWidget);
+      });
+    }
+  }
+
+  testWidgets('no media label is left in Vietnamese', (tester) async {
+    for (final locale in ['en', 'zh', 'ja', 'ko']) {
+      for (final raw in ['[Ảnh]', '[Video]', '[Âm thanh]', '[Tệp]']) {
+        await tester.pumpWidget(
+          UiTranslations(
+            key: ValueKey('$locale$raw'),
+            locale: locale,
+            messages: const {},
+            child: Builder(
+              builder: (context) => Text(
+                roomMessagePreview(context, raw),
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          ),
+        );
+        final shown = tester.widget<Text>(find.byType(Text)).data;
+        expect(shown, isNot(anyOf(raw, 'Ảnh', 'Tệp', 'Tin nhắn thoại')));
+        expect(shown, isNot(contains('.')));
+      }
+    }
+  });
+
+  testWidgets('a recalled message leaves only the chat button', (tester) async {
+    await _show(tester, _EventApi()..lastMessage = '');
+    expect(_k('event-last-message'), findsNothing);
+    expect(_k('event-open-chat'), findsOneWidget);
+  });
+
+  for (final (locale, me) in [
+    ('vi', 'Bạn'),
+    ('en', 'You'),
+    ('zh', '你'),
+    ('ja', 'あなた'),
+    ('ko', '나'),
+  ]) {
+    testWidgets('my own latest message is marked in $locale', (tester) async {
+      final api = _EventApi();
+      api.senderId = (api.user['id'] as num).toInt();
+      await _show(tester, api, locale: locale);
+      expect(find.text('$me: Meet at gate 2'), findsOneWidget);
     });
   }
 
