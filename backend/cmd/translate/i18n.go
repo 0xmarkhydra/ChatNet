@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -134,12 +136,31 @@ func parseUIBundle(raw string, source map[string]string) (map[string]string, err
 func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
+	const maxBody = 32 * 1024
+	if r.ContentLength > maxBody {
+		httpx.Error(w, http.StatusBadRequest, "invalid body")
+		return
+	}
 	var body uiBundleRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024))
+	limited := http.MaxBytesReader(w, r.Body, maxBody)
+	decoder := json.NewDecoder(limited)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
+	}
+	// Read only JSON whitespace through EOF without decoding a second value.
+	rest := io.MultiReader(decoder.Buffered(), limited)
+	var tail [512]byte
+	for {
+		n, err := rest.Read(tail[:])
+		if len(bytes.Trim(tail[:n], " \t\r\n")) != 0 || (err != nil && err != io.EOF) {
+			httpx.Error(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		if err == io.EOF {
+			break
+		}
 	}
 
 	normalized, err := normalizeUIBundleRequest(body)

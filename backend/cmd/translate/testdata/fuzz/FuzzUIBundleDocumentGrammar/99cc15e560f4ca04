@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"loCAle\":\"00\",\"000\":\"\",\"messAges\":{}}0")
