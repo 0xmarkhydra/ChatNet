@@ -671,7 +671,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('Thông tin nhóm'), findsOneWidget);
+    expect(find.text('Cài đặt nhóm'), findsOneWidget);
     final scrollable = find
         .descendant(
           of: find.byKey(const ValueKey('chat-info-panel')),
@@ -679,9 +679,9 @@ void main() {
         )
         .first;
     for (final label in [
-      'Thành viên và quản lý nhóm',
+      'Xem thành viên',
       'Tạo kênh',
-      'Tắt thông báo nhóm',
+      'Thông báo và âm thanh',
     ]) {
       await tester.scrollUntilVisible(
         find.text(label),
