@@ -19,7 +19,7 @@ class MobilePageHeader extends StatelessWidget {
     this.expandedSearch,
     this.scene,
     this.sceneHeight = shortScene,
-    this.waveHeight = 44,
+    this.waveHeight = 26,
     this.body,
     this.transparent = false,
   });
@@ -28,14 +28,14 @@ class MobilePageHeader extends StatelessWidget {
   static const withSearch = height + SocoTokens.space2 + SocoTokens.touch;
 
   /// Title row plus the wave edge.
-  static const shortScene = 92.0;
+  static const shortScene = 84.0;
 
   /// Search row below a scene.
   static const searchRow = SocoTokens.touch + SocoTokens.space3;
 
   /// Scene shared by Chat, Contacts, Explore and Feed, so that the search box
   /// below it stays at one place when the user switches tabs.
-  static const tabScene = 238.0;
+  static const tabScene = 200.0;
 
   /// Whether the screen has room for the full [tabScene].
   static bool fitsTabScene(BuildContext context) =>

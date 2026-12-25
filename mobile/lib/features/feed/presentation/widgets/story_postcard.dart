@@ -25,7 +25,7 @@ class StoryPostcard extends StatelessWidget {
   });
 
   static const width = 86.0;
-  static const height = 116.0;
+  static const height = 108.0;
 
   final String label, author, displayName, text;
   final VoidCallback? onTap;
@@ -64,7 +64,7 @@ class StoryPostcard extends StatelessWidget {
                           ),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 40, 8, 24),
+                          padding: const EdgeInsets.fromLTRB(8, 38, 8, 22),
                           child: Text(
                             text,
                             maxLines: 3,
