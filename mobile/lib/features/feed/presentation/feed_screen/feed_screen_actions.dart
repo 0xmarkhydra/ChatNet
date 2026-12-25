@@ -1,0 +1,610 @@
+part of '../../../../feed_screen.dart';
+
+/// Posting, stories, reactions, comments and post navigation.
+extension _FeedActions on _FeedScreenState {
+  void _applyUpdatedPost(Json updated) {
+    if (!mounted) return;
+    final id = updated['id'];
+    _rebuild(() {
+      posts = [
+        for (final p in posts)
+          if (p['id'] == id) updated else p,
+      ];
+      communityPosts = [
+        for (final p in communityPosts)
+          if (p['id'] == id) updated else p,
+      ];
+      _searchResults = [
+        for (final p in _searchResults)
+          if (p['id'] == id) updated else p,
+      ];
+      if (updated['saved'] == true) {
+        savedPosts = savedPosts.any((p) => p['id'] == id)
+            ? [
+                for (final p in savedPosts)
+                  if (p['id'] == id) updated else p,
+              ]
+            : [updated, ...savedPosts];
+      } else {
+        savedPosts.removeWhere((p) => p['id'] == id);
+      }
+    });
+  }
+
+  Future<Json?> _pickAndUpload(
+    String scope, {
+    bool multiple = false,
+    PlatformFile? selectedFile,
+  }) async {
+    if (uploading || posting) return null;
+    _rebuild(() => uploading = true);
+    try {
+      final picked = selectedFile != null
+          ? <PlatformFile>[selectedFile]
+          : multiple
+          ? await FilePicker.pickFiles(type: FileType.media)
+          : <PlatformFile>[];
+      if (!multiple && selectedFile == null) {
+        final file = await FilePicker.pickFile(type: FileType.media);
+        if (file != null) picked.add(file);
+      }
+      if (picked.isEmpty || !mounted) return null;
+      Json? first;
+      for (final file in picked.take(scope == 'feed' ? 12 : 1)) {
+        final bytes = await file.readAsBytes();
+        final uploaded = await widget.api.upload(
+          scope,
+          file.name,
+          lookupMimeType(file.name, headerBytes: bytes) ??
+              'application/octet-stream',
+          bytes,
+        );
+        if (!mounted) return first;
+        first ??= uploaded;
+        if (scope == 'feed') attachments.add(uploaded);
+      }
+      if (mounted) _rebuild(() {});
+      return first;
+    } catch (value) {
+      _show(value.toString());
+      return null;
+    } finally {
+      if (mounted) _rebuild(() => uploading = false);
+    }
+  }
+
+  Future<bool> _createPost() async {
+    final text = postController.text.trim();
+    final content = [
+      if (checkInLocation.trim().isNotEmpty) '📍 ${checkInLocation.trim()}',
+      if (taggedUsernames.isNotEmpty)
+        '👥 Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
+      if (feelingLine.isNotEmpty) feelingLine,
+      if (text.isNotEmpty) text,
+    ].join('\n');
+    if (posting || uploading || (content.isEmpty && attachments.isEmpty)) {
+      return false;
+    }
+    if (content.runes.length > 5000) {
+      _show(tr(context, 'feedx.tooLong'));
+      return false;
+    }
+    final topics = postTopic == null ? null : List<String>.of(postTopic!);
+    if (topics != null &&
+        (topics.isEmpty ||
+            topics.length > 5 ||
+            topics.any(
+              (name) => name.trim().isEmpty || name.runes.length > 80,
+            ))) {
+      _show(tr(context, 'feedx.topicNeeded'));
+      return false;
+    }
+    final visibility = topics == null ? postVisibility : 'public';
+    final payloadAttachments = List<Json>.of(attachments);
+    final background = postBackground;
+    _rebuild(() => posting = true);
+    try {
+      final location = visibility == 'public'
+          ? await capturePublicPostLocation()
+          : null;
+      if (!mounted) return false;
+      final post = object(
+        await widget.api.request('POST', '/api/posts', {
+          'content': content,
+          'attachments': payloadAttachments,
+          'visibility': visibility,
+          'background': background,
+          'topics': ?topics,
+          'publishLocation': ?location,
+        }),
+      );
+      if (!mounted) return false;
+      _rebuild(() {
+        posts = [post, ...posts];
+        if (activeCommunity != null &&
+            post['communityId'] == activeCommunity?['id']) {
+          communityPosts = [post, ...communityPosts];
+        }
+        postTopic = null;
+        postController.clear();
+        attachments = [];
+        postBackground = '';
+        checkInLocation = '';
+        feelingLine = '';
+        taggedUsernames = [];
+      });
+      return true;
+    } on PublicPostLocationPermissionDenied {
+      rethrow;
+    } catch (value) {
+      _show(value.toString());
+      return false;
+    } finally {
+      if (mounted) _rebuild(() => posting = false);
+    }
+  }
+
+  Future<bool> _publishMediaStory(PlatformFile file) async {
+    final media = await _pickAndUpload('story', selectedFile: file);
+    if (!mounted) return false;
+    if (media == null) return false;
+    try {
+      final story = object(
+        await widget.api.request('POST', '/api/stories', {'attachment': media}),
+      );
+      if (mounted) {
+        _rebuild(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
+      return true;
+    } catch (error) {
+      _show(tr(context, 'feedx.storyFailed'));
+      return false;
+    }
+  }
+
+  Future<bool> _publishTextStory(String text, String background) async {
+    try {
+      final story = object(
+        await widget.api.request('POST', '/api/stories', {
+          'text': text.trim(),
+          'background': background,
+        }),
+      );
+      if (mounted) {
+        _rebuild(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
+      return true;
+    } catch (error) {
+      _show(tr(context, 'feedx.storyFailed'));
+      return false;
+    }
+  }
+
+  Future<void> _createStory() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FeedStoryCreateSheet(
+          onCreateMedia: _publishMediaStory,
+          onCreateText: _publishTextStory,
+        ),
+      ),
+    );
+  }
+
+  Json _latestReactionPost(Json fallback) {
+    for (final list in [posts, communityPosts, _searchResults, savedPosts]) {
+      for (final item in list) {
+        if (item['id'] == fallback['id']) return item;
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _like(
+    Json post, {
+    String emoji = '👍',
+    ValueChanged<Json>? onPatch,
+  }) async {
+    if (!mounted || post['repostKind'] == 'quick') return;
+    final current = _latestReactionPost(post);
+    final id = (current['id'] as num).toInt();
+    if (_pendingReactions.contains(id)) return;
+    final previous = postReactionFields(current);
+    final optimistic = optimisticPostReaction(current, emoji);
+    final api = widget.api;
+    final epoch = api.generation;
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == epoch;
+    void apply(Json fields) {
+      if (!isCurrent()) return;
+      _applyUpdatedPost({..._latestReactionPost(current), ...fields});
+      onPatch?.call(fields);
+    }
+
+    bool on(Json fields) =>
+        fields['liked'] == true ||
+        (fields['myReaction'] ?? '').toString().isNotEmpty;
+    final turningOn = !on(current) && on({...current, ...optimistic});
+    _rebuild(() {
+      _pendingReactions.add(id);
+      _likeBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > SovoBurst.duration,
+      );
+      if (turningOn) _likeBursts[id] = DateTime.now();
+    });
+    if (turningOn) unawaited(HapticFeedback.lightImpact());
+    apply(optimistic);
+    try {
+      final updated = object(
+        await api.request(
+          'POST',
+          '/api/posts/$id/${emoji == '👍' ? 'like' : 'reactions'}',
+          emoji == '👍' ? null : {'emoji': emoji},
+        ),
+      );
+      if (!isCurrent()) return;
+      if (updated['id'] != id ||
+          updated['liked'] is! bool ||
+          updated['likes'] is! num) {
+        throw ApiError(tr(context, 'feedx.reactionFailed'));
+      }
+      apply(postReactionFields(updated));
+    } catch (error) {
+      if (!isCurrent()) return;
+      final latest = _latestReactionPost({...current, ...optimistic});
+      if (matchesPostReaction(latest, optimistic)) {
+        apply(previous);
+      } else {
+        onPatch?.call(postReactionFields(latest));
+      }
+      // Read back the canonical state; never replay a non-idempotent toggle.
+      try {
+        final fresh = object(await api.request('GET', '/api/posts/$id'));
+        if (fresh['id'] == id &&
+            fresh['liked'] is bool &&
+            fresh['likes'] is num) {
+          apply(postReactionFields(fresh));
+        }
+      } catch (_) {
+        // Offline: keep the rollback until the next successful feed refresh.
+      }
+      if (isCurrent()) _show(error.toString());
+    } finally {
+      if (isCurrent()) _rebuild(() => _pendingReactions.remove(id));
+    }
+  }
+
+  Future<void> _openVisitor(String username) async {
+    final safe = username.trim();
+    if (safe.isEmpty || !mounted) return;
+    if (safe == widget.api.user['username']) {
+      widget.onOpenOwnProfile?.call();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => FeedVisitorProfile(
+          api: widget.api,
+          username: safe,
+          onOpenConversation: (room) => widget.onOpenConversation?.call(room),
+          onOpenPost: _openPostDetail,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sharePost(Json post) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => FeedPostShareSheet(
+        api: widget.api,
+        post: post,
+        onRepostChanged: (updated) async {
+          _applyUpdatedPost(updated);
+          await _load();
+        },
+        onReact: (emoji) => _like(_latestReactionPost(post), emoji: emoji),
+        onToggleSave: () => _postAction(_latestReactionPost(post), 'save'),
+      ),
+    );
+  }
+
+  Future<void> _openOriginalPost(Json original) async {
+    final id = (original['id'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      final post = object(await widget.api.request('GET', '/api/posts/$id'));
+      if (mounted) await _openPostDetail(post);
+    } catch (error) {
+      _show(tr(context, 'feedx.originalGone'));
+    }
+  }
+
+  Future<void> _openPostDetail(Json post) async {
+    if (!mounted) return;
+    final profileName = await showDialog<String>(
+      context: context,
+      useSafeArea: false,
+      barrierDismissible: true,
+      builder: (_) => FeedPostDetail(
+        key: ValueKey('post-detail-${post['id']}'),
+        api: widget.api,
+        initialPost: post,
+        onUpdate: _applyUpdatedPost,
+        onReaction: (emoji, onPatch) =>
+            _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
+        onShare: _sharePost,
+        onPostAction: (detail, action) => action == 'options'
+            ? _showPostOptions(detail)
+            : _postAction(detail, action),
+        onCommentAction: _manageComment,
+      ),
+    );
+    if (!mounted || profileName == null || profileName.isEmpty) return;
+    // The PWA fixes #192 close details before opening visitor profiles.
+    // Awaiting showDialog guarantees the post dialog is gone first.
+    await _openVisitor(profileName);
+  }
+
+  List<List<Json>> _storyGroups(Set<int> seen) {
+    final byAuthor = <String, List<Json>>{};
+    int time(Json story) =>
+        DateTime.tryParse(
+          story['createdAt']?.toString() ?? '',
+        )?.millisecondsSinceEpoch ??
+        0;
+    for (final story in stories) {
+      (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
+    }
+    final groups = byAuthor.values.toList();
+    for (final group in groups) {
+      group.sort((a, b) => time(a).compareTo(time(b)));
+    }
+    bool own(List<Json> group) =>
+        group.first['author'] == widget.api.user['username'];
+    bool unseen(List<Json> group) =>
+        group.any((story) => !seen.contains(story['id']));
+    groups.sort((a, b) {
+      if (own(a) != own(b)) return own(a) ? -1 : 1;
+      if (unseen(a) != unseen(b)) return unseen(a) ? -1 : 1;
+      return time(b.last).compareTo(time(a.last));
+    });
+    return groups;
+  }
+
+  Widget _storyTray() {
+    final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
+    final groups = _storyGroups(seen);
+    final user = widget.api.user;
+    const tilts = [-3.0, 2.0, -2.0, 3.0];
+    return Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: SizedBox(
+        height: StoryPostcard.height + 16,
+        child: ListView(
+          key: const PageStorageKey('feed-story-tray'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          children: [
+            StoryPostcard(
+              key: const ValueKey('story-create-card'),
+              label: tr(context, 'feed.createStory'),
+              onTap: uploading ? null : _createStory,
+              create: true,
+              busy: uploading,
+              author: user['username']?.toString() ?? '',
+              displayName: user['displayName']?.toString() ?? '',
+            ),
+            for (final (index, group) in groups.indexed)
+              StoryPostcard(
+                key: ValueKey('story-group-${group.first['author']}'),
+                label: group.first['author'] == user['username']
+                    ? tr(context, 'feed.yourStory')
+                    : (group.first['authorDisplayName']?.toString() ??
+                          group.first['author']?.toString() ??
+                          ''),
+                author: group.first['author']?.toString() ?? '',
+                displayName:
+                    group.first['authorDisplayName']?.toString() ??
+                    group.first['author']?.toString() ??
+                    '',
+                tilt: tilts[index % tilts.length],
+                fetchProfileImage: !widget.api.isDemo,
+                unseen: group.any((story) => !seen.contains(story['id'])),
+                onTap: () => _showStory(
+                  group.firstWhere(
+                    (story) => !seen.contains(story['id']),
+                    orElse: () => group.first,
+                  ),
+                ),
+                media: _storyPhoto(group.last),
+                text: group.last['text']?.toString() ?? '',
+                colors:
+                    storyBackgrounds[group.last['background']] ??
+                    storyBackgrounds['indigo']!,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _storyPhoto(Json story) {
+    final media = story['attachment'];
+    if (media is! Map || media['kind'] != 'image') return null;
+    return FeedAttachmentImage(
+      attachment: object(media),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          const ColoredBox(color: SovoHues.postcardIndigo),
+    );
+  }
+
+  void _showStory(Json story) {
+    final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
+    final snapshot = _storyGroups(seen).expand((group) => group).toList();
+    final index = snapshot.indexWhere((item) => item['id'] == story['id']);
+    if (index < 0) return;
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) => FeedStoryViewer(
+        api: widget.api,
+        stories: snapshot,
+        initialIndex: index,
+        onSeen: (id) {
+          if (mounted) {
+            unawaited(ref.read(seenStoriesProvider.notifier).markSeen(id));
+          }
+        },
+        onDelete: (story) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _deleteStory(story);
+          });
+        },
+        onProfile: (author) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openVisitor(author);
+          });
+        },
+        onConversation: (room) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onOpenConversation?.call(room);
+          });
+        },
+      ),
+    );
+  }
+
+  Future<void> _deleteStory(Json story) async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(tr(context, 'feedx.storyDelete')),
+            content: Text(tr(context, 'feedx.storyDeleteBody')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(tr(context, 'common.cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(tr(context, 'ui.delete')),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+    try {
+      await widget.api.request('DELETE', '/api/stories/${story['id']}');
+      if (mounted) {
+        _rebuild(
+          () => stories.removeWhere((item) => item['id'] == story['id']),
+        );
+        ref.invalidate(storiesProvider);
+      }
+    } catch (value) {
+      _show(value.toString());
+    }
+  }
+
+  Future<Json?> _manageComment(Json post, Json comment, String action) async {
+    final postId = (post['id'] as num).toInt();
+    final commentId = (comment['id'] as num).toInt();
+    if (action == 'report') {
+      await _reportFeedTarget(
+        targetType: 'comment',
+        targetId: commentId,
+        title: tr(context, 'feed.reportComment'),
+      );
+      return null;
+    }
+    if (action == 'delete') {
+      final confirmed =
+          await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(tr(context, 'feedx.commentDelete')),
+              content: Text(tr(context, 'feedx.commentDeleteBody')),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(tr(context, 'common.cancel')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(tr(context, 'ui.delete')),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!confirmed) return null;
+      try {
+        return object(
+          await widget.api.request(
+            'DELETE',
+            '/api/posts/$postId/comments/$commentId',
+          ),
+        );
+      } catch (err) {
+        _show(err.toString());
+        return null;
+      }
+    }
+    if (action == 'edit') {
+      final editor = TextEditingController(
+        text: comment['content']?.toString() ?? '',
+      );
+      final content = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr(context, 'feedx.commentEdit')),
+          content: TextField(
+            controller: editor,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 1000,
+            decoration: InputDecoration(
+              hintText: tr(context, 'feedx.commentHint'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr(context, 'common.cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, editor.text.trim()),
+              child: Text(tr(context, 'places.save')),
+            ),
+          ],
+        ),
+      );
+      editor.dispose();
+      if (content == null || content.isEmpty) return null;
+      try {
+        return object(
+          await widget.api.request(
+            'PATCH',
+            '/api/posts/$postId/comments/$commentId',
+            {'content': content},
+          ),
+        );
+      } catch (err) {
+        _show(err.toString());
+        return null;
+      }
+    }
+    return null;
+  }
+}

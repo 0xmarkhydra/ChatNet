@@ -1,0 +1,621 @@
+part of '../../../../feed_screen.dart';
+
+/// Filters, loading, communities, search and paging.
+extension _FeedLoad on _FeedScreenState {
+  bool get _searchActive =>
+      !widget.showCommunities && widget.query.trim().isNotEmpty;
+
+  bool get _friendsOnly => _filter == 'feed.postCompose.friends';
+
+  bool get _connections => _friendsOnly || _filter == 'feed.followingTab';
+
+  List<Json> _filterTimeline(List<Json> items) {
+    if (_friendsOnly) {
+      return items
+          .where((item) => _friendAuthors.contains(item['author']))
+          .toList();
+    }
+    if (_filter == 'travel.filter') {
+      final travel = RegExp(
+        r'(#travel\b|#trip\b|du lịch|#dulich\b|旅行|旅遊|旅游|여행)',
+        caseSensitive: false,
+      );
+      return items
+          .where(
+            (item) =>
+                item['tripId'] != null ||
+                travel.hasMatch(item['content']?.toString() ?? ''),
+          )
+          .toList();
+    }
+    return items;
+  }
+
+  Widget _filters() {
+    const filters = [
+      'feed.forYouTab',
+      'feed.followingTab',
+      'feed.postCompose.friends',
+      'travel.filter',
+    ];
+    void select(String key) {
+      if (_filter == key) return;
+      final previous = _connections;
+      final wasFriends = _friendsOnly;
+      _rebuild(() => _filter = key);
+      if (previous != _connections || wasFriends != _friendsOnly) {
+        _rebuild(() {
+          posts = [];
+          morePosts = false;
+          loading = true;
+          loadingMore = false;
+        });
+        _load();
+      }
+    }
+
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return MobileSubtabBar(
+        key: const ValueKey('feed-tabs'),
+        labels: [for (final key in filters) tr(context, key)],
+        tabKeys: [for (final key in filters) ValueKey('filter-$key')],
+        selectedIndex: filters.indexOf(_filter),
+        onSelected: (i) => select(filters[i]),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    Widget buildTab(String key, {required bool stretched}) => Semantics(
+      selected: _filter == key,
+      button: true,
+      child: InkWell(
+        key: ValueKey('filter-$key'),
+        onTap: () => select(key),
+        child: Container(
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: stretched ? 6 : 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: _filter == key ? socoBlue : Colors.transparent,
+                width: _filter == key ? 2 : 0,
+              ),
+            ),
+          ),
+          child: Text(
+            tr(context, key),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: _filter == key ? FontWeight.w700 : FontWeight.w500,
+              color: _filter == key
+                  ? scheme.onSurface
+                  : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SizedBox(
+        height: 44,
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final spread =
+                constraints.maxWidth >= 340 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 17;
+            if (spread) {
+              return Row(
+                children: [
+                  for (final key in filters)
+                    Expanded(child: buildTab(key, stretched: true)),
+                ],
+              );
+            }
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final key in filters) buildTab(key, stretched: false),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _load() async {
+    final revision = ++_feedRevision;
+    final friendsOnly = _friendsOnly;
+    _autoPageBlocked = false;
+    try {
+      // FeedNotifier isolates optional Story failures from the post list.
+      ref.invalidate(feedProvider);
+      final snapshot = await ref.read(feedProvider.future);
+      if (!mounted || revision != _feedRevision) return;
+      final friendAuthors = <String>{};
+      if (friendsOnly) {
+        // Following can include followed topics as well as accepted friends.
+        final friends = objects(
+          await widget.api.request('GET', '/api/friends'),
+        );
+        if (!mounted || revision != _feedRevision) return;
+        for (final friend in friends) {
+          final username = friend['username'];
+          if (username is String && username.isNotEmpty) {
+            friendAuthors.add(username);
+          }
+          if (widget.api.isDemo) {
+            final name = friend['displayName'];
+            if (name is String && name.isNotEmpty) friendAuthors.add(name);
+          }
+        }
+      }
+      final timeline = friendsOnly && friendAuthors.isEmpty
+          ? <Json>[]
+          : _connections
+          ? objects(
+              await widget.api.request(
+                'GET',
+                '/api/posts?scope=following&limit=15',
+              ),
+            )
+          : snapshot.posts.map((post) => post.toJson()).toList();
+      if (!mounted || revision != _feedRevision) return;
+      _rebuild(() {
+        _friendAuthors = friendAuthors;
+        posts = timeline;
+        morePosts = posts.length == 15;
+        stories = snapshot.stories
+            .where(
+              (story) =>
+                  DateTime.tryParse(story.expiresAt)?.isAfter(DateTime.now()) ??
+                  true,
+            )
+            .map((story) => story.toJson())
+            .toList();
+        loading = false;
+        error = '';
+      });
+    } catch (value) {
+      if (mounted && revision == _feedRevision) {
+        final keptPosts = posts.isNotEmpty;
+        _rebuild(() {
+          loading = false;
+          error = value.toString();
+        });
+        // Posts already on screen stay visible; say the refresh failed.
+        if (keptPosts) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(tr(context, 'feed.refreshFailed'))),
+          );
+        }
+      }
+    }
+  }
+
+  void _retryLoad() {
+    _rebuild(() {
+      loading = true;
+      error = '';
+    });
+    _load();
+  }
+
+  Future<void> _loadCommunities({bool append = false}) async {
+    if (loadingCommunities) return;
+    _rebuild(() {
+      loadingCommunities = true;
+      communityError = '';
+    });
+    try {
+      final offset = append ? communities.length : 0;
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/conversations?type=group&limit=100&offset=$offset',
+        ),
+      );
+      if (!mounted) return;
+      // Linear-time deduplication for accounts with many groups.
+      final knownIds = communities.map((room) => room['id']).toSet();
+      final additions = append
+          ? result.where((room) => knownIds.add(room['id'])).toList()
+          : result;
+      _rebuild(() {
+        communities = append ? [...communities, ...additions] : additions;
+        moreCommunities = result.length == 100;
+      });
+    } catch (cause) {
+      if (mounted) _rebuild(() => communityError = cause.toString());
+    } finally {
+      if (mounted) _rebuild(() => loadingCommunities = false);
+    }
+  }
+
+  void _openCommunities() {
+    widget.onToggleCommunities?.call();
+  }
+
+  Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
+    if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
+    final revision = ++communityRevision;
+    final id = room['id'];
+    final switching = activeCommunity?['id'] != id;
+    final before = append ? '&before=${communityPosts.last['id']}' : '';
+    _rebuild(() {
+      activeCommunity = room;
+      communityPostsBusy = true;
+      communityPostsFailed = false;
+      _retryCommunityPostsAppend = false;
+      if (switching) {
+        communityPosts = [];
+        communityPostsMore = false;
+      }
+    });
+    try {
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?communityId=$id&limit=15&comments=preview$before',
+        ),
+      );
+      if (!mounted || revision != communityRevision) return;
+      _rebuild(() {
+        final known = append
+            ? communityPosts.map((p) => p['id']).toSet()
+            : <Object?>{};
+        final fresh = result.where((p) => known.add(p['id'])).toList();
+        communityPosts = append ? [...communityPosts, ...fresh] : fresh;
+        communityPostsMore = result.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted && revision == communityRevision) {
+        _rebuild(() {
+          communityPostsFailed = true;
+          _retryCommunityPostsAppend = append;
+        });
+      }
+    } finally {
+      if (mounted && revision == communityRevision) {
+        _rebuild(() => communityPostsBusy = false);
+      }
+    }
+  }
+
+  void _closeCommunityFeed() {
+    communityRevision++;
+    _rebuild(() {
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
+    });
+  }
+
+  Widget _communitiesPanel() {
+    final query = widget.query.trim().toLowerCase();
+    final visible =
+        communities
+            .where(
+              (room) => (room['name']?.toString() ?? '').toLowerCase().contains(
+                query,
+              ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (a['name']?.toString() ?? '').compareTo(
+              b['name']?.toString() ?? '',
+            ),
+          );
+    final cardColor = context.sovo.surface;
+    final borderColor = context.sovo.line;
+    final ink = context.sovo.text;
+    final muted = context.sovo.text2;
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('feed-communities-back'),
+                tooltip: tr(context, 'feedx.backToFeed'),
+                icon: AppIcon(LucideIcons.arrowLeft, color: ink),
+                onPressed: _openCommunities,
+              ),
+              Expanded(
+                child: Text(
+                  tr(context, 'feed.communities'),
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+              Text(
+                tr(
+                  context,
+                  'feedx.communityCount',
+                ).replaceFirst('{n}', '${visible.length}'),
+                style: TextStyle(color: muted),
+              ),
+            ],
+          ),
+          Text(
+            tr(context, 'feedx.communityPick'),
+            style: TextStyle(fontSize: 13, color: muted),
+          ),
+          const SizedBox(height: 10),
+          if (loadingCommunities) const LinearProgressIndicator(),
+          if (communityError.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                communityError,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (!loadingCommunities && communityError.isEmpty && visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                query.isEmpty
+                    ? tr(context, 'feedx.communityNone')
+                    : tr(context, 'feedx.communityNoMatch'),
+                style: TextStyle(color: muted),
+              ),
+            ),
+          for (final room in visible)
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                key: ValueKey('feed-community-${room['id']}'),
+                leading: UserAvatar(
+                  name:
+                      room['name']?.toString() ??
+                      tr(context, 'feed.communities'),
+                  group: true,
+                  size: 43,
+                  imageUrl: room['avatarUrl']?.toString(),
+                  fetchProfileImage: false,
+                ),
+                title: Text(
+                  room['name']?.toString() ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [
+                        tr(
+                          context,
+                          'feedx.members',
+                        ).replaceFirst('{n}', '${room['memberCount'] ?? 0}'),
+                        if (((room['unreadCount'] as num?)?.toInt() ?? 0) > 0)
+                          tr(
+                            context,
+                            'feedx.unread',
+                          ).replaceFirst('{n}', '${room['unreadCount']}'),
+                      ].join(' · '),
+                      style: TextStyle(color: muted),
+                    ),
+                    Text(
+                      room['lastMessage']?.toString().isNotEmpty == true
+                          ? room['lastMessage'].toString()
+                          : tr(context, 'feedx.communityPreview'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted),
+                    ),
+                  ],
+                ),
+                trailing: IconButton(
+                  tooltip: tr(context, 'feedx.chat'),
+                  icon: AppIcon(LucideIcons.messageCircle, color: muted),
+                  onPressed: () => widget.onOpenConversation?.call(room),
+                ),
+                onTap: () => _openCommunityFeed(room),
+              ),
+            ),
+          if (moreCommunities)
+            TextButton(
+              key: const ValueKey('feed-communities-load-more'),
+              onPressed: loadingCommunities
+                  ? null
+                  : () => _loadCommunities(append: true),
+              child: Text(tr(context, 'feedx.moreCommunities')),
+            ),
+          if (communityError.isNotEmpty)
+            TextButton(
+              onPressed: loadingCommunities ? null : () => _loadCommunities(),
+              child: Text(tr(context, 'ui.retry')),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _loadSaved({bool append = false}) async {
+    if (loadingMore) return;
+    if (!append) _autoPageBlocked = false;
+    _rebuild(() => loadingMore = true);
+    try {
+      final before = append && savedPosts.isNotEmpty
+          ? '&before=${savedPosts.last['id']}'
+          : '';
+      final response = await widget.api.request(
+        'GET',
+        '/api/posts?scope=saved&limit=15$before',
+      );
+      final result = objects(response);
+      if (!mounted) return;
+      final seen = append
+          ? savedPosts.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = result.where((p) => seen.add(p['id'])).toList();
+      _rebuild(() {
+        savedPosts = append ? [...savedPosts, ...fresh] : fresh;
+        moreSaved = result.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (err) {
+      _autoPageBlocked = true;
+      _show(err.toString());
+    } finally {
+      if (mounted) _rebuild(() => loadingMore = false);
+    }
+  }
+
+  void _schedulePostSearch() {
+    _searchDebounce?.cancel();
+    final revision = ++_searchRevision;
+    _searchResults = [];
+    _searchMore = false;
+    _searchError = '';
+    _searching = _searchActive;
+    if (!_searchActive) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted && revision == _searchRevision) _searchPosts(revision);
+    });
+  }
+
+  Future<void> _searchPosts(int revision, {bool append = false}) async {
+    if (!mounted || revision != _searchRevision || !_searchActive) return;
+    final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
+    final scope = showingSaved ? '&scope=saved' : '';
+    final before = append && _searchResults.isNotEmpty
+        ? '&before=${_searchResults.last['id']}'
+        : '';
+    _rebuild(() {
+      _searching = true;
+      _searchError = '';
+    });
+    try {
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=5$scope&q=$query$before',
+        ),
+      );
+      if (!mounted || revision != _searchRevision) return;
+      final seen = append
+          ? _searchResults.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      _rebuild(() {
+        _searchResults = append ? [..._searchResults, ...fresh] : fresh;
+        _searchMore = items.length == 5 && fresh.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted && revision == _searchRevision) {
+        _rebuild(() => _searchError = tr(context, 'feedx.searchFailed'));
+      }
+    } finally {
+      if (mounted && revision == _searchRevision) {
+        _rebuild(() => _searching = false);
+      }
+    }
+  }
+
+  Future<void> _loadMore() async {
+    _autoPageBlocked = false;
+    if (_searchActive) {
+      if (!_searching && _searchMore) {
+        await _searchPosts(_searchRevision, append: true);
+      }
+      return;
+    }
+    if (loadingMore) return;
+    if (showingSaved) {
+      await _loadSaved(append: true);
+      return;
+    }
+    if (posts.isEmpty || !morePosts) return;
+    final revision = _feedRevision;
+    final scope = _connections ? '&scope=following' : '';
+    _rebuild(() => loadingMore = true);
+    try {
+      final before = posts.last['id'];
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=15&before=$before$scope',
+        ),
+      );
+      if (!mounted || revision != _feedRevision) return;
+      final seen = posts.map((p) => p['id']).toSet();
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      _rebuild(() {
+        posts = [...posts, ...fresh];
+        morePosts = items.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (err) {
+      if (!mounted || revision != _feedRevision) return;
+      _autoPageBlocked = true;
+      _show(err.toString());
+    } finally {
+      if (mounted && revision == _feedRevision) {
+        _rebuild(() => loadingMore = false);
+      }
+    }
+  }
+
+  bool get _hasNextPage => _searchActive
+      ? _searchMore
+      : showingSaved
+      ? moreSaved
+      : morePosts;
+
+  bool _onFeedScroll(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification is ScrollUpdateNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 480 &&
+        !widget.showCommunities &&
+        !_autoPageBlocked &&
+        !_pageScheduled &&
+        !loadingMore &&
+        !_searching &&
+        _searchError.isEmpty &&
+        _hasNextPage) {
+      _pageScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pageScheduled = false;
+        if (mounted &&
+            !widget.showCommunities &&
+            !_autoPageBlocked &&
+            !loadingMore &&
+            !_searching &&
+            _hasNextPage) {
+          unawaited(_loadMore());
+        }
+      });
+    }
+    // Keep the shell's scroll-driven navigation notifications working.
+    return false;
+  }
+
+  Widget _feedWidth(Widget child) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: SizedBox(width: double.infinity, child: child),
+    ),
+  );
+}
