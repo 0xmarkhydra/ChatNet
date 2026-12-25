@@ -33,6 +33,7 @@ Future<void> _open(WidgetTester tester, DemoApi api, Size size) async {
 
 class _MutationApi extends DemoApi {
   final mutations = <(String, String, Json?)>[];
+  bool reject = false;
 
   _MutationApi() {
     messages[2]!.add({
@@ -49,6 +50,9 @@ class _MutationApi extends DemoApi {
     if ((method == 'PATCH' || method == 'DELETE') &&
         path.startsWith('/api/messages/')) {
       mutations.add((method, path, body));
+      if (reject) {
+        return Future.error(const ApiError('Máy chủ từ chối.', 500));
+      }
     }
     return super.request(method, path, body);
   }
@@ -210,6 +214,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('rejected edit and recall keep the original message', (
+    tester,
+  ) async {
+    final api = _MutationApi()..reject = true;
+    await _open(tester, api, const Size(390, 844));
+    final original = find.descendant(
+      of: find.byKey(const ValueKey('chat-message-21')),
+      matching: find.text('Tin của tôi'),
+    );
+
+    await _chooseOwnAction(tester, 'edit');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Không được lưu',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(api.mutations.single.$1, 'PATCH');
+    expect(api.mutations.single.$2, '/api/messages/21');
+    expect(find.textContaining('Máy chủ từ chối.'), findsOneWidget);
+    expect(original, findsOneWidget);
+    expect(find.text('Không được lưu'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    await _chooseOwnAction(tester, 'recall');
+    expect(api.mutations, hasLength(2));
+    expect(api.mutations.last, ('DELETE', '/api/messages/21', null));
+    expect(find.textContaining('Máy chủ từ chối.'), findsOneWidget);
+    expect(original, findsOneWidget);
+    expect(find.text('Tin nhắn đã được thu hồi'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'CH-03b recall replaces only the selected bubble in a compact viewport',
