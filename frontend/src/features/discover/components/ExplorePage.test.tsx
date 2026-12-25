@@ -818,3 +818,22 @@ it('keeps the community tab active for group links and paginates public groups',
   await act(async () => view.button('Mọi người')?.click())
   expect(view.route()).toBe('/discover?tab=people')
 })
+
+it('opens travel questions filtered by destination and topic without requesting GPS', async () => {
+  await import('./TravelCommunity')
+  const request = vi.fn(async (path: string) => path.includes('/community/entries')
+    ? Response.json({ items: [], hasMore: false }) : ok([]))
+  const view = mount(request, '/discover?tab=travel&place=vn-01&topic=trekking', 'en')
+  await view.render()
+  await vi.waitFor(() => {
+    const path = request.mock.calls.find(([url]) => url.includes('/community/entries'))?.[0]
+    expect(path).toContain('kind=question')
+    expect(path).toContain('place=vn-01')
+    expect(path).toContain('topic=trekking')
+  })
+  for (const locale of ['vi', 'zh', 'ko', 'ja', 'en']) {
+    await view.setLocale(locale)
+    expect(view.host.textContent).not.toContain('discover.hub')
+  }
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+})

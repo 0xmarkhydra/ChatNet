@@ -379,7 +379,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)
-	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community") ||
+	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community" && b.TargetType != "travel_entry" && b.TargetType != "travel_reply") ||
 		utf8.RuneCountInString(b.Reason) < 5 || utf8.RuneCountInString(b.Reason) > 500 {
 		httpx.Error(w, 400, "invalid report")
 		return
@@ -387,6 +387,10 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	var allowed bool
 	var err error
 	switch b.TargetType {
+	case "travel_entry":
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM travel_hub_entries e WHERE e.id=$1 AND `+hubAccess+`)`, b.TargetID, c.UserID).Scan(&allowed)
+	case "travel_reply":
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM travel_hub_answers a JOIN travel_hub_entries e ON e.id=a.entry_id WHERE a.id=$1 AND `+hubAccess+` AND `+hubReplyUnblocked+`)`, b.TargetID, c.UserID).Scan(&allowed)
 	case "community":
 		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM conversations g
 			WHERE g.id=$1 AND g.type='group' AND (

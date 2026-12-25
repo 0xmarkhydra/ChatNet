@@ -131,6 +131,9 @@ var travelTripCoversSQL string
 //go:embed migrations/039_trip_places.sql
 var tripPlacesSQL string
 
+//go:embed migrations/040_travel_community.sql
+var travelCommunitySQL string
+
 //go:embed migrations/030_topic_aliases.sql
 var topicAliasesSQL string
 
@@ -285,6 +288,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, tripPlacesSQL); err != nil {
 		return fmt.Errorf("apply trip places migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelCommunitySQL); err != nil {
+		return fmt.Errorf("apply travel community migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

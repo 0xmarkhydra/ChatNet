@@ -83,6 +83,8 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
         SELECT fr.id,fr.target_type,fr.target_id,u.username,fr.reason,
                COALESCE(CASE fr.target_type
+                 WHEN 'travel_entry' THEN (SELECT LEFT(e.title||': '||e.body,500) FROM travel_hub_entries e WHERE e.id=fr.target_id)
+                 WHEN 'travel_reply' THEN (SELECT LEFT(a.body,500) FROM travel_hub_answers a WHERE a.id=fr.target_id)
                  WHEN 'community' THEN (SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group')
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
@@ -166,6 +168,10 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		// Community moderation only delists the group. Chat history and membership stay intact.
 		var query string
 		switch targetType {
+		case "travel_entry":
+			query = "DELETE FROM travel_hub_entries WHERE id=$1"
+		case "travel_reply":
+			query = "DELETE FROM travel_hub_answers WHERE id=$1"
 		case "community":
 			query = "UPDATE conversations SET group_visibility='private' WHERE id=$1 AND type='group'"
 		case "post":

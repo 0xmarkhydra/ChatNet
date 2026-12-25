@@ -199,6 +199,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", ids[0]).Scan(&username); err != nil {
 		t.Fatal(err)
 	}
+	// Annual summaries use UTC. A date cast in the server zone can shift Jan 1 into the previous year.
 	for _, item := range []struct {
 		actor                     int
 		content, date, visibility string
@@ -209,7 +210,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 		{1, "📍 Hà Nội — other account", "2026-05-03", "public"},
 	} {
 		var postID int64
-		if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,created_at,visibility) VALUES($1,$2,$3::date,$4) RETURNING id`, ids[item.actor], item.content, item.date, item.visibility).Scan(&postID); err != nil {
+		if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,created_at,visibility) VALUES($1,$2,$3::date::timestamp AT TIME ZONE 'UTC',$4) RETURNING id`, ids[item.actor], item.content, item.date, item.visibility).Scan(&postID); err != nil {
 			t.Fatal(err)
 		}
 		if item.content == "📍 Hà Nội — kỷ niệm" {
@@ -229,8 +230,12 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	if err := json.Unmarshal(request(0, "GET", checkins+"?q=ha+noi&limit=1", "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor == nil || memories.Checkins[0].MediaCount != 2 {
 		t.Fatalf("search page: %+v %v", memories, err)
 	}
-	if err := json.Unmarshal(request(0, "GET", fmt.Sprintf("%s?q=ha+noi&limit=1&before=%d", checkins, *memories.NextCursor), "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor != nil || memories.Checkins[0].CreatedAt.Year() != 2025 {
+	if err := json.Unmarshal(request(0, "GET", fmt.Sprintf("%s?q=ha+noi&limit=1&before=%d", checkins, *memories.NextCursor), "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor != nil || memories.Checkins[0].CreatedAt.UTC().Year() != 2025 {
 		t.Fatalf("second check-in page: %+v %v", memories, err)
+	}
+	var boundary struct{ Checkins []travelMemory }
+	if err := json.Unmarshal(request(0, "GET", checkins+"?year=2025", "", 200).Body.Bytes(), &boundary); err != nil || len(boundary.Checkins) != 1 || !boundary.Checkins[0].CreatedAt.Equal(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("UTC year boundary: %+v %v", boundary, err)
 	}
 	request(0, "GET", checkins+"?year=abc", "", 400)
 	if w := request(0, "GET", checkins+"?year=2026", "", 200); strings.Contains(w.Body.String(), "other account") || strings.Contains(w.Body.String(), "Regular post") || strings.Contains(w.Body.String(), "2025-01-01") {

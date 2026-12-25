@@ -7,7 +7,7 @@ import '../styles/feed-moderation.css'
 
 type Report = {
   id: number
-  targetType: 'post' | 'comment' | 'story' | 'community'
+  targetType: 'post' | 'comment' | 'story' | 'community' | 'travel_entry' | 'travel_reply'
   targetId: number
   reporter: string
   reason: string
@@ -126,7 +126,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
           {!reports.length && !loading && <p>Không có báo cáo đang chờ xử lý.</p>}
           {reports.map((report) => (
             <article key={report.id} className="soco-moderation-report">
-              <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : 'Story'} #{report.targetId}</strong>
+              <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : report.targetType === 'travel_entry' ? trUi('discover.hubNav') : report.targetType === 'travel_reply' ? trUi('discover.hubAnswer') : 'Story'} #{report.targetId}</strong>
                 <small> Báo cáo bởi @{report.reporter} · {new Date(report.createdAt).toLocaleString('vi-VN')}</small>
               </div>
               <p><strong>Lý do:</strong> {report.reason}</p>

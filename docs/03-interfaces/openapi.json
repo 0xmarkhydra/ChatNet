@@ -3,7 +3,7 @@
   "info": {
     "title": "ChatNet — Hợp đồng HTTP đối chiếu từ source",
     "version": "0.2.0",
-    "description": "Bản nháp. Ba thao tác health, SSE và tạo yêu cầu đơn Marketplace được đối chiếu tới handler. Các thao tác còn lại chỉ là kiểm kê route lấy từ danh mục API (x-chatnet-contract-status: route-inventory). Chúng không có schema, mã trạng thái hay yêu cầu xác thực đã xác minh. Không dùng để sinh mã, suy ra hợp đồng đầy đủ, thanh toán thật hay live deployment."
+    "description": "Bản nháp. Ba thao tác health, SSE và tạo yêu cầu đơn Marketplace được đối chiếu tới handler. Đã bổ sung mô tả các API Topic, khám phá và kết nối du lịch. Các thao tác gắn nhãn route-inventory chỉ là kiểm kê. Chúng không có schema, mã trạng thái hay yêu cầu xác thực đã xác minh. Không dùng để sinh mã, suy ra hợp đồng đầy đủ, thanh toán thật hay live deployment."
   },
   "servers": [
     {
@@ -1868,12 +1868,161 @@
           "chat"
         ],
         "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "placeId": {
+                            "type": "string"
+                          },
+                          "placeName": {
+                            "type": "string"
+                          },
+                          "membership": {
+                            "enum": [
+                              "member",
+                              "pending"
+                            ]
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "pending": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "placeId": {
+                                "type": "string"
+                              },
+                              "placeName": {
+                                "type": "string"
+                              },
+                              "membership": {
+                                "enum": [
+                                  "member",
+                                  "pending"
+                                ]
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "pending": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        },
+                        "topics": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "default": {
-            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+            "description": "Lỗi xác thực, kiểm tra tham số, quyền truy cập hoặc dịch vụ"
           }
         },
-        "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/communities.go",
+        "summary": "Tìm nhóm công khai theo địa điểm. facets=1 trả về nhóm và danh sách chủ đề.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "place",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suggested",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "facets",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/groups/{id}/join": {
@@ -3484,12 +3633,157 @@
           "feed"
         ],
         "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "content": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "posts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "content": {
+                                "type": "string"
+                              },
+                              "author": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "nextCursor": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "default": {
-            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+            "description": "Lỗi xác thực, kiểm tra tham số, quyền truy cập hoặc dịch vụ"
           }
         },
-        "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/main.go",
+        "summary": "Bảng tin theo quyền xem. ranked=1 chỉ dùng ở phạm vi mặc định, dùng nextCursor cho trang kế tiếp và không gửi before. Các luồng khác trả về mảng.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ranked",
+            "schema": {
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "author",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "comments",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "communityId",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "feed_post_api_posts",
@@ -3823,12 +4117,68 @@
           "feed"
         ],
         "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "default": {
-            "description": "Chưa mô hình hóa. Mã trạng thái, thân phản hồi và yêu cầu xác thực chưa được đối chiếu tới handler."
+            "description": "Lỗi xác thực, kiểm tra tham số, quyền truy cập hoặc dịch vụ"
           }
         },
-        "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/manage.go",
+        "summary": "Gửi báo cáo cho nội dung có quyền xem",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetType": {
+                    "enum": [
+                      "post",
+                      "comment",
+                      "story",
+                      "community",
+                      "travel_entry",
+                      "travel_reply"
+                    ]
+                  },
+                  "targetId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "targetType",
+                  "targetId",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/api/feed/moderation/me": {
@@ -4104,6 +4454,1550 @@
         "x-chatnet-contract-status": "route-inventory",
         "x-chatnet-source": "backend/cmd/translate/"
       }
+    },
+    "/api/feed/community/entries": {
+      "get": {
+        "operationId": "hubListGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Danh sách theo điểm đến, chủ đề và khoảng ngày",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "question",
+                "event",
+                "companion"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelEntryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community.go"
+      }
+    },
+    "/api/feed/community/entries/{client}": {
+      "put": {
+        "operationId": "hubCreatePUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Tạo một mục với UUID giữ nguyên khi gửi lại",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TravelEntryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelEntryId"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community.go"
+      }
+    },
+    "/api/feed/community/entry/{id}": {
+      "patch": {
+        "operationId": "hubUpdatePATCH",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Đổi quyền công khai và thu hồi đăng ký khi ẩn",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "published": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community.go"
+      },
+      "delete": {
+        "operationId": "hubCancelDELETE",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Hủy hoạt động hoặc đóng câu hỏi",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/answers": {
+      "get": {
+        "operationId": "hubAnswersGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Liệt kê câu trả lời",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelAnswerPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/answers/{client}": {
+      "put": {
+        "operationId": "hubAnswerWritePUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Gửi câu trả lời với UUID của bản nháp",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "client",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelEntryId"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/answer/{answer}": {
+      "delete": {
+        "operationId": "hubAnswerDeleteDELETE",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Xóa câu trả lời",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "answer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/answer/{answer}/helpful": {
+      "put": {
+        "operationId": "hubHelpfulPUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Đánh dấu câu trả lời hữu ích",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "answer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      },
+      "delete": {
+        "operationId": "hubHelpfulDELETE",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Bỏ đánh dấu hữu ích",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "answer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/join": {
+      "put": {
+        "operationId": "hubJoinPUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Đăng ký hoạt động",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      },
+      "delete": {
+        "operationId": "hubJoinDELETE",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Rút đăng ký",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/members": {
+      "get": {
+        "operationId": "hubMembersGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Danh sách dành riêng cho người tổ chức",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TravelMember"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/entry/{id}/members/{member}": {
+      "put": {
+        "operationId": "hubMemberWritePUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Duyệt người đồng hành",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      },
+      "delete": {
+        "operationId": "hubMemberWriteDELETE",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Xóa người tham gia",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_interactions.go"
+      }
+    },
+    "/api/feed/community/local-preference": {
+      "get": {
+        "operationId": "hubLocalPreferenceGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Đọc lựa chọn xuất hiện theo địa điểm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelLocalConsent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_locals.go"
+      },
+      "put": {
+        "operationId": "hubLocalPreferencePUT",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Thay đổi lựa chọn xuất hiện theo địa điểm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TravelLocalConsent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Đã xử lý, không có nội dung phản hồi"
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_locals.go"
+      }
+    },
+    "/api/feed/community/locals": {
+      "get": {
+        "operationId": "hubLocalsGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Tác giả tự nguyện chia sẻ kinh nghiệm",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 48
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelLocalPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community_locals.go"
+      }
+    },
+    "/api/feed/community/trips": {
+      "get": {
+        "operationId": "hubTripsGET",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Chuyến đi của tôi có thể liên kết",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "startDate": {
+                        "type": "string"
+                      },
+                      "endDate": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/travel_community.go"
+      }
+    },
+    "/api/feed/topics": {
+      "get": {
+        "operationId": "listFeedTopics",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Tìm chủ đề và phân giải tên thay thế",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "suggest",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FeedTopic"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FeedTopic"
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextOffset": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topics.go"
+      }
+    },
+    "/api/feed/topics/preference": {
+      "put": {
+        "operationId": "putFeedTopicPreference",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Theo dõi hoặc ẩn chủ đề",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "preference",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "follow",
+                "mute"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "preference": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topics.go"
+      },
+      "delete": {
+        "operationId": "deleteFeedTopicPreference",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Xóa lựa chọn chủ đề",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "preference": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topics.go"
+      }
+    },
+    "/api/feed/topics/merge": {
+      "put": {
+        "operationId": "mergeFeedTopic",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Gộp chủ đề vào danh mục chuẩn, chỉ dành cho kiểm duyệt viên",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topic_merge.go"
+      }
+    },
+    "/api/feed/topics/onboarding": {
+      "get": {
+        "operationId": "getFeedOnboarding",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Đọc lựa chọn ban đầu",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completed": {
+                      "type": "boolean"
+                    },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "preference": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topics.go"
+      },
+      "put": {
+        "operationId": "setFeedOnboarding",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Lưu sở thích hoặc bỏ qua bằng mảng rỗng",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "maxItems": 12
+                  }
+                },
+                "required": [
+                  "keys"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/topics.go"
+      }
+    },
+    "/api/feed/discover/posts": {
+      "get": {
+        "operationId": "discoverPosts",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Bài công khai theo từ khóa",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 1
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/social_discovery.go"
+      }
+    },
+    "/api/feed/travel/companions": {
+      "get": {
+        "operationId": "travelCompanions",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Người đồng hành tự nguyện chia sẻ",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 1
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "destination": {
+                            "type": "string"
+                          },
+                          "startDate": {
+                            "type": "string"
+                          },
+                          "endDate": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Yêu cầu không hợp lệ, thiếu quyền hoặc dịch vụ không sẵn sàng"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/social_discovery.go"
+      }
+    },
+    "/api/posts/nearby": {
+      "post": {
+        "operationId": "nearbyPosts",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Tìm bài công khai theo khoảng cách sau khi đồng ý chia sẻ vị trí. Không gửi tọa độ qua URL.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "radiusKm": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 5
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30,
+                    "default": 15
+                  },
+                  "q": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "cursor": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "distanceMeters": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "posts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "content": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "distanceMeters": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "distanceMeters": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Lỗi xác thực, kiểm tra tham số, quyền truy cập hoặc dịch vụ"
+          }
+        },
+        "x-chatnet-source": "backend/cmd/feed/nearby_posts.go"
+      }
     }
   },
   "components": {
@@ -4181,6 +6075,290 @@
           "status",
           "components"
         ]
+      },
+      "TravelEntryInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "question",
+              "event",
+              "companion"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "placeId": {
+            "type": "string",
+            "maxLength": 48
+          },
+          "topicKey": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "tripId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "body",
+          "placeId",
+          "topicKey"
+        ],
+        "additionalProperties": false,
+        "description": "Câu hỏi để trống ngày và có sức chứa bằng 0. Sự kiện và lời mời cần khoảng ngày, 1 đến 30 chỗ. Chỉ lời mời được liên kết chuyến đi đủ điều kiện. Mặc định riêng tư."
+      },
+      "TravelEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "question",
+              "event",
+              "companion"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "placeId": {
+            "type": "string",
+            "maxLength": 48
+          },
+          "topicKey": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "placeName": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "boolean"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "joined": {
+            "enum": [
+              "",
+              "accepted",
+              "pending"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "TravelAnswer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "helpful": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelEntryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TravelEntry"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelAnswerPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TravelAnswer"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelLocalPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                },
+                "username": {
+                  "type": "string"
+                },
+                "posts": {
+                  "type": "integer"
+                },
+                "examplePost": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelLocalConsent": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TravelEntryId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "FeedTopic": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "postCount": {
+            "type": "integer"
+          },
+          "authorCount": {
+            "type": "integer"
+          },
+          "recentCount": {
+            "type": "integer"
+          },
+          "preference": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "curated": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },
