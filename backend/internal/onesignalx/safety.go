@@ -12,8 +12,9 @@ import (
 )
 
 // SendSafetyForUser reports provider acceptance, never device delivery.
+// The text and data never name the sender: this path ignores preview settings.
 // Emergency help bypasses app notification preferences, not OS-level controls.
-func (c *Client) SendSafetyForUser(ctx context.Context, db *pgxpool.Pool, userID int64, kind string, alertID int64, key string) string {
+func (c *Client) SendSafetyForUser(ctx context.Context, db *pgxpool.Pool, userID int64, kind string, alertID, notificationID int64, key string) string {
 	if !c.Configured() {
 		return "unavailable"
 	}
@@ -72,7 +73,7 @@ func (c *Client) SendSafetyForUser(ctx context.Context, db *pgxpool.Pool, userID
 		}
 		headings[code], contents[code] = "ChatNet", body
 	}
-	raw, err := json.Marshal(map[string]any{"app_id": c.appID, "target_channel": "push", "include_subscription_ids": ids, "headings": headings, "contents": contents, "data": map[string]any{"type": "safety.alert", "safetyAlertId": alertID}, "idempotency_key": key})
+	raw, err := json.Marshal(map[string]any{"app_id": c.appID, "target_channel": "push", "include_subscription_ids": ids, "headings": headings, "contents": contents, "data": map[string]any{"type": "safety.alert", "safetyAlertId": alertID, "notificationSource": "safety", "notificationId": notificationID}, "idempotency_key": key})
 	if err != nil {
 		return "failed"
 	}

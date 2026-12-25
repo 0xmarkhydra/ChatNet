@@ -37,10 +37,14 @@ func TestSilentNotificationPayload(t *testing.T) {
 		t.Fatal(payload)
 	}
 	n.Silent = false
+	n.URL = "https://example.invalid/?conversation=1"
 	if err := c.SendToSubscriptions(context.Background(), []string{"fixture"}, n); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 || payload["ios_sound"] != nil || payload["android_sound"] != nil || payload["android_channel_id"] != nil {
 		t.Fatal(payload)
+	}
+	if _, ok := payload["url"]; ok || payload["web_url"] != n.URL {
+		t.Fatal("link must target web subscriptions only", payload)
 	}
 }

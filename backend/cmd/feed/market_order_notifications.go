@@ -30,20 +30,20 @@ func (s *server) publishMarketOrderNotices(ctx context.Context, ids []int64) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT n.order_id,n.status,CASE WHEN n.recipient_role='buyer' THEN o.buyer_id ELSE o.seller_id END
+	rows, err := s.db.Query(ctx, `SELECT n.id,n.order_id,n.status,CASE WHEN n.recipient_role='buyer' THEN o.buyer_id ELSE o.seller_id END
  FROM market_order_notifications n JOIN market_orders o ON o.id=n.order_id WHERE n.id=ANY($1::bigint[]) AND n.dismissed_at IS NULL`, ids)
 	if err != nil {
 		log.Printf("order notice recipients: %T", err)
 		return
 	}
 	type notice struct {
-		order, user int64
-		status      string
+		id, order, user int64
+		status          string
 	}
 	var notices []notice
 	for rows.Next() {
 		var n notice
-		if err = rows.Scan(&n.order, &n.status, &n.user); err != nil {
+		if err = rows.Scan(&n.id, &n.order, &n.status, &n.user); err != nil {
 			rows.Close()
 			return
 		}
@@ -59,7 +59,7 @@ func (s *server) publishMarketOrderNotices(ctx context.Context, ids []int64) {
 		if s.push == nil || !s.push.Configured() {
 			continue
 		}
-		if err = s.push.SendForUsers(ctx, s.db, []int64{n.user}, onesignalx.OrderActivity, onesignalx.Notification{Title: "ChatNet", MessageKey: "order." + n.status, Data: map[string]any{"type": "order_status", "orderId": n.order, "orderStatus": n.status}}); err != nil {
+		if err = s.push.SendForUsers(ctx, s.db, []int64{n.user}, onesignalx.OrderActivity, onesignalx.Notification{Title: "ChatNet", MessageKey: "order." + n.status, Data: map[string]any{"type": "order_status", "orderId": n.order, "orderStatus": n.status, "notificationSource": "order", "notificationId": n.id}}); err != nil {
 			log.Printf("order notice push: %T", err)
 		}
 	}
