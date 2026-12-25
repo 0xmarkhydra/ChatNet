@@ -32,18 +32,37 @@ func insertTravelMemberNotice(ctx context.Context, tx pgx.Tx, owner int64, trip 
 
 // The caller holds the per-trip advisory lock used by every stage mutation.
 // Only new notices are returned for push; another edit within the window is merged.
-func insertTravelStageNotices(ctx context.Context, tx pgx.Tx, owner int64, trip string, actor int64, day string) ([]int64, error) {
-	rows, err := tx.Query(ctx, `WITH recipients AS (
- SELECT $1::bigint AS uid UNION SELECT member_id FROM travel_trip_members WHERE user_id=$1 AND trip_id=$2::uuid AND accepted
- )
- INSERT INTO travel_notifications(trip_owner_id,trip_id,user_id,actor_id,kind,stage_day)
- SELECT $1,$2::uuid,r.uid,$3,'travel_stage_changed',$4::date FROM recipients r WHERE r.uid<>$3
- AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+func insertTravelStageNotices(ctx context.Context, tx pgx.Tx, owner int64, trip string, actor int64, changedDays map[string]bool) ([]int64, error) {
+	if len(changedDays) == 0 {
+		return nil, nil
+	}
+	const recipients = `WITH recipients AS MATERIALIZED (
+ SELECT r.uid FROM (SELECT $1::bigint AS uid UNION SELECT member_id FROM travel_trip_members WHERE user_id=$1 AND trip_id=$2::uuid AND accepted) r
+ WHERE r.uid<>$3 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=r.uid AND b.blocked_id IN($3,$1)) OR (b.blocked_id=r.uid AND b.blocker_id IN($3,$1))
  OR (b.blocker_id=$3 AND b.blocked_id=$1) OR (b.blocked_id=$3 AND b.blocker_id=$1))
- AND NOT EXISTS(SELECT 1 FROM travel_notifications n WHERE n.trip_owner_id=$1 AND n.trip_id=$2::uuid
- AND n.user_id=r.uid AND n.actor_id=$3 AND n.kind='travel_stage_changed' AND n.stage_day=$4::date AND n.created_at>NOW()-INTERVAL '10 minutes')
- RETURNING id`, owner, trip, actor, day)
+ )`
+	const insert = `
+ INSERT INTO travel_notifications(trip_owner_id,trip_id,user_id,actor_id,kind,stage_day)
+ SELECT $1,$2::uuid,r.uid,$3,'travel_stage_changed',d.day FROM recipients r CROSS JOIN dates d
+ WHERE NOT EXISTS(SELECT 1 FROM travel_notifications n WHERE n.trip_owner_id=$1 AND n.trip_id=$2::uuid
+ AND n.user_id=r.uid AND n.actor_id=$3 AND n.kind='travel_stage_changed' AND n.stage_day=d.day AND n.created_at>NOW()-INTERVAL '10 minutes')
+ RETURNING id`
+	var dateArg any
+	query := recipients + `, dates AS (SELECT day::date FROM unnest($4::text[]) AS v(day))` + insert
+	if len(changedDays) == 1 {
+		query = recipients + `, dates AS (SELECT $4::date AS day)` + insert
+		for day := range changedDays {
+			dateArg = day
+		}
+	} else {
+		days := make([]string, 0, len(changedDays))
+		for day := range changedDays {
+			days = append(days, day)
+		}
+		dateArg = days
+	}
+	rows, err := tx.Query(ctx, query, owner, trip, actor, dateArg)
 	if err != nil {
 		return nil, err
 	}
