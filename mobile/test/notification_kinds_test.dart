@@ -220,6 +220,54 @@ void main() {
     expect(result.posts, [11]);
   });
 
+  testWidgets('push data finds the same targets as the list', (tester) async {
+    final api = _OrdersApi();
+    addTearDown(api.dispose);
+    final store = NotificationStore(api);
+    addTearDown(store.dispose);
+    final opened = <Object>[];
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    Future<VoidCallback?> target(Json data) => notificationTarget(
+      tester.element(find.byType(SizedBox)),
+      store,
+      data,
+      onOpenConversation: (room) => opened.add('room ${room['id']}'),
+      onOpenPost: (id) => opened.add('post $id'),
+      onOpenInvitations: () => opened.add('invitations'),
+    );
+    await tester.runAsync(() async {
+      for (final data in <Json>[
+        {'type': 'message', 'conversationId': 2, 'messageId': 5},
+        {'type': 'post.comment', 'postId': 11},
+        {'type': 'friend.request', 'userId': 3},
+      ]) {
+        (await target(data))!();
+      }
+      for (final data in <Json>[
+        {'type': 'event_reminder', 'eventId': 7},
+        {'type': 'travel_invite', 'tripId': 't', 'tripOwnerId': 2},
+        {'type': 'order_status', 'orderId': 2041, 'orderStatus': 'shipping'},
+        {'type': 'safety.alert', 'safetyAlertId': 4},
+      ]) {
+        expect(await target(data), isNotNull, reason: '$data');
+      }
+      for (final data in <Json>[
+        {'type': 'order_status', 'orderId': 9, 'orderStatus': 'confirmed'},
+        {'type': 'security.login'},
+        {'type': 'push.test'},
+        <String, dynamic>{},
+      ]) {
+        expect(await target(data), isNull, reason: '$data');
+      }
+      await expectLater(
+        target({'type': 'group.member.removed', 'conversationId': 999}),
+        throwsA(isA<ApiError>()),
+      );
+    });
+    await tester.pump();
+    expect(opened, ['room 2', 'post 11', 'invitations']);
+  });
+
   testWidgets('a realtime event brings a new notice into the bell', (
     tester,
   ) async {
