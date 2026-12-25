@@ -24,6 +24,7 @@ import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/mobile_header_search.dart';
 import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
 import 'core/theme/sovo_hues.dart';
@@ -132,6 +133,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     _compactSearch.clear();
     widget.onSearchScopeChanged?.call();
     setState(() {});
+    _searchFocusChanged();
   }
 
   final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
@@ -142,6 +144,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool suggestionsLoading = false;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
+  final _compactSearchFocus = FocusNode();
+  // Keeps the box (and its focus) when it moves into the header's top row.
+  final _compactSearchBox = GlobalKey();
+
+  /// Like the other tabs, a tapped search box moves to the top of the header.
+  bool _searchOnTop = false;
   bool suggestionsLoadFailed = false;
 
   List<Json> get peopleItems =>
@@ -179,6 +187,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _compactSearch.text = widget.query;
+    _compactSearchFocus.addListener(_searchFocusChanged);
     if (widget.interpretationRequest > 0) {
       category = ExploreCategory.interpretation;
     }
@@ -186,8 +195,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   void dispose() {
+    _compactSearchFocus.dispose();
     _compactSearch.dispose();
     super.dispose();
+  }
+
+  void _searchFocusChanged() {
+    if (!mounted) return;
+    // A query keeps the box on top after the keyboard closes.
+    final onTop = _compactSearchFocus.hasFocus || _query.isNotEmpty;
+    if (onTop != _searchOnTop) setState(() => _searchOnTop = onTop);
+  }
+
+  void _closeSearch() {
+    _compactSearchFocus.unfocus();
+    if (_query.isNotEmpty) _clearQuery();
+    setState(() => _searchOnTop = false);
   }
 
   Future<void> _loadTrending() async {
@@ -1148,7 +1171,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     title: tr(context, 'nav.exploreTab'),
     scene: SkyScene.explore,
     sceneHeight: _sceneHeight,
-    expandedSearch: widget.headerSearch,
+    expandedSearch:
+        widget.headerSearch ??
+        (showSearch && _searchOnTop ? _topSearch() : null),
     leading: widget.onBack == null
         ? null
         : IconButton(
@@ -1196,12 +1221,26 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
       ),
     ),
-    search: showSearch
+    search: showSearch && !_searchOnTop
         ? KeyedSubtree(
             key: const ValueKey('explore-search-slot'),
             child: _searchField(),
           )
         : null,
+  );
+
+  /// The search box on the header's top row, with a back action, as on the
+  /// Chat, Contacts and Feed tabs.
+  Widget _topSearch() => Row(
+    children: [
+      MobileSearchAction(
+        key: const ValueKey('explore-search-close'),
+        back: true,
+        onPressed: _closeSearch,
+      ),
+      const SizedBox(width: 6),
+      Expanded(child: _searchField()),
+    ],
   );
 
   /// Scene height without the search row.
@@ -1559,10 +1598,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
       height: MobilePageHeader.searchHeight,
     );
     return SizedBox(
+      key: _compactSearchBox,
       height: MobilePageHeader.searchHeight,
       child: TextField(
         key: const ValueKey('explore-compact-search'),
         controller: _compactSearch,
+        focusNode: _compactSearchFocus,
         onChanged: (_) => setState(() {}),
         textInputAction: TextInputAction.search,
         textAlignVertical: TextAlignVertical.center,
@@ -1911,7 +1952,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = widget.headerSearch == null
+    final headerHeight =
+        widget.headerSearch == null && !(showSearch && _searchOnTop)
         ? _sceneHeight + (showSearch ? MobilePageHeader.searchRow : 0)
         : MobilePageHeader.height;
     return Material(
