@@ -69,6 +69,8 @@ func nullableSearchTime(source *time.Time, value time.Time) *time.Time {
 	return &value
 }
 
+var messageSearchCTEs = searchx.LiteralFoldPatternCTEs("$6")
+
 func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	conversationID, ok := parseID(w, r.PathValue("id"))
@@ -177,9 +179,20 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	searchCTEs := ""
+	search := "strpos(" + searchx.FoldSQL("m.text") + ", " + searchx.FoldSQL("$6") + ")>0"
+	messageVisible := "chat_channel_visible(m.conversation_id,m.channel_id,$5)"
+	unreadVisible := "chat_channel_visible(um.conversation_id,um.channel_id,$5)"
+	if keyword != "" {
+		searchCTEs = messageSearchCTEs + ", "
+		search = "CASE WHEN (lower(m.text) COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
+		// Both row sets already constrain conversation and coalesced channel to these parameters.
+		messageVisible = "chat_channel_visible($1,$10,$5)"
+		unreadVisible = messageVisible
+	}
 	rows, err := s.db.Query(r.Context(), `
 		-- Member/channel visibility and blocks are invariant within this page.
-		WITH visible_receipts AS MATERIALIZED (
+		WITH `+searchCTEs+`visible_receipts AS MATERIALIZED (
 			SELECT cmr.user_id,cmr.last_read_message_id FROM conversation_members cmr
 			WHERE cmr.conversation_id=$1 AND chat_channel_visible($1,$10,cmr.user_id)
 			  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
@@ -200,7 +213,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
                (SELECT COALESCE(MIN(um.id),0) FROM active_chat_messages um
                 JOIN conversations uc ON uc.id=um.conversation_id
                 JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
-                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND chat_channel_visible(um.conversation_id,um.channel_id,$5)
+                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10 AND `+unreadVisible+`
                   AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
                     CASE WHEN uc.type='group' THEN COALESCE((
                       SELECT gcr.last_read_message_id FROM group_channel_reads gcr
@@ -220,12 +233,12 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND chat_channel_visible(m.conversation_id,m.channel_id,$5) AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
+		WHERE m.conversation_id=$1 AND (sc.saved_owner_id IS NULL OR sc.saved_owner_id=$5) AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND `+messageVisible+` AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
  AND ($12::text='' OR (sc.saved_owner_id=$5 AND m.deleted_at IS NULL AND COALESCE(m.saved_kind,CASE WHEN m.kind IN ('location','live_location') THEN 'location' WHEN EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) THEN 'file' ELSE 'note' END)=$12))
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
-		  AND ($6::text='' OR (m.deleted_at IS NULL AND strpos(`+searchx.FoldSQL("m.text")+`, `+searchx.FoldSQL("$6")+`)>0))
+		  AND ($6::text='' OR (m.deleted_at IS NULL AND `+search+`))
 		  AND ($7::text='' OR lower(u.username)=lower($7))
 		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
 		  AND ($9::timestamptz IS NULL OR m.created_at < $9)
