@@ -201,7 +201,7 @@ func TestPrivacyIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	members, err := s.groupMembers(ctx, groupID)
+	members, err := s.groupMembers(ctx, groupID, ids[0])
 	if err != nil || len(members) != 2 {
 		t.Fatalf("group members error: %+v %v", members, err)
 	}
@@ -267,7 +267,7 @@ func TestPrivacyIntegration(t *testing.T) {
 	if !directVisible {
 		t.Fatalf("opted-in presence missing from direct list: %s", res.Body.String())
 	}
-	members, err = s.groupMembers(ctx, groupID)
+	members, err = s.groupMembers(ctx, groupID, ids[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,6 +279,42 @@ func TestPrivacyIntegration(t *testing.T) {
 	}
 	if !groupVisible {
 		t.Fatal("opted-in presence missing from group members")
+	}
+	// INC-P0-04: a block in either direction hides presence both ways.
+	if _, err := db.Exec(ctx, "UPDATE users SET show_online_status=TRUE WHERE id=$1", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := rdb.Set(ctx, presenceKey(ids[0]), "1", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer rdb.Del(context.Background(), presenceKey(ids[0]))
+	onlineFor := func(viewer, other int64) bool {
+		t.Helper()
+		members, err := s.groupMembers(ctx, groupID, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, member := range members {
+			if member.ID == other {
+				return member.Online
+			}
+		}
+		t.Fatalf("member %d missing", other)
+		return false
+	}
+	if !onlineFor(ids[0], ids[1]) || !onlineFor(ids[1], ids[0]) {
+		t.Fatal("both members must see each other online before a block")
+	}
+	for _, block := range [][2]int64{{ids[0], ids[1]}, {ids[1], ids[0]}} {
+		if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", block[0], block[1]); err != nil {
+			t.Fatal(err)
+		}
+		if onlineFor(ids[0], ids[1]) || onlineFor(ids[1], ids[0]) {
+			t.Fatalf("block %d->%d still shows presence in the group", block[0], block[1])
+		}
+		if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", block[0], block[1]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// A new nearby search after the rate window reflects B's current opt-in.
 	if err := rdb.Del(ctx, "chatnet:nearby:rate:"+fmt.Sprint(ids[0])).Err(); err != nil {

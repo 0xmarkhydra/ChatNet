@@ -38,9 +38,14 @@ func (s *server) groupRole(ctx context.Context, conversationID, userID int64) (s
 	return role, err
 }
 
-func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]groupMember, error) {
+// groupMembers lists the room for viewer. People who blocked each other, in
+// either direction, never see each other online, as elsewhere in the app.
+func (s *server) groupMembers(ctx context.Context, conversationID, viewer int64) ([]groupMember, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT u.id,u.username,u.display_name,u.show_online_status,cm.role,
+		SELECT u.id,u.username,u.display_name,
+		  u.show_online_status AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		    (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocked_id=$2 AND b.blocker_id=u.id)),
+		  cm.role,
   CASE WHEN c.type='group' THEN cm.nickname ELSE '' END
 		FROM conversation_members cm
 		JOIN users u ON u.id=cm.user_id
@@ -49,7 +54,7 @@ func (s *server) groupMembers(ctx context.Context, conversationID int64) ([]grou
 		ORDER BY
 		  CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
 		  u.username ASC
-	`, conversationID)
+	`, conversationID, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +87,7 @@ func (s *server) listGroupMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := s.groupMembers(r.Context(), conversationID)
+	items, err := s.groupMembers(r.Context(), conversationID, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load group members")
 		return
