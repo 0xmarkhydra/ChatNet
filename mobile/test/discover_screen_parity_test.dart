@@ -169,7 +169,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Bạn'), findsWidgets);
       expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
+      await tester.tap(find.byKey(const ValueKey('interpretation-tools')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-tool-fullscreen')),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
       final close = find.descendant(

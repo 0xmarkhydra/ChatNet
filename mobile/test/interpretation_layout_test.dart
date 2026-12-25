@@ -23,6 +23,33 @@ class _NoInterpretationNetwork extends DemoApi {
   }
 }
 
+/// Scrolls the tools sheet until the row is on screen.
+Future<Finder> _findTool(WidgetTester tester, String key) async {
+  final item = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(
+    item,
+    80,
+    scrollable: find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pumpAndSettle();
+  return item;
+}
+
+/// Explore keeps its extra actions in one sheet beside the microphone.
+Future<void> _openTool(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const ValueKey('interpretation-tools')));
+  await tester.pumpAndSettle();
+  final item = await _findTool(tester, key);
+  expect(item.hitTestable(), findsOneWidget);
+  await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
 Future<_NoInterpretationNetwork> _mountSavedInterpretation(
   WidgetTester tester,
   List<Map<String, Object>> segments,
@@ -42,17 +69,7 @@ Future<_NoInterpretationNetwork> _mountSavedInterpretation(
   );
   await tester.pumpAndSettle();
 
-  final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
-  final history = find.byTooltip('Lịch sử');
-  await tester.scrollUntilVisible(
-    history,
-    120,
-    scrollable: find
-        .descendant(of: scroll, matching: find.byType(Scrollable))
-        .first,
-  );
-  await tester.tap(history);
-  await tester.pumpAndSettle();
+  await _openTool(tester, 'interpretation-tool-history');
   final historyDialog = find.byType(AlertDialog);
   final record = find.descendant(
     of: historyDialog,
@@ -135,34 +152,40 @@ void main() {
       );
       await tester.pumpAndSettle();
       final mic = find.text('Bắt đầu phiên dịch');
-      final transcript = find.text('Nội dung phiên dịch');
+      final empty = find.text('Bản dịch sẽ xuất hiện tại đây khi có lời nói.');
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
       expect(mic, findsOneWidget);
-      expect(transcript, findsOneWidget);
+      await tester.scrollUntilVisible(
+        empty,
+        120,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(empty, findsOneWidget);
       expect(tester.getRect(mic).bottom, lessThanOrEqualTo(size.height));
       expect(tester.takeException(), isNull);
-      if (size.width >= 760) {
-        expect(
-          tester.getCenter(mic).dx,
-          lessThan(tester.getCenter(transcript).dx),
-        );
-      } else {
-        final micBefore = tester.getCenter(mic);
-        final scroll = find.byKey(
-          const ValueKey('interpretation-mobile-scroll'),
-        );
-        await tester.ensureVisible(transcript);
-        await tester.pumpAndSettle();
-        final transcriptRect = tester.getRect(transcript);
-        final scrollRect = tester.getRect(scroll);
-        expect(transcriptRect.top, greaterThanOrEqualTo(scrollRect.top - 1));
-        expect(transcriptRect.bottom, lessThanOrEqualTo(scrollRect.bottom + 1));
-        expect(tester.getCenter(mic), micBefore);
-        expect(tester.getCenter(mic).dy, greaterThan(transcriptRect.bottom));
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('interpretation-mode-conversation')),
-        );
-        await tester.pumpAndSettle();
-      }
+      // Same column as the live modal; wide screens centre it like the dialog.
+      expect(tester.getSize(scroll).width, lessThanOrEqualTo(720));
+      final micBefore = tester.getCenter(mic);
+      await tester.ensureVisible(empty);
+      await tester.pumpAndSettle();
+      final emptyRect = tester.getRect(empty);
+      final scrollRect = tester.getRect(scroll);
+      expect(emptyRect.top, greaterThanOrEqualTo(scrollRect.top - 1));
+      expect(emptyRect.bottom, lessThanOrEqualTo(scrollRect.bottom + 1));
+      expect(tester.getCenter(mic), micBefore);
+      expect(tester.getCenter(mic).dy, greaterThan(emptyRect.bottom));
+      // Short screens scroll the mode chips with the log, as in the modal.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('interpretation-mode-conversation')),
+        -120,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('interpretation-mode-conversation')),
       );
@@ -278,7 +301,11 @@ void main() {
       final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
       final mic = find.text('Bắt đầu phiên dịch');
       final before = tester.getCenter(mic);
-      final mode = find.byKey(const ValueKey('interpretation-mode-auto'));
+      // The chips scroll out of view with the log, as in the modal.
+      final mode = find.byKey(
+        const ValueKey('interpretation-mode-auto'),
+        skipOffstage: false,
+      );
       final top = tester.getTopLeft(mode).dy;
       await tester.drag(scroll, const Offset(0, -180));
       await tester.pumpAndSettle();
@@ -312,10 +339,7 @@ void main() {
           'self': true,
         },
       ]);
-      final fullscreen = find.byTooltip('Toàn màn hình');
-      await tester.ensureVisible(fullscreen);
-      await tester.tap(fullscreen);
-      await tester.pumpAndSettle();
+      await _openTool(tester, 'interpretation-tool-fullscreen');
 
       final dialog = find.byType(Dialog);
       expect(
@@ -387,11 +411,8 @@ void main() {
         },
       ]);
 
-      final face = find.byTooltip('Đối mặt');
-      await tester.ensureVisible(face);
-      expect(face.hitTestable(), findsOneWidget);
-      await tester.tap(face);
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Công cụ phiên dịch'), findsOneWidget);
+      await _openTool(tester, 'interpretation-tool-face');
       final dialog = find.byType(Dialog);
       Finder inDialog(String label) =>
           find.descendant(of: dialog, matching: find.text(label));
@@ -510,17 +531,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final body = find.byKey(const ValueKey('interpretation-mobile-scroll'));
-    final entry = find.widgetWithText(TextButton, 'Minh bạch về dữ liệu');
-    await tester.scrollUntilVisible(
-      entry,
-      150,
-      scrollable: find
-          .descendant(of: body, matching: find.byType(Scrollable))
-          .first,
-    );
-    await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
+    await tester.tap(find.byTooltip('Công cụ phiên dịch'));
     await tester.pumpAndSettle();
+    final entry = await _findTool(tester, 'interpretation-privacy');
+    expect(
+      find.descendant(of: entry, matching: find.text('Minh bạch về dữ liệu')),
+      findsOneWidget,
+    );
     expect(entry.hitTestable(), findsOneWidget);
     await tester.tap(entry);
     await tester.pumpAndSettle();
@@ -592,16 +609,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       final scope = tester.element(find.byType(InterpretationScreen));
-      final history = find.byTooltip(tr(scope, 'calls.historyShort'));
-      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
-      await tester.scrollUntilVisible(
-        history,
-        130,
-        scrollable: find
-            .descendant(of: scroll, matching: find.byType(Scrollable))
-            .first,
+      await tester.tap(find.byKey(const ValueKey('interpretation-tools')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('interpretation-tool-history')),
+          matching: find.text(tr(scope, 'calls.historyShort')),
+        ),
+        findsOneWidget,
       );
-      await tester.tap(history.hitTestable());
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-tool-history')),
+      );
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsOneWidget);
       expect(
@@ -640,19 +659,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final history = find.byTooltip('Lịch sử');
-      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
-      await tester.scrollUntilVisible(
-        history,
-        130,
-        scrollable: find
-            .descendant(of: scroll, matching: find.byType(Scrollable))
-            .first,
-      );
-      await Scrollable.ensureVisible(tester.element(history), alignment: 0.5);
-      await tester.pumpAndSettle();
-      await tester.tap(history.hitTestable());
-      await tester.pumpAndSettle();
+      await _openTool(tester, 'interpretation-tool-history');
 
       String stamp(int time) {
         final local = DateTime.fromMillisecondsSinceEpoch(time);
