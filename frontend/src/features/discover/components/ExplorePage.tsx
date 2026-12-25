@@ -39,6 +39,7 @@ const banners = {
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
+const TravelCommunity = lazy(() => import('./TravelCommunity'))
 const PlaceDiscovery = lazy(() => import('./PlaceDiscovery'))
 
 function friendLabel(relationship: ReturnType<DiscoverSectionProps['friendRelationship']>, trUi: ReturnType<typeof useUiTranslation>) {
@@ -63,7 +64,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const tab = parseTab(params.get('tab'))
   const boardId = tab === 'communities' ? communityId(params.get('community')) : undefined
   const joined = tab === 'communities' && params.get('scope') === 'joined'
-  const active = tab === 'all' || tab === 'interpretation' || tab === 'companions' || tab === 'saved' ? undefined : banners[tab]
+  const active = tab === 'all' || tab === 'interpretation' || tab === 'companions' || tab === 'travel' || tab === 'saved' ? undefined : banners[tab]
   const pane = useRef<HTMLElement>(null)
   const offsets = useRef(new Map<string, number>())
   const placeId = params.get('place')
@@ -257,6 +258,12 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           : communitySuggestions}
         {tab === 'saved' && <SavedPlacesPanel request={props.request} />}
         {tab === 'people' && people}
+        {tab === 'travel' && <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi('discover.hubNav')} onRetry={retry} />}>
+          <Suspense fallback={<p role="status">{trUi('common.loadingDots')}</p>}>
+            <TravelCommunity key={JSON.stringify([props.sessionId, placeId, topicId, keyword])} request={props.request}
+              initialPlace={placeId ?? ''} initialTopic={topicId ?? ''} search={props.scopedHeaderSearch ? props.globalSearch : ''} />
+          </Suspense>
+        </ErrorBoundary>}
         {tab === 'companions' && <TravelCompanions request={props.request} friendRelationship={props.friendRelationship} friendActionBusy={props.friendActionBusy} actOnFriend={props.actOnFriend}/>}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts key={'posts:' + tab} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}
       </div>

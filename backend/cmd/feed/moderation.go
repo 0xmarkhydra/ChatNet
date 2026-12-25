@@ -98,6 +98,8 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
         SELECT * FROM (
         SELECT fr.id,fr.target_type::text,fr.target_id,CASE WHEN fr.target_type='community' THEN 'anonymous' ELSE u.username END,fr.reason,
                COALESCE(CASE fr.target_type
+                 WHEN 'travel_entry' THEN (SELECT LEFT(e.title||': '||e.body,500) FROM travel_hub_entries e WHERE e.id=fr.target_id)
+                 WHEN 'travel_reply' THEN (SELECT LEFT(a.body,500) FROM travel_hub_answers a WHERE a.id=fr.target_id)
                  WHEN 'community' THEN COALESCE(CASE WHEN fr.group_snapshot IS NOT NULL THEN LEFT(CONCAT_WS(' - ',fr.group_snapshot->>'name',fr.group_snapshot->>'description'),500) END,(SELECT LEFT(CONCAT_WS(' · ',g.name,g.group_description),500) FROM conversations g WHERE g.id=fr.target_id AND g.type='group'))
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
                  WHEN 'place_review' THEN (SELECT LEFT(v.comment,500) FROM place_reviews v WHERE v.id=fr.target_id)
@@ -254,6 +256,15 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 		if targetType == "community" {
 			if _, err := tx.Exec(r.Context(), "UPDATE conversations SET group_visibility='private' WHERE id=$1 AND type='group'", targetID); err != nil {
 				httpx.Error(w, 500, "cannot delist group")
+				return
+			}
+		} else if targetType == "travel_entry" || targetType == "travel_reply" {
+			query := "DELETE FROM travel_hub_entries WHERE id=$1"
+			if targetType == "travel_reply" {
+				query = "DELETE FROM travel_hub_answers WHERE id=$1"
+			}
+			if _, err := tx.Exec(r.Context(), query, targetID); err != nil {
+				httpx.Error(w, 500, "cannot remove reported content")
 				return
 			}
 		} else {

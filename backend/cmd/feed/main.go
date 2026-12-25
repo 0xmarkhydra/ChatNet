@@ -146,5 +146,6 @@ func (s *server) routes() *http.ServeMux {
 	s.mountTravelPassport(mux)
 	s.mountPlaces(mux)
 	s.mountModerationAppeals(mux)
+	s.mountTravelCommunity(mux)
 	return mux
 }

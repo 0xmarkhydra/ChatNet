@@ -46,7 +46,7 @@ func (s *server) mergeTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	// Avoid concurrent writers reintroducing the source during the backfill.
-	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'; LOCK TABLE posts,topic_preferences IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'; LOCK TABLE posts,topic_preferences,travel_hub_entries IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		fail()
 		return
 	}
@@ -77,6 +77,10 @@ func (s *server) mergeTopic(w http.ResponseWriter, r *http.Request) {
     SELECT user_id,$2,preference FROM moved
     ON CONFLICT(user_id,topic_key) DO UPDATE SET preference=CASE WHEN topic_preferences.preference='mute' OR EXCLUDED.preference='mute' THEN 'mute' ELSE 'follow' END`, source, target)
 		if err != nil {
+			fail()
+			return
+		}
+		if _, err = tx.Exec(ctx, "UPDATE travel_hub_entries SET topic_key=$2 WHERE topic_key=$1", source, target); err != nil {
 			fail()
 			return
 		}

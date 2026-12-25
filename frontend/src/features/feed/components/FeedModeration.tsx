@@ -6,7 +6,7 @@ import PlaceReview from './PlaceReview'
 
 type Report = {
   id: number
-  targetType: 'post' | 'comment' | 'story' | 'community'
+  targetType: 'post' | 'comment' | 'story' | 'community' | 'travel_entry' | 'travel_reply'
   targetId: number
   reporter: string
   reason: string
@@ -125,7 +125,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
           {!reports.length && !loading && <p>Không có báo cáo đang chờ xử lý.</p>}
           {reports.map((report) => (
             <article key={report.id} className="rounded-xl border border-border-subtle p-3 wrap-anywhere">
-              <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : 'Story'} #{report.targetId}</strong>
+              <div><strong>{report.targetType === 'community' ? trUi('feed.community') : report.targetType === 'post' ? trUi("feed.post") : report.targetType === 'comment' ? trUi("feed.comment") : report.targetType === 'travel_entry' ? trUi('discover.hubNav') : report.targetType === 'travel_reply' ? trUi('discover.hubAnswer') : 'Story'} #{report.targetId}</strong>
                 <small className="mt-1 block text-[0.8rem] text-muted-foreground"> Báo cáo bởi @{report.reporter} · {new Date(report.createdAt).toLocaleString('vi-VN')}</small>
               </div>
               <p className="my-2.5 whitespace-pre-wrap"><strong>Lý do:</strong> {report.reason}</p>

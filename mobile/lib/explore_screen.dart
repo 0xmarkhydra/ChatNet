@@ -14,6 +14,7 @@ import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
+import 'features/discover/presentation/widgets/explore_entry_links.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
@@ -989,6 +990,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : _scroll('all', [
               _hero(),
               _shortcuts(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -1234,44 +1242,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       label: Text(label),
     );
   }
-
-  Widget _compactSectionTitle(
-    String title,
-    String action,
-    VoidCallback onTap,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: SocoTokens.subtitle,
-              fontWeight: FontWeight.w700,
-              color: context.sovo.text,
-            ),
-          ),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 44),
-            padding: EdgeInsets.zero,
-          ),
-          onPressed: onTap,
-          child: Text(
-            action,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: context.sovo.accent,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
 
   BoxDecoration get _card => BoxDecoration(
     color: context.sovo.surface,
@@ -1686,7 +1656,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (groups.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
-        _compactSectionTitle(
+        exploreCompactSectionTitle(
+          context,
           tr(context, 'explore.featured'),
           tr(context, 'explore.viewAll'),
           () => _select(ExploreCategory.communities),
@@ -1771,6 +1742,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           children: [
             if (needle.isEmpty) ...[
               _compactShortcuts(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               _link(tr(context, 'explore.scan'), _scanNearby),
               Padding(
                 padding: const EdgeInsets.only(top: 10, bottom: 6),
@@ -1812,7 +1790,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ],
-            _compactSectionTitle(
+            exploreCompactSectionTitle(
+              context,
               tr(context, 'explore.familiar'),
               tr(context, 'explore.viewAll'),
               () => _select(ExploreCategory.people),
@@ -1857,7 +1836,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             if (topics.isNotEmpty) ...[
-              _compactSectionTitle(
+              exploreCompactSectionTitle(
+                context,
                 tr(context, 'explore.trending'),
                 tr(context, 'explore.more'),
                 () => _select(ExploreCategory.communities),

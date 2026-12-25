@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestTravelCommunityGroupIntegration(t *testing.T) {
+	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("disposable database required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int64, 3)
+	tokens := make([]string, 3)
+	const secret = "travel-group-test"
+	for i := range ids {
+		name := fmt.Sprintf("group_%d_%d", time.Now().UnixNano(), i)
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'test',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		tokens[i], err = authx.Sign(secret, ids[i], name, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := &server{db: db}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/conversations/groups", srv.createGroup)
+	mux.HandleFunc("GET /api/groups/public", srv.listPublicCommunities)
+	mux.HandleFunc("POST /api/groups/{id}/join", srv.joinPublicCommunity)
+	mux.HandleFunc("GET /api/conversations/{id}/community", srv.getCommunityProfile)
+	mux.HandleFunc("PATCH /api/conversations/{id}/community", srv.patchCommunityProfile)
+	handler := authx.Middleware(secret, mux)
+	request := func(actor int, method, path string, body any, status int) string {
+		t.Helper()
+		raw := ""
+		if body != nil {
+			b, e := json.Marshal(body)
+			if e != nil {
+				t.Fatal(e)
+			}
+			raw = string(b)
+		}
+		req := httptest.NewRequest(method, path, strings.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer "+tokens[actor])
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("%s %s actor %d: got %d want %d: %s", method, path, actor, rec.Code, status, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	create := func(name, visibility, place string, status int) int64 {
+		t.Helper()
+		raw := request(0, "POST", "/api/conversations/groups", map[string]any{"name": name, "topic": "trekking", "visibility": visibility, "placeId": place}, status)
+		if status != 201 {
+			return 0
+		}
+		var v struct{ ID int64 }
+		if json.Unmarshal([]byte(raw), &v) != nil || v.ID < 1 {
+			t.Fatal("bad group", raw)
+		}
+		return v.ID
+	}
+	list := "/api/groups/public"
+	join := func(id int64) string { return fmt.Sprintf("/api/groups/%d/join", id) }
+	profile := func(id int64) string { return fmt.Sprintf("/api/conversations/%d/community", id) }
+	create("invalid", "public", "not-a-place", 400)
+	private := create("Private trek", "private", "vn-01", 201)
+	public := create("Public trek", "public", "vn-01", 201)
+	if raw := request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200); !strings.Contains(raw, "Public trek") || strings.Contains(raw, "Private trek") {
+		t.Fatal("wrong public projection", raw)
+	}
+	request(1, "POST", join(private), nil, 404)
+	request(1, "GET", profile(public), nil, 404)
+	if raw := request(1, "POST", join(public), nil, 200); !strings.Contains(raw, `"status":"member"`) {
+		t.Fatal("join", raw)
+	}
+	if raw := request(1, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
+		t.Fatal("place missing", raw)
+	}
+	request(1, "POST", join(public), nil, 200)
+	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); !strings.Contains(raw, `"membership":"member"`) {
+		t.Fatal("membership missing", raw)
+	}
+	if raw := request(1, "GET", fmt.Sprintf("%s?before=%d", list, public), nil, 200); strings.Contains(raw, "Public trek") {
+		t.Fatal("cursor repeated", raw)
+	}
+	approval := create("Approval trek", "public", "vn-01", 201)
+	if _, err = db.Exec(ctx, "INSERT INTO group_settings(conversation_id,require_approval) VALUES($1,true) ON CONFLICT(conversation_id) DO UPDATE SET require_approval=true", approval); err != nil {
+		t.Fatal(err)
+	}
+	if raw := request(1, "POST", join(approval), nil, 200); !strings.Contains(raw, `"status":"pending"`) {
+		t.Fatal("approval not enforced", raw)
+	}
+	request(1, "GET", profile(approval), nil, 404)
+	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	if raw := request(2, "GET", list+"?place=vn-01", nil, 200); strings.Contains(raw, "Public trek") || strings.Contains(raw, "Approval trek") {
+		t.Fatal("blocked groups leaked", raw)
+	}
+	request(2, "POST", join(public), nil, 403)
+	request(0, "PATCH", profile(public), map[string]any{"visibility": "private", "topic": "trekking"}, 200)
+	if raw := request(0, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
+		t.Fatal("place lost on patch", raw)
+	}
+	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); strings.Contains(raw, "Public trek") {
+		t.Fatal("private group leaked", raw)
+	}
+}
