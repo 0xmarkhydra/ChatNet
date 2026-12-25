@@ -5402,31 +5402,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               : socoCanvas,
           child: Column(
             children: [
-              AnimatedContainer(
+              // Under the channel picker the filters fade but keep their
+              // height, so the rail and list never bob as the picker slides
+              // in and out.
+              SizedBox(
                 key: const ValueKey('mobile-filter-slot'),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 540),
-                curve: Curves.easeInOutCubic,
-                height: hiddenFilters ? 0 : MobileSubtabBar.height,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.bottomCenter,
-                    minHeight: MobileSubtabBar.height,
-                    maxHeight: MobileSubtabBar.height,
-                    child: IgnorePointer(
-                      ignoring: hiddenFilters,
-                      child: ExcludeSemantics(
-                        excluding: hiddenFilters,
-                        child: AnimatedOpacity(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 540),
-                          curve: Curves.easeInOutCubic,
-                          opacity: hiddenFilters ? 0 : 1,
-                          child: _mobileFolderTabs(),
-                        ),
-                      ),
+                height: MobileSubtabBar.height,
+                child: IgnorePointer(
+                  ignoring: hiddenFilters,
+                  child: ExcludeSemantics(
+                    excluding: hiddenFilters,
+                    child: AnimatedOpacity(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      opacity: hiddenFilters ? 0 : 1,
+                      child: _mobileFolderTabs(),
                     ),
                   ),
                 ),
