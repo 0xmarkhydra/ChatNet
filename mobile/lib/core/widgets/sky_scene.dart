@@ -94,6 +94,8 @@ class SkyBackdrop extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              // Keeps the white title readable until the photo is there.
+              const ColoredBox(color: SovoHues.skyDusk),
               image ??
                   Image.asset(
                     'assets/travel/scenes/${scene.photo}.jpg',
@@ -197,12 +199,38 @@ ButtonStyle skyButtonStyle({bool solid = false}) => IconButton.styleFrom(
   tapTargetSize: MaterialTapTargetSize.padded,
   visualDensity: const VisualDensity(horizontal: -1, vertical: -1),
   padding: EdgeInsets.zero,
-  iconSize: 22,
+  iconSize: SocoTokens.iconMd,
   shape: const CircleBorder(),
   side: solid ? null : const BorderSide(color: SkyColors.glassLine),
   foregroundColor: solid ? SovoHues.blue600 : SkyColors.ink,
   backgroundColor: solid ? SkyColors.ink : SkyColors.glass,
 );
+
+/// The look of [skyButtonStyle] for a menu trigger, which is not an IconButton.
+class SkyActionCircle extends StatelessWidget {
+  const SkyActionCircle(this.icon, {super.key, this.solid = false});
+  final IconData icon;
+  final bool solid;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: SocoTokens.controlMd,
+      height: SocoTokens.controlMd,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: solid ? SkyColors.ink : SkyColors.glass,
+        shape: BoxShape.circle,
+        border: solid ? null : Border.all(color: SkyColors.glassLine),
+      ),
+      child: AppIcon(
+        icon,
+        size: SocoTokens.iconMd,
+        color: solid ? SovoHues.blue600 : SkyColors.ink,
+      ),
+    ),
+  );
+}
 
 /// Small translucent label used on scenes and photos.
 class GlassPill extends StatelessWidget {

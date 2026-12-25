@@ -739,23 +739,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       ],
       child: SizedBox.square(
         dimension: SocoTokens.touch,
-        child: Center(
-          child: Container(
-            width: SocoTokens.controlMd,
-            height: SocoTokens.controlMd,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: SkyColors.glass,
-              shape: BoxShape.circle,
-              border: Border.all(color: SkyColors.glassLine),
-            ),
-            child: AppIcon(
-              LucideIcons.layoutGrid,
-              size: 22,
-              color: SkyColors.ink,
-            ),
-          ),
-        ),
+        // The bar of the sub-screens has plain icons.
+        child: primary
+            ? const SkyActionCircle(LucideIcons.layoutGrid)
+            : const AppIcon(
+                LucideIcons.layoutGrid,
+                size: 22,
+                color: SkyColors.ink,
+              ),
       ),
     );
     if (!primary && widget.headerSearch == null) {
@@ -785,7 +776,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             slidingControls(
               MobilePageHeader(
                 scene: primary ? SkyScene.contacts : null,
-                sceneHeight: tall ? MobilePageHeader.tabScene : 132,
+                sceneHeight: tall ? MobilePageHeader.tabScene : 96,
                 body: FriendsSky(
                   friends: friends,
                   showPeople: tall,
@@ -808,7 +799,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     IconButton(
                       tooltip: tr(context, 'contacts.scanQr'),
                       onPressed: widget.onScanQr,
-                      icon: const AppIcon(LucideIcons.qrCode, size: 22),
+                      icon: const AppIcon(
+                        LucideIcons.qrCode,
+                        size: SocoTokens.iconMd,
+                      ),
                     ),
                   sections,
                   IconButton(
@@ -818,7 +812,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ? skyButtonStyle(solid: true)
                         : MobilePageHeader.actionStyle(context, primary: true),
                     onPressed: widget.onAddFriend,
-                    icon: const AppIcon(LucideIcons.userPlus, size: 22),
+                    icon: const AppIcon(
+                      LucideIcons.userPlus,
+                      size: SocoTokens.iconMd,
+                    ),
                   ),
                 ],
                 search: primary

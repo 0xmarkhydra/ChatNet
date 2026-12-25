@@ -21,7 +21,7 @@ class FriendsSky extends StatelessWidget {
   final ValueChanged<Json> onOpen;
   final bool showPeople, fetchProfileImage;
 
-  static const _stops = [(62.0, 38.0), (196.0, 28.0), (330.0, 30.0)];
+  static const _stops = [(62.0, 24.0), (196.0, 16.0), (330.0, 18.0)];
 
   static String _name(Json person) =>
       [person['nickname'], person['displayName'], person['username']]
@@ -65,18 +65,18 @@ class FriendsSky extends StatelessWidget {
                 child: CustomPaint(
                   painter: FlightPathPainter((size) {
                     final path = Path()
-                      ..moveTo(x(62), 63)
-                      ..quadraticBezierTo(x(120), 0, x(196), 43);
+                      ..moveTo(x(62), 47)
+                      ..quadraticBezierTo(x(120), 26, x(196), 39);
                     if (shown.length > 2) {
-                      path.quadraticBezierTo(x(262), -20, x(330), 45);
+                      path.quadraticBezierTo(x(262), -20, x(330), 41);
                     }
                     return path;
                   }),
                 ),
               ),
-              Positioned(left: x(116), top: 24, child: const _Plane(.4)),
+              Positioned(left: x(116), top: 26, child: const _Plane(.4)),
               if (shown.length > 2)
-                Positioned(left: x(254), top: 3, child: const _Plane(.8)),
+                Positioned(left: x(254), top: 1, child: const _Plane(.8)),
             ],
             if (showPeople)
               for (final (index, person) in shown.indexed)
@@ -99,8 +99,8 @@ class FriendsSky extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 50,
-          height: 50,
+          width: 46,
+          height: 46,
           padding: const EdgeInsets.all(1),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -109,13 +109,13 @@ class FriendsSky extends StatelessWidget {
           child: UserAvatar(
             name: _name(person),
             username: person['username']?.toString(),
-            size: 44,
+            size: 40,
             showShadow: false,
             online: person['online'] == true,
             fetchProfileImage: fetchProfileImage,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         GlassPill(_name(person), height: 24),
       ],
     ),

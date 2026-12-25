@@ -74,7 +74,7 @@ void main() {
           tester.getRect(box),
           Rect.fromLTWH(
             16,
-            204,
+            164,
             size.width - 32,
             MobilePageHeader.searchHeight,
           ),
@@ -105,12 +105,12 @@ void main() {
 
       Finder key(String id) => find.byKey(ValueKey(id));
       for (final (destination, action, height) in [
-        ('nav-chat', 'header-notifications', 252.0),
+        ('nav-chat', 'header-notifications', 208.0),
         ('nav-contacts', 'contacts-search-open', null),
-        ('nav-feed', 'feed-communities-toggle', 252.0),
-        ('nav-profile', 'profile-settings-open', 60.0),
-        ('nav-discover', 'explore-compact-search', 252.0),
-        ('explore-market', 'market-header-cart', 60.0),
+        ('nav-feed', 'feed-communities-toggle', 208.0),
+        ('nav-profile', 'profile-settings-open', 52.0),
+        ('nav-discover', 'explore-compact-search', 208.0),
+        ('explore-market', 'market-header-cart', 52.0),
       ]) {
         await tester.tap(key(destination).hitTestable());
         await tester.pumpAndSettle();

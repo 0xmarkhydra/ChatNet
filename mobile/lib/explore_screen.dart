@@ -1190,7 +1190,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           if (_showsPlace)
             SizedBox(
-              height: 102,
+              height: 92,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1247,39 +1247,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
   double get _sceneHeight =>
       _showsPlace ? MobilePageHeader.tabScene : MobilePageHeader.shortScene;
 
-  Widget _mapButton() {
-    final label = tr(context, 'map.openMap');
-    const ink = SovoHues.blue700;
-    // Narrow phones keep the icon only, so the title stays readable.
-    if (MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(10) > 12) {
-      return IconButton(
-        key: const ValueKey('explore-map'),
-        tooltip: label,
-        style: skyButtonStyle(solid: true),
-        onPressed: _openMap,
-        icon: const AppIcon(LucideIcons.map, size: 22),
-      );
-    }
-    return FilledButton.icon(
-      key: const ValueKey('explore-map'),
-      onPressed: _openMap,
-      style: FilledButton.styleFrom(
-        backgroundColor: SkyColors.ink,
-        foregroundColor: ink,
-        minimumSize: const Size(0, SocoTokens.touch),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: const StadiumBorder(),
-        textStyle: const TextStyle(
-          fontFamily: 'Be Vietnam Pro',
-          fontSize: SocoTokens.body,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      icon: const AppIcon(LucideIcons.map, color: ink),
-      label: Text(label),
-    );
-  }
+  Widget _mapButton() => IconButton(
+    key: const ValueKey('explore-map'),
+    tooltip: tr(context, 'map.openMap'),
+    style: skyButtonStyle(solid: true),
+    onPressed: _openMap,
+    icon: const AppIcon(LucideIcons.map, size: SocoTokens.iconMd),
+  );
 
   BoxDecoration get _card => BoxDecoration(
     color: context.sovo.surface,

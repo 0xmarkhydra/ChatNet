@@ -816,20 +816,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         IconButton(
           tooltip: tr(context, 'profile.qr'),
           onPressed: _showQr,
-          icon: const AppIcon(LucideIcons.qrCode, size: 22),
+          icon: const AppIcon(LucideIcons.qrCode, size: SocoTokens.iconMd),
         ),
         if (widget.onSearchRequested != null)
           IconButton(
             key: const ValueKey('header-search-open'),
             tooltip: tr(context, 'common.search'),
             onPressed: widget.onSearchRequested,
-            icon: const AppIcon(LucideIcons.search, size: 22),
+            icon: const AppIcon(LucideIcons.search, size: SocoTokens.iconMd),
           ),
         IconButton(
           key: const ValueKey('profile-settings-open'),
           tooltip: tr(context, 'profile.settings'),
           onPressed: () => _changeSection('settings'),
-          icon: const AppIcon(LucideIcons.settings, size: 22),
+          icon: const AppIcon(LucideIcons.settings, size: SocoTokens.iconMd),
         ),
       ];
       final note = username.isEmpty
