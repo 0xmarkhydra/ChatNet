@@ -87,7 +87,7 @@ const _newKeys = [
 ];
 
 void main() {
-  testWidgets('Travel destination, saved notes and feed filters at 390', (
+  testWidgets('Chat header, saved notes and feed filters at 390', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -112,10 +112,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(key('travel-mode'));
-    await tester.enterText(find.byType(TextFormField).last, 'Osaka');
-    await tap(find.byType(FilledButton).last);
-    expect(find.textContaining('Osaka'), findsOneWidget);
+    // The chat header shows stories only, without the Travel Mode row.
+    expect(key('inbox-stories-strip'), findsOneWidget);
+    expect(key('travel-mode'), findsNothing);
+    expect(find.text('Travel Mode'), findsNothing);
     // The demo answers after a short delay without scheduling a frame.
     Future<void> tapAndLoad(Finder item) async {
       await tap(item);
