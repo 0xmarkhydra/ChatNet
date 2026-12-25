@@ -101,6 +101,8 @@ var crossServiceAccess = map[string]string{
 	"conversation_members call r":                "only members may start or join a conversation call",
 	"conversation_members feed r":                "sharing a post into a chat checks membership",
 	"conversation_members translate r":           "a message is translated only for a member of its conversation",
+	"conversations translate r":                  "group messages hidden by a block are not translated, as in the chat history",
+	"user_blocks translate r":                    "group messages hidden by a block are not translated, as in the chat history",
 	"conversations call r":                       "calls need the conversation type",
 	"conversations feed w":                       "feed moderation makes a reported public group private",
 	"e2ee_devices chat r":                        "MLS bootstrap reads the registered devices",
