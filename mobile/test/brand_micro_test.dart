@@ -46,14 +46,25 @@ Widget _list(Future<void> Function() onRefresh) => _app(
   ),
 );
 
-Offset _planeOffset(WidgetTester tester) => tester.getCenter(
-  find.descendant(of: _plane, matching: find.byType(AppIcon)),
-);
+Offset _planeOffset(WidgetTester tester) =>
+    tester.getCenter(find.byKey(const ValueKey('sovo-refresh-aircraft')));
+
+double _planeScale(WidgetTester tester) => tester
+    .widget<Transform>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('sovo-refresh-aircraft')),
+            matching: find.byType(Transform),
+          )
+          .first,
+    )
+    .transform
+    .entry(0, 0);
 
 void main() {
   group('pull to refresh', () {
-    testWidgets('the plane rolls out, lifts its nose and loops while '
-        'loading', (tester) async {
+    testWidgets('a globe pops up, a plane circles it, then both '
+        'leave', (tester) async {
       _motionOn(tester);
       final done = Completer<void>();
       var calls = 0;
@@ -68,7 +79,9 @@ void main() {
       final gesture = await tester.startGesture(const Offset(200, 150));
       await gesture.moveBy(const Offset(0, 40));
       await tester.pump();
-      expect(_plane, findsOneWidget, reason: 'pulling shows the runway');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_plane, findsOneWidget, reason: 'pulling shows the globe');
+      expect(_planeScale(tester), 0, reason: 'the plane is still inside');
       await gesture.moveBy(const Offset(0, 200));
       await tester.pump();
       await gesture.up();
@@ -80,16 +93,19 @@ void main() {
       await tester.pump(SovoRefresh.flight ~/ 4);
       final b = _planeOffset(tester);
       expect(b, isNot(a), reason: 'the plane is flying');
+      expect(_planeScale(tester), greaterThan(.5));
 
       done.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(_planeScale(tester), lessThan(.5), reason: 'the plane shrinks');
       await tester.pumpAndSettle();
       expect(_plane, findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('with reduce motion the plane waits on the runway', (
-      tester,
-    ) async {
+    testWidgets('with reduce motion the plane stays still', (tester) async {
       final done = Completer<void>();
       await tester.pumpWidget(_list(() => done.future));
       await tester.fling(find.text('Hàng 0'), const Offset(0, 400), 1000);
