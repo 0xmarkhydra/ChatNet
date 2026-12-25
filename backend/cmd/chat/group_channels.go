@@ -49,7 +49,10 @@ func (s *server) listGroupChannels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `
-WITH rooms AS (
+WITH blocked_users AS MATERIALIZED (
+  SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+  UNION SELECT blocker_id AS id FROM user_blocks WHERE blocked_id=$2
+), rooms AS (
   SELECT 0::BIGINT id, $1::BIGINT conversation_id,
     'Thảo luận chung'::TEXT name, 'Kênh mặc định của nhóm'::TEXT description,
     COALESCE(c.group_avatar_ref,'')::TEXT avatar_ref,FALSE AS private FROM conversations c WHERE c.id=$1
@@ -59,16 +62,16 @@ WITH rooms AS (
 SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_ref,rooms.private,
   COALESCE((SELECT n.muted FROM group_channel_notification_preferences n
     WHERE n.conversation_id=$1 AND n.user_id=$2 AND n.channel_id=rooms.id),FALSE),
-  (SELECT COUNT(*) FROM active_chat_messages m
-    WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
-      AND m.user_id<>$2
-      AND m.id > GREATEST(COALESCE((
-        SELECT gcr.last_read_message_id FROM group_channel_reads gcr
-        WHERE gcr.conversation_id=$1 AND gcr.user_id=$2 AND gcr.channel_id=rooms.id
-      ),cm.last_read_message_id),cm.cleared_through_message_id)
-      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-        (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
-        (b.blocked_id=$2 AND b.blocker_id=m.user_id))
+  (SELECT COUNT(*) FROM (
+    SELECT m.user_id FROM active_chat_messages m
+    WHERE m.conversation_id=$1 AND m.channel_id=rooms.id
+      AND m.id>GREATEST(COALESCE(gcr.last_read_message_id,cm.last_read_message_id),cm.cleared_through_message_id)
+    UNION ALL
+    SELECT m.user_id FROM active_chat_messages m
+    WHERE rooms.id=0 AND m.conversation_id=$1 AND m.channel_id IS NULL
+      AND m.id>GREATEST(COALESCE(gcr.last_read_message_id,cm.last_read_message_id),cm.cleared_through_message_id)
+  ) m
+    WHERE m.user_id<>$2 AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)
   ) unread_count,
   COALESCE(CASE WHEN BTRIM(latest.text)<>'' THEN latest.text
     WHEN EXISTS(SELECT 1 FROM message_attachments ma WHERE ma.message_id=latest.id)
@@ -78,14 +81,22 @@ SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_
   COALESCE(latest.user_id,0) last_message_sender_id
 FROM rooms
 JOIN conversation_members cm ON cm.conversation_id=$1 AND cm.user_id=$2
+LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=$1 AND gcr.user_id=$2 AND gcr.channel_id=rooms.id
 LEFT JOIN LATERAL (
-  SELECT m.id,m.text,m.created_at,m.user_id
-  FROM active_chat_messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
-    AND m.id>cm.cleared_through_message_id
-    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-      (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
-      (b.blocked_id=$2 AND b.blocker_id=m.user_id))
-  ORDER BY m.id DESC LIMIT 1
+  -- Separate the default channel's NULL IDs from explicit channel IDs to use the channel index.
+  SELECT candidate.id,candidate.text,candidate.created_at,candidate.user_id FROM (
+    (SELECT m.id,m.text,m.created_at,m.user_id
+     FROM active_chat_messages m WHERE m.conversation_id=$1 AND m.channel_id=rooms.id
+       AND m.id>cm.cleared_through_message_id
+       AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)
+     ORDER BY m.id DESC LIMIT 1)
+    UNION ALL
+    (SELECT m.id,m.text,m.created_at,m.user_id
+     FROM active_chat_messages m WHERE rooms.id=0 AND m.conversation_id=$1 AND m.channel_id IS NULL
+       AND m.id>cm.cleared_through_message_id
+       AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)
+     ORDER BY m.id DESC LIMIT 1)
+  ) candidate ORDER BY candidate.id DESC LIMIT 1
 ) latest ON TRUE
 LEFT JOIN users sender ON sender.id=latest.user_id
 ORDER BY rooms.id LIMIT 31
