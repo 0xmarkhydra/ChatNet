@@ -157,7 +157,8 @@ class MobilePageHeader extends StatelessWidget {
       ),
     );
     final barPadding = EdgeInsets.fromLTRB(
-      SocoTokens.space4,
+      // The back button of the opened search has its own inner space.
+      expanded == null ? SocoTokens.space4 : 6,
       SocoTokens.space2,
       onScene ? 10 : SocoTokens.space4,
       SocoTokens.space2,
@@ -210,7 +211,11 @@ class MobilePageHeader extends StatelessWidget {
         ],
       );
     }
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
+    final canvas = expanded != null
+        ? context.sovo.bg
+        : dark
+        ? SocoDarkColors.canvas
+        : socoCanvas;
     return Stack(
       clipBehavior: Clip.none,
       children: [
