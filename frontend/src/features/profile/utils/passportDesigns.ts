@@ -5,6 +5,11 @@ export type PassportDesign = { id: string; name: string; landmark: string; code:
 const images = import.meta.glob<string>('../assets/provinces/*.jpg', { eager: true, query: '?url', import: 'default' })
 const stamps = import.meta.glob<string>('../assets/stamps/*.svg', { eager: true, query: '?url', import: 'default' })
 
+const countryStamps = import.meta.glob<string>('../assets/stamps/world/*.svg', { eager: true, query: '?url', import: 'default' })
+
+/** Undefined for places without a drawing, such as Hong Kong or Greenland. */
+export const findCountryStamp = (code: string): string | undefined => countryStamps[`../assets/stamps/world/${code}.svg`]
+
 /** Province code, name, landmark, airport or short code, accent colour and region. The mobile app has the same list. */
 const PROVINCES: readonly (readonly [string, string, string, string, string, PassportRegion])[] = [
   ['01', 'Hà Nội', 'Hồ Hoàn Kiếm · Tháp Rùa', 'HAN', 'var(--color-amber-300)', 'north'],
