@@ -72,7 +72,7 @@ void main() {
         expect(box, findsOneWidget, reason: destination);
         expect(
           tester.getRect(box),
-          Rect.fromLTWH(16, 242, size.width - 32, 44),
+          Rect.fromLTWH(16, 204, size.width - 32, 44),
           reason: destination,
         );
         expect(tester.takeException(), isNull, reason: destination);
@@ -100,11 +100,11 @@ void main() {
 
       Finder key(String id) => find.byKey(ValueKey(id));
       for (final (destination, action, height) in [
-        ('nav-chat', 'header-notifications', 294.0),
+        ('nav-chat', 'header-notifications', 256.0),
         ('nav-contacts', 'contacts-search-open', null),
-        ('nav-feed', 'feed-communities-toggle', 294.0),
+        ('nav-feed', 'feed-communities-toggle', 256.0),
         ('nav-profile', 'profile-settings-open', 60.0),
-        ('nav-discover', 'explore-compact-search', 294.0),
+        ('nav-discover', 'explore-compact-search', 256.0),
         ('explore-market', 'market-header-cart', 60.0),
       ]) {
         await tester.tap(key(destination).hitTestable());

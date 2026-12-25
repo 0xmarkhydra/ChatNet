@@ -928,7 +928,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
       sceneHeight: stories == null
           ? MobilePageHeader.shortScene
           : MobilePageHeader.tabScene,
-      waveHeight: 36,
       expandedSearch: tab == SocoTab.feed && _mobileSearchOpen
           ? _expandedHeaderSearch()
           : null,
