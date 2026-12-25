@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(9223372036854775730)
+string("\t\t\t\t\t\t")
+string("0")
+string("")
+byte('ê')
+byte('©')

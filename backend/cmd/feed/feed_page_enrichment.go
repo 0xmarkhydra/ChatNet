@@ -29,36 +29,26 @@ func indexFeedPage(posts []*post) feedPageIndex {
 // Only the already-authorized feed page is enriched. A repost's source must
 // independently pass the same access check as the single-post lookup.
 func (s *server) attachPageReposts(ctx context.Context, entries []feedPageRow, viewer int64) error {
-	rootIDs := make([]int64, 0, len(entries))
-	sourceIDs := make([]int64, 0, len(entries))
-	roots := make(map[int64]*post, len(entries))
+	rootPage := feedPageIndex{ids: make([]int64, 0, len(entries)), byID: make(map[int64]*post, len(entries))}
+	for i := range entries {
+		p := &entries[i]
+		if p.originalID == 0 && p.Visibility != "private" {
+			rootPage.ids = append(rootPage.ids, p.ID)
+			rootPage.byID[p.ID] = &p.post
+		}
+	}
+	if err := s.attachPageRootRepostCounts(ctx, rootPage, viewer); err != nil {
+		return err
+	}
+	return s.attachPageRepostSources(ctx, entries, viewer)
+}
+
+func (s *server) attachPageRepostSources(ctx context.Context, entries []feedPageRow, viewer int64) error {
+	var sourceIDs []int64
 	for i := range entries {
 		p := &entries[i]
 		if p.originalID != 0 {
 			sourceIDs = append(sourceIDs, p.originalID)
-		} else if p.Visibility != "private" {
-			rootIDs = append(rootIDs, p.ID)
-			roots[p.ID] = &p.post
-		}
-	}
-	if len(rootIDs) != 0 {
-		rows, err := s.db.Query(ctx, `SELECT p.repost_of,COUNT(*)::int,COALESCE(MAX(p.id) FILTER (WHERE p.user_id=$2 AND p.repost_kind='quick'),0)
- FROM posts p WHERE p.repost_of=ANY($1::bigint[]) AND `+directPostAccessSQL+` GROUP BY p.repost_of`, rootIDs, viewer)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id, mine int64
-			var count int
-			if err := rows.Scan(&id, &count, &mine); err != nil {
-				rows.Close()
-				return err
-			}
-			roots[id].RepostCount, roots[id].MyRepostID = count, mine
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
 		}
 	}
 	if len(sourceIDs) == 0 {
@@ -90,15 +80,41 @@ func (s *server) attachPageReposts(ctx context.Context, entries []feedPageRow, v
 	return nil
 }
 
+// rootPage contains only authorized non-private, non-repost posts.
+func (s *server) attachPageRootRepostCounts(ctx context.Context, page feedPageIndex, viewer int64) error {
+	if len(page.ids) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT p.repost_of,COUNT(*)::int,COALESCE(MAX(p.id) FILTER (WHERE p.user_id=$2 AND p.repost_kind='quick'),0)
+ FROM posts p WHERE p.repost_of=ANY($1::bigint[]) AND `+directPostAccessSQL+` GROUP BY p.repost_of`, page.ids, viewer)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, mine int64
+		var count int
+		if err := rows.Scan(&id, &count, &mine); err != nil {
+			return err
+		}
+		page.byID[id].RepostCount, page.byID[id].MyRepostID = count, mine
+	}
+	return rows.Err()
+}
+
 func (s *server) attachPageComments(ctx context.Context, page feedPageIndex, viewer int64, preview bool) error {
 	if len(page.ids) == 0 {
 		return nil
 	}
-	for _, p := range page.byID {
+	var countsByIndex []int
+	if preview {
+		countsByIndex = make([]int, len(page.ids))
+	}
+	for i, id := range page.ids {
+		p := page.byID[id]
 		p.Comments = []comment{}
 		if preview {
-			count := 0
-			p.CommentCount = &count
+			p.CommentCount = &countsByIndex[i]
 		}
 	}
 	if !preview {
@@ -183,7 +199,7 @@ func (s *server) attachPageAttachments(ctx context.Context, posts []*post, ids [
 	if len(posts) == 0 {
 		return
 	}
-	allIDs := append([]int64(nil), ids...)
+	allIDs := ids
 	for _, p := range posts {
 		p.Attachments = []mediax.Attachment{}
 		if p.OriginalPost != nil {
