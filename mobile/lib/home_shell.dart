@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'core/widgets/sky_scene.dart';
-import 'core/theme/soco_tokens.dart';
 import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
@@ -21,9 +20,6 @@ import 'presentation/soco_bottom_navigation.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
-import 'features/profile/presentation/active_trip.dart';
-import 'features/profile/presentation/travel_passport_summary_screen.dart';
-import 'features/profile/presentation/travel_screen.dart' show openTravelTrip;
 import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
@@ -79,8 +75,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     searchController.addListener(_searchTextChanged);
-    unawaited(_restoreDestination());
-    unawaited(_loadActiveTrip());
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
@@ -290,10 +284,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
       if (reselectedChat) chatHomeRequest++;
       if (destination == SocoTab.profile) profileVisitRequest++;
     });
-    // Trips are edited from the profile, so refresh when returning to Chat.
-    if (destination == SocoTab.chat && !reselectedChat) {
-      unawaited(_loadActiveTrip());
-    }
   }
 
   bool _shellCanPop(bool compact) =>
@@ -314,232 +304,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
     // The market opens from Khám phá, so back returns there first.
     _select(
       tab == SocoTab.market ? SocoTab.discover.index : SocoTab.chat.index,
-    );
-  }
-
-  String _destination = '';
-  String get _destinationKey => 'sovo.destination.${widget.api.user['id']}';
-
-  Future<void> _restoreDestination() async {
-    final key = _destinationKey;
-    try {
-      final value = widget.api.isDemo
-          ? widget.api.user['demoDestination'] as String?
-          : await widget.api.storage.read(key: key);
-      if (mounted && key == _destinationKey && value != null) {
-        setState(() => _destination = value);
-      }
-    } catch (_) {
-      if (mounted) _showTravelError();
-    }
-  }
-
-  void _showTravelError() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
-  }
-
-  /// Trip in progress. Travel Mode shows it and opens today's plan.
-  ActiveTrip? _activeTrip;
-  int _activeTripLoad = 0;
-
-  Future<void> _loadActiveTrip() async {
-    final load = ++_activeTripLoad;
-    final generation = widget.api.generation;
-    final ActiveTrip? trip;
-    try {
-      trip = await loadActiveTrip(widget.api);
-    } catch (_) {
-      // Keep what is shown; a failed refresh should not hide a known trip.
-      return;
-    }
-    if (!mounted ||
-        load != _activeTripLoad ||
-        generation != widget.api.generation) {
-      return;
-    }
-    setState(() => _activeTrip = trip);
-  }
-
-  Future<void> _openActiveTrip(ActiveTrip trip) async {
-    await openTravelTrip(
-      context,
-      widget.api,
-      trip.trip,
-      focusStageId: trip.todayStageId,
-    );
-    if (mounted) unawaited(_loadActiveTrip());
-  }
-
-  String _todayLabel(ActiveTrip trip) {
-    final day = trip.day, total = trip.total;
-    if (day == null || total == null) return tr(context, 'travel.todayPlan');
-    return tr(
-      context,
-      'travel.today',
-    ).replaceAll('{day}', '$day').replaceAll('{total}', '$total');
-  }
-
-  Future<void> _travelMode() async {
-    var destination = _destination;
-    final key = _destinationKey;
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(tr(context, 'travel.hub')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              initialValue: destination,
-              maxLength: 60,
-              decoration: InputDecoration(
-                labelText: tr(context, 'travel.destination'),
-              ),
-              onChanged: (value) => destination = value.trim(),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.languages),
-              title: Text(tr(context, 'calls.ambientTab')),
-              onTap: () => Navigator.pop(context, 'interpret'),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.mapPin),
-              title: Text(tr(context, 'travel.explore')),
-              onTap: () => Navigator.pop(context, 'discover'),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.globe),
-              title: Text(tr(context, 'profile.travelPassport')),
-              onTap: () => Navigator.pop(context, 'passport'),
-            ),
-            if (_destination.isNotEmpty)
-              TextButton(
-                onPressed: () {
-                  destination = '';
-                  Navigator.pop(context, 'save');
-                },
-                child: Text(tr(context, 'travel.stop')),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr(context, 'common.close')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'save'),
-            child: Text(tr(context, 'common.save')),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || action == null || key != _destinationKey) return;
-    if (action == 'passport') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TravelPassportSummaryScreen(api: widget.api),
-        ),
-      );
-      return;
-    }
-    if (action == 'interpret') {
-      _openInterpretation();
-      return;
-    }
-    if (action == 'discover') {
-      _select(SocoTab.discover.index);
-      return;
-    }
-    try {
-      if (!widget.api.isDemo) {
-        await widget.api.storage.write(key: key, value: destination);
-      }
-      if (mounted && key == _destinationKey) {
-        setState(() => _destination = destination);
-      }
-    } catch (_) {
-      if (mounted) _showTravelError();
-    }
-  }
-
-  /// Travel Mode on the chat scene: the trip in progress, or the
-  /// destination and its tools when there is none.
-  Widget _travelRow() {
-    final trip = _activeTrip;
-    final place = trip == null ? _destination : trip.title;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: const ValueKey('travel-mode'),
-        onTap: trip == null ? _travelMode : () => _openActiveTrip(trip),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      place.isEmpty ? tr(context, 'travel.mode') : place,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.ink,
-                        fontSize: SocoTokens.section,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      trip == null
-                          ? tr(context, 'travel.tools')
-                          : _todayLabel(trip),
-                      key: const ValueKey('travel-mode-subtitle'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.inkSoft,
-                        fontSize: SocoTokens.caption,
-                        height: 1.15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              GlassPill(
-                tr(context, place.isEmpty ? 'travel.open' : 'travel.mode'),
-                icon: LucideIcons.plane,
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              if (trip == null)
-                const AppIcon(
-                  LucideIcons.chevronRight,
-                  size: SocoTokens.iconMd,
-                  color: SkyColors.ink,
-                )
-              else
-                IconButton(
-                  key: const ValueKey('travel-mode-tools'),
-                  tooltip: tr(context, 'travel.hub'),
-                  onPressed: _travelMode,
-                  icon: const AppIcon(
-                    LucideIcons.ellipsisVertical,
-                    size: SocoTokens.iconMd,
-                    color: SkyColors.ink,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -852,7 +616,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
-            destination: _destination,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
           ),
@@ -1083,15 +846,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ],
     body: !_showsInboxStories
         ? null
-        : Column(
-            children: [
-              SizedBox(height: 48, child: _travelRow()),
-              Expanded(
-                child: InboxStoriesStrip(
-                  onOpen: () => _select(SocoTab.feed.index),
-                ),
-              ),
-            ],
+        : Center(
+            child: InboxStoriesStrip(onOpen: () => _select(SocoTab.feed.index)),
           ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),
