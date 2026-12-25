@@ -186,7 +186,12 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
 	for i := range activities {
 		byID[activities[i].ID] = &activities[i]
 	}
-	voteRows, err := s.db.Query(r.Context(), `SELECT v.activity_id,choice.option_index,count(*)::int,
+	// Both block IDs are non-null; materialize the viewer set instead of checking four correlated predicates per vote.
+	voteRows, err := s.db.Query(r.Context(), `WITH blocked AS MATERIALIZED (
+        SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+        UNION SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+        )
+        SELECT v.activity_id,choice.option_index,count(*)::int,
         bool_or(v.user_id=$2) FROM group_activity_votes v
         JOIN group_activities a ON a.id=v.activity_id
         CROSS JOIN LATERAL unnest(COALESCE(v.option_indices,ARRAY[v.option_index::integer])) AS choice(option_index)
@@ -196,9 +201,8 @@ func (s *server) listGroupActivities(w http.ResponseWriter, r *http.Request) {
           SELECT activity_id FROM (SELECT activity_id FROM group_activity_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 200) recent_events
           UNION
           SELECT id FROM (SELECT id FROM group_activities WHERE conversation_id=$1 AND pinned_at IS NOT NULL ORDER BY pinned_at DESC LIMIT 100) pinned)
-        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
-          (b.blocker_id=$2 AND b.blocked_id=a.creator_id) OR (b.blocked_id=$2 AND b.blocker_id=a.creator_id)
-          OR (b.blocker_id=$2 AND b.blocked_id=v.user_id) OR (b.blocked_id=$2 AND b.blocker_id=v.user_id))
+        AND (a.creator_id IS NULL OR a.creator_id NOT IN (SELECT id FROM blocked))
+        AND v.user_id NOT IN (SELECT id FROM blocked)
         GROUP BY v.activity_id,choice.option_index ORDER BY v.activity_id,choice.option_index`, id, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load votes")
