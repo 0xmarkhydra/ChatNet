@@ -34,6 +34,8 @@ type socialEvent struct {
 	InterestedCount int        `json:"interestedCount"`
 	MyRSVP          string     `json:"myRsvp,omitempty"`
 	CreatedAt       time.Time  `json:"createdAt"`
+	// Set on the detail response only.
+	GroupMemberCount *int `json:"groupMemberCount,omitempty"`
 }
 
 type socialEventInput struct {
@@ -216,7 +218,7 @@ func checkEventGroup(ctx context.Context, tx pgx.Tx, userID int64, groupID *int6
 	}
 	var id int64
 	return tx.QueryRow(ctx, `SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id
-		WHERE cm.user_id=$1 AND cm.conversation_id=$2 AND c.type='group' FOR SHARE OF cm`, userID, *groupID).Scan(&id)
+		WHERE cm.user_id=$1 AND cm.conversation_id=$2 AND c.type='group' AND cm.role IN ('owner','admin') FOR SHARE OF cm`, userID, *groupID).Scan(&id)
 }
 
 func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +265,7 @@ func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	if err = checkEventGroup(ctx, tx, claims.UserID, ev.ConversationID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			httpx.Error(w, 403, "group membership required")
+			httpx.Error(w, 403, "group owner or admin required")
 		} else {
 			eventError(w, err)
 		}
@@ -311,6 +313,13 @@ func (s *server) getSocialEvent(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	ev, err := scanSocialEvent(s.db.QueryRow(r.Context(), eventSelect+" AND e.id=$2", claims.UserID, id))
 	if err != nil {
+		eventError(w, err)
+		return
+	}
+	// Counted for every viewer: invitees do not see the group ID itself.
+	if err = s.db.QueryRow(r.Context(), `SELECT CASE WHEN conversation_id IS NOT NULL THEN
+		(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id) END
+		FROM social_events e WHERE id=$1`, id).Scan(&ev.GroupMemberCount); err != nil {
 		eventError(w, err)
 		return
 	}
@@ -375,7 +384,7 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if err = checkEventGroup(ctx, tx, claims.UserID, ev.ConversationID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				httpx.Error(w, 403, "group membership required")
+				httpx.Error(w, 403, "group owner or admin required")
 			} else {
 				eventError(w, err)
 			}

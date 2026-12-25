@@ -67,7 +67,7 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group)
-	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[0])
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", group, ids[0])
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	s.registerSocialEvents(mux)
@@ -171,6 +171,15 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[1])
 	pub := create("", 201)
+	req(1, "POST", base, fmt.Sprintf(`{"title":"Member denied","startsAt":%q,"conversationId":%d}`, start, group), 403)
+	var memberEvent socialEvent
+	if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"title":"Member event","startsAt":%q}`, start), 201), &memberEvent); err != nil {
+		t.Fatal(err)
+	}
+	req(1, "PATCH", path(memberEvent), fmt.Sprintf(`{"conversationId":%d}`, group), 403)
+	exec("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	req(1, "PATCH", path(memberEvent), fmt.Sprintf(`{"conversationId":%d}`, group), 200)
+	exec("UPDATE conversation_members SET role='member' WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
 	if pub.Visibility != "public" || pub.GoingCount != 1 {
 		t.Fatal(pub)
 	}
@@ -178,6 +187,12 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 	private := create(fmt.Sprintf(`,"visibility":"private","conversationId":%d,"inviteeIds":[%d,%d,%d]`, group, ids[2], ids[2], ids[0]), 201)
 	if detail(1, private).ConversationID == nil || detail(2, private).ConversationID != nil {
 		t.Fatal("group disclosure")
+	}
+	if n := detail(2, private).GroupMemberCount; n == nil || *n != 2 {
+		t.Fatal("group member count", n)
+	}
+	if n := detail(2, pub).GroupMemberCount; n != nil {
+		t.Fatal("member count without a group", *n)
 	}
 	deny(3, private)
 	only := create(fmt.Sprintf(`,"visibility":"private","inviteeIds":[%d]`, ids[2]), 201)

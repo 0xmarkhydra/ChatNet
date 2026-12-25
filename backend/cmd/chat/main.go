@@ -221,6 +221,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/conversations/{id}/invites/{inviteId}", session(s.revokeGroupInvite))
 	mux.Handle("GET /api/group-invites/{token}", session(s.previewGroupInvite))
 	mux.Handle("POST /api/group-invites/{token}/join", session(s.joinGroupInvite))
+	mux.Handle("POST /api/group-invites/event/{id}/join", session(s.joinEventGroup))
 	mux.Handle("GET /api/conversations/{id}/join-requests", session(s.listGroupJoinRequests))
 	mux.Handle("POST /api/conversations/{id}/join-requests/{requestId}", session(s.reviewGroupJoinRequest))
 	mux.Handle("GET /api/conversations/{id}/admin-audit", session(s.listGroupAudit))
