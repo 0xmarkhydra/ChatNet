@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../theme.dart';
+import '../theme/sovo_colors.dart';
 import '../../widgets.dart';
-import '../theme/soco_dark_theme.dart';
 import '../theme/soco_tokens.dart';
 import 'sky_scene.dart';
 
@@ -38,19 +37,13 @@ class MobilePageHeader extends StatelessWidget {
   static const searchRow = searchHeight + SocoTokens.space2;
 
   /// One look for every tab's search box, typed into or tapped to open.
-  static Color searchFill(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? SocoDarkColors.surface
-      : Colors.white;
+  static Color searchFill(BuildContext context) => context.sovo.surface;
 
-  static Color searchLine(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? SocoDarkColors.line
-      : socoLine;
+  static Color searchLine(BuildContext context) => context.sovo.line;
 
   static Color searchHint(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-      ? SocoDarkColors.muted
+      ? context.sovo.text2
       : const Color(0xFF64748B);
 
   static const searchRadius = BorderRadius.all(
@@ -94,7 +87,7 @@ class MobilePageHeader extends StatelessWidget {
       shape: const CircleBorder(),
       side: primary ? null : BorderSide(color: context.sovo.line),
       foregroundColor: primary ? Colors.white : context.sovo.accent,
-      backgroundColor: primary ? socoBlue : context.sovo.surface,
+      backgroundColor: primary ? context.sovo.primary : context.sovo.surface,
     );
   }
 

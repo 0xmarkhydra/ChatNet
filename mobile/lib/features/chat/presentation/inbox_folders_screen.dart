@@ -1,6 +1,5 @@
 import 'package:soco/localization.dart';
 import 'package:flutter/material.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
 
@@ -83,7 +82,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final canvas = context.sovo.bg;
     final muted = context.sovo.text2;
-    final danger = dark ? SocoDarkColors.reactionLike : socoRed;
+    final danger = dark ? context.sovo.like : socoRed;
     return Scaffold(
       key: const ValueKey('inbox-folders-screen'),
       backgroundColor: canvas,

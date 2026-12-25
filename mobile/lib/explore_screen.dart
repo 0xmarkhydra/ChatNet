@@ -1476,7 +1476,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         'explore-map-shortcut',
         'map.openMap',
         LucideIcons.mapPin,
-        socoBlue,
+        context.sovo.primary,
         _openMap,
       ),
       (

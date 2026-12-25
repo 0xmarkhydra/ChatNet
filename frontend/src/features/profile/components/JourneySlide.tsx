@@ -34,7 +34,7 @@ export default function JourneySlide({ entries, date, cover, open }: Props) {
   const offset = Math.min(Math.max(0, index - 2), entries.length - total)
   return (
     <article
-      className="relative isolate h-[262px] min-w-0 overflow-hidden rounded-ui-xl bg-slate-900 text-white @min-[560px]:h-88"
+      className="relative isolate h-65.5 min-w-0 overflow-hidden rounded-ui-xl bg-slate-900 text-white @min-[560px]:h-88"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault()

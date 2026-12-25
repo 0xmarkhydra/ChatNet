@@ -46,13 +46,13 @@ function Reel({ slides, onOpen }: { slides: Slide[]; onOpen: (p: Post) => void }
   }, [playing, size])
   if (!slide)
     return (
-      <div className="relative isolate flex min-h-72 flex-1 items-end overflow-hidden rounded-ui-xl bg-muted p-5 sm:min-h-[345px]">
+      <div className="relative isolate flex min-h-72 flex-1 items-end overflow-hidden rounded-ui-xl bg-muted p-5 sm:min-h-86.25">
         <TravelCover className="absolute inset-0 -z-10 size-full" />
         <p className="m-0 rounded-ui-md bg-card p-3 text-ui-label">{t('profile.travelEmpty')}</p>
       </div>
     )
   return (
-    <div className={'relative isolate flex min-h-72 flex-1 flex-col justify-end overflow-hidden rounded-ui-xl bg-muted p-4 text-white sm:min-h-[345px] sm:p-6'}>
+    <div className={'relative isolate flex min-h-72 flex-1 flex-col justify-end overflow-hidden rounded-ui-xl bg-muted p-4 text-white sm:min-h-86.25 sm:p-6'}>
       {slide.url && broken !== slide.url ? (
         <img
           src={slide.url}

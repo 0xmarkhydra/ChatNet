@@ -91,7 +91,7 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
   <div className="relative h-[clamp(210px,23vw,350px)] overflow-hidden rounded-ui-xl border border-border-subtle bg-card">
     <TravelCover src={coverFor?.(selected.destination,selected.startDate,selected.endDate)} destination={selected.destination} className="absolute inset-0 size-full" />
   </div>
-  <div className="grid min-w-0 items-start gap-4 @min-[740px]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+  <div className="grid min-w-0 items-start gap-4 @passport-spread:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
     <div className="min-w-0 rounded-ui-xl border border-border-subtle bg-card p-4 sm:p-5">
       <TripStages key={selected.id+':'+(selection?.day??'')} initialDay={selection?.day??selected.startDate} request={request} trip={selected} username={username} upload={upload}/>
     </div>

@@ -130,7 +130,7 @@ export default function JourneyPlaces({
         </Dialog>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {!search && <div className="w-full @min-[740px]:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
+        {!search && <div className="w-full @passport-spread:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
       </div>
       {filter !== 1 && onOpenId && <VisitedPlaces request={request} onOpenId={onOpenId} passport={passport} region={region} search={localQuery || search} onCheckIn={onCheckIn}/>}
       {!hideRail && <div className="flex items-center justify-between gap-2">

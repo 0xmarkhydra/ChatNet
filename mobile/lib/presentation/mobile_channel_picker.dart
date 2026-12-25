@@ -2,7 +2,6 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
 import '../core/theme/sovo_colors.dart';
 import '../localization.dart';
@@ -49,9 +48,9 @@ class MobileChannelPicker extends StatelessWidget {
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final surfaceColor = context.sovo.surface;
-    final borderColor = dark ? SocoDarkColors.line : const Color(0xFFE5E5E5);
+    final borderColor = dark ? context.sovo.line : const Color(0xFFE5E5E5);
     final mutedColor = dark ? colors.onSurfaceVariant : _muted;
-    final accentColor = dark ? SocoDarkColors.accentText : _accent;
+    final accentColor = dark ? context.sovo.accent : _accent;
     final searching = searchController.text.trim().isNotEmpty;
     final entries = channelPreviews(
       channels,
@@ -212,24 +211,22 @@ class MobileChannelPicker extends StatelessWidget {
         : resolveAvatarImageUrl(channel.avatarUrl);
     final isSelected = channel.id == selectedId;
     final selectedBg = dark
-        ? SocoDarkColors.accentSoft
+        ? context.sovo.primarySoft
         : const Color(0xFFE8F1FB);
     final selectedBorder = dark
-        ? SocoDarkColors.accentText.withValues(alpha: 0.35)
+        ? context.sovo.accent.withValues(alpha: 0.35)
         : Colors.transparent;
     final titleColor = dark ? colors.onSurface : const Color(0xFF222222);
     final previewColor = preview.isEmpty
         ? mutedColor
         : (dark ? colors.onSurfaceVariant : const Color(0xFF666666));
-    final senderColor = dark
-        ? SocoDarkColors.accentText
-        : const Color(0xFF397FB8);
+    final senderColor = dark ? context.sovo.accent : const Color(0xFF397FB8);
     final generalHashColor = dark
         ? colors.onSurfaceVariant
         : const Color(0xFFBFC3C6);
     final badgeColor = channel.muted
         ? (dark ? colors.outlineVariant : const Color(0xFFBFC3C6))
-        : (dark ? SocoDarkColors.primary : _accent);
+        : (dark ? context.sovo.primary : _accent);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(

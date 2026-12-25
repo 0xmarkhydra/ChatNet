@@ -135,7 +135,7 @@ function MemoryGallery({ localAlbum, tabs, entries, compact, busy, error, onOpen
       </Button>}
     </div>}
     {visible.length > 0 && (compact || showList) && (
-      <div className={compact ? cn('grid grid-cols-2 gap-3', visible.length === 3 ? '@min-[760px]:grid-cols-3' : visible.length > 3 && '@min-[760px]:grid-cols-4') : 'grid gap-2'}>
+      <div className={compact ? cn('grid grid-cols-2 gap-3', visible.length === 3 ? '@preview-trio:grid-cols-3' : visible.length > 3 && '@preview-trio:grid-cols-4') : 'grid gap-2'}>
         {(compact ? visible.slice(0, 4) : visible).map((entry) => {
           const { key, label, item, createdAt } = entry
           const single = showList || visible.length === 1

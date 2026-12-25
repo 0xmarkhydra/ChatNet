@@ -10,7 +10,6 @@ import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
 import 'features/chat/data/chat_records.dart';
 import 'media_viewer.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -510,10 +509,10 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
                             item['url']?.toString() ?? '',
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) =>
-                                const ColoredBox(color: socoSoftBlue),
+                                ColoredBox(color: context.sovo.primarySoft),
                           )
                         : const ColoredBox(
-                            color: socoNavy,
+                            color: SovoHues.navy,
                             child: Align(
                               alignment: Alignment.bottomRight,
                               child: Padding(

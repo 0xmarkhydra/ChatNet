@@ -146,7 +146,7 @@ export function JournalFiles({
         </span>
       )}
       {count > 0 && (
-        <div className="grid min-w-0 grid-cols-2 gap-3 @min-[800px]:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-2 gap-3 @preview-grid:grid-cols-4">
           {photos.map((photo) => (
             <div key={photo.storageRef} className="relative min-w-0">
               {photo.url && (

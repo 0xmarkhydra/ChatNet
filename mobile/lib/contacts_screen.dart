@@ -9,7 +9,6 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/contacts/presentation/widgets/friends_sky.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +31,6 @@ import 'localization.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -1218,7 +1216,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             decoration: BoxDecoration(
               color: _inviteTone(
                 context.sovo.surface2,
-                url.isEmpty ? SocoDarkColors.surfaceSoft : Colors.white,
+                url.isEmpty ? context.sovo.surface2 : Colors.white,
               ),
               borderRadius: BorderRadius.circular(15),
             ),
@@ -1908,7 +1906,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         error,
                         style: TextStyle(
                           color: dark
-                              ? SocoDarkColors.reactionLike
+                              ? context.sovo.like
                               : Theme.of(context).colorScheme.error,
                           fontSize: 12,
                         ),
