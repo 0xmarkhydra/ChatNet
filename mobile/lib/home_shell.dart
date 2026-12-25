@@ -852,7 +852,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
             destination: _destination,
-            onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
           ),
@@ -919,29 +918,31 @@ class HomeShellState extends ConsumerState<HomeShell> {
   Widget _feedHeader(Widget? stories) => _headerSlot(
     height: _mobileSearchOpen
         ? MobilePageHeader.height
-        : stories == null
-        ? MobilePageHeader.shortScene
-        : 224,
+        : (stories == null
+                  ? MobilePageHeader.shortScene
+                  : MobilePageHeader.tabScene) +
+              MobilePageHeader.searchRow,
     child: MobilePageHeader(
       title: tr(context, 'nav.feed'),
       scene: SkyScene.feed,
-      sceneHeight: stories == null ? MobilePageHeader.shortScene : 224,
+      sceneHeight: stories == null
+          ? MobilePageHeader.shortScene
+          : MobilePageHeader.tabScene,
       waveHeight: 36,
       expandedSearch: tab == SocoTab.feed && _mobileSearchOpen
           ? _expandedHeaderSearch()
           : null,
       actions: _feedSceneActions(),
       body: stories,
+      search: MobileHeaderSearchPrompt(
+        key: const ValueKey('header-search-open'),
+        label: tr(context, 'ui.searchAuthorsOrPosts'),
+        onTap: _openMobileSearch,
+      ),
     ),
   );
 
   List<Widget> _feedSceneActions() => [
-    IconButton(
-      key: const ValueKey('header-search-open'),
-      tooltip: tr(context, 'common.search'),
-      onPressed: _openMobileSearch,
-      icon: const AppIcon(LucideIcons.search, size: 22),
-    ),
     IconButton(
       key: const ValueKey('feed-communities-toggle'),
       tooltip: tr(context, 'feed.communities'),
@@ -963,14 +964,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ),
   ];
 
-  bool get _tallScreen => MediaQuery.sizeOf(context).height >= 680;
-
   /// Very short screens keep the room for the conversation list.
-  bool get _showsInboxStories => MediaQuery.sizeOf(context).height >= 560;
-  double get _inboxSceneHeight => _tallScreen
-      ? 238
-      : _showsInboxStories
-      ? 190
+  bool get _showsInboxStories => MobilePageHeader.fitsTabScene(context);
+  double get _inboxSceneHeight => _showsInboxStories
+      ? MobilePageHeader.tabScene
       : MobilePageHeader.shortScene;
   double get _inboxHeaderHeight => tab == SocoTab.chat && _mobileSearchOpen
       ? MobilePageHeader.height
@@ -1019,12 +1016,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? _expandedHeaderSearch()
         : null,
     actions: [
-      IconButton(
-        key: const ValueKey('header-interpretation'),
-        tooltip: tr(context, 'calls.ambientTab'),
-        onPressed: _openInterpretation,
-        icon: const AppIcon(LucideIcons.languages, size: 22),
-      ),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
@@ -1094,7 +1085,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? null
         : Column(
             children: [
-              if (_tallScreen) SizedBox(height: 48, child: _travelRow()),
+              SizedBox(height: 48, child: _travelRow()),
               Expanded(
                 child: InboxStoriesStrip(
                   onOpen: () => _select(SocoTab.feed.index),

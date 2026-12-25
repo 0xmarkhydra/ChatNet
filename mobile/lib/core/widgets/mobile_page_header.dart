@@ -33,6 +33,14 @@ class MobilePageHeader extends StatelessWidget {
   /// Search row below a scene.
   static const searchRow = SocoTokens.touch + SocoTokens.space3;
 
+  /// Scene shared by Chat, Contacts, Explore and Feed, so that the search box
+  /// below it stays at one place when the user switches tabs.
+  static const tabScene = 238.0;
+
+  /// Whether the screen has room for the full [tabScene].
+  static bool fitsTabScene(BuildContext context) =>
+      MediaQuery.sizeOf(context).height >= 560;
+
   final String title;
   final List<Widget> actions;
   final Widget? leading;

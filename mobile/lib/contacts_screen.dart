@@ -703,7 +703,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
     final panel = dark ? SocoDarkColors.surface : Colors.white;
     final primary = contactTab == 0 || contactTab == 2;
-    final tall = MediaQuery.sizeOf(context).height >= 680;
+    final tall = MobilePageHeader.fitsTabScene(context);
 
     final collapsed = contactTab == 0 && widget.mobileChromeHidden;
     Widget slidingControls(Widget child) => ClipRect(
@@ -785,7 +785,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             slidingControls(
               MobilePageHeader(
                 scene: primary ? SkyScene.contacts : null,
-                sceneHeight: tall ? 272 : 132,
+                sceneHeight: tall ? MobilePageHeader.tabScene : 132,
                 body: FriendsSky(
                   friends: friends,
                   showPeople: tall,
