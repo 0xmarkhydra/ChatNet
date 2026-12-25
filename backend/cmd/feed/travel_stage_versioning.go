@@ -462,14 +462,10 @@ VALUES($1,$2::uuid,$3::uuid,$4::date,$5,$6,$7,$8::jsonb,$9,$10,NOW(),$11::text::
 			return
 		}
 	}
-	var noticeIDs []int64
-	for day := range changedDays {
-		ids, e := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, day)
-		if e != nil {
-			travelWriteError(w, e)
-			return
-		}
-		noticeIDs = append(noticeIDs, ids...)
+	noticeIDs, err := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, changedDays)
+	if err != nil {
+		travelWriteError(w, err)
+		return
 	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
@@ -608,14 +604,10 @@ WHERE i.user_id=$1 AND i.trip_id=$2::uuid AND i.id=v.id::uuid`, owner, trip, cha
 			return
 		}
 	}
-	var noticeIDs []int64
-	for day := range changedDays {
-		ids, e := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, day)
-		if e != nil {
-			travelWriteError(w, e)
-			return
-		}
-		noticeIDs = append(noticeIDs, ids...)
+	noticeIDs, err := insertTravelStageNotices(ctx, tx, owner, trip, c.UserID, changedDays)
+	if err != nil {
+		travelWriteError(w, err)
+		return
 	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
