@@ -136,6 +136,11 @@ final storiesProvider = FutureProvider<List<Story>>((ref) {
   return ref.watch(feedRepositoryProvider).stories();
 });
 
+/// Fills the inbox story strip with people when few of them have a story.
+final frequentContactsProvider = FutureProvider<List<Json>>(
+  (ref) => ref.watch(chatRepositoryProvider).frequentContacts(),
+);
+
 enum AvatarStoryStatus { none, seen, unseen }
 
 Map<String, AvatarStoryStatus> avatarStoryStatuses(
