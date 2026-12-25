@@ -20,6 +20,11 @@ type mutualVolumeFixture struct {
 // deterministic intersection with the selected targets.
 func newMutualVolumeFixture(t testing.TB, contacts, perTarget int) *mutualVolumeFixture {
 	t.Helper()
+	return newMutualVolumeFixtureForTargets(t, contacts, perTarget, 50)
+}
+
+func newMutualVolumeFixtureForTargets(t testing.TB, contacts, perTarget, targetLimit int) *mutualVolumeFixture {
+	t.Helper()
 	f := &mutualVolumeFixture{reactionVolumeFixture: newReactionVolumeFixture(t, 100, contacts), want: map[int64]int64{}}
 	ctx := context.Background()
 	var eligible []int64
@@ -61,7 +66,7 @@ func newMutualVolumeFixture(t testing.TB, contacts, perTarget int) *mutualVolume
 		if actor.UserID == f.viewer || f.blocked[actor.UserID] {
 			continue
 		}
-		if targetCount == 50 {
+		if targetCount == targetLimit {
 			break
 		}
 		targetCount++
@@ -167,10 +172,29 @@ func TestMutualFriendsDenseVolumeIntegration(t *testing.T) {
 	}
 }
 
+// High-overlap pages exercise the plan shape that sparse candidate probes
+// can regress. The independent fixture also includes pending/block exclusions.
+func TestMutualFriendsHighOverlapIntegration(t *testing.T) {
+	for _, tc := range []struct{ perTarget, targets int }{{1000, 50}, {5000, 5}} {
+		t.Run(fmt.Sprintf("%d_%d", tc.perTarget, tc.targets), func(t *testing.T) {
+			f := newMutualVolumeFixtureForTargets(t, 5000, tc.perTarget, tc.targets)
+			for range 8 {
+				f.check(t)
+			}
+			for _, id := range f.page[:tc.targets] {
+				got, err := database.MutualFriendsCounts(context.Background(), f.db, f.viewer, []int64{id})
+				if err != nil || len(got) != 1 || got[id] == nil || *got[id] != f.want[id] {
+					t.Fatalf("single target %d mismatch: %v", id, err)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkMutualFriendsVolume(b *testing.B) {
-	for _, tc := range []struct{ contacts, perTarget int }{{10, 4}, {5000, 0}, {5000, 120}} {
+	for _, tc := range []struct{ contacts, perTarget, targets int }{{10, 4, 50}, {5000, 0, 50}, {5000, 120, 50}, {5000, 1000, 50}, {5000, 5000, 5}} {
 		b.Run(fmt.Sprintf("%d_%d", tc.contacts, tc.perTarget), func(b *testing.B) {
-			f := newMutualVolumeFixture(b, tc.contacts, tc.perTarget)
+			f := newMutualVolumeFixtureForTargets(b, tc.contacts, tc.perTarget, tc.targets)
 			for _, n := range []int{1, len(f.page)} {
 				b.Run(fmt.Sprintf("page=%d", n), func(b *testing.B) {
 					for range 6 {
