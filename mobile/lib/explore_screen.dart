@@ -48,7 +48,6 @@ class ExploreScreen extends StatefulWidget {
     this.interpretationBottomInset = 0,
     this.onCategoryChanged,
     this.onBack,
-    this.onSearchRequested,
     this.headerSearch,
     this.destination = '',
     this.onOpenMarket,
@@ -75,7 +74,6 @@ class ExploreScreen extends StatefulWidget {
 
   /// Opens the shared header search on compact layouts, where the shell
   /// hides its toolbar on this tab.
-  final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
 
   /// Travel Mode destination, empty while Travel Mode is off.
@@ -1132,12 +1130,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool get _showsPlace =>
       category == ExploreCategory.all &&
       _query.isEmpty &&
-      MediaQuery.sizeOf(context).height >= 680;
+      MobilePageHeader.fitsTabScene(context);
 
   Widget _compactHeader(bool showSearch) => MobilePageHeader(
     title: tr(context, 'nav.exploreTab'),
     scene: SkyScene.explore,
-    sceneHeight: _sceneHeight(showSearch),
+    sceneHeight: _sceneHeight,
     expandedSearch: widget.headerSearch,
     leading: widget.onBack == null
         ? null
@@ -1147,16 +1145,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             onPressed: widget.onBack,
             icon: const AppIcon(LucideIcons.arrowLeft),
           ),
-    actions: [
-      if (widget.onSearchRequested != null)
-        IconButton(
-          key: const ValueKey('explore-search'),
-          tooltip: tr(context, 'common.search'),
-          onPressed: widget.onSearchRequested,
-          icon: const AppIcon(LucideIcons.search, size: 22),
-        ),
-      _mapButton(),
-    ],
+    actions: [_mapButton()],
     body: Padding(
       padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
       child: Column(
@@ -1192,22 +1181,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ],
               ),
             ),
-          if (showSearch)
-            SizedBox(
-              key: const ValueKey('explore-search-slot'),
-              height: SocoTokens.touch,
-              child: _searchField(),
-            ),
         ],
       ),
     ),
+    search: showSearch
+        ? KeyedSubtree(
+            key: const ValueKey('explore-search-slot'),
+            child: _searchField(),
+          )
+        : null,
   );
 
-  double _sceneHeight(bool showSearch) => _showsPlace
-      ? 256
-      : showSearch
-      ? 152
-      : MobilePageHeader.shortScene;
+  /// Scene height without the search row.
+  double get _sceneHeight =>
+      _showsPlace ? MobilePageHeader.tabScene : MobilePageHeader.shortScene;
 
   Widget _mapButton() {
     final label = tr(context, 'map.openMap');
@@ -1869,7 +1856,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
     final headerHeight = widget.headerSearch == null
-        ? _sceneHeight(showSearch)
+        ? _sceneHeight + (showSearch ? MobilePageHeader.searchRow : 0)
         : MobilePageHeader.height;
     return Material(
       color: context.sovo.bg,

@@ -153,7 +153,10 @@ void main() {
     await tester.pumpAndSettle();
     await tap(key('filter-feed.followingTab'));
     expect(key('feed-row-1'), findsOneWidget);
-    await tapAndLoad(key('nav-profile'));
+    // Reaching the filters scrolled the feed, which hides the navigation.
+    await tester.drag(key('feed-row-1'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await tapAndLoad(key('nav-profile').hitTestable());
     expect(find.text('18/34 · 53%'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
@@ -203,7 +206,7 @@ void main() {
   });
 
   testWidgets(
-    'SOCCO-186 compact Explore exposes the shared search and filters Nearby',
+    'SOCCO-186 compact Explore searches from its box, not a header icon',
     (tester) async {
       tester.view.physicalSize = const Size(375, 760);
       tester.view.devicePixelRatio = 1;
@@ -213,13 +216,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-discover')));
       await tester.pumpAndSettle();
 
-      final search = find.byKey(const ValueKey('explore-search'));
+      // The search box replaces the search icon in the header.
+      expect(find.byKey(const ValueKey('explore-search')), findsNothing);
+      final search = find.byKey(const ValueKey('explore-compact-search'));
       expect(search.hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Tìm kiếm'), findsWidgets);
       expect(tester.getSize(search).shortestSide, greaterThanOrEqualTo(44));
-      await tester.tap(search);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('header-search-close')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

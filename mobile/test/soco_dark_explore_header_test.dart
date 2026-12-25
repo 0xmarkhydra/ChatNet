@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
-import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
@@ -15,28 +14,31 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      var searches = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
-          home: ExploreScreen(
-            api: DemoApi(),
-            query: '',
-            onSearchRequested: () => searches++,
-          ),
+          home: ExploreScreen(api: DemoApi(), query: ''),
         ),
       );
       for (var step = 0; step < 8; step++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
       await tester.pumpAndSettle();
-      final search = find.byKey(const ValueKey('explore-search'));
-      final icon = find.descendant(of: search, matching: find.byType(AppIcon));
+      final title = find
+          .descendant(
+            of: find.byKey(const ValueKey('web-appbar')),
+            matching: find.text('Khám phá'),
+          )
+          .first;
       // The scene behind the header looks the same in both modes.
-      expect(IconTheme.of(tester.element(icon)).color, SkyColors.ink);
-      expect(tester.getSize(search), const Size.square(44));
-      await tester.tap(search);
-      expect(searches, 1);
+      expect(tester.widget<Text>(title).style!.color, SkyColors.ink);
+      final search = find.byKey(const ValueKey('explore-compact-search'));
+      expect(tester.getSize(search).height, 44);
+      expect(
+        tester.widget<TextField>(search).decoration!.fillColor,
+        dark ? SocoDarkColors.surface : Colors.white,
+      );
+      expect(find.byKey(const ValueKey('explore-search')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
