@@ -92,7 +92,13 @@ Future<VoidCallback?> notificationTarget(
     return page((_) => SocialEventsScreen(api: api));
   }
   if (kind.startsWith('travel_')) {
-    return page((_) => TravelScreen(api: api, onOpenPost: openPost));
+    return page(
+      (_) => TravelScreen(
+        api: api,
+        onOpenPost: openPost,
+        showInvitations: kind == 'travel_invite',
+      ),
+    );
   }
   if (kind == 'follow') {
     return page(

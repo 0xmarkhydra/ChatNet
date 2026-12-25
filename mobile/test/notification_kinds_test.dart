@@ -6,11 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/i18n/screen_messages.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/events_screen.dart';
 import 'package:soco/features/market/market.dart';
 import 'package:soco/features/profile/profile.dart';
 import 'package:soco/feed_visitor_profile.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/notification_sheet.dart';
 import 'package:soco/presentation/notification_presenter.dart';
 import 'package:soco/presentation/notification_store.dart';
@@ -186,6 +188,23 @@ void main() {
       final result = await _tapNotice(tester, fields);
       expect(find.byType(page), findsOneWidget);
       expect(result.posts, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
+
+  for (final (kind, title) in [
+    ('travel_invite', 'profile.travelInvitations'),
+    ('travel_accepted', 'profile.travelJourney'),
+    ('travel_stage_changed', 'profile.travelJourney'),
+  ]) {
+    testWidgets('$kind opens the journey at $title', (tester) async {
+      await _tapNotice(tester, {'kind': kind, 'tripId': 't'});
+      final journey = tester.element(find.byType(TravelScreen));
+      expect(
+        tester.widget<SkyAppBar>(find.byType(SkyAppBar).last).title,
+        tr(journey, title),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));
     });
