@@ -301,7 +301,7 @@ extension _ShellScreens on HomeShellState {
       tooltip: tr(context, 'feed.communities'),
       isSelected: feedCommunitiesOpen,
       onPressed: _toggleCommunities,
-      icon: const AppIcon(LucideIcons.users, size: 22),
+      icon: const AppIcon(LucideIcons.users, size: SocoTokens.iconMd),
     ),
     if (FeedRecoveryAccess.available(widget.api))
       FeedRecoveryAction(api: widget.api),
@@ -313,7 +313,7 @@ extension _ShellScreens on HomeShellState {
         feedCommunitiesOpen = false;
         createPostRequest++;
       }),
-      icon: const AppIcon(LucideIcons.squarePen, size: 22),
+      icon: const AppIcon(LucideIcons.squarePen, size: SocoTokens.iconMd),
     ),
   ];
 
@@ -420,20 +420,7 @@ extension _ShellScreens on HomeShellState {
               LucideIcons.arrowLeftRight,
             ),
         ],
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: SkyColors.ink,
-            shape: BoxShape.circle,
-          ),
-          child: const AppIcon(
-            LucideIcons.squarePen,
-            size: 22,
-            color: socoBlue,
-          ),
-        ),
+        child: const SkyActionCircle(LucideIcons.squarePen, solid: true),
       ),
     ],
     body: !_showsInboxStories

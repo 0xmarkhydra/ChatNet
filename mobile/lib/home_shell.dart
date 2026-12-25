@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'core/widgets/sky_scene.dart';
+import 'core/theme/soco_tokens.dart';
 import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';

@@ -5,7 +5,7 @@ import '../theme/soco_tokens.dart';
 import 'app_icon.dart';
 import 'sky_scene.dart';
 
-/// Scene behind a 60 px bar with a wave edge. The wave is cut out, so it also
+/// Scene behind a 52 px bar with a wave edge. The wave is cut out, so it also
 /// works above a chat wallpaper. Paints upwards behind the status bar.
 class SkyBar extends StatelessWidget {
   const SkyBar({
@@ -16,7 +16,8 @@ class SkyBar extends StatelessWidget {
     this.image,
   });
 
-  static const height = 60.0;
+  /// Same as the title row of the main tabs, so nothing jumps between them.
+  static const height = SocoTokens.touch + 2 * SocoTokens.space1;
   static const wave = 24.0;
 
   final Widget child;

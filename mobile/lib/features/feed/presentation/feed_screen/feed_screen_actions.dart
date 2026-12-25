@@ -387,11 +387,11 @@ extension _FeedActions on _FeedScreenState {
       alignment: Alignment.topCenter,
       heightFactor: 1,
       child: SizedBox(
-        height: StoryPostcard.height + 16,
+        height: StoryPostcard.height + 10,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
           children: [
             StoryPostcard(
               key: const ValueKey('story-create-card'),

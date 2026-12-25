@@ -19,12 +19,12 @@ class MobilePageHeader extends StatelessWidget {
     this.expandedSearch,
     this.scene,
     this.sceneHeight = shortScene,
-    this.waveHeight = 26,
+    this.waveHeight = 18,
     this.body,
     this.transparent = false,
   });
 
-  static const height = SocoTokens.touch + 2 * SocoTokens.space2;
+  static const height = SocoTokens.touch + 2 * SocoTokens.space1;
 
   /// The search box under every tab header: a little lower than a touch
   /// row so more of the page shows, and still easy to hit at full width.
@@ -32,10 +32,10 @@ class MobilePageHeader extends StatelessWidget {
   static const withSearch = height + SocoTokens.space2 + searchHeight;
 
   /// Title row plus the wave edge.
-  static const shortScene = 84.0;
+  static const shortScene = 70.0;
 
   /// Search row below a scene.
-  static const searchRow = searchHeight + SocoTokens.space3;
+  static const searchRow = searchHeight + SocoTokens.space2;
 
   /// One look for every tab's search box, typed into or tapped to open.
   static Color searchFill(BuildContext context) =>
@@ -59,7 +59,7 @@ class MobilePageHeader extends StatelessWidget {
 
   /// Scene shared by Chat, Contacts, Explore and Feed, so that the search box
   /// below it stays at one place when the user switches tabs.
-  static const tabScene = 200.0;
+  static const tabScene = 160.0;
 
   /// Whether the screen has room for the full [tabScene].
   static bool fitsTabScene(BuildContext context) =>
@@ -82,13 +82,14 @@ class MobilePageHeader extends StatelessWidget {
   /// White title and glass actions over a scene painted by the page itself.
   final bool transparent;
 
+  /// Same size as [skyButtonStyle], for a bar without a scene.
   static ButtonStyle actionStyle(BuildContext context, {bool primary = false}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return IconButton.styleFrom(
-      fixedSize: const Size.square(SocoTokens.touch),
-      minimumSize: const Size.square(SocoTokens.touch),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.standard,
+      fixedSize: const Size.square(SocoTokens.controlMd),
+      minimumSize: const Size.square(SocoTokens.controlMd),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -1, vertical: -1),
       padding: EdgeInsets.zero,
       iconSize: SocoTokens.iconMd,
       shape: const CircleBorder(),
@@ -131,6 +132,10 @@ class MobilePageHeader extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
+                // Larger text would not fit the bar.
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.3),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -147,11 +152,7 @@ class MobilePageHeader extends StatelessWidget {
                 ),
               ),
             ),
-            for (final (index, action) in actions.indexed) ...[
-              if (index > 0 && !onScene)
-                const SizedBox(width: SocoTokens.space2),
-              action,
-            ],
+            ...actions,
           ],
         ),
       ),
@@ -159,9 +160,13 @@ class MobilePageHeader extends StatelessWidget {
     final barPadding = EdgeInsets.fromLTRB(
       // The back button of the opened search has its own inner space.
       expanded == null ? SocoTokens.space4 : 6,
-      SocoTokens.space2,
-      onScene ? 10 : SocoTokens.space4,
-      SocoTokens.space2,
+      SocoTokens.space1,
+      // The last 40 px button sits in a 44 px hit area, so its circle ends as
+      // far from the edge as the logo starts.
+      expanded == null
+          ? SocoTokens.space4 - (SocoTokens.touch - SocoTokens.controlMd) / 2
+          : SocoTokens.space4,
+      SocoTokens.space1,
     );
     final searchBox = search == null
         ? null
@@ -204,7 +209,7 @@ class MobilePageHeader extends StatelessWidget {
             ColoredBox(
               color: context.sovo.bg,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                 child: searchBox,
               ),
             ),

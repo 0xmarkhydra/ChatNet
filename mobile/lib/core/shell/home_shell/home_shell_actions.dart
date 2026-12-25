@@ -16,7 +16,7 @@ extension _ShellActions on HomeShellState {
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
         backgroundColor: socoRed,
-        child: const SocoIcon(SocoIconType.bell, size: 22),
+        child: const SocoIcon(SocoIconType.bell, size: SocoTokens.iconMd),
       ),
     ),
   );
@@ -61,14 +61,14 @@ extension _ShellActions on HomeShellState {
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
       onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart),
+      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
     ),
     IconButton(
       key: const ValueKey('market-header-sell'),
       tooltip: tr(context, 'market.sell'),
       style: MobilePageHeader.actionStyle(context, primary: true),
       onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus),
+      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
     ),
   ];
 

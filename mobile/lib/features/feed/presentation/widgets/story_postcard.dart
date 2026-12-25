@@ -25,7 +25,7 @@ class StoryPostcard extends StatelessWidget {
   });
 
   static const width = 86.0;
-  static const height = 108.0;
+  static const height = 84.0;
 
   final String label, author, displayName, text;
   final VoidCallback? onTap;
@@ -64,10 +64,10 @@ class StoryPostcard extends StatelessWidget {
                           ),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 38, 8, 22),
+                          padding: const EdgeInsets.fromLTRB(8, 32, 8, 22),
                           child: Text(
                             text,
-                            maxLines: 3,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: SkyColors.ink,
@@ -91,12 +91,12 @@ class StoryPostcard extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    left: 8,
-                    top: 8,
+                    left: 6,
+                    top: 6,
                     child: UserAvatar(
                       name: displayName,
                       username: author,
-                      size: 28,
+                      size: 24,
                       circular: true,
                       showShadow: false,
                       fetchProfileImage: fetchProfileImage,
@@ -114,7 +114,7 @@ class StoryPostcard extends StatelessWidget {
                           )
                         : const AppIcon(
                             LucideIcons.plus,
-                            size: 28,
+                            size: 24,
                             color: SkyColors.ink,
                           ),
                   ),
