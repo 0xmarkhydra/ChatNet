@@ -204,26 +204,18 @@ func TestMediaDiscardIntegration(t *testing.T) {
 	}
 	call(0, "POST", base, send(strings.Replace(ref("other"), "/other", "/./other", 1)), 400)
 
-	postRef, storyRef, groupRef, commentRef := ref("post"), ref("story"), ref("group"), ref("comment")
-	var post int64
-	if e := db.QueryRow(ctx, "INSERT INTO posts(user_id,content) VALUES($1,'fixture') RETURNING id", ids[0]).Scan(&post); e != nil {
-		t.Fatal(e)
-	}
-	exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'fixture.png','image/png',7,'image')", post, postRef)
-	exec("INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'fixture.png','image/png',7,'image')", ids[0], storyRef)
-	exec("UPDATE conversations SET group_avatar_ref=$2 WHERE id=$1", room, groupRef)
-	exec("INSERT INTO comments(post_id,user_id,content,attachments) VALUES($1,$2,'fixture',jsonb_build_array(jsonb_build_object('storageRef',$3::text)))", post, ids[0], commentRef)
-	free := ref("race-mixed")
-	call(0, "POST", "/api/media/discard", discard(postRef, storyRef, free, groupRef, commentRef), 204)
+	// Reported files are evidence and stay, also when the message row is gone.
+	reported, free := ref("reported"), ref("race-mixed")
+	exec(`INSERT INTO message_reports(reporter_id,reported_user_id,conversation_id,target_id,encrypted,consent,reason,snapshot,snapshot_attachments)
+ VALUES($1,$2,$3,$4,FALSE,TRUE,'spam','fixture',jsonb_build_array(jsonb_build_object('storageRef',$5::text)))`, ids[1], ids[0], room, fmt.Sprint(msg), reported)
+	call(0, "POST", "/api/media/discard", discard(used, reported, free, aliased), 204)
 	if state(free) != "pending" {
 		t.Fatal("unused file in a mixed list kept")
 	}
-	exec("DELETE FROM expired_message_media WHERE storage_ref=$1", free)
-	for _, r := range []string{postRef, storyRef, groupRef, commentRef} {
-		if state(r) != "" {
-			t.Fatal("referenced file marked", r)
-		}
+	if state(reported) != "" || state(aliased) != "" {
+		t.Fatal("referenced file marked", state(reported), state(aliased))
 	}
+	exec("DELETE FROM expired_message_media WHERE storage_ref=$1", free)
 	for i := 0; i < 20; i++ {
 		r := ref(fmt.Sprintf("race-%d", i))
 		result := make(chan int, 1)

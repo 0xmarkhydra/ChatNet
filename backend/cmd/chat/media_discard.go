@@ -84,24 +84,13 @@ func (s *server) discardMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// Upload names are random, so a stored path ending in the name counts as a use,
-// however the rest is spelled. JSON records count when the name appears anywhere.
+// Only messages accept chat uploads, and a report keeps its own copy of the
+// references as evidence. Names are random, so a match on the name counts as a
+// use even when an older row spells the path differently.
 const discardUnusedMediaSQL = `WITH files AS (SELECT DISTINCT ref,name FROM unnest($1::text[],$2::text[]) f(ref,name)),
- refs(ref) AS (
- SELECT avatar_ref FROM users UNION ALL SELECT cover_ref FROM users
- UNION ALL SELECT group_avatar_ref FROM conversations UNION ALL SELECT avatar_ref FROM group_channels
- UNION ALL SELECT storage_ref FROM message_attachments UNION ALL SELECT storage_ref FROM post_attachments
- UNION ALL SELECT storage_ref FROM stories UNION ALL SELECT storage_ref FROM travel_documents
- UNION ALL SELECT cover_url FROM social_events
- ), docs(doc) AS (
- SELECT group_snapshot::text FROM feed_reports UNION ALL SELECT snapshot_attachments::text FROM message_reports
- UNION ALL SELECT attachments::text FROM comments UNION ALL SELECT cover::text FROM travel_trips
- UNION ALL SELECT photos::text FROM travel_trip_stages UNION ALL SELECT photos::text FROM travel_journal_notes
- UNION ALL SELECT media::text FROM travel_memories UNION ALL SELECT images::text FROM market_products
- UNION ALL SELECT product_snapshot::text FROM market_product_reports
- ), used(name) AS (
- SELECT f.name FROM refs JOIN files f ON split_part(rtrim(refs.ref,'/.'),'/',-1)=f.name
- UNION SELECT f.name FROM docs JOIN files f ON docs.doc<>'[]' AND strpos(docs.doc,f.name)>0)
+ used(name) AS (
+ SELECT f.name FROM message_attachments a JOIN files f ON split_part(rtrim(a.storage_ref,'/.'),'/',-1)=f.name
+ UNION SELECT f.name FROM message_reports r JOIN files f ON strpos(r.snapshot_attachments::text,f.name)>0)
  INSERT INTO expired_message_media(storage_ref,owner_id)
  SELECT ref,$3::bigint FROM files WHERE name NOT IN (SELECT name FROM used)
  ON CONFLICT(storage_ref) DO UPDATE SET state='pending',owner_id=EXCLUDED.owner_id
