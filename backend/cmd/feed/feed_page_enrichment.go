@@ -30,7 +30,7 @@ func indexFeedPage(posts []*post) feedPageIndex {
 // independently pass the same access check as the single-post lookup.
 func (s *server) attachPageReposts(ctx context.Context, entries []feedPageRow, viewer int64) error {
 	rootIDs := make([]int64, 0, len(entries))
-	sourceIDs := make([]int64, 0, len(entries))
+	var sourceIDs []int64
 	roots := make(map[int64]*post, len(entries))
 	for i := range entries {
 		p := &entries[i]
@@ -94,11 +94,15 @@ func (s *server) attachPageComments(ctx context.Context, page feedPageIndex, vie
 	if len(page.ids) == 0 {
 		return nil
 	}
-	for _, p := range page.byID {
+	var countsByIndex []int
+	if preview {
+		countsByIndex = make([]int, len(page.ids))
+	}
+	for i, id := range page.ids {
+		p := page.byID[id]
 		p.Comments = []comment{}
 		if preview {
-			count := 0
-			p.CommentCount = &count
+			p.CommentCount = &countsByIndex[i]
 		}
 	}
 	if !preview {
@@ -183,7 +187,7 @@ func (s *server) attachPageAttachments(ctx context.Context, posts []*post, ids [
 	if len(posts) == 0 {
 		return
 	}
-	allIDs := append([]int64(nil), ids...)
+	allIDs := ids
 	for _, p := range posts {
 		p.Attachments = []mediax.Attachment{}
 		if p.OriginalPost != nil {
