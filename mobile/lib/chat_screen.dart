@@ -3260,12 +3260,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!_reactionsInFlight.add(key)) return;
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
-    Json server =
-        [
-          ...messages,
-          ...pinnedMessages.map((pin) => object(pin['message'])),
-        ].where((row) => row['id'] == id).firstOrNull ??
-        message;
+    Json? shown() => [
+      ...messages,
+      ...pinnedMessages.map((pin) => object(pin['message'])),
+    ].where((row) => row['id'] == id).firstOrNull;
+    Json server = shown() ?? message;
     try {
       // Each round moves the server one step towards the wish; two rounds
       // cover any change, the rest guards against a misbehaving server.
@@ -3279,7 +3278,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             'emoji': want ?? have,
           }),
         );
-        if (current()) _replaceMessage(server);
+        if (!current()) break;
+        // A realtime update that already has this change is at least as new
+        // as the answer and may hold a later reaction from someone else.
+        final row = shown();
+        if (row == null ||
+            mineReactionEmoji(objects(row['reactions'])) !=
+                mineReactionEmoji(objects(server['reactions']))) {
+          _replaceMessage(server);
+        }
       }
     } catch (_) {
       if (mounted && current()) {
