@@ -26,6 +26,7 @@ var exportUserTables = map[string]string{
 	"posts":                        "posts",
 	"saved_custom_places":          "saved_custom_places",
 	"saved_places":                 "saved_places",
+	"event_invitees":               "event_invitees",
 	"social_event_rsvps":           "event_rsvps",
 	"social_events":                "events",
 	"stories":                      "stories",

@@ -314,6 +314,9 @@ var accountSecurityHistorySQL string
 //go:embed migrations/100_friend_request_read.sql
 var friendRequestReadSQL string
 
+//go:embed migrations/102_private_events.sql
+var privateEventsSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -631,6 +634,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, friendRequestReadSQL); err != nil {
 		return fmt.Errorf("migration 100 friend request read: %w", err)
+	}
+	if _, err = tx.Exec(ctx, privateEventsSQL); err != nil {
+		return fmt.Errorf("migration 102 private events: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)

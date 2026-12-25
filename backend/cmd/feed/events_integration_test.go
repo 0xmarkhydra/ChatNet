@@ -87,7 +87,7 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 	end := start.Add(time.Hour)
 	city := "ev-" + uuid.NewString()
 	body := fmt.Sprintf(`{"title":"Fixture","startsAt":%q,"endsAt":%q,"city":%q,"coverUrl":"https://example.invalid/cover.png","conversationId":%d}`, start.Format(time.RFC3339), end.Format(time.RFC3339), city, group)
-	req(1, "POST", base, body, 404)
+	req(1, "POST", base, body, 403)
 	req(0, "POST", base, fmt.Sprintf(`{"title":"Invalid","startsAt":%q,"endsAt":%q}`, end.Format(time.RFC3339), start.Format(time.RFC3339)), 400)
 	parse := func(b []byte) socialEvent {
 		t.Helper()

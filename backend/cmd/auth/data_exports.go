@@ -288,6 +288,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"market_reviews", `SELECT r.order_id,r.rating,r.comment,r.created_at,r.updated_at FROM market_order_reviews r JOIN market_orders o ON o.id=r.order_id WHERE o.buyer_id=$1`},
 	{"place_reviews", `SELECT id,place_id,rating,comment,original_language,created_at,updated_at,removed_at FROM place_reviews WHERE user_id=$1`},
 	{"events", `SELECT id,title,description,location,city,starts_at,ends_at,status,cancelled_at,conversation_id,created_at FROM social_events WHERE creator_id=$1`},
+	{"event_invitees", `SELECT event_id FROM event_invitees WHERE user_id=$1`},
 	{"event_rsvps", `SELECT event_id,status,updated_at FROM social_event_rsvps WHERE user_id=$1`},
 	{"follows", `SELECT CASE WHEN follower_id=$1 THEN followed_id ELSE follower_id END AS account_id,CASE WHEN follower_id=$1 THEN 'following' ELSE 'follower' END AS direction,created_at FROM user_follows WHERE follower_id=$1 OR followed_id=$1`},
 	{"translation_history", `SELECT id,source_text,target_language,translated_text,favorite,created_at FROM translation_history WHERE user_id=$1 AND (favorite OR created_at>NOW()-INTERVAL '90 days')`},
