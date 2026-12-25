@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'core/widgets/sky_scene.dart';
+import 'core/theme/soco_tokens.dart';
 import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
@@ -721,7 +722,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       tooltip: tr(context, 'feed.communities'),
       isSelected: feedCommunitiesOpen,
       onPressed: _toggleCommunities,
-      icon: const AppIcon(LucideIcons.users, size: 22),
+      icon: const AppIcon(LucideIcons.users, size: SocoTokens.iconMd),
     ),
     if (FeedRecoveryAccess.available(widget.api))
       FeedRecoveryAction(api: widget.api),
@@ -733,7 +734,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         feedCommunitiesOpen = false;
         createPostRequest++;
       }),
-      icon: const AppIcon(LucideIcons.squarePen, size: 22),
+      icon: const AppIcon(LucideIcons.squarePen, size: SocoTokens.iconMd),
     ),
   ];
 
@@ -838,20 +839,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
               LucideIcons.arrowLeftRight,
             ),
         ],
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: SkyColors.ink,
-            shape: BoxShape.circle,
-          ),
-          child: const AppIcon(
-            LucideIcons.squarePen,
-            size: 22,
-            color: socoBlue,
-          ),
-        ),
+        child: const SkyActionCircle(LucideIcons.squarePen, solid: true),
       ),
     ],
     body: !_showsInboxStories
@@ -880,7 +868,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
         backgroundColor: socoRed,
-        child: const SocoIcon(SocoIconType.bell, size: 22),
+        child: const SocoIcon(SocoIconType.bell, size: SocoTokens.iconMd),
       ),
     ),
   );
@@ -925,14 +913,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
       onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart),
+      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
     ),
     IconButton(
       key: const ValueKey('market-header-sell'),
       tooltip: tr(context, 'market.sell'),
       style: MobilePageHeader.actionStyle(context, primary: true),
       onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus),
+      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
     ),
   ];
 
