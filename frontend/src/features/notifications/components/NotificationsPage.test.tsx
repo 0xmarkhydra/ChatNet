@@ -71,15 +71,36 @@ function mention(id: number): PostMentionNotification {
   return { id, postId: id, author: 'linh', authorDisplayName: 'Linh', createdAt: `2026-11-${10 + id}` }
 }
 
-function render(mentions: PostMentionNotification[], search = '', locale = 'vi') {
+function render(mentions: PostMentionNotification[], search = '', locale = 'vi', handlers: Partial<Parameters<typeof NotificationsPage>[0]> = {}) {
   const session: Session = { token: 'test', sessionId: motionSessionId, user: { id: 1, email: 'test@example.com', username: 'linh', displayName: 'Linh' } }
   act(() => root.render(<UiLocaleContext.Provider value={{ locale }}><SessionContext.Provider value={{ session, sessionRef: { current: session } }}><NotificationsPage
     requests={[]} conversations={[]} mentions={mentions} search={search}
     busyFriendIds={new Set()} onReadMention={noop} onOpenMention={noop}
     onAccept={noop} onDecline={noop} onOpenConversation={noop}
-    onOpenInvitations={noop} onOpenFriend={noop} onSettings={noop}
+    onOpenInvitations={noop} onOpenFriend={noop} onSettings={noop} {...handlers}
   /></SessionContext.Provider></UiLocaleContext.Provider>))
 }
+
+describe('opening a notice', () => {
+  afterEach(() => { act(() => root.render(null)); host.remove(); vi.unstubAllGlobals() })
+
+  it.each([
+    [{ kind: 'travel_invite', postId: 0 }, 'read'],
+    [{ kind: 'moderation_removed', postId: 8 }, 'read'],
+    [{ kind: 'something_new', postId: 0 }, 'read'],
+    [{ kind: 'moderation_restored', postId: 8 }, 'open'],
+    [{ kind: 'comment', postId: 8 }, 'open'],
+  ])('%o is handled as %s', (fields, expected) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    document.body.append(host)
+    const calls: string[] = []
+    render([{ ...mention(1), ...fields }], '', 'vi', { onReadMention: () => calls.push('read'), onOpenMention: () => calls.push('open') })
+    act(() => host.querySelector<HTMLButtonElement>('[data-notification-key]')!.click())
+    expect(calls).toEqual([expected])
+    expect(host.textContent!.includes('Mở bài viết')).toBe(expected === 'open')
+    expect(host.textContent).not.toContain('gắn thẻ')
+  })
+})
 
 describe('live notification entry motion', () => {
   afterEach(() => {

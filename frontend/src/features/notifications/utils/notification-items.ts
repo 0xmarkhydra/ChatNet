@@ -36,6 +36,11 @@ export function filterNotificationItems(
   })
 }
 
+/** Whether the notice leads to a post the viewer can still read. */
+export function hasNotificationPost(mention: PostMentionNotification): boolean {
+  return mention.postId > 0 && mention.kind !== 'moderation_removed' && mention.kind !== 'moderation_kept'
+}
+
 export function countUnreadNotificationItems(items: readonly NotificationItem[]): number {
   return items.filter(isUnreadNotificationItem).length
 }
@@ -84,16 +89,22 @@ export function buildNotificationItems(
     subtitle: trUi('notifications.messageSubtitle', { count: conversation.unreadCount }),
     date: conversation.lastMessageAt || conversation.createdAt || '', conversation,
   }))
-  const taggedPosts: NotificationItem[] = selected.mentions.map(mention => ({
-    key: 'mention:' + mention.id, kind: 'mention',
-    name: mention.authorDisplayName || mention.author,
-    subtitle: trUi(activityLabel(mention.kind)),
-    date: mention.createdAt, username: mention.author, mention,
-  }))
+  const taggedPosts: NotificationItem[] = selected.mentions.map(mention => {
+    // Moderation notices come from the system, not from a real account.
+    const system = mention.kind?.startsWith('moderation_')
+    return {
+      key: 'mention:' + mention.id, kind: 'mention',
+      name: system ? trUi('notifications.moderationTitle') : mention.authorDisplayName || mention.author,
+      subtitle: trUi(activityLabel(mention)),
+      date: mention.createdAt, username: system ? undefined : mention.author, mention,
+    }
+  })
   return [...pending, ...unreadChats, ...taggedPosts].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 }
-export function activityLabel(kind: PostMentionNotification['kind']) {
+export function activityLabel({ kind, orderStatus }: Pick<PostMentionNotification, 'kind' | 'orderStatus'>) {
   switch (kind) {
+    case undefined:
+    case 'mention': return 'notifications.mentionSubtitle'
     case 'repost': return 'notifications.repostSubtitle'
     case 'quote': return 'notifications.quoteSubtitle'
     case 'reaction': return 'notifications.reactionSubtitle'
@@ -101,7 +112,27 @@ export function activityLabel(kind: PostMentionNotification['kind']) {
     case 'reply': return 'notifications.replySubtitle'
     case 'group_activity': return 'notifications.groupActivitySubtitle'
     case 'group_vote': return 'notifications.groupVoteSubtitle'
-    default: return 'notifications.mentionSubtitle'
+    case 'safety_help': return 'notifications.safetyHelpSubtitle'
+    case 'safety_safe': return 'notifications.safetySafeSubtitle'
+    case 'follow': return 'notifications.followSubtitle'
+    case 'event_reminder': return 'notifications.eventReminderSubtitle'
+    case 'event_changed': return 'notifications.eventChangedSubtitle'
+    case 'event_cancelled': return 'notifications.eventCancelledSubtitle'
+    case 'travel_invite': return 'notifications.travelInviteSubtitle'
+    case 'travel_accepted': return 'notifications.travelAcceptedSubtitle'
+    case 'travel_stage_changed': return 'notifications.travelStageSubtitle'
+    case 'moderation_removed': return 'notifications.moderationRemovedSubtitle'
+    case 'moderation_restored': return 'notifications.moderationRestoredSubtitle'
+    case 'moderation_kept': return 'notifications.moderationKeptSubtitle'
+    case 'order_status': switch (orderStatus) {
+      case 'pending_confirmation': return 'notifications.orderPendingSubtitle'
+      case 'confirmed': return 'notifications.orderConfirmedSubtitle'
+      case 'shipping': return 'notifications.orderShippingSubtitle'
+      case 'received': return 'notifications.orderReceivedSubtitle'
+      case 'cancelled': return 'notifications.orderCancelledSubtitle'
+      default: return 'notifications.genericSubtitle'
+    }
+    default: return 'notifications.genericSubtitle'
   }
 }
 
@@ -115,7 +146,7 @@ export function groupNotificationItems(items: readonly NotificationItem[]) {
     if (!groups) { groups = new Map(); days.set(day, groups) }
     const activity = item.mention
     const key = activity && activity.kind && activity.kind !== 'mention'
-      ? `${activity.kind}:${activity.conversationId || activity.postId}:${activity.activityId || 0}` : item.key
+      ? `${activity.kind}:${activity.conversationId || activity.postId || activity.eventId || activity.tripId || activity.orderId || activity.moderationDecisionId || activity.id}:${activity.activityId || 0}` : item.key
     const group = groups.get(key)
     if (group) group.push(item)
     else groups.set(key, [item])
