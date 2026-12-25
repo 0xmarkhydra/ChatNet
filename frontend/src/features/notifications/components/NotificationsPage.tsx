@@ -9,7 +9,7 @@ import type { PostMentionNotification } from '../../feed'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { ConversationAvatar } from '../../chat'
 import useSlidingPill from '../../../shared/ui/useSlidingPill'
-import { buildNotificationItems, countUnreadNotificationItems, filterNotificationItems, groupNotificationItems, hasNotificationPost, isUnreadNotificationItem, type NotificationFilter } from '../utils/notification-items'
+import { buildNotificationItems, countUnreadNotificationItems, filterNotificationItems, groupNotificationItems, hasNotificationPost, hasNotificationTarget, isUnreadNotificationItem, type NotificationFilter } from '../utils/notification-items'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { cn } from '@/shared/lib/utils'
@@ -99,7 +99,7 @@ export default function NotificationsPage({
     if (!item) return
     setSelectedKey(item.key)
     if (item.mention?.conversationId) { markRead(key); onOpenConversation(item.mention.conversationId) }
-    else if (item.mention && hasNotificationPost(item.mention)) onOpenMention(item.mention)
+    else if (item.mention && hasNotificationTarget(item.mention)) onOpenMention(item.mention)
     else if (item.mention) markRead(key)
     else if (item.conversation) onOpenConversation(item.conversation.id)
     else if (item.friend) onOpenInvitations()

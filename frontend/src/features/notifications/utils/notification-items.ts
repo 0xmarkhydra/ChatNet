@@ -41,6 +41,12 @@ export function hasNotificationPost(mention: PostMentionNotification): boolean {
   return mention.postId > 0 && mention.kind !== 'moderation_removed' && mention.kind !== 'moderation_kept'
 }
 
+/** Whether opening the notice goes somewhere; events and safety alerts have no page on the web. */
+export function hasNotificationTarget(mention: PostMentionNotification): boolean {
+  return hasNotificationPost(mention) || mention.kind === 'follow' || mention.kind === 'order_status'
+    || Boolean(mention.kind?.startsWith('travel_'))
+}
+
 export function countUnreadNotificationItems(items: readonly NotificationItem[]): number {
   return items.filter(isUnreadNotificationItem).length
 }

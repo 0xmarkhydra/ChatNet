@@ -85,7 +85,11 @@ describe('opening a notice', () => {
   afterEach(() => { act(() => root.render(null)); host.remove(); vi.unstubAllGlobals() })
 
   it.each([
-    [{ kind: 'travel_invite', postId: 0 }, 'read'],
+    [{ kind: 'event_changed', postId: 0 }, 'read'],
+    [{ kind: 'safety_help', postId: 0 }, 'read'],
+    [{ kind: 'travel_invite', postId: 0 }, 'page'],
+    [{ kind: 'order_status', postId: 0 }, 'page'],
+    [{ kind: 'follow', postId: 0 }, 'page'],
     [{ kind: 'moderation_removed', postId: 8 }, 'read'],
     [{ kind: 'something_new', postId: 0 }, 'read'],
     [{ kind: 'moderation_restored', postId: 8 }, 'open'],
@@ -96,7 +100,7 @@ describe('opening a notice', () => {
     const calls: string[] = []
     render([{ ...mention(1), ...fields }], '', 'vi', { onReadMention: () => calls.push('read'), onOpenMention: () => calls.push('open') })
     act(() => host.querySelector<HTMLButtonElement>('[data-notification-key]')!.click())
-    expect(calls).toEqual([expected])
+    expect(calls).toEqual([expected === 'read' ? 'read' : 'open'])
     expect(host.textContent!.includes('Mở bài viết')).toBe(expected === 'open')
     expect(host.textContent).not.toContain('gắn thẻ')
   })

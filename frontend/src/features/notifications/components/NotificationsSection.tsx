@@ -51,7 +51,12 @@ export default function NotificationsSection({
             mentions={postMentions}
             onReadMention={(id) => void readPostMention(id)}
             onManageMention={manageNotification}
-            onOpenMention={(mention) => void openMentionPost(mention)}
+            onOpenMention={(mention) => {
+              if (mention.kind === "follow") {
+                void readPostMention(mention.id);
+                openVisitor(mention.author);
+              } else void openMentionPost(mention);
+            }}
             search={globalSearch}
             busyFriendIds={friendBusyIds}
             onAccept={(friend) => void actOnFriend(friend)}
