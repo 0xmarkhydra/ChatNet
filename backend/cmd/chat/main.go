@@ -93,6 +93,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/push/subscription", session(s.deletePushSubscription))
 	mux.Handle("POST /api/push/test", session(s.testPushNotification))
 	mux.Handle("POST /api/media/presign", session(s.presignMedia))
+	mux.Handle("POST /api/media/discard", session(s.discardMedia))
 	mux.Handle("PUT /api/media/relay", session(s.relayMediaUpload))
 	mux.HandleFunc("GET /api/media/chat/{id}", s.serveChatMedia)
 	mux.Handle("GET /api/users/{username}/profile", session(s.getUserProfile))

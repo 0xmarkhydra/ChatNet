@@ -14,6 +14,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -153,6 +154,32 @@ func (s *server) saveSourceMessage(w http.ResponseWriter, r *http.Request) {
 		status = 200
 		err = tx.QueryRow(ctx, "SELECT id FROM messages WHERE conversation_id=$1 AND saved_source_id=$2 AND deleted_at IS NULL", c.ID, source).Scan(&id)
 	} else if err == nil {
+		rows, e := tx.Query(ctx, "SELECT storage_ref FROM message_attachments WHERE message_id=$1", source)
+		if e != nil {
+			httpx.Error(w, 503, "cannot save message")
+			return
+		}
+		var attachments []mediax.Attachment
+		for rows.Next() {
+			var a mediax.Attachment
+			if e = rows.Scan(&a.StorageRef); e != nil {
+				break
+			}
+			attachments = append(attachments, a)
+		}
+		rows.Close()
+		if e != nil || rows.Err() != nil {
+			httpx.Error(w, 503, "cannot save message")
+			return
+		}
+		if e = checkExpiryMedia(ctx, tx, attachments); e != nil {
+			if errors.Is(e, errExpiredMedia) {
+				httpx.Error(w, 409, "expired attachment cannot be reused")
+			} else {
+				httpx.Error(w, 503, "cannot save message")
+			}
+			return
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind,position)
  SELECT $1,storage_ref,original_name,content_type,size_bytes,kind,position FROM message_attachments WHERE message_id=$2`, id, source)
 	}

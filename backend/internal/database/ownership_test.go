@@ -32,6 +32,12 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"comments chat r":                            "discarded chat uploads stay when any stored record still names the file",
+	"market_product_reports chat r":              "discarded chat uploads stay when any stored record still names the file",
+	"market_products chat r":                     "discarded chat uploads stay when any stored record still names the file",
+	"travel_documents chat r":                    "discarded chat uploads stay when any stored record still names the file",
+	"travel_journal_notes chat r":                "discarded chat uploads stay when any stored record still names the file",
+	"travel_memories chat r":                     "discarded chat uploads stay when any stored record still names the file",
 	"event_invitees chat r":                      "event group join checks audience",
 	"social_event_rsvps chat r":                  "event group join checks RSVP",
 	"social_events chat r":                       "event group join checks linked event",
