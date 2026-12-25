@@ -8915,6 +8915,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     () => pendingAttachments.removeAt(index),
                                   );
                                   _saveDraftSoon();
+                                  final ref = attachment['storageRef'];
+                                  if (localReady && ref is String) {
+                                    unawaited(
+                                      localChat.discardRemovedMedia(ref),
+                                    );
+                                  }
                                 },
                         ),
                       );
