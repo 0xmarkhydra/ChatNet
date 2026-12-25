@@ -171,10 +171,10 @@ void main() {
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
-    expect(tester.getSize(strip).height, 46);
-    expect(tester.getSize(all).height, 36);
-    expect(tester.getSize(unread).height, 36);
-    expect(tester.getSize(group).height, 36);
+    expect(tester.getSize(strip).height, 38);
+    expect(tester.getSize(all).height, 30);
+    expect(tester.getSize(unread).height, 30);
+    expect(tester.getSize(group).height, 30);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -196,77 +196,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the arrow folds the filters to the chosen one and back', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    addTearDown(MobileSubtabBar.resetFolding);
-    var selected = 1;
-    const keys = [
-      ValueKey('fold-all'),
-      ValueKey('fold-unread'),
-      ValueKey('fold-groups'),
-    ];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: StatefulBuilder(
-              builder: (context, setState) => MobileSubtabBar(
-                key: const ValueKey('fold-strip'),
-                labels: const ['Tất cả', 'Chưa đọc', 'Nhóm'],
-                tabKeys: keys,
-                selectedIndex: selected,
-                onSelected: (index) => setState(() => selected = index),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final strip = find.byKey(const ValueKey('fold-strip'));
-    final arrow = find.byKey(const ValueKey('subtab-fold-toggle'));
-    expect(find.byTooltip('Thu gọn bộ lọc'), findsOneWidget);
-    expect(tester.getSize(arrow).height, 44);
-    for (final key in keys) {
-      expect(find.byKey(key), findsOneWidget);
-    }
-
-    // Fold: only the chosen filter stays, and the row keeps its height.
-    await tester.tap(arrow);
-    await tester.pumpAndSettle();
-    expect(find.byKey(keys[0]), findsNothing);
-    expect(find.byKey(keys[1]), findsOneWidget);
-    expect(find.byKey(keys[2]), findsNothing);
-    expect(tester.getSize(strip).height, 46);
-    expect(find.byTooltip('Mở bộ lọc'), findsOneWidget);
-
-    // Tapping the one chip opens the row again without changing the choice.
-    await tester.tap(find.byKey(keys[1]));
-    await tester.pumpAndSettle();
-    expect(selected, 1);
-    for (final key in keys) {
-      expect(find.byKey(key), findsOneWidget);
-    }
-
-    // Fold, then open with the arrow; choosing still works.
-    await tester.tap(arrow);
-    await tester.pumpAndSettle();
-    await tester.tap(arrow);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(keys[2]));
-    await tester.pumpAndSettle();
-    expect(selected, 2);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('opening the channel picker keeps the chat filters without a '
       'bob', (tester) async {
-    addTearDown(MobileSubtabBar.resetFolding);
     final dispatcher = tester.binding.platformDispatcher;
     dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
       disableAnimations: false,
@@ -278,7 +209,7 @@ void main() {
     final slot = key('mobile-filter-slot');
     final row = key('rail-room-2');
     final unread = key('chat-folder-unread');
-    expect(tester.getSize(slot).height, 46);
+    expect(tester.getSize(slot).height, 38);
     expect(unread.hitTestable(), findsOneWidget);
 
     // Open the picker. The page header swaps in the first frame; after that
@@ -288,7 +219,7 @@ void main() {
     final pickerTop = tester.getTopLeft(row).dy;
     for (var frame = 0; frame < 30; frame++) {
       await tester.pump(const Duration(milliseconds: 32));
-      expect(tester.getSize(slot).height, 46);
+      expect(tester.getSize(slot).height, 38);
       expect(tester.getTopLeft(row).dy, pickerTop);
     }
     await tester.pumpAndSettle();
@@ -303,40 +234,12 @@ void main() {
     final listTop = tester.getTopLeft(row).dy;
     for (var frame = 0; frame < 30; frame++) {
       await tester.pump(const Duration(milliseconds: 32));
-      expect(tester.getSize(slot).height, 46);
+      expect(tester.getSize(slot).height, 38);
       expect(tester.getTopLeft(row).dy, listTop);
     }
     await tester.pumpAndSettle();
     expect(key('mobile-channel-picker'), findsNothing);
     expect(unread.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('each screen remembers its own folded filters', (tester) async {
-    addTearDown(MobileSubtabBar.resetFolding);
-    await open(tester, DemoApi());
-    await tap(tester, 'nav-feed');
-    await settleNav(tester);
-    final feedArrow = find.descendant(
-      of: key('feed-tabs'),
-      matching: find.byKey(const ValueKey('subtab-fold-toggle')),
-    );
-    await tester.tap(feedArrow);
-    await settleNav(tester);
-    expect(key('filter-feed.followingTab'), findsNothing);
-
-    // Explore is untouched by the feed's choice.
-    await tap(tester, 'nav-discover');
-    await settleNav(tester);
-    expect(key('explore-tab-people'), findsOneWidget);
-
-    // Back on the feed, its filters are still folded.
-    await tap(tester, 'nav-feed');
-    await settleNav(tester);
-    expect(key('filter-feed.followingTab'), findsNothing);
-    await tester.tap(feedArrow);
-    await settleNav(tester);
-    expect(key('filter-feed.followingTab'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -353,8 +256,8 @@ void main() {
       await settleNav(tester);
       final strip = key(bar);
       expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
-      expect(tester.getSize(strip).height, 46, reason: nav);
-      expect(tester.getSize(key(tab)).height, 36, reason: nav);
+      expect(tester.getSize(strip).height, 38, reason: nav);
+      expect(tester.getSize(key(tab)).height, 30, reason: nav);
       await tap(tester, tab);
       final selected = tester.widget<MobileSubtabBar>(strip);
       expect(
@@ -365,7 +268,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
-  testWidgets('chat filter stays at 46px after vertical scroll', (
+  testWidgets('chat filter stays at 38px after vertical scroll', (
     tester,
   ) async {
     final api = DemoApi();
@@ -381,14 +284,14 @@ void main() {
     final rail = key('mobile-avatar-rail');
     final filters = key('mobile-filter-slot');
     final header = key('mobile-header-slot');
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     await tester.drag(rail, const Offset(0, -350));
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     await tester.tap(key('chat-folder-groups'));
     await tester.pumpAndSettle();
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     expect(tester.takeException(), isNull);
   });
 
@@ -421,7 +324,7 @@ void main() {
       final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 36);
+      expect(friendsRect.height, 30);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);
@@ -508,7 +411,7 @@ void main() {
       await tap(tester, 'explore-clear');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(back, findsNothing);
       expect(market.hitTestable(), findsNothing);
       final peopleScroller = find
@@ -520,7 +423,7 @@ void main() {
         tester.state<ScrollableState>(peopleScroller).position.pixels,
         greaterThan(0),
       );
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(strip.hitTestable(), findsOneWidget);
 
       await tester.fling(people, const Offset(-220, 0), 1000);
@@ -528,7 +431,7 @@ void main() {
       expect(posts.hitTestable(), findsOneWidget);
       expect(people, findsNothing);
       expect(search, findsOneWidget);
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(tester.takeException(), isNull);
     },
   );
