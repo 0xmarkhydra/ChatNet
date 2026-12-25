@@ -764,9 +764,10 @@ class _GroupSettingsRow extends StatelessWidget {
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        // A switch already brings its own 48 px touch height.
+        padding: EdgeInsets.symmetric(
           horizontal: SocoTokens.space4,
-          vertical: SocoTokens.space2,
+          vertical: trailing == null ? SocoTokens.space2 : 0,
         ),
         child: Row(
           children: [

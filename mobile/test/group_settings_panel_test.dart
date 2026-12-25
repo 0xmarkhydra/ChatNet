@@ -184,6 +184,12 @@ void main() {
     );
     expect(toggle.value, isTrue);
     expect(toggle.onChanged, isNotNull);
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('group-settings-approve-members')))
+          .height,
+      48,
+    );
     expect(find.text('Quyền trong nhóm'), findsOneWidget);
     expect(find.text('Mã hóa đầu cuối'), findsOneWidget);
     expect(find.text('Đang tắt'), findsOneWidget);
