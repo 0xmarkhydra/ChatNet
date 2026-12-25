@@ -76,7 +76,10 @@ List<Json> objects(dynamic value) {
 class ApiError implements Exception {
   final String message;
   final int? status;
-  const ApiError(this.message, [this.status]);
+
+  /// Seconds to wait, when the server says so.
+  final int? retryAfter;
+  const ApiError(this.message, [this.status, this.retryAfter]);
   @override
   String toString() => message;
 }
@@ -687,16 +690,22 @@ class Api {
           idempotencyKey != null &&
           const [502, 503, 504].contains(status) &&
           response.headers['retry-after'] == null;
+      dynamic data;
       ApiError failure(String message) => ambiguous
           ? _FeedCreateUnconfirmed(message, status)
           : idempotencyKey == null
-          ? ApiError(message, status)
+          ? ApiError(
+              message,
+              status,
+              data is Map && data['retryAfter'] is int
+                  ? data['retryAfter'] as int
+                  : null,
+            )
           : _FeedCreateHttpError(
               message,
               status,
               _feedRetryAfter(response.headers['retry-after']),
             );
-      dynamic data;
       try {
         final raw = response.data ?? '';
         data = raw.isEmpty ? null : jsonDecode(raw);

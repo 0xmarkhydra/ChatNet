@@ -180,6 +180,7 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
           {collectionNotice && <p role="status" className="text-ui-label text-primary">{collectionNotice}</p>}
           {collectionDialog}
           <Attribution place={p}/>
+          <Link className="inline-flex min-h-control-touch items-center text-ui-label font-medium text-primary underline" to={'/discover?' + new URLSearchParams({tab:'travel',place:p.id})}>{t('discover.hubNav')}</Link>
         </header>
         <PlaceExperience key={'experience-' + p.id} place={p} items={result.data.items} destination={destination} request={request}/>
         <PlacePosts key={p.id + ':' + (category ?? '')} place={p} request={request}

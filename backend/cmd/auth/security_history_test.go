@@ -50,8 +50,8 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	var users [2]int64
-	var names [2]string
+	var users [3]int64
+	var names [3]string
 	for i := range users {
 		names[i] = fmt.Sprintf("security_history_%d_%d", time.Now().UnixNano(), i)
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,$3,$2) RETURNING id", names[i]+"@example.invalid", names[i], string(hash)).Scan(&users[i]); e != nil {
@@ -193,6 +193,40 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	otherHistory := list(other.Token, "?userId="+fmt.Sprint(users[0]))
 	if len(otherHistory.Events) != 1 || otherHistory.Events[0].NetworkHint != "203.0.113.0/24" {
 		t.Fatal(otherHistory)
+	}
+	// A dormant account with no active session is not a new account, even if
+	// retention has already purged all evidence of its previous login.
+	if _, e = db.Exec(ctx, "UPDATE users SET created_at=NOW()-INTERVAL '96 days' WHERE id=$1", users[2]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, `INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,created_at)
+ VALUES($1,'login','Chrome','Windows','192.0.2.0/24',NOW()-INTERVAL '95 days')`, users[2]); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.expireSecurityHistory(ctx); e != nil {
+		t.Fatal(e)
+	}
+	var remaining int
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1", users[2]).Scan(&remaining); e != nil || remaining != 0 {
+		t.Fatal("dormant history was not purged", remaining, e)
+	}
+	dormant := login(2, firefox, "203.0.113.44:1006", password, 200)
+	dormantHistory := list(dormant.Token, "")
+	if len(dormantHistory.Events) != 1 || !dormantHistory.Events[0].NewDevice {
+		t.Fatal("dormant account new device not alerted", dormantHistory)
+	}
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+dormantAlert:
+	for {
+		select {
+		case mail := <-received:
+			if strings.Contains(mail, names[2]+"@example.invalid") && strings.Contains(mail, "New sign-in") {
+				break dormantAlert
+			}
+		case <-timer.C:
+			t.Fatal("missing dormant account email")
+		}
 	}
 	// Retention applies even between cleanup runs, and the FK cascades on deletion.
 	var old int64

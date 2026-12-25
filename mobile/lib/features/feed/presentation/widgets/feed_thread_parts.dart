@@ -5,6 +5,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../localization.dart';
 import '../../../../theme.dart';
 import '../../../../widgets.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// TH-02: the author's own continuations ("2/3", "3/3") under a post. A
 /// connector line runs down the left edge, each part carries its position
@@ -40,9 +41,7 @@ class FeedThreadParts extends StatelessWidget {
     if (parts.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final line = dark
-        ? theme.colorScheme.outlineVariant
-        : const Color(0xFFD4DCEB);
+    final line = dark ? theme.colorScheme.outlineVariant : SovoHues.threadLine;
     final total = parts.length + 1;
     final name = post['authorDisplayName']?.toString().isNotEmpty == true
         ? post['authorDisplayName'].toString()
@@ -153,7 +152,7 @@ class FeedThreadBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: dark
               ? Theme.of(context).colorScheme.surfaceContainerHigh
-              : const Color(0xFFEEF4FF),
+              : SovoHues.threadWash,
           borderRadius: BorderRadius.circular(SocoTokens.radiusSm),
         ),
         child: Text(

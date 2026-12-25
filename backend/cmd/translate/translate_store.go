@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/config"
 	"chatnet/internal/ratelimit"
 	"github.com/google/uuid"
@@ -16,7 +17,7 @@ func (s *server) translation() translationUseCase {
 	info := s.ai.info()
 	uc := translationUseCase{
 		provider: &s.ai,
-		messages: postgresTranslationMessages{db: s.db, provider: info.name, model: info.model},
+		messages: postgresTranslationMessages{db: s.db, redis: s.redis, provider: info.name, model: info.model},
 		history:  postgresTranslationHistory{s: s},
 	}
 	if s.redis != nil {
@@ -46,21 +47,31 @@ func (q redisTranslationQuota) allow(ctx context.Context, userID int64) (bool, e
 
 type postgresTranslationMessages struct {
 	db              *pgxpool.Pool
+	redis           *redis.Client
 	provider, model string
 }
 
 func (m postgresTranslationMessages) memberMessage(ctx context.Context, messageID, userID int64, target string) (memberMessage, error) {
 	var out memberMessage
+	var locked bool
 	err := m.db.QueryRow(ctx, `
-			SELECT m.text, COALESCE(mt.translated_text,''),m.expires_at,EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private)
+			SELECT m.text, COALESCE(mt.translated_text,''),m.expires_at,EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private),cm.locked_at IS NOT NULL
 			FROM active_chat_messages m
 			JOIN conversation_members cm
 			  ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			LEFT JOIN message_translations mt
 			  ON mt.message_id=m.id AND mt.target_language=$3
 			WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)`,
-		messageID, userID, target).Scan(&out.text, &out.stored, &out.expiresAt, &out.private)
-	return out, err
+		messageID, userID, target).Scan(&out.text, &out.stored, &out.expiresAt, &out.private, &locked)
+	if err != nil || !locked {
+		return out, err
+	}
+	// A locked chat is readable only in a session that entered the PIN.
+	claims, ok := authx.ClaimsFromContext(ctx)
+	if !ok || !authx.ChatLockUnlocked(ctx, m.redis, userID, authx.ChatLockSession(claims.SessionID)) {
+		return memberMessage{}, errMessageNotFound
+	}
+	return out, nil
 }
 
 // saveMessageTranslation writes only while the message is still visible to

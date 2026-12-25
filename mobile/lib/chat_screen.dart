@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:soco/core/theme/sovo_font.dart';
+
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
@@ -23,6 +23,7 @@ import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
 import 'features/chat/presentation/widgets/contact_card.dart';
+import 'features/chat/presentation/widgets/composer_translate_sheet.dart';
 import 'features/chat/presentation/widgets/contact_card_picker.dart';
 import 'features/chat/presentation/widgets/message_context_menu.dart';
 import 'features/chat/presentation/widgets/pinned_messages_sheet.dart';
@@ -30,8 +31,11 @@ import 'features/chat/presentation/widgets/message_pin_badge.dart';
 import 'features/chat/models/message_reaction.dart';
 import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
+import 'features/chat/presentation/widgets/reaction_burst.dart';
 import 'features/chat/presentation/widgets/seen_avatars.dart';
 import 'features/chat/presentation/widgets/swipe_to_reply.dart';
+import 'features/chat/presentation/widgets/translate_reveal.dart';
+import 'core/widgets/sovo_refresh.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -46,6 +50,15 @@ import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/data/chat_lock_store.dart';
+import 'features/chat/data/chat_records.dart';
+import 'features/chat/data/live_location_sender.dart';
+import 'features/chat/presentation/archived_chats_screen.dart';
+import 'features/chat/presentation/saved_messages_screen.dart';
+import 'features/chat/presentation/widgets/card_pickers.dart';
+import 'features/chat/presentation/widgets/conversation_translation_section.dart';
+import 'features/chat/presentation/widgets/report_sheet.dart';
+import 'features/chat/presentation/widgets/structured_message_card.dart';
+import 'features/travel/travel.dart';
 import 'features/chat/presentation/chat_lock_screens.dart';
 import 'features/chat/presentation/group_members_screen.dart';
 import 'features/chat/presentation/new_chat_screen.dart';
@@ -80,6 +93,7 @@ import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
@@ -434,12 +448,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Json? generalChannel;
   List<Json> pinnedMessages = [];
   final _pinAnimationStarts = <num, DateTime>{};
+
+  /// When the user added a reaction, keyed `messageId:emoji`.
+  final _reactionBursts = <String, DateTime>{};
+
   ({Object? roomId, int epoch, num id, bool desired})? _pendingMessagePin;
   Object? _pinsLoadedRoom;
   int _pinsReadRevision = 0;
 
   void _resetPinPresentation() {
     _pinAnimationStarts.clear();
+    _reactionBursts.clear();
     _pendingMessagePin = null;
     _pinsLoadedRoom = null;
     _pinsReadRevision++;
@@ -475,6 +494,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       active?['blockedByMe'] == true || active?['blockedByOther'] == true;
   String targetLanguage = 'vi';
   bool autoTranslate = true;
+  // Last language the person translated a draft into, for this session.
+  String? _draftTranslateTarget;
+
+  /// The account settings. [targetLanguage] and [autoTranslate] are what the
+  /// open conversation uses, which its own setting can change.
+  String _accountTarget = 'vi';
+  bool _accountAuto = true;
+  Json? _roomTranslation;
+  bool _hasArchived = false;
+  Map<Object?, String> _groupNicknames = const {};
   String appLocale = 'auto';
   Json? friendConnection;
   Set<String> _contactFriends = const {};
@@ -531,7 +560,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _onChatLockChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final open = (active?['id'] as num?)?.toInt();
+    if (open != null && _chatLockStore.state.value.isRoomHidden(open)) {
+      _leaveOpenRoom();
+    }
+    setState(() {});
+  }
+
+  /// Closes the open conversation and returns to the full inbox.
+  void _leaveOpenRoom() {
+    _cancelGroupSwitch();
+    _invalidateChannelWarm();
+    railNavigationGeneration++;
+    railExpandedTarget = true;
+    railSplitController.value = 1;
+    _closeConversation();
+    setState(() {
+      pickerGroup = null;
+      channels = [];
+    });
   }
 
   void _onDensityChanged() {
@@ -548,7 +596,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     unawaited(_chatLockStore.load());
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
-    unawaited(_readNotes());
+    unawaited(_checkArchived());
     if (!widget.api.isDemo) {
       retryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         if (appForeground) unawaited(_drainOutbox());
@@ -823,6 +871,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     if (type == 'reconnect') unawaited(_drainOutbox());
+    if (type == 'message.updated' && _patchReactionUpdate(event)) return;
     if (![
       'reconnect',
       'message',
@@ -1050,6 +1099,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         gapLoading = false;
         if (mentionRoomId != (conversation['id'] as num?)?.toInt()) {
           mentionMembers = [];
+          _groupNicknames = const {};
           mentionRoomId = null;
         }
         pinnedMessages = [];
@@ -1092,6 +1142,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       var shouldAutoTranslate = autoTranslate;
       var locale = appLocale;
       final initialTarget = target;
+      var accountTarget = _accountTarget;
+      var accountAuto = _accountAuto;
+      final roomTranslationRequest = ChatRecords(widget.api)
+          .translation(conversation['id'])
+          .then<Json?>((value) => value, onError: (Object _) => null);
       String historyPath(String language) =>
           '/api/conversations/${conversation['id']}/messages'
           '?target=${Uri.encodeQueryComponent(language)}&channelId=$channelId';
@@ -1107,14 +1162,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final preferences = object(
           await widget.api.request('GET', '/api/preferences'),
         );
-        target =
+        accountTarget =
             preferences['targetLanguage']?.toString().trim().toLowerCase() ??
-            target;
-        shouldAutoTranslate = preferences['autoTranslate'] != false;
+            accountTarget;
+        accountAuto = preferences['autoTranslate'] != false;
         locale = preferences['appLocale']?.toString() ?? locale;
       } catch (_) {
         // Keep last known preferences when only the preference request fails.
       }
+      final roomTranslation = await roomTranslationRequest;
+      (target, shouldAutoTranslate) = _effectiveTranslation(
+        roomTranslation,
+        accountTarget,
+        accountAuto,
+      );
       if (!current()) return;
       final path = historyPath(target);
       final result = target == initialTarget
@@ -1200,6 +1261,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             (autoTranslate && !shouldAutoTranslate)) {
           _clearTranslationChoices();
         }
+        _accountTarget = accountTarget;
+        _accountAuto = accountAuto;
+        _roomTranslation = roomTranslation;
         targetLanguage = target;
         autoTranslate = shouldAutoTranslate;
         appLocale = locale;
@@ -1230,7 +1294,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           loading = false;
           // Preserve this room's cached messages on a transient failure.
           // Never retain a timeline after an authorization or membership failure.
-          if (value is ApiError && [401, 403, 404].contains(value.status)) {
+          if (value is ApiError &&
+              [401, 403, 404, 423].contains(value.status)) {
+            // 423: the conversation is behind the chat lock.
+            if (value.status == 423) unawaited(_chatLockStore.load());
             recentHistory.remove(
               _historyKey(conversation, channelId, targetLanguage),
             );
@@ -1240,6 +1307,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     }
   }
+
+  /// What a conversation uses: its own setting, else the account's.
+  static (String, bool) _effectiveTranslation(
+    Json? room,
+    String accountTarget,
+    bool accountAuto,
+  ) => switch (room?['mode']) {
+    'on' => (room!['targetLanguage']?.toString() ?? accountTarget, true),
+    'off' => (accountTarget, false),
+    _ => (accountTarget, accountAuto),
+  };
 
   Future<void> _acknowledgeRead(Json room, int channel, List<Json> rows) async {
     if (!chatVisible ||
@@ -1319,6 +1397,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 item['username']?.toString().isNotEmpty == true)
               MentionCandidate.fromJson(item),
         ];
+        _groupNicknames = {
+          for (final item in response)
+            if (item['nickname']?.toString().trim() case final String name
+                when name.isNotEmpty)
+              item['id']: name,
+        };
       });
     } catch (_) {
       if (mounted &&
@@ -1942,9 +2026,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Color _folderColor(Object? name) => switch (name) {
     'indigo' => const Color(0xFF4338CA),
-    'green' => const Color(0xFF0F766E),
-    'orange' => const Color(0xFFC2410C),
-    'pink' => const Color(0xFFBE185D),
+    'green' => SovoHues.teal700,
+    'orange' => SovoHues.orange700,
+    'pink' => SovoHues.pink700,
     'slate' => const Color(0xFF475569),
     _ => const Color(0xFF2563EB),
   };
@@ -2061,6 +2145,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
     );
     if (!mounted || unlocked != true) return;
+    await _loadLockedRooms();
+    if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => LockedChatsScreen(
@@ -2071,6 +2157,69 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       ),
     );
+  }
+
+  /// Lists leave locked conversations out, so read the missing ones by id.
+  Future<void> _loadLockedRooms() async {
+    final known = conversations.map((room) => room['id']).toSet();
+    final missing = _chatLockStore.state.value.lockedRoomIds.difference(known);
+    final rows = await Future.wait([
+      for (final id in missing)
+        ChatRecords(widget.api)
+            .conversation(id)
+            .then<Json?>((room) => room, onError: (Object _) => null),
+    ]);
+    if (!mounted) return;
+    final loaded = rows.whereType<Json>().toList();
+    if (loaded.length < missing.length) _show(_t('groupAdmin.loadFailed'));
+    if (loaded.isEmpty) return;
+    setState(() {
+      final ids = conversations.map((room) => room['id']).toSet();
+      conversations = [
+        ...conversations,
+        for (final room in loaded)
+          if (!ids.contains(room['id'])) room,
+      ]..sort(compareConversationRows);
+    });
+  }
+
+  Future<void> _checkArchived() async {
+    try {
+      final rows = await ChatRecords(widget.api).archived(limit: 1);
+      final any = rows.any((room) => room['archived'] == true);
+      if (mounted && any != _hasArchived) setState(() => _hasArchived = any);
+    } catch (_) {
+      // The entry keeps its last state until the next check.
+    }
+  }
+
+  Future<void> _archiveRoom(Json room) async {
+    try {
+      await ChatRecords(widget.api).setArchived(room['id'], true);
+    } catch (_) {
+      if (mounted) _show(_t('chatx.archiveFailed'));
+      return;
+    }
+    if (!mounted) return;
+    if (active?['id'] == room['id']) _leaveOpenRoom();
+    setState(() {
+      conversations = [
+        for (final item in conversations)
+          if (item['id'] != room['id']) item,
+      ];
+      _hasArchived = true;
+    });
+    _show(_t('chatx.archiveDone'));
+  }
+
+  Future<void> _openArchived() async {
+    final room = await Navigator.of(context).push<Json>(
+      MaterialPageRoute(builder: (_) => ArchivedChatsScreen(api: widget.api)),
+    );
+    if (!mounted) return;
+    unawaited(_checkArchived());
+    await _refresh();
+    if (mounted && room != null) await _openRoom(room);
   }
 
   Future<void> _toggleRoomLock(Json room) async {
@@ -2086,7 +2235,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       if (!mounted || created != true) return;
     }
-    await _chatLockStore.toggleRoomLock(id, !locked);
+    try {
+      await _chatLockStore.toggleRoomLock(id, !locked);
+    } on ApiError catch (error) {
+      if (!mounted) return;
+      // The server ended the unlocked session: ask for the PIN and try again.
+      if (error.status == 423) {
+        final unlocked = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => ChatLockPinScreen(store: _chatLockStore),
+          ),
+        );
+        if (!mounted || unlocked != true) return;
+        try {
+          return await _chatLockStore.toggleRoomLock(id, !locked);
+        } on ApiError {
+          if (!mounted) return;
+        }
+      }
+      _show(_t('chatx.lockFailed'));
+    }
   }
 
   List<Json> _selectedMessages() => messages
@@ -2142,6 +2310,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted) setState(() => _selectedMessageIds.clear());
   }
 
+  /// Cards have a fixed English text on the server.
+  String? _cardLabel(String? text) => switch (text) {
+    'Contact card' => _t('chat.composerMenu.contact'),
+    'Trip card' => _t('chatx.tripCard'),
+    'Location' => _t('chatx.currentLocation'),
+    'Live location' => _t('chatx.liveLocation'),
+    _ => null,
+  };
+
+  String _messagePreview(String text) =>
+      _cardLabel(text) ?? conversationMessagePreview(text);
+
   Future<void> _roomActions(Json room) async {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
     final roomId = (room['id'] as num?)?.toInt();
@@ -2158,7 +2338,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       api: widget.api,
       room: room,
       preview: raw.isNotEmpty
-          ? conversationMessagePreview(raw)
+          ? _messagePreview(raw)
           : tr(context, 'inbox.start'),
       onOpen: () => _openRoom(room),
       actions: [
@@ -2201,6 +2381,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             roomLocked ? 'chatLock.unlockRoom' : 'chatLock.lockRoom',
           ),
           onTap: () => _toggleRoomLock(room),
+        ),
+        (
+          id: 'archive',
+          icon: LucideIcons.archive,
+          label: tr(context, 'chatx.archive'),
+          onTap: () => _archiveRoom(room),
         ),
         (
           id: 'clear',
@@ -2634,10 +2820,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   static final _translationLetters = RegExp(r'\p{L}', unicode: true);
 
+  /// Translates the draft into another language and, if the person takes the
+  /// translation, puts it in the composer. They still press send themselves.
+  Future<void> _translateDraft() async {
+    final text = messageController.text.trim();
+    if (text.isEmpty) return;
+    final api = widget.api;
+    final epoch = api.generation;
+    final result = await showComposerTranslateSheet(
+      context,
+      text: text,
+      initialTarget:
+          _draftTranslateTarget ?? (targetLanguage == 'en' ? 'vi' : 'en'),
+      translate: (text, target) async {
+        final response = object(
+          await api.request('POST', '/api/translate', {
+            'text': text,
+            'target': target,
+          }),
+        );
+        final translated = (response['translatedText'] ?? '').toString().trim();
+        if (translated.isEmpty) throw const FormatException();
+        return translated;
+      },
+      onTargetChanged: (target) => _draftTranslateTarget = target,
+    );
+    // Replace only the draft that was translated, in the same account.
+    if (result == null ||
+        !mounted ||
+        api.generation != epoch ||
+        messageController.text.trim() != text) {
+      return;
+    }
+    messageController.value = TextEditingValue(
+      text: result,
+      selection: TextSelection.collapsed(offset: result.length),
+    );
+    setState(() {});
+  }
+
   bool _canTranslateMessage(Json message) {
     final text = message['text']?.toString().trim() ?? '';
     return message['senderId'] != widget.api.user['id'] &&
         message['deleted'] != true &&
+        !isStructuredMessage(message) &&
         !isGiphyMedia(text) &&
         _translationLetters.hasMatch(text);
   }
@@ -2738,8 +2964,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _saveTranslationSettings({String? target, bool? enabled}) async {
-    final nextTarget = target ?? targetLanguage;
-    final nextEnabled = enabled ?? autoTranslate;
+    final nextTarget = target ?? _accountTarget;
+    final nextEnabled = enabled ?? _accountAuto;
     try {
       final updated = object(
         await widget.api.request('PUT', '/api/preferences', {
@@ -2749,41 +2975,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }),
       );
       if (!mounted) return;
-      setState(() {
-        final language = updated['targetLanguage']?.toString() ?? nextTarget;
-        if (targetLanguage != language) _clearTranslationChoices();
-        targetLanguage = language;
-        autoTranslate = updated['autoTranslate'] != false;
-        if (!autoTranslate) _clearTranslationChoices();
-        appLocale = updated['appLocale']?.toString() ?? appLocale;
-        for (final message in messages) {
-          if (message['translationLanguage'] != targetLanguage) {
-            message.remove('translatedText');
-          }
-        }
-      });
-      recentHistory.clear();
-      if (autoTranslate) {
-        final visit = messageLoadGeneration;
-        final language = targetLanguage;
-        await _translateHistoryInBatches(
-          messages,
-          language,
-          () =>
-              mounted &&
-              visit == messageLoadGeneration &&
-              language == targetLanguage &&
-              autoTranslate,
-        );
-      }
+      _accountTarget = updated['targetLanguage']?.toString() ?? nextTarget;
+      _accountAuto = updated['autoTranslate'] != false;
+      appLocale = updated['appLocale']?.toString() ?? appLocale;
+      await _applyTranslation();
     } catch (value) {
       _show(value.toString());
     }
   }
 
+  /// Uses the stored account and conversation settings for the open messages.
+  Future<void> _applyTranslation() async {
+    setState(() {
+      final (language, enabled) = _effectiveTranslation(
+        _roomTranslation,
+        _accountTarget,
+        _accountAuto,
+      );
+      if (targetLanguage != language) _clearTranslationChoices();
+      targetLanguage = language;
+      autoTranslate = enabled;
+      if (!autoTranslate) _clearTranslationChoices();
+      for (final message in messages) {
+        if (message['translationLanguage'] != targetLanguage) {
+          message.remove('translatedText');
+        }
+      }
+    });
+    recentHistory.clear();
+    if (!autoTranslate) return;
+    final visit = messageLoadGeneration;
+    final language = targetLanguage;
+    await _translateHistoryInBatches(
+      messages,
+      language,
+      () =>
+          mounted &&
+          visit == messageLoadGeneration &&
+          language == targetLanguage &&
+          autoTranslate,
+    );
+  }
+
   Future<void> _showTranslationSettings() async {
-    var selected = targetLanguage;
-    var enabled = autoTranslate;
+    var selected = _accountTarget;
+    var enabled = _accountAuto;
+    final roomId = active?['id'];
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -2808,79 +3045,117 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   Flexible(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: Material(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTileTheme(
-                          data: ListTileThemeData(
-                            minTileHeight: 56,
-                            visualDensity: VisualDensity.standard,
-                            iconColor: scheme.primary,
-                            subtitleTextStyle: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ListTile(
+                      child: Column(
+                        children: [
+                          if (roomId != null)
+                            ConversationTranslationSection(
+                              api: widget.api,
+                              roomId: roomId as Object,
+                              accountTarget: selected,
+                              languageName: languageName,
+                              pickLanguage: (language) => showLanguagePicker(
+                                sheetContext,
+                                selected: language,
+                                title: tr(
+                                  sheetContext,
+                                  'profile.translationLanguage',
+                                ),
+                              ),
+                              onSaved: (settings) {
+                                if (!mounted || active?['id'] != roomId) return;
+                                _roomTranslation = settings;
+                                unawaited(_applyTranslation());
+                              },
+                            ),
+                          Material(
+                            color: scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTileTheme(
+                              data: ListTileThemeData(
                                 minTileHeight: 56,
                                 visualDensity: VisualDensity.standard,
-                                leading: const AppIcon(LucideIcons.sparkles),
-                                title: Text(tr(context, 'translation.title')),
-                                subtitle: Text(
-                                  tr(context, 'translation.subtitle'),
-                                ),
-                                trailing: Switch(
-                                  key: const ValueKey('chat-auto-translate'),
-                                  value: enabled,
-                                  onChanged: (value) {
-                                    setSheetState(() => enabled = value);
-                                    _saveTranslationSettings(enabled: value);
-                                  },
-                                ),
+                                iconColor: scheme.primary,
+                                subtitleTextStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
                               ),
-                              const Divider(height: 1),
-                              ConstrainedBox(
-                                key: const ValueKey(
-                                  'chat-translation-language',
-                                ),
-                                constraints: const BoxConstraints(
-                                  minHeight: 56,
-                                ),
-                                child: ListTile(
-                                  leading: const AppIcon(LucideIcons.languages),
-                                  title: Text(
-                                    tr(context, 'profile.translationLanguage'),
-                                  ),
-                                  subtitle: Text(languageName(selected)),
-                                  trailing: const AppIcon(
-                                    LucideIcons.chevronRight,
-                                  ),
-                                  onTap: () async {
-                                    final target = await showLanguagePicker(
-                                      sheetContext,
-                                      selected: selected,
-                                      title: tr(
-                                        sheetContext,
-                                        'profile.translationLanguage',
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    minTileHeight: 56,
+                                    visualDensity: VisualDensity.standard,
+                                    leading: const AppIcon(
+                                      LucideIcons.sparkles,
+                                    ),
+                                    title: Text(
+                                      tr(context, 'translation.title'),
+                                    ),
+                                    subtitle: Text(
+                                      tr(context, 'translation.subtitle'),
+                                    ),
+                                    trailing: Switch(
+                                      key: const ValueKey(
+                                        'chat-auto-translate',
                                       ),
-                                    );
-                                    if (target == null || !context.mounted) {
-                                      return;
-                                    }
-                                    setSheetState(() => selected = target);
-                                    await _saveTranslationSettings(
-                                      target: target,
-                                    );
-                                  },
-                                ),
+                                      value: enabled,
+                                      onChanged: (value) {
+                                        setSheetState(() => enabled = value);
+                                        _saveTranslationSettings(
+                                          enabled: value,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const Divider(height: 1),
+                                  ConstrainedBox(
+                                    key: const ValueKey(
+                                      'chat-translation-language',
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minHeight: 56,
+                                    ),
+                                    child: ListTile(
+                                      leading: const AppIcon(
+                                        LucideIcons.languages,
+                                      ),
+                                      title: Text(
+                                        tr(
+                                          context,
+                                          'profile.translationLanguage',
+                                        ),
+                                      ),
+                                      subtitle: Text(languageName(selected)),
+                                      trailing: const AppIcon(
+                                        LucideIcons.chevronRight,
+                                      ),
+                                      onTap: () async {
+                                        final target = await showLanguagePicker(
+                                          sheetContext,
+                                          selected: selected,
+                                          title: tr(
+                                            sheetContext,
+                                            'profile.translationLanguage',
+                                          ),
+                                        );
+                                        if (target == null ||
+                                            !context.mounted) {
+                                          return;
+                                        }
+                                        setSheetState(() => selected = target);
+                                        await _saveTranslationSettings(
+                                          target: target,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -2950,49 +3225,96 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   List<Json> _visibleReactions(Json message) =>
       _pendingReactions[_reactionKey(message)] ?? objects(message['reactions']);
 
+  /// The reaction the viewer wants on each message while requests run,
+  /// keyed like [_pendingReactions]; null means "no reaction".
+  final _reactionTargets = <String, String?>{};
+  final _reactionsInFlight = <String>{};
+
+  /// The server keeps one reaction per viewer and toggles the same emoji
+  /// off. Every tap updates the screen at once; the requests then follow
+  /// the latest wish, so quick changes ("❤️ then 😂", or a tap to undo)
+  /// are never lost, and a burst of taps costs at most one extra request.
   Future<void> _react(Json message, String emoji) async {
     final api = widget.api;
     final epoch = api.generation;
     final key = _reactionKey(message);
-    if (_pendingReactions.containsKey(key)) return;
-    final optimistic = optimisticMessageReactions(
-      objects(message['reactions']),
-      emoji,
-    );
-    setState(() => _pendingReactions[key] = optimistic);
+    final id = message['id'];
+    final visible = _visibleReactions(message);
+    final wanted = mineReactionEmoji(visible) == emoji ? null : emoji;
+    final burstKey = '$id:$emoji';
+    setState(() {
+      _pendingReactions[key] = optimisticMessageReactions(visible, emoji);
+      _reactionTargets[key] = wanted;
+      _reactionBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > ReactionBurst.duration,
+      );
+      if (wanted != null) {
+        _reactionBursts[burstKey] = DateTime.now();
+      } else {
+        _reactionBursts.remove(burstKey);
+      }
+    });
+    if (wanted != null) unawaited(HapticFeedback.lightImpact());
+    // A request for this message is already running; it reads the new wish
+    // when it returns.
+    if (!_reactionsInFlight.add(key)) return;
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
+    Json server =
+        [
+          ...messages,
+          ...pinnedMessages.map((pin) => object(pin['message'])),
+        ].where((row) => row['id'] == id).firstOrNull ??
+        message;
     try {
-      final updated = object(
-        await api.request('POST', '/api/messages/${message['id']}/reactions', {
-          'emoji': emoji,
-        }),
-      );
-      if (current()) _replaceMessage(updated);
-    } catch (value) {
-      if (current()) _show(value.toString());
+      // Each round moves the server one step towards the wish; two rounds
+      // cover any change, the rest guards against a misbehaving server.
+      for (var round = 0; round < 4 && current(); round++) {
+        final want = _reactionTargets[key];
+        final have = mineReactionEmoji(objects(server['reactions']));
+        if (want == have) break;
+        server = object(
+          await api.request('POST', '/api/messages/$id/reactions', {
+            // Sending the current emoji again takes it off.
+            'emoji': want ?? have,
+          }),
+        );
+        if (current()) _replaceMessage(server);
+      }
+    } catch (_) {
+      if (mounted && current()) {
+        _reactionBursts.remove(burstKey);
+        _show(tr(context, 'feedx.reactionFailed'));
+      }
     } finally {
-      if (identical(_pendingReactions[key], optimistic)) {
-        if (mounted) {
-          setState(() => _pendingReactions.remove(key));
-        } else {
-          _pendingReactions.remove(key);
-        }
+      // Nothing awaits between the last check above and here, so no tap can
+      // slip in after the loop decided it was done.
+      _reactionsInFlight.remove(key);
+      _reactionTargets.remove(key);
+      if (mounted) {
+        setState(() => _pendingReactions.remove(key));
+      } else {
+        _pendingReactions.remove(key);
       }
     }
   }
 
   void _replaceMessage(Json updated) {
     if (!mounted) return;
+    // A reaction-only change keeps the rest of the message as it is, so
+    // freshly re-signed media links do not reload images on every tap.
+    Json merged(Json item) => isReactionOnlyUpdate(item, updated)
+        ? {...item, 'reactions': updated['reactions']}
+        : updated;
     setState(() {
       messages = [
         for (final item in messages)
-          if (item['id'] == updated['id']) updated else item,
+          if (item['id'] == updated['id']) merged(item) else item,
       ];
       pinnedMessages = [
         for (final pin in pinnedMessages)
           if (object(pin['message'])['id'] == updated['id'])
-            {...pin, 'message': updated}
+            {...pin, 'message': merged(object(pin['message']))}
           else
             pin,
       ];
@@ -3000,10 +3322,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (search != null) {
         serverSearchResults = [
           for (final item in search)
-            if (item['id'] == updated['id']) updated else item,
+            if (item['id'] == updated['id']) merged(item) else item,
         ];
       }
     });
+  }
+
+  /// Someone reacted to a message in the open timeline: patch that one
+  /// message instead of reloading the inbox and the whole history.
+  bool _patchReactionUpdate(Json event) {
+    final message = object(event['message']);
+    final room = active?['id'];
+    if (message.isEmpty || room == null) return false;
+    if ((event['conversationId'] ?? message['conversationId']) != room) {
+      return false;
+    }
+    final channel = (message['channelId'] as num?)?.toInt() ?? 0;
+    if (channel != selectedChannelId) return false;
+    final existing = messages
+        .where((row) => row['id'] == message['id'])
+        .firstOrNull;
+    if (existing == null || !isReactionOnlyUpdate(existing, message)) {
+      return false;
+    }
+    _replaceMessage(message);
+    return true;
   }
 
   Future<void> _forwardMessage(
@@ -3177,135 +3520,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  final _notes = <String>[];
-  bool _writingNotes = false;
-  bool _notesReady = false;
-  String get _notesKey => 'sovo.saved.${widget.api.user['id']}';
-
-  Future<void> _readNotes() async {
-    final key = _notesKey;
-    try {
-      final raw = widget.api.isDemo
-          ? null
-          : await widget.api.storage.read(key: key);
-      if (!mounted || key != _notesKey) return;
-      final notes = raw == null
-          ? <String>[
-              if (widget.api.isDemo && widget.api.user['demoNote'] is String)
-                widget.api.user['demoNote'] as String,
-            ]
-          : List<String>.from(jsonDecode(raw) as List);
-      setState(() {
-        _notes
-          ..clear()
-          ..addAll(notes);
-        _notesReady = true;
-      });
-    } catch (_) {
-      if (mounted) _show(tr(context, 'chat.localError'));
-    }
-  }
-
-  Future<bool> _writeNotes(List<String> notes) async {
-    if (_writingNotes || !_notesReady) return false;
-    final key = _notesKey;
-    _writingNotes = true;
-    try {
-      if (!widget.api.isDemo) {
-        await widget.api.storage.write(key: key, value: jsonEncode(notes));
-      }
-      if (!mounted || key != _notesKey) return false;
-      setState(() {
-        _notes
-          ..clear()
-          ..addAll(notes);
-      });
-      return true;
-    } catch (_) {
-      if (mounted) _show(tr(context, 'chat.localError'));
-      return false;
-    } finally {
-      _writingNotes = false;
-    }
-  }
-
   Future<void> _savedMessages() async {
-    if (!_notesReady) await _readNotes();
-    if (!mounted || !_notesReady) return;
-    final input = GlobalKey<FormFieldState<String>>();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheet).bottom,
-          ),
-          child: SafeArea(
-            child: FractionallySizedBox(
-              heightFactor: .82,
-              child: Column(
-                children: [
-                  ListTile(
-                    title: Text(tr(sheet, 'chat.savedTitle')),
-                    trailing: CloseButton(
-                      onPressed: () => Navigator.pop(sheet),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: _notes.length,
-                      itemBuilder: (_, i) => ListTile(
-                        title: SelectableText(_notes[i]),
-                        trailing: IconButton(
-                          tooltip: tr(sheet, 'chat.removeNote'),
-                          icon: const AppIcon(LucideIcons.trash2),
-                          onPressed: () async {
-                            if (await _writeNotes([..._notes]..removeAt(i)) &&
-                                sheet.mounted) {
-                              update(() {});
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: TextFormField(
-                      key: input,
-                      maxLines: 2,
-                      minLines: 1,
-                      decoration: InputDecoration(
-                        hintText: tr(sheet, 'chat.localNote'),
-                        suffixIcon: IconButton(
-                          key: const ValueKey('saved-add'),
-                          tooltip: tr(sheet, 'chat.saveText'),
-                          icon: const AppIcon(LucideIcons.plus),
-                          onPressed: () async {
-                            final value =
-                                input.currentState?.value?.trim() ?? '';
-                            if (value.isNotEmpty &&
-                                await _writeNotes([value, ..._notes]) &&
-                                sheet.mounted) {
-                              if (input.currentState?.value?.trim() == value) {
-                                input.currentState?.reset();
-                              }
-                              update(() {});
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    final source = await Navigator.of(context).push<SavedSource>(
+      MaterialPageRoute(builder: (_) => SavedMessagesScreen(api: widget.api)),
     );
+    if (!mounted || source == null) return;
+    var room = conversations
+        .where((item) => item['id'] == source.conversationId)
+        .firstOrNull;
+    try {
+      room ??= await ChatRecords(
+        widget.api,
+      ).conversation(source.conversationId);
+    } catch (_) {
+      if (mounted) _show(_t('groupAdmin.loadFailed'));
+      return;
+    }
+    if (!mounted) return;
+    if (room == null) return _show(_t('chatx.sourceGone'));
+    await _openRoom(room);
+    if (mounted && active?['id'] == source.conversationId) {
+      await _jumpToMessage({'id': source.messageId});
+    }
   }
 
   Widget _savedRow() => ListTile(
@@ -3325,7 +3561,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
     ),
     subtitle: Text(
-      _notes.isEmpty ? tr(context, 'chat.localNote') : _notes.first,
+      tr(context, 'chatx.savedPrivate'),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
@@ -3340,19 +3576,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final channelId = selectedChannelId;
     final api = widget.api;
     final epoch = api.generation;
+    final structured = isStructuredMessage(message);
     final action = await showMessageContextMenu(
       context,
       preview: preview,
       position: position,
       mine: message['senderId'] == api.user['id'],
-      canCopy: message['text']?.toString().isNotEmpty ?? false,
+      canCopy: !structured && (message['text']?.toString().isNotEmpty ?? false),
+      // The server would forward only the fixed text of a card.
+      canForward: !structured,
+      canReport: message['senderId'] != api.user['id'] && !api.isDemo,
       isPinned: _isMessagePinned(message),
       canInteract: !conversationBlocked,
       canSave:
-          _notesReady &&
           message['deleted'] != true &&
           message['expiresAt'] == null &&
-          (message['text']?.toString().trim().isNotEmpty ?? false),
+          !const {'contact_card', 'trip_card'}.contains(message['kind']) &&
+          ((message['text']?.toString().trim().isNotEmpty ?? false) ||
+              objects(message['attachments']).isNotEmpty),
       translationAction: !_canTranslateMessage(message)
           ? null
           : _showsTranslation(message)
@@ -3387,6 +3628,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           'edit',
           'recall',
           'select',
+          'report',
         }.contains(action)) {
       return;
     }
@@ -3400,10 +3642,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _show(copied);
       }
     } else if (action == 'save') {
-      if (await _writeNotes([latest['text'].toString(), ..._notes]) &&
-          mounted) {
-        _show(tr(context, 'common.saved'));
+      try {
+        await ChatRecords(api).saveMessage(latest['id'] as Object);
+        if (mounted) _show(tr(context, 'common.saved'));
+      } catch (_) {
+        if (mounted) _show(tr(context, 'chatx.saveFailed'));
       }
+    } else if (action == 'report') {
+      final sent = await showReportSheet(
+        context,
+        title: tr(context, 'chatx.reportMessage'),
+        send: (reason, details) => ChatRecords(
+          api,
+        ).reportMessage(latest['id'] as Object, reason, details),
+      );
+      if (sent && mounted) _show(tr(context, 'friend.reportSent'));
     } else if (action == 'select') {
       setState(() => _selectedMessageIds.add((latest['id'] as num).toInt()));
     } else if (action == 'forward') {
@@ -3416,7 +3669,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (latest['senderId'] == api.user['id']) await _edit(latest);
     } else if (action == 'recall') {
       if (latest['senderId'] == api.user['id']) await _recall(latest);
-    } else {
+    } else if (!RegExp(r'^[a-z_-]+$').hasMatch(action)) {
+      // Only emoji reach here; an unknown action word is never sent as one.
       unawaited(_react(latest, action));
     }
   }
@@ -3629,10 +3883,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: muted && !folderBadge
-          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
+          ? (railBadge ? SovoHues.badgeMuted : socoMuted)
           : socoBlue,
       border: railBadge
-          ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
+          ? Border.all(color: SovoHues.badgeRing, width: 1.5)
           : null,
       borderRadius: BorderRadius.circular(20),
     ),
@@ -4776,6 +5030,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               locked ? LucideIcons.lockOpen : LucideIcons.lock,
               locked ? 'chatLock.unlockRoom' : 'chatLock.lockRoom',
             ),
+            ('archive', LucideIcons.archive, 'chatx.archive'),
           ])
             ListTile(
               key: ValueKey('conversation-option-$value'),
@@ -4816,6 +5071,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _toggleConversationNotifications(room);
       case 'lock':
         await _toggleRoomLock(room);
+      case 'archive':
+        await _archiveRoom(room);
     }
   }
 
@@ -4929,6 +5186,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       case ChatInfoAction.notifications:
         await _toggleConversationNotifications(room);
+      case ChatInfoAction.folder:
+        await _moveConversationToFolder(room);
+      case ChatInfoAction.archive:
+        await _archiveRoom(room);
       case ChatInfoAction.wallpaper:
         await _chooseChatWallpaper(room);
       case ChatInfoAction.nickname:
@@ -4969,16 +5230,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (!mounted) return;
     if (left == true) {
-      _cancelGroupSwitch();
-      _invalidateChannelWarm();
-      railNavigationGeneration++;
-      railExpandedTarget = true;
-      railSplitController.value = 1;
-      _closeConversation();
+      _leaveOpenRoom();
       setState(() {
-        pickerGroup = null;
-        channels = [];
+        conversations = [
+          for (final item in conversations)
+            if (item['id'] != room['id']) item,
+        ];
       });
+      unawaited(_checkArchived());
+    } else if (active?['type'] == 'group') {
+      // Nicknames and members can have changed.
+      unawaited(_loadMentionMembers(active!));
     }
     await _refresh();
   }
@@ -5047,7 +5309,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
     }
     final filtered = filterConversations(
-      conversations,
+      // Saved messages have their own row above the list.
+      conversations.where((room) => room['type'] != 'saved'),
       query: topicPicker ? '' : widget.query,
     );
     return LayoutBuilder(
@@ -5191,35 +5454,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           color: dark
               ? theme.scaffoldBackgroundColor
               : compactRail
-              ? const Color(0xFFF6F6F6)
+              ? SovoHues.badgeRing
               : socoCanvas,
           child: Column(
             children: [
-              AnimatedContainer(
+              // Under the channel picker the filters fade but keep their
+              // height, so the rail and list never bob as the picker slides
+              // in and out.
+              SizedBox(
                 key: const ValueKey('mobile-filter-slot'),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 540),
-                curve: Curves.easeInOutCubic,
-                height: hiddenFilters ? 0 : MobileSubtabBar.height,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.bottomCenter,
-                    minHeight: MobileSubtabBar.height,
-                    maxHeight: MobileSubtabBar.height,
-                    child: IgnorePointer(
-                      ignoring: hiddenFilters,
-                      child: ExcludeSemantics(
-                        excluding: hiddenFilters,
-                        child: AnimatedOpacity(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 540),
-                          curve: Curves.easeInOutCubic,
-                          opacity: hiddenFilters ? 0 : 1,
-                          child: _mobileFolderTabs(),
-                        ),
-                      ),
+                height: MobileSubtabBar.height,
+                child: IgnorePointer(
+                  ignoring: hiddenFilters,
+                  child: ExcludeSemantics(
+                    excluding: hiddenFilters,
+                    child: AnimatedOpacity(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      opacity: hiddenFilters ? 0 : 1,
+                      child: _mobileFolderTabs(),
                     ),
                   ),
                 ),
@@ -5237,7 +5492,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   !folderFiltered &&
                   roomFilter == ChatListFilter.all &&
                   widget.query.trim().isEmpty &&
-                  _chatLockStore.state.value.lockedRoomIds.isNotEmpty)
+                  _chatLockStore.state.value.hasPin)
                 ListTile(
                   key: const ValueKey('locked-chats-entry'),
                   dense: true,
@@ -5247,10 +5502,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     tr(context, 'chatLock.vaultTitle'),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  trailing: Text(
-                    '${_chatLockStore.state.value.lockedRoomIds.length}',
-                  ),
+                  // The server names the locked chats only while unlocked.
+                  trailing: _chatLockStore.state.value.lockedRoomIds.isEmpty
+                      ? null
+                      : Text(
+                          '${_chatLockStore.state.value.lockedRoomIds.length}',
+                        ),
                   onTap: _openLockedChats,
+                ),
+              if (!compactRail &&
+                  !hiddenFilters &&
+                  !folderFiltered &&
+                  roomFilter == ChatListFilter.all &&
+                  widget.query.trim().isEmpty &&
+                  _hasArchived)
+                ListTile(
+                  key: const ValueKey('archived-chats-entry'),
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: const AppIcon(LucideIcons.archive, size: 20),
+                  title: Text(
+                    tr(context, 'chatx.archived'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  onTap: _openArchived,
                 ),
               if (!compactRail &&
                   _folderError.isNotEmpty &&
@@ -5390,7 +5665,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   : room['lastMessageSender']?.toString() ?? '';
                               final raw = room['lastMessage']?.toString() ?? '';
                               final preview = raw.isNotEmpty
-                                  ? conversationMessagePreview(raw)
+                                  ? _messagePreview(raw)
                                   : tr(
                                       context,
                                       group ? 'inbox.group' : 'inbox.start',
@@ -5743,13 +6018,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF2A58C9),
+                foregroundColor: SovoHues.linkBlue,
                 backgroundColor: const Color(0xFFEDF3FF),
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFDCE6FF)),
+                  side: const BorderSide(color: SovoHues.outlineBlue),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -5784,7 +6059,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             )
           else
             Expanded(
-              child: RefreshIndicator(
+              child: SovoRefresh(
                 onRefresh: _refresh,
                 child: ListView.builder(
                   controller: conversationListScrollController,
@@ -5809,8 +6084,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             gradient: selected
                                 ? const LinearGradient(
                                     colors: [
-                                      Color(0xFFEDF3FF),
-                                      Color(0xFFF7F5FF),
+                                      SovoHues.accentWash,
+                                      SovoHues.washLilac,
                                     ],
                                   )
                                 : null,
@@ -5842,7 +6117,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                         decoration: const BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: Color(0xFFEEF1F8),
+                                              color: SovoHues.rowLine,
                                             ),
                                           ),
                                         ),
@@ -5891,7 +6166,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                 ?.toString()
                                                                 .isNotEmpty ==
                                                             true
-                                                        ? '${sender.isNotEmpty ? '$sender: ' : ''}${conversationMessagePreview(room['lastMessage'].toString())}'
+                                                        ? '${sender.isNotEmpty ? '$sender: ' : ''}${_messagePreview(room['lastMessage'].toString())}'
                                                         : room['type'] ==
                                                               'group'
                                                         ? _t(
@@ -7161,10 +7436,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
-          color: _tone(const Color(0xE6FFFFFF), (c) => c.surface2),
-          border: Border.all(
-            color: _tone(const Color(0xFFE5EAF2), (c) => c.line),
-          ),
+          color: _tone(SovoHues.whiteAE6, (c) => c.surface2),
+          border: Border.all(color: _tone(SovoHues.bubbleLine, (c) => c.line)),
           borderRadius: BorderRadius.circular(999),
           boxShadow: const [
             BoxShadow(
@@ -7177,7 +7450,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         child: Text(
           label,
           style: TextStyle(
-            color: _tone(const Color(0xFF7D8998), (c) => c.text2),
+            color: _tone(SovoHues.inkFaint, (c) => c.text2),
             fontSize: SocoTokens.caption,
           ),
         ),
@@ -7221,7 +7494,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Text(
             status,
             style: TextStyle(
-              color: _tone(const Color(0xFF536483), (c) => c.text2),
+              color: _tone(SovoHues.inkSoft, (c) => c.text2),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -7380,7 +7653,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     switch (message['replyToText']?.toString()) {
                       null => _t('ui.messageRecalled'),
                       '' => tr(context, 'chat.pins.attachment'),
-                      final text => text,
+                      final text => _cardLabel(text) ?? text,
                     },
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -7415,6 +7688,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ),
     onPressed: () {
       final id = (message['id'] as num).toInt();
+      unawaited(HapticFeedback.selectionClick());
       setState(() {
         if (translated) {
           _originalMessageIds.add(id);
@@ -7478,8 +7752,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final gif = !deleted && isGiphyMedia(rawText);
     final emojiOnly = !deleted && _emojiOnlyText.hasMatch(rawText);
     final contactUser = deleted ? null : contactCardUsername(rawText);
+    final structured =
+        !deleted && pending == null && isStructuredMessage(message);
     final hasTextBubble =
-        !gif && contactUser == null && (deleted || rawText.isNotEmpty);
+        !gif &&
+        !structured &&
+        contactUser == null &&
+        (deleted || rawText.isNotEmpty);
     final canTranslate =
         pending == null &&
         !deleted &&
@@ -7491,6 +7770,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         : null;
     final direct = active?['type'] == 'direct';
     final senderName =
+        (direct ? null : _groupNicknames[message['senderId']]) ??
         message['senderDisplayName']?.toString() ??
         (direct ? (active?['name']?.toString()) : null) ??
         message['sender']?.toString() ??
@@ -7589,6 +7869,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           ),
                         ),
                       )
+                    else if (structured)
+                      StructuredMessageCard(
+                        key: ValueKey('chat-card-${message['id']}'),
+                        api: widget.api,
+                        message: message,
+                        isFriend: _contactFriends.contains,
+                        onOpenProfile: (username, name) => _showMentionProfile(
+                          MentionCandidate(
+                            username: username,
+                            displayName: name,
+                          ),
+                        ),
+                      )
                     else if (!deleted && contactUser != null)
                       ContactCard(
                         api: widget.api,
@@ -7654,23 +7947,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       onBubble: mine && !deleted,
                                     ),
                                   ),
-                                ChatMentionText(
-                                  text: deleted
-                                      ? _t('ui.thisMessageWasRecalled')
-                                      : showsTranslation
-                                      ? translated
-                                      : message['text']?.toString() ?? '',
-                                  members: mentionMembers,
-                                  onMemberTap: _showMentionProfile,
-                                  style: TextStyle(
-                                    color: mine && !deleted
-                                        ? Colors.white
-                                        : _tone(socoText, (c) => c.text),
-                                    fontStyle: deleted
-                                        ? FontStyle.italic
-                                        : FontStyle.normal,
-                                    fontSize: emojiOnly ? 34 : 14,
-                                    height: emojiOnly ? 1.2 : 1.46,
+                                TranslateReveal(
+                                  // Plays when the translation appears or is switched.
+                                  revealToken: showsTranslation
+                                      ? 't:$translated'
+                                      : 'original',
+                                  sweepColor: mine
+                                      ? Colors.white
+                                      : context.sovo.primary,
+                                  child: ChatMentionText(
+                                    text: deleted
+                                        ? _t('ui.thisMessageWasRecalled')
+                                        : showsTranslation
+                                        ? translated
+                                        : message['text']?.toString() ?? '',
+                                    members: mentionMembers,
+                                    onMemberTap: _showMentionProfile,
+                                    style: TextStyle(
+                                      color: mine && !deleted
+                                          ? Colors.white
+                                          : _tone(socoText, (c) => c.text),
+                                      fontStyle: deleted
+                                          ? FontStyle.italic
+                                          : FontStyle.normal,
+                                      fontSize: emojiOnly ? 34 : 14,
+                                      height: emojiOnly ? 1.2 : 1.46,
+                                    ),
                                   ),
                                 ),
                                 if (canTranslate)
@@ -7700,6 +8002,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             MergeSemantics(
                               child: Semantics(
                                 button: !conversationBlocked,
+                                selected: reaction['mine'] == true,
                                 child: InkWell(
                                   customBorder: const StadiumBorder(),
                                   onTap: conversationBlocked
@@ -7722,26 +8025,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       widthFactor: 1,
                                       heightFactor: 1,
                                       child: Container(
+                                        key: ValueKey(
+                                          'chat-reaction-${message['id']}-${reaction['emoji']}',
+                                        ),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 10,
                                           vertical: 3,
                                         ),
+                                        // The viewer's own reaction stands
+                                        // out from everyone else's.
                                         decoration: BoxDecoration(
-                                          color: context.sovo.surface,
+                                          color: reaction['mine'] == true
+                                              ? context.sovo.primarySoft
+                                              : context.sovo.surface,
                                           borderRadius: BorderRadius.circular(
                                             SocoTokens.radiusLg,
                                           ),
                                           border: Border.all(
-                                            color: context.sovo.line,
+                                            color: reaction['mine'] == true
+                                                ? context.sovo.primary
+                                                : context.sovo.line,
                                           ),
                                         ),
-                                        child: Text(
-                                          '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                          semanticsLabel:
-                                              '${reaction['emoji']} ${reaction['count'] ?? 1}',
-                                          style: TextStyle(
-                                            fontSize: SocoTokens.label,
-                                            color: context.sovo.text,
+                                        child: ReactionBurst(
+                                          startedAt:
+                                              _reactionBursts['${message['id']}:${reaction['emoji']}'],
+                                          color: context.sovo.like,
+                                          child: Text(
+                                            '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
+                                            semanticsLabel:
+                                                '${reaction['emoji']} ${reaction['count'] ?? 1}',
+                                            style: TextStyle(
+                                              fontSize: SocoTokens.label,
+                                              color: reaction['mine'] == true
+                                                  ? context.sovo.onPrimarySoft
+                                                  : context.sovo.text,
+                                              fontWeight:
+                                                  reaction['mine'] == true
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w400,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -8268,6 +8591,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final picked = await showComposerMenuSheet(
         context,
         group: room['type'] == 'group',
+        cards: channel == 0 && !widget.api.isDemo,
       );
       if (mounted && picked != null && current()) {
         await _runComposerAction(picked);
@@ -8313,6 +8637,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     await _runComposerAction(action);
   }
 
+  /// Sends a card and shows it. Returns the new message, or null on failure.
+  Future<Json?> _sendCard(Json room, Future<Json> Function() send) async {
+    final Json sent;
+    try {
+      sent = await send();
+    } catch (error) {
+      if (mounted) {
+        final status = error is ApiError ? error.status : null;
+        _show(_t(status == 429 ? 'chatx.locationTooFast' : 'chatx.sendFailed'));
+      }
+      return null;
+    }
+    if (mounted && active?['id'] == room['id'] && selectedChannelId == 0) {
+      await _loadMessages(active!);
+      if (mounted) unawaited(_scrollToBottom());
+    }
+    return sent;
+  }
+
   Future<void> _runComposerAction(String action) async {
     final room = active;
     if (room == null || conversationBlocked) return;
@@ -8346,7 +8689,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!mounted) return;
         final username = await pickContactCardUsername(context, widget.api);
         if (username == null || !mounted || !current()) return;
-        await _send(sharedText: contactCardUrl(username));
+        // Topics and the demo take a contact only as a profile link.
+        if (channel == 0 && !widget.api.isDemo) {
+          await _sendCard(
+            room,
+            () => ChatRecords(widget.api).sendContact(roomId, username),
+          );
+        } else {
+          await _send(sharedText: contactCardUrl(username));
+        }
+      case 'trip':
+        final trip = await pickTrip(context, widget.api);
+        if (trip == null || !mounted || !current()) return;
+        await _sendCard(
+          room,
+          () => ChatRecords(widget.api).sendTrip(roomId, trip),
+        );
+      case 'location':
+        final minutes = await pickLocationShare(context);
+        if (minutes == null || !mounted || !current()) return;
+        final point = await devicePoint();
+        if (!mounted || !current()) return;
+        if (point == null) return _show(_t('safety.noPlace'));
+        final api = widget.api;
+        final sent = await _sendCard(
+          room,
+          () => ChatRecords(api).sendLocation(
+            roomId,
+            point.latitude,
+            point.longitude,
+            minutes: minutes,
+          ),
+        );
+        final id = (sent?['id'] as num?)?.toInt();
+        if (minutes > 0 && id != null) {
+          LiveLocationSender.keep(
+            api,
+            id,
+            DateTime.now().add(Duration(minutes: minutes)),
+          );
+        }
       case 'voice':
         if (!mounted) return;
         await _recordVoice();
@@ -8543,6 +8925,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _composerInputRow({required bool compact, required bool hasContent}) {
     // The photo shortcut makes room for the text; "+" still offers it.
     final showsMedia = !hasContent && MediaQuery.sizeOf(context).width >= 340;
+    final canTranslateDraft = _translationLetters.hasMatch(
+      messageController.text,
+    );
     final sovo = context.sovo;
     final disabled = uploading || conversationBlocked || !localReady;
     final inputBorder = OutlineInputBorder(
@@ -8607,11 +8992,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               isDense: true,
               contentPadding: const EdgeInsets.fromLTRB(14, 11, 0, 11),
               suffixIconConstraints: BoxConstraints.tightFor(
-                width: SocoTokens.touch * (showsMedia ? 2 : 1),
+                width:
+                    SocoTokens.touch *
+                    (1 + (showsMedia ? 1 : 0) + (canTranslateDraft ? 1 : 0)),
                 height: SocoTokens.touch,
               ),
               suffixIcon: Row(
                 children: [
+                  if (canTranslateDraft)
+                    IconButton(
+                      key: const ValueKey('composer-translate-action'),
+                      tooltip: tr(context, 'chat.translateDraft'),
+                      style: action(sovo.text2),
+                      onPressed: disabled ? null : _translateDraft,
+                      icon: const AppIcon(LucideIcons.languages),
+                    ),
                   IconButton(
                     key: const ValueKey('composer-emoji-action'),
                     tooltip: _emojiTooltip(),

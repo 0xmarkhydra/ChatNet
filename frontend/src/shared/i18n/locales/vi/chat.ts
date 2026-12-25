@@ -306,4 +306,5 @@ export default {
   "chat.lock.save": "Lưu PIN",
   "chat.lock.unlock": "Mở khóa",
   "chat.lock.openButton": "Trò chuyện đã khóa",
+  "chat.lock.lockedNotice": "Trò chuyện này đã khóa. Nhập mã PIN để xem.",
 } as const

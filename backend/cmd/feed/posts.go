@@ -58,8 +58,8 @@ type post struct {
 // feedListSQL pages the feed. $13 collapses quick reposts on home timelines,
 // $14 limits saved posts to one collection and $15 keeps only video posts.
 var feedListSQL = `
-		WITH eligible AS (
-		  SELECT p.id, p.created_at, CASE WHEN $13::boolean AND p.repost_kind='quick' THEN p.repost_of ELSE p.id END AS content_id,
+		WITH eligible AS NOT MATERIALIZED (
+		  SELECT p.id, p.created_at, p.repost_kind, p.repost_of,
 		    social.connected, activity.priority_author, feed_rank.priority
 		  FROM posts p JOIN users u ON u.id=p.user_id
 		  CROSS JOIN LATERAL (SELECT p.user_id=$2 OR EXISTS (
@@ -87,18 +87,29 @@ var feedListSQL = `
 		      SELECT 1 FROM post_topics pt JOIN topic_preferences tp ON tp.topic_key=pt.topic_key
 		      WHERE (pt.post_id=p.id OR ($13::boolean AND pt.post_id=p.repost_of)) AND tp.user_id=$2 AND tp.preference='mute'
 		  ))
+		  AND (NOT $13::boolean OR NOT EXISTS (
+		      SELECT 1 FROM feed_reports r WHERE r.reporter_id=$2 AND r.target_type='post'
+		      AND r.target_id IN (p.id,p.repost_of) AND r.status IN ('pending','removed')
+		  ))
 		  AND ($6='' OR ` + searchx.FoldSQL("p.content") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
 		       OR ` + searchx.FoldSQL("u.username") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
 		       OR ` + searchx.FoldSQL("u.display_name") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%')
 		  AND ($15::text='' OR EXISTS(SELECT 1 FROM post_attachments video
 		       WHERE video.post_id=COALESCE(p.repost_of,p.id) AND video.kind='video'))
-		), winners AS (
-		  SELECT DISTINCT ON (content_id) id, connected, priority_author, priority
-		  FROM eligible ORDER BY content_id, priority DESC, created_at DESC, id DESC
+		), quick AS (
+		  SELECT DISTINCT ON (repost_of) repost_of, id, priority, created_at
+		  FROM eligible WHERE $13::boolean AND repost_kind='quick'
+		  ORDER BY repost_of, priority DESC, created_at DESC, id DESC
 		), page AS (
-		  SELECT * FROM winners
-		  WHERE $1::bigint=0 OR $12::boolean OR (priority,id)<($11::int,$1::bigint)
-		  ORDER BY priority DESC, CASE WHEN $12::boolean THEN id END ASC, id DESC LIMIT $3
+		  SELECT e.id, e.connected, e.priority_author, e.priority
+		  FROM eligible e
+		  LEFT JOIN quick q ON q.repost_of=CASE WHEN e.repost_kind='quick' THEN e.repost_of ELSE e.id END
+		  WHERE (NOT $13::boolean OR $1::bigint=0 OR (e.priority,e.id)<($11::int,$1::bigint))
+		    AND (q.id IS NULL OR (e.id=q.id AND NOT EXISTS (
+		      SELECT 1 FROM eligible original WHERE original.id=q.repost_of
+		      AND (original.priority,original.created_at,original.id)>(q.priority,q.created_at,q.id)
+		    )) OR (e.id=q.repost_of AND (e.priority,e.created_at,e.id)>(q.priority,q.created_at,q.id)))
+		  ORDER BY e.priority DESC, CASE WHEN $12::boolean THEN e.id END ASC, e.id DESC LIMIT $3
 		)
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
@@ -110,11 +121,14 @@ var feedListSQL = `
                   JOIN saved_posts sp ON sp.post_id=prior.post_id AND sp.user_id=$2
                   JOIN posts history ON history.id=sp.post_id
                   WHERE candidate.post_id IN (p.id,p.repost_of) AND prior.post_id<>candidate.post_id AND history.visibility='public'
-                  AND history.archived_at IS NULL AND history.moderation_removed_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  AND history.archived_at IS NULL AND history.moderation_removed_at IS NULL AND history.community_id IS NULL AND NOT EXISTS (
+                   SELECT 1 FROM feed_reports r WHERE r.reporter_id=$2 AND r.target_type='post'
+                   AND r.target_id=history.id AND r.status IN ('pending','removed'))
+                  AND NOT EXISTS (SELECT 1 FROM user_blocks b
                    WHERE (b.blocker_id=$2 AND b.blocked_id=history.user_id) OR (b.blocker_id=history.user_id AND b.blocked_id=$2))
                 ) THEN 6 ELSE 0 END
               + LEAST(20,GREATEST(0,COALESCE(source.likes_count,p.likes_count))*2)
-              + GREATEST(0,15-LEAST(15,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (now()-p.created_at))/86400)::int)))
+              + GREATEST(0,15-LEAST(15,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM ((CASE WHEN $9::boolean THEN $10::timestamptz ELSE now() END)-p.created_at))/86400)::int)))
               + CASE WHEN page.connected THEN 15 ELSE 0 END
               + CASE WHEN COALESCE(source.visibility,p.visibility)='public' AND p.community_id IS NULL AND source.community_id IS NULL AND cardinality(COALESCE(source.topic_keys,p.topic_keys))>0 AND COALESCE(source.likes_count,p.likes_count)<3 THEN 10 ELSE 0 END
             )::int ELSE NULL END,

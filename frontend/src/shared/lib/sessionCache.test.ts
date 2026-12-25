@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SessionCacheInvalidatedError, SessionResponseCache } from './sessionCache'
+import { SessionCacheInvalidatedError, SessionResponseCache, mutationTags } from './sessionCache'
 
 describe('typed cache invalidation', () => {
+ it('reloads the chat list after the chat lock changes', async () => {
+  const cache = new SessionResponseCache()
+  const load = vi.fn(async () => Response.json([]))
+  await cache.read('a', '/api/conversations?limit=25', load)
+  cache.invalidate(mutationTags('/api/chat-lock/unlock'))
+  await cache.read('a', '/api/conversations?limit=25', load)
+  expect(load).toHaveBeenCalledTimes(2)
+ })
+
  it('rejects invalidated in-flight reads without changing the displayed message', async () => {
   const cache = new SessionResponseCache()
   let finish!: (response: Response) => void

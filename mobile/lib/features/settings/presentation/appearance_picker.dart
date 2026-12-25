@@ -4,6 +4,7 @@ import '../../../core/theme/dark_mode.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
 import '../../../theme.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// UP-05 (DS-007): three equal columns on normal phones, a vertical list of
 /// 52px rows when the screen is narrower than 360dp or text is scaled 1.3×+,
@@ -63,10 +64,10 @@ class AppearancePicker extends StatelessWidget {
             color: selected
                 ? (dark
                       ? Theme.of(context).colorScheme.primaryContainer
-                      : const Color(0xFFEDF3FF))
+                      : SovoHues.accentWash)
                 : (dark
                       ? Theme.of(context).colorScheme.surfaceContainerHigh
-                      : const Color(0xFFF7FAFD)),
+                      : SovoHues.swatchLight),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(color: selected ? fg : line),

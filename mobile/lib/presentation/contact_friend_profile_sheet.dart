@@ -120,7 +120,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: SkyColors.ink,
-                  fontSize: 22,
+                  fontSize: SocoTokens.titleSm,
                   height: 1.25,
                   fontWeight: FontWeight.w700,
                 ),

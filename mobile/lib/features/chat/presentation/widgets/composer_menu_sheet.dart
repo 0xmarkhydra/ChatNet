@@ -4,51 +4,50 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 /// The composer "+" sheet. Returns the chosen composer action.
 Future<String?> showComposerMenuSheet(
   BuildContext context, {
   required bool group,
+  bool cards = false,
 }) => showModalBottomSheet<String>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (context) => _ComposerMenu(group: group),
+  builder: (context) => _ComposerMenu(group: group, cards: cards),
 );
 
 class _ComposerMenu extends StatelessWidget {
-  const _ComposerMenu({required this.group});
+  const _ComposerMenu({required this.group, required this.cards});
   final bool group;
+
+  /// Positions and trips go to the general channel only.
+  final bool cards;
 
   @override
   Widget build(BuildContext context) {
     final items = <(String, String, IconData, Color)>[
-      ('media', 'media', LucideIcons.image, const Color(0xFF2563EB)),
-      ('file', 'file', LucideIcons.fileText, const Color(0xFF0F766E)),
-      ('voice', 'voice', LucideIcons.mic, const Color(0xFF6D4AEF)),
+      ('media', 'media', LucideIcons.image, SovoHues.blue600),
+      ('file', 'file', LucideIcons.fileText, SovoHues.teal700),
+      ('voice', 'voice', LucideIcons.mic, SovoHues.brandViolet),
+      if (cards) ...[
+        ('location', 'location', LucideIcons.mapPin, SovoHues.pink700),
+        ('trip', 'trip', LucideIcons.map, SovoHues.teal700),
+      ],
       ('contact', 'contact', LucideIcons.contact, const Color(0xFF4338CA)),
       if (group) ...[
-        (
-          'poll',
-          'poll',
-          LucideIcons.chartNoAxesColumn,
-          const Color(0xFF0369A1),
-        ),
-        ('note', 'note', LucideIcons.stickyNote, const Color(0xFFA16207)),
-        (
-          'reminder',
-          'reminder',
-          LucideIcons.alarmClock,
-          const Color(0xFFC2410C),
-        ),
+        ('poll', 'poll', LucideIcons.chartNoAxesColumn, SovoHues.sky700),
+        ('note', 'note', LucideIcons.stickyNote, SovoHues.yellow700),
+        ('reminder', 'reminder', LucideIcons.alarmClock, SovoHues.orange700),
       ],
-      ('@tab:emoji', 'emoji', LucideIcons.smile, const Color(0xFFA16207)),
-      ('sticker', 'sticker', LucideIcons.sticker, const Color(0xFFBE185D)),
-      ('gif', 'gif', LucideIcons.imagePlay, const Color(0xFF0369A1)),
-      ('quick', 'quick', LucideIcons.zap, const Color(0xFFC2410C)),
-      ('schedule', 'schedule', LucideIcons.clock, const Color(0xFF475569)),
-      ('like', 'like', LucideIcons.thumbsUp, const Color(0xFF2563EB)),
+      ('@tab:emoji', 'emoji', LucideIcons.smile, SovoHues.yellow700),
+      ('sticker', 'sticker', LucideIcons.sticker, SovoHues.pink700),
+      ('gif', 'gif', LucideIcons.imagePlay, SovoHues.sky700),
+      ('quick', 'quick', LucideIcons.zap, SovoHues.orange700),
+      ('schedule', 'schedule', LucideIcons.clock, SovoHues.slate600),
+      ('like', 'like', LucideIcons.thumbsUp, SovoHues.blue600),
     ];
     return SingleChildScrollView(
       key: const ValueKey('composer-menu-panel'),

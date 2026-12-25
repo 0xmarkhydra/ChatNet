@@ -356,7 +356,7 @@ func (s *server) attachMessageMedia(ctx context.Context, items []message, viewer
 		); err != nil {
 			return err
 		}
-		attachment.URL = s.mediaTicket(attachment.ID, viewerID)
+		attachment.URL = s.mediaTicket(ctx, attachment.ID, viewerID)
 		if idx, ok := indexByID[messageID]; ok {
 			items[idx].Attachments = append(items[idx].Attachments, attachment)
 		}

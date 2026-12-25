@@ -13,6 +13,7 @@ import 'localization.dart';
 import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'core/theme/sovo_hues.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
 /// Opening it after dismissing post detail prevents stacked modal backdrops.
@@ -403,7 +404,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: SkyColors.ink,
-                      fontSize: 20,
+                      fontSize: SocoTokens.page,
                       height: 1.25,
                       fontWeight: FontWeight.w700,
                     ),
@@ -470,7 +471,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
     required bool filled,
     required VoidCallback? onPressed,
   }) {
-    final ink = filled ? const Color(0xFF1D4ED8) : SkyColors.ink;
+    final ink = filled ? SovoHues.blue700 : SkyColors.ink;
     return TextButton.icon(
       onPressed: onPressed,
       style: TextButton.styleFrom(

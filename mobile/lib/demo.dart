@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'features/chat/data/chat_records_demo.dart';
+import 'features/chat/models/message_reaction.dart';
 import 'features/profile/data/travel_badge_demo.dart';
 
 class DemoApi extends Api {
@@ -19,6 +21,7 @@ class DemoApi extends Api {
   bool get isDemo => true;
   int serial = 100;
   final _travelBadges = TravelBadgeDemo();
+  late final _chatRecords = ChatRecordsDemo(this);
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
@@ -293,7 +296,9 @@ class DemoApi extends Api {
     'searchableByEmail': false,
     'allowFriendRequests': true,
     'showOnlineStatus': true,
+    'whoCanMessage': 'friends',
   };
+  bool twoFactorEnabled = false;
   Json profile = {
     'username': 'minhanh',
     'displayName': 'Minh Anh',
@@ -615,6 +620,25 @@ class DemoApi extends Api {
       ];
     }
     if (path.startsWith('/api/auth/sessions/')) return <String, dynamic>{};
+    if (path == '/api/auth/password' && method == 'GET') {
+      return {'hasPassword': true, 'changedAt': '2026-10-02T08:00:00Z'};
+    }
+    if (path == '/api/auth/2fa/setup') {
+      return {
+        'secret': 'JBSWY3DPEHPK3PXP',
+        'otpauthUrl': 'otpauth://totp/Sovo:demo?secret=JBSWY3DPEHPK3PXP',
+      };
+    }
+    if (path.startsWith('/api/auth/2fa')) {
+      if (path.endsWith('/enable')) twoFactorEnabled = true;
+      if (path.endsWith('/disable')) twoFactorEnabled = false;
+      return {
+        'enabled': twoFactorEnabled,
+        'recoveryCodesRemaining': twoFactorEnabled ? 10 : 0,
+        if (path.endsWith('/enable') || path.endsWith('/recovery-codes'))
+          'recoveryCodes': [for (var i = 0; i < 10; i++) 'demo-code-$i'],
+      };
+    }
     if (path == '/api/conversation-categories' && method == 'GET') {
       return [
         {'id': 1, 'name': 'Công việc', 'color': 'indigo'},
@@ -688,11 +712,18 @@ class DemoApi extends Api {
       return {...profile};
     }
     if (parts[1] == 'conversations') {
+      final record = _chatRecords.handle(method, uri, data);
+      if (record != null) return record.value;
       if (parts.length == 2) {
+        final archived = uri.queryParameters['archived'] == 'true';
+        final only = uri.queryParameters['id'];
         final type = uri.queryParameters['type'];
         final matching = rooms
             .where(
               (room) =>
+                  (only != null
+                      ? '${room['id']}' == only
+                      : (room['archived'] == true) == archived) &&
                   (type == null || room['type'] == type) &&
                   (uri.queryParameters['unread'] != 'true' ||
                       ((room['unreadCount'] as num?) ?? 0) > 0 ||
@@ -1234,16 +1265,12 @@ class DemoApi extends Api {
           'editedAt': DateTime.now().toIso8601String(),
         });
       } else {
-        final reactions = objects(m['reactions']);
-        final old = reactions
-            .where((r) => r['emoji'] == data['emoji'])
-            .firstOrNull;
-        if (old != null) {
-          reactions.remove(old);
-        } else {
-          reactions.add({'emoji': data['emoji'], 'count': 1, 'mine': true});
-        }
-        m['reactions'] = reactions;
+        // Like the server: one reaction per viewer, the same emoji again
+        // takes it off, and other people's reactions stay.
+        m['reactions'] = optimisticMessageReactions(
+          objects(m['reactions']),
+          data['emoji'].toString(),
+        );
       }
       return m;
     }

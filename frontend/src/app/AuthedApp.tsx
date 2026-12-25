@@ -441,11 +441,10 @@ export default function AuthedApp({
     data: contactData, blocked: blockedState, search: friendSearch,
   });
 
-  const revokeMembership = createConversationRevoker({
-    inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
-    translation: translationState, responseCache, setNotice,
-  });
-  function purgeConversation(id: number) { revokeMembership(id); }
+  function purgeConversation(id: number, locked = false) {
+    createConversationRevoker({ inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
+      translation: translationState, responseCache, setNotice })(id, locked);
+  }
 
   function logout(revoke = true, clearStorage = true) {
     createAppLogout({

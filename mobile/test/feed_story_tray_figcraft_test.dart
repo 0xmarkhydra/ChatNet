@@ -65,7 +65,7 @@ void main() {
           lessThan(tester.getTopLeft(author).dx),
         );
         if (scale == 1) {
-          expect(tester.getSize(author), const Size(94, 116));
+          expect(tester.getSize(author), const Size(94, 108));
         } else {
           final header = find.byKey(const ValueKey('web-appbar'));
           final title = find.descendant(

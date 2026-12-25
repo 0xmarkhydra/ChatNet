@@ -76,7 +76,8 @@ func (p Preferences) allows(c Category, now time.Time) bool {
 	case OrderActivity:
 		enabled = p.OrderActivity
 	case SecurityActivity:
-		enabled = true
+		// Account security warnings must not be discarded during quiet hours.
+		return true
 	default:
 		return false
 	}

@@ -51,6 +51,43 @@ void main() {
     });
   }
 
+  for (final size in const [Size(320, 568), Size(390, 640), Size(390, 844)]) {
+    testWidgets('Search sits at one place on four tabs at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SocoApp(api: DemoApi()));
+      await tester.pumpAndSettle();
+      for (final (destination, search) in [
+        ('nav-chat', 'header-search-open'),
+        ('nav-contacts', 'contacts-search-open'),
+        ('nav-discover', 'explore-compact-search'),
+        ('nav-feed', 'header-search-open'),
+      ]) {
+        await tester.tap(find.byKey(ValueKey(destination)).hitTestable());
+        await tester.pumpAndSettle();
+        final box = find.byKey(ValueKey(search)).hitTestable();
+        expect(box, findsOneWidget, reason: destination);
+        expect(
+          tester.getRect(box),
+          Rect.fromLTWH(16, 204, size.width - 32, 44),
+          reason: destination,
+        );
+        expect(tester.takeException(), isNull, reason: destination);
+      }
+      // Profile has no search box, only the search action in its bar.
+      await tester.tap(find.byKey(const ValueKey('nav-profile')).hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(MobileHeaderSearchPrompt).hitTestable(), findsNothing);
+      expect(
+        find.byKey(const ValueKey('header-search-open')).hitTestable(),
+        findsOneWidget,
+      );
+    });
+  }
+
   for (final width in [320.0, 390.0]) {
     testWidgets('FigCraft headers keep actions accessible at width $width', (
       tester,
@@ -63,9 +100,9 @@ void main() {
 
       Finder key(String id) => find.byKey(ValueKey(id));
       for (final (destination, action, height) in [
-        ('nav-chat', 'header-notifications', 294.0),
+        ('nav-chat', 'header-notifications', 256.0),
         ('nav-contacts', 'contacts-search-open', null),
-        ('nav-feed', 'feed-communities-toggle', 224.0),
+        ('nav-feed', 'feed-communities-toggle', 256.0),
         ('nav-profile', 'profile-settings-open', 60.0),
         ('nav-discover', 'explore-compact-search', 256.0),
         ('explore-market', 'market-header-cart', 60.0),

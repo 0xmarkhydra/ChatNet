@@ -7,6 +7,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../localization.dart';
 import '../../../state/app_providers.dart';
 import '../../../widgets.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// Inbox stories as stops on a flight path: "Đăng tin" plus one stop per
 /// author. Sits on the chat scene, so its colours do not follow dark mode.
@@ -15,12 +16,12 @@ class InboxStoriesStrip extends ConsumerStatefulWidget {
 
   final VoidCallback onOpen;
 
-  static const height = 136.0;
+  static const height = 92.0;
 
   /// Vertical offset of the path at [x] on a strip [width] wide.
   static double arc(double x, double width) {
     final t = ((x + 10) / (width + 20)).clamp(0.0, 1.0);
-    return 60 - 92 * t * (1 - t);
+    return 36 - 44 * t * (1 - t);
   }
 
   @override
@@ -28,7 +29,7 @@ class InboxStoriesStrip extends ConsumerStatefulWidget {
 }
 
 class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
-  static const _ring = 62.0;
+  static const _ring = 48.0;
   static const _step = 76.0;
   static const _lead = 6.0;
   final _scroll = ScrollController();
@@ -62,9 +63,9 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
         builder: (context, box) => CustomPaint(
           painter: FlightPathPainter(
             (size) => Path()
-              ..moveTo(-10, 60)
-              ..quadraticBezierTo(size.width / 2, 14, size.width + 10, 60),
-            color: const Color(0xB3FFFFFF),
+              ..moveTo(-10, 36)
+              ..quadraticBezierTo(size.width / 2, 14, size.width + 10, 36),
+            color: SovoHues.whiteAB3,
           ),
           child: ListView.builder(
             controller: _scroll,
@@ -133,7 +134,6 @@ class _InboxStoriesStripState extends ConsumerState<InboxStoriesStrip> {
               dimension: _ring,
               child: Center(child: child),
             ),
-            const SizedBox(height: 2),
             Text(
               label,
               maxLines: 1,

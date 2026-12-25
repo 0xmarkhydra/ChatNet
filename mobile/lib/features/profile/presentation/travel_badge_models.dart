@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// Page 07b (BD-01, COMP-02, LAYERS-01): Travel badge rarity & 5-level system.
 enum TravelBadgeRarity {
-  common(color: Color(0xFF64748B), level: 1, labelKey: 'travel.rarity.common'),
-  rare(color: Color(0xFF2563EB), level: 2, labelKey: 'travel.rarity.rare'),
+  common(color: SovoHues.slate500, level: 1, labelKey: 'travel.rarity.common'),
+  rare(color: SovoHues.blue600, level: 2, labelKey: 'travel.rarity.rare'),
   epic(color: Color(0xFF7C3AED), level: 3, labelKey: 'travel.rarity.epic'),
   legendary(
     color: Color(0xFFD97706),
     level: 4,
     labelKey: 'travel.rarity.legendary',
   ),
-  mythic(color: Color(0xFFDB2777), level: 5, labelKey: 'travel.rarity.mythic');
+  mythic(color: SovoHues.pink600, level: 5, labelKey: 'travel.rarity.mythic');
 
   const TravelBadgeRarity({
     required this.color,

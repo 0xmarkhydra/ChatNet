@@ -149,6 +149,22 @@ func TestRepostTimelineRankingIntegration(t *testing.T) {
 	if !foundQuote {
 		t.Fatal("following lost quote")
 	}
+	// Report feedback stays personal and is applied before the page limit.
+	exec("INSERT INTO feed_reports(reporter_id,target_type,target_id,reason) VALUES($1,'post',$2,'spam test')", users[0], source)
+	if page := ranked(""); len(page.Posts) != 1 || page.Posts[0].ID != normal {
+		t.Fatalf("reported original resurfaced or displaced eligible content: %+v", page)
+	}
+	var afterReport []post
+	read("/api/posts?scope=following&limit=100", &afterReport)
+	for _, p := range afterReport {
+		if p.ID == source || p.OriginalPost != nil && p.OriginalPost.ID == source {
+			t.Fatal("reported original in following")
+		}
+	}
+	exec("UPDATE feed_reports SET status='dismissed' WHERE reporter_id=$1 AND target_type='post' AND target_id=$2", users[0], source)
+	if page := ranked(""); len(page.Posts) != 1 || page.Posts[0].ID != latest {
+		t.Fatal("dismissed report still hiding content")
+	}
 	// Muting the original topic must also hide the friend reposts.
 	exec("UPDATE topic_preferences SET preference='mute' WHERE user_id=$1 AND topic_key='du lịch'", users[0])
 	var muted rankedFeedPage

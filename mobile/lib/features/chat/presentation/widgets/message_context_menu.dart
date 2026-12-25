@@ -7,6 +7,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../presentation/chat_rich_media.dart' show chatStickers;
+import '../../../../core/theme/sovo_hues.dart';
 
 const _reactions = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 // Local feature labels follow the existing mobile locale without adding to the server bundle.
@@ -59,6 +60,8 @@ Future<String?> showMessageContextMenu(
   required Offset position,
   required bool canCopy,
   bool canSave = false,
+  bool canForward = true,
+  bool canReport = false,
   String? selectedReaction,
   String? translationAction,
   required bool isPinned,
@@ -155,7 +158,7 @@ Future<String?> showMessageContextMenu(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Color(0x99080D1A)),
+            const ColoredBox(color: SovoHues.nightCanvasA99),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -359,11 +362,12 @@ Future<String?> showMessageContextMenu(
                                                 LucideIcons.copy,
                                                 'copy',
                                               ),
-                                            action(
-                                              labels['forward']!,
-                                              LucideIcons.forward,
-                                              'forward',
-                                            ),
+                                            if (canForward)
+                                              action(
+                                                labels['forward']!,
+                                                LucideIcons.forward,
+                                                'forward',
+                                              ),
                                             if (translationAction != null)
                                               action(
                                                 labels[translationAction]!,
@@ -389,6 +393,13 @@ Future<String?> showMessageContextMenu(
                                               LucideIcons.listChecks,
                                               'select',
                                             ),
+                                            if (canReport)
+                                              action(
+                                                tr(context, 'chatx.report'),
+                                                LucideIcons.flag,
+                                                'report',
+                                                destructive: true,
+                                              ),
                                             if (mine)
                                               action(
                                                 tr(

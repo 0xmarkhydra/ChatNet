@@ -13,6 +13,7 @@ import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 /// UP-07/PL-02: opens one conversation's call history as a full page with
 /// the Sovo page header, from chat information or a contact profile.
@@ -631,7 +632,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
             ? const Color(0xFFBE123C)
             : video
             ? const Color(0xFF2563EB)
-            : const Color(0xFF0F766E),
+            : SovoHues.teal700,
       ),
       title: Text(
         tr(

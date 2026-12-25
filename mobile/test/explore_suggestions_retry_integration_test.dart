@@ -164,7 +164,7 @@ void main() {
         final empty = find.text(
           compact
               ? 'No connection suggestions yet. Try scanning in Nearby.'
-              : 'Chưa có gợi ý kết nối',
+              : 'No suggestions yet',
         );
         expect(api.suggestionReads, 1);
         expect(error, findsOneWidget);

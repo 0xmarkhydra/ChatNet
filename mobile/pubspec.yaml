@@ -45,7 +45,7 @@ dependencies:
   video_player: ^2.11.1
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
-  mobile_scanner: ^7.4.2
+  mobile_scanner: ^7.5.1
   flutter_riverpod: ^3.4.3
   dio: ^5.11.1
   record: ^7.2.0
@@ -79,6 +79,7 @@ flutter:
     - assets/travel/badges/
     - assets/travel/scenes/
     - assets/travel/provinces/
+    - assets/travel/stamps/
     - assets/auth-hero.jpg
     - assets/soco-mark.svg
     - assets/profile-cover.jpg

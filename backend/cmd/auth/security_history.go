@@ -58,7 +58,7 @@ func recordSecurityFailure(ctx context.Context, tx securityExecutor, userID int6
 // the session. Coarse device profiles are signals, not hardware identifiers.
 func recordSecurityLogin(ctx context.Context, tx pgx.Tx, userID int64, kind string, v qrDevice) (int64, bool, error) {
 	var prior, known bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_security_events WHERE user_id=$1 AND kind IN ('login','qr_login') AND created_at>NOW()-INTERVAL '90 days'),
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_security_events WHERE user_id=$1 AND kind IN ('login','qr_login')),
  EXISTS(SELECT 1 FROM account_security_events WHERE user_id=$1 AND kind IN ('login','qr_login') AND created_at>NOW()-INTERVAL '90 days' AND browser=$2 AND device_type=$3 AND network_hint=$4)`, userID, v.Browser, v.OS, v.NetworkHint).Scan(&prior, &known)
 	if err != nil {
 		return 0, false, err
@@ -86,6 +86,13 @@ func recordSecurityLogin(ctx context.Context, tx pgx.Tx, userID int64, kind stri
 		rows.Close()
 		if e != nil {
 			return 0, false, e
+		}
+	}
+	if !prior {
+		// Once retention may have removed every login event, account age is
+		// enough to require an alert for an otherwise unknown device.
+		if err = tx.QueryRow(ctx, "SELECT created_at < NOW()-INTERVAL '90 days' FROM users WHERE id=$1", userID).Scan(&prior); err != nil {
+			return 0, false, err
 		}
 	}
 	newDevice := prior && !known

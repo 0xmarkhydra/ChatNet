@@ -8,6 +8,7 @@ import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 String _name(Json person) =>
     person['displayName']?.toString() ?? person['username']?.toString() ?? '';
@@ -189,7 +190,7 @@ class _NewChatScreenState extends State<NewChatScreen> with _FriendList {
               enabled: !busy,
               leading: const SovoIconTile(
                 LucideIcons.users,
-                color: Color(0xFF2563EB),
+                color: SovoHues.blue600,
               ),
               title: Text(tr(context, 'newChat.createGroup')),
               subtitle: Text(tr(context, 'newChat.createGroupHint')),
@@ -206,7 +207,7 @@ class _NewChatScreenState extends State<NewChatScreen> with _FriendList {
                 enabled: !busy,
                 leading: const SovoIconTile(
                   LucideIcons.messageCircle,
-                  color: Color(0xFF6D4AEF),
+                  color: SovoHues.brandViolet,
                 ),
                 title: Text(
                   tr(
@@ -456,7 +457,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen>
                     height: 20,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                      color: Color(0xFF475569),
+                      color: SovoHues.slate600,
                       shape: BoxShape.circle,
                     ),
                     child: const AppIcon(

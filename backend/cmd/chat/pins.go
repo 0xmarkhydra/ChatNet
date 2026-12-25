@@ -110,6 +110,9 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "not a conversation member")
 		return
 	}
+	if s.rejectIfConversationLocked(w, r, id, claims) {
+		return
+	}
 	if !s.allowDirectConversation(w, r, id, claims.UserID) {
 		return
 	}
@@ -211,6 +214,9 @@ func (s *server) setMessagePin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot check message pin permissions")
+		return
+	}
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
 		return
 	}
 	if !canChangeMessagePin(conversationType) {

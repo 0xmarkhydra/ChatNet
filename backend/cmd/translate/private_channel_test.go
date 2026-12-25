@@ -100,6 +100,21 @@ func TestPrivateChannelTranslationIntegration(t *testing.T) {
 	if got := req(1, 200); !strings.Contains(got, "cached private fixture") {
 		t.Fatal(got)
 	}
+	// The owner locks the chat: only a session that entered the PIN reads it.
+	exec("UPDATE conversation_members SET locked_at=NOW() WHERE conversation_id=$1 AND user_id=$2", room, ids[0])
+	sid := fmt.Sprintf("translate-lock-%d", room)
+	if tokens[0], e = authx.Sign("pct", ids[0], "fixture", "fixture", sid); e != nil {
+		t.Fatal(e)
+	}
+	req(0, 404)
+	unlockKey := authx.ChatLockKey(ids[0], authx.ChatLockSession(sid))
+	if e = rdb.Set(ctx, unlockKey, "1", time.Minute).Err(); e != nil {
+		t.Fatal(e)
+	}
+	defer rdb.Del(context.Background(), unlockKey)
+	if got := req(0, 200); !strings.Contains(got, "cached private fixture") {
+		t.Fatal(got)
+	}
 	exec("DELETE FROM message_translations WHERE message_id=$1", msg)
 	req(1, 404)
 	req(1, 404)

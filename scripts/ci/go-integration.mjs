@@ -29,6 +29,7 @@ export const KNOWN_SKIPS = new Map([
   ['TestInterpretationLiveSamples', 'needs synthetic audio samples'],
   ['TestInterpretationLiveAccuracy', 'needs synthetic audio samples'],
   ['TestP008LocalIntegration', 'needs the local S3 simulator'],
+  ['TestSampleDataIntegration', 'requires a database name starting with test_'],
   ['TestTravelRealDataScaleIntegration', 'timing budget does not hold under -race'],
 ]);
 

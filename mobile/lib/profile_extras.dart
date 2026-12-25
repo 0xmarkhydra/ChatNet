@@ -10,6 +10,7 @@ import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'core/theme/sovo_hues.dart';
 
 class ProfileExtras extends StatefulWidget {
   const ProfileExtras({
@@ -254,7 +255,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     final bubbleColor = dark
         ? SocoDarkColors.surfaceSoft
         : const Color(0xFFEAF0FB);
-    final borderColor = dark ? SocoDarkColors.line : const Color(0xFFDCE5F4);
+    final borderColor = dark ? SocoDarkColors.line : SovoHues.coverLine;
     final text = noteError.isNotEmpty
         ? tr(context, noteError)
         : note?['content']?.toString() ?? tr(context, 'profile.noteHint');
@@ -291,7 +292,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
           key: const ValueKey('profile-note'),
           color: bubbleColor,
           elevation: dark ? 0 : 2,
-          shadowColor: const Color(0x220F172A),
+          shadowColor: SovoHues.slate900A22,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(color: borderColor),
@@ -307,7 +308,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: SocoTokens.label,
                   height: 1.25,
                   fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
                   color: dark
@@ -359,7 +360,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF1D4ED8), Color(0xFF6D28D9)],
+            colors: [SovoHues.blue700, SovoHues.violet700],
           ),
         ),
         padding: const EdgeInsets.all(SocoTokens.space2),
@@ -374,7 +375,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
                 textScaler: TextScaler.noScaling,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
+                  fontSize: SocoTokens.caption,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -397,22 +398,26 @@ class _ProfileExtrasState extends State<ProfileExtras> {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                InkWell(
-                  key: key,
-                  customBorder: const CircleBorder(),
-                  onTap: onTap,
-                  child: Container(
-                    width: 68,
-                    height: 68,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: ring ? SovoTileColors.violet : sovo.line,
-                        width: ring ? 2 : 1,
+                Semantics(
+                  button: true,
+                  label: label,
+                  child: InkWell(
+                    key: key,
+                    customBorder: const CircleBorder(),
+                    onTap: onTap,
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ring ? SovoTileColors.violet : sovo.line,
+                          width: ring ? 2 : 1,
+                        ),
                       ),
+                      child: ClipOval(child: SizedBox.expand(child: child)),
                     ),
-                    child: ClipOval(child: SizedBox.expand(child: child)),
                   ),
                 ),
                 ?badge,
@@ -518,7 +523,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
                                 height: 24,
                                 alignment: Alignment.center,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xCC0B1230),
+                                  color: SovoHues.nightScrimACC,
                                   shape: BoxShape.circle,
                                 ),
                                 child: const AppIcon(

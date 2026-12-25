@@ -114,7 +114,7 @@ void main() {
   );
 
   testWidgets(
-    'Explore interpretation opens without starting the microphone and unmounts on tab change',
+    'Explore interpretation tab opens the floating-button modal without the microphone',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -130,7 +130,7 @@ void main() {
       );
       expect(shortcut.hitTestable(), findsOneWidget);
       expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-      // The shortcut opens the live modal; Explore keeps the full interpreter.
+      // The Explore tab opens the same live modal as the floating button.
       await tester.tap(
         find.byKey(const ValueKey('nav-discover')).hitTestable(),
       );
@@ -153,40 +153,47 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(interpretationTab);
       await tester.pumpAndSettle();
+      final modal = find.byKey(const ValueKey('ambient-interpretation-screen'));
       expect(
-        find.byKey(const ValueKey('ambient-interpretation-screen')),
+        find.descendant(of: find.byType(Dialog), matching: modal),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('call-translation-screen')),
-        findsNothing,
-      );
-      expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
+      for (final key in [
+        'live-language-swap',
+        'live-audio',
+        'live-microphone',
+        'live-close',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
       expect(find.text('Dừng nghe'), findsNothing);
-      await tester.tap(
-        find.byKey(const ValueKey('interpretation-mode-conversation')),
-      );
+      await tester.tap(find.byKey(const ValueKey('live-close')));
       await tester.pumpAndSettle();
-      expect(find.text('Bạn'), findsWidgets);
-      expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      final close = find.descendant(
-        of: find.byType(Dialog),
-        matching: find.byTooltip('Đóng'),
-      );
-      expect(close.hitTestable(), findsOneWidget);
-      await tester.tap(close);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
-      await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
-      await tester.pumpAndSettle();
+      // Closing leaves the user on the category they were reading.
+      expect(modal, findsNothing);
       expect(
-        find.byKey(const ValueKey('ambient-interpretation-screen')),
-        findsNothing,
+        find.byKey(const ValueKey('explore-fixed-tabs')).hitTestable(),
+        findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
+      expect(shortcut.hitTestable(), findsOneWidget);
+      // A swipe past the last category does not open the interpreter.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('explore-tab-recent')),
+      );
+      await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.byKey(const ValueKey('explore-nearby-scanner')),
+        const Offset(-300, 0),
+        1200,
+      );
+      await tester.pumpAndSettle();
+      expect(modal, findsNothing);
+      expect(
+        find.byKey(const ValueKey('explore-nearby-scanner')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
     },
   );

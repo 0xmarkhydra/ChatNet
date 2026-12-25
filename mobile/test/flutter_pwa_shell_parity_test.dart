@@ -300,7 +300,7 @@ void main() {
       expect(footer, findsOneWidget);
       final visibleHeaderHeight = tester.getSize(header).height;
       expect(visibleHeaderHeight, greaterThanOrEqualTo(44));
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       final visibleFooterTop = tester.getTopLeft(footer).dy;
       final list = tester.widget<ListView>(rail);
       expect((list.padding as EdgeInsets).bottom, greaterThanOrEqualTo(88));
@@ -309,21 +309,21 @@ void main() {
       await tester.drag(rail, const Offset(0, -320));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
       // Reaching the bottom must not reveal the main chrome.
       await tester.drag(rail, const Offset(0, -1200));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
       // An actual reverse finger drag is the only way to reveal chrome.
       await tester.drag(rail, const Offset(0, 120));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, visibleHeaderHeight);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(
         (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
         lessThan(2),
@@ -334,7 +334,7 @@ void main() {
       await tester.drag(rail, const Offset(0, 1200));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, visibleHeaderHeight);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
     });
   }
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
@@ -365,7 +365,7 @@ void main() {
       await tester.drag(rail, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(tester.getTopLeft(footer).dy, greaterThan(originalFooterTop + 56));
 
       // Simulate scrolling UP with a laptop trackpad in Flutter Web.
@@ -379,7 +379,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, visibleHeaderHeight);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
         lessThan(2),
@@ -391,20 +391,20 @@ void main() {
       await tester.drag(rail, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       // Use a real downward swipe to hit the clamped bottom; jumping the
       // controller programmatically changes extents during header resize.
       await tester.drag(rail, const Offset(0, -3000));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
 
       final gesture = await tester.startGesture(tester.getCenter(rail));
       await gesture.moveBy(const Offset(0, 34));
       await gesture.up();
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, visibleHeaderHeight);
-      expect(tester.getSize(filters).height, 46);
+      expect(tester.getSize(filters).height, 38);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
         lessThan(2),

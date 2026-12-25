@@ -171,10 +171,10 @@ void main() {
     final all = find.byKey(keys[0]);
     final unread = find.byKey(keys[1]);
     final group = find.byKey(keys[2]);
-    expect(tester.getSize(strip).height, 46);
-    expect(tester.getSize(all).height, 36);
-    expect(tester.getSize(unread).height, 36);
-    expect(tester.getSize(group).height, 36);
+    expect(tester.getSize(strip).height, 38);
+    expect(tester.getSize(all).height, 30);
+    expect(tester.getSize(unread).height, 30);
+    expect(tester.getSize(group).height, 30);
     expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
     expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
     expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
@@ -196,19 +196,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('opening the channel picker keeps the chat filters without a '
+      'bob', (tester) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: false,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    final api = DemoApi();
+    api.stories.clear();
+    await open(tester, api);
+    final slot = key('mobile-filter-slot');
+    final row = key('rail-room-2');
+    final unread = key('chat-folder-unread');
+    expect(tester.getSize(slot).height, 38);
+    expect(unread.hitTestable(), findsOneWidget);
+
+    // Open the picker. The page header swaps in the first frame; after that
+    // the filter row keeps its height and the rail never slides.
+    await tester.tap(find.text('Sovo Design Team').first);
+    await tester.pump();
+    final pickerTop = tester.getTopLeft(row).dy;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getSize(slot).height, 38);
+      expect(tester.getTopLeft(row).dy, pickerTop);
+    }
+    await tester.pumpAndSettle();
+    expect(key('mobile-channel-picker'), findsOneWidget);
+    expect(tester.getTopLeft(row).dy, pickerTop);
+    // The filters wait, faded, under the picker.
+    expect(unread.hitTestable(), findsNothing);
+
+    // Closing the picker: the header swaps back, then nothing slides.
+    await tester.tap(key('topic-group-back'));
+    await tester.pump();
+    final listTop = tester.getTopLeft(row).dy;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getSize(slot).height, 38);
+      expect(tester.getTopLeft(row).dy, listTop);
+    }
+    await tester.pumpAndSettle();
+    expect(key('mobile-channel-picker'), findsNothing);
+    expect(unread.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Compact destinations reuse the inbox tab strip', (tester) async {
     await open(tester, DemoApi());
     for (final (nav, bar, tab) in [
       ('nav-contacts', 'contacts-fixed-tabs', 'contacts-tab-2'),
       ('nav-feed', 'feed-tabs', 'filter-feed.followingTab'),
-      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
       ('nav-discover', 'explore-fixed-tabs', 'explore-tab-people'),
+      // Last: scrolling to its tabs hides the bottom navigation.
+      ('nav-profile', 'profile-tabs', 'profile-tab-image'),
     ]) {
       await tap(tester, nav);
+      await settleNav(tester);
       final strip = key(bar);
       expect(tester.widget(strip), isA<MobileSubtabBar>(), reason: nav);
-      expect(tester.getSize(strip).height, 46, reason: nav);
-      expect(tester.getSize(key(tab)).height, 36, reason: nav);
+      expect(tester.getSize(strip).height, 38, reason: nav);
+      expect(tester.getSize(key(tab)).height, 30, reason: nav);
       await tap(tester, tab);
       final selected = tester.widget<MobileSubtabBar>(strip);
       expect(
@@ -219,7 +268,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
-  testWidgets('chat filter stays at 46px after vertical scroll', (
+  testWidgets('chat filter stays at 38px after vertical scroll', (
     tester,
   ) async {
     final api = DemoApi();
@@ -235,14 +284,14 @@ void main() {
     final rail = key('mobile-avatar-rail');
     final filters = key('mobile-filter-slot');
     final header = key('mobile-header-slot');
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     await tester.drag(rail, const Offset(0, -350));
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     await tester.tap(key('chat-folder-groups'));
     await tester.pumpAndSettle();
-    expect(tester.getSize(filters).height, 46);
+    expect(tester.getSize(filters).height, 38);
     expect(tester.takeException(), isNull);
   });
 
@@ -275,7 +324,7 @@ void main() {
       final more = find.byTooltip('Thêm');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
-      expect(friendsRect.height, 36);
+      expect(friendsRect.height, 30);
       expect(invitesRect.height, friendsRect.height);
       expect(friends.hitTestable(), findsOneWidget);
       expect(invites.hitTestable(), findsOneWidget);
@@ -362,7 +411,7 @@ void main() {
       await tap(tester, 'explore-clear');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(back, findsNothing);
       expect(market.hitTestable(), findsNothing);
       final peopleScroller = find
@@ -374,7 +423,7 @@ void main() {
         tester.state<ScrollableState>(peopleScroller).position.pixels,
         greaterThan(0),
       );
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(strip.hitTestable(), findsOneWidget);
 
       await tester.fling(people, const Offset(-220, 0), 1000);
@@ -382,7 +431,7 @@ void main() {
       expect(posts.hitTestable(), findsOneWidget);
       expect(people, findsNothing);
       expect(search, findsOneWidget);
-      expect(tester.getSize(strip).height, 46);
+      expect(tester.getSize(strip).height, 38);
       expect(tester.takeException(), isNull);
     },
   );

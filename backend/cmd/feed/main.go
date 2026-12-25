@@ -107,6 +107,9 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/posts/{id}/thread-parts", session(s.addThreadPart))
 	mux.Handle("DELETE /api/posts/{id}/repost", session(s.removeRepost))
 	mux.Handle("POST /api/posts", session(s.create))
+	mux.Handle("GET /api/feed/notifications", session(s.notificationCenter))
+	mux.Handle("POST /api/feed/notifications/read-all", session(s.readNotificationCenter))
+	mux.Handle("POST /api/feed/notifications/{source}/{id}/read", session(s.readNotificationCenter))
 	mux.Handle("GET /api/feed/mentions", session(s.listPostMentions))
 	mux.Handle("POST /api/feed/mentions/{id}/read", session(s.readPostMention))
 	for _, action := range []string{"unread", "hide"} {
@@ -143,5 +146,6 @@ func (s *server) routes() *http.ServeMux {
 	s.mountTravelPassport(mux)
 	s.mountPlaces(mux)
 	s.mountModerationAppeals(mux)
+	s.mountTravelCommunity(mux)
 	return mux
 }

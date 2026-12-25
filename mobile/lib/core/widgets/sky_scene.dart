@@ -6,34 +6,50 @@ import 'package:flutter/services.dart';
 import '../theme/soco_tokens.dart';
 import '../theme/sovo_colors.dart';
 import 'app_icon.dart';
+import '../theme/sovo_hues.dart';
 
 /// The approved travel scenes behind the five main tabs.
 enum SkyScene {
-  chat('hanoi', [Color(0xBF141A5C), Color(0x99141A5C), Color(0xB3141A5C)]),
-  explore('tokyo', [Color(0xB3141A5C), Color(0x59141A5C), Color(0x80141A5C)]),
-  feed('saigon', [Color(0xE6141A5C), Color(0x662A1F70), Color(0x263A2380)]),
-  profile('danang', [Color(0xD9141A5C), Color(0xB3141A5C), Color(0x1A141A5C)]),
-  dawn(null, [
-    Color(0xFF121B4F),
-    Color(0xFF3441B8),
-    Color(0xFF8B5CF6),
-    Color(0xFFFF9E7A),
+  chat('hanoi', [
+    SovoHues.skyDuskABF,
+    SovoHues.skyDuskA99,
+    SovoHues.skyDuskAB3,
+  ]),
+  explore('tokyo', [
+    SovoHues.skyDuskAB3,
+    SovoHues.skyDuskA59,
+    SovoHues.skyDuskA80,
+  ]),
+  feed('saigon', [
+    SovoHues.skyDuskAE6,
+    SovoHues.skyPlumA66,
+    SovoHues.passportVioletA26,
+  ]),
+  profile('danang', [
+    SovoHues.skyDuskAD9,
+    SovoHues.skyDuskAB3,
+    SovoHues.skyDuskA1A,
+  ]),
+  contacts('bay', [
+    SovoHues.skyDuskAA6,
+    SovoHues.skyTwilightA47,
+    SovoHues.skyDuskA38,
   ]);
 
   const SkyScene(this.photo, this.overlay);
-  final String? photo;
+  final String photo;
   final List<Color> overlay;
 }
 
 /// Colours that sit on a scene. They are the same in light and dark mode.
 abstract final class SkyColors {
-  static const ink = Color(0xFFFFFFFF);
-  static const inkSoft = Color(0xFFE6EAF9);
-  static const gold = Color(0xFFF5CF6B);
-  static const coral = Color(0xFFFFB38A);
-  static const glass = Color(0x590B1230);
-  static const glassStrong = Color(0xB80B1230);
-  static const glassLine = Color(0x40FFFFFF);
+  static const ink = SovoHues.white;
+  static const inkSoft = SovoHues.skyInkSoft;
+  static const gold = SovoHues.skyGold;
+  static const coral = SovoHues.skyCoral;
+  static const glass = SovoHues.nightScrimA59;
+  static const glassStrong = SovoHues.nightScrimAB8;
+  static const glassLine = SovoHues.whiteA40;
 }
 
 /// Height of the status bar, also below a [SafeArea] that already consumed it.
@@ -70,7 +86,6 @@ class SkyBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = scene.photo;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ExcludeSemantics(
@@ -79,14 +94,12 @@ class SkyBackdrop extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (image != null)
-                image!
-              else if (photo != null)
-                Image.asset(
-                  'assets/travel/scenes/$photo.jpg',
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                ),
+              image ??
+                  Image.asset(
+                    'assets/travel/scenes/${scene.photo}.jpg',
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -96,8 +109,6 @@ class SkyBackdrop extends StatelessWidget {
                   ),
                 ),
               ),
-              if (scene == SkyScene.dawn)
-                const CustomPaint(painter: _DawnPainter()),
             ],
           ),
         ),
@@ -152,52 +163,6 @@ class _WavePainter extends CustomPainter {
       old.color != color || old.height != height;
 }
 
-/// Sun and two mountain ridges, drawn on the 390 wide design grid and
-/// anchored to the bottom edge.
-class _DawnPainter extends CustomPainter {
-  const _DawnPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    double x(double v) => v * size.width / 390;
-    double y(double v) => size.height - 316 + v;
-    final sun = Offset(x(303), y(253));
-    canvas.drawCircle(
-      sun,
-      75,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xFFFFE3B8), Color(0x00FFB38A)],
-        ).createShader(Rect.fromCircle(center: sun, radius: 75)),
-    );
-    canvas.drawCircle(sun, 26, Paint()..color = const Color(0xFFFFE9C9));
-    void ridge(List<(double, double)> points, Color color) {
-      final path = Path()..moveTo(0, size.height);
-      for (final (px, py) in points) {
-        path.lineTo(x(px), y(py));
-      }
-      canvas.drawPath(
-        path
-          ..lineTo(size.width, size.height)
-          ..close(),
-        Paint()..color = color,
-      );
-    }
-
-    ridge(const [
-      (0, 262), (48, 226), (84, 250), (138, 204), (190, 252), //
-      (232, 230), (286, 266), (330, 238), (390, 264),
-    ], const Color(0xFF4B3BB0));
-    ridge(const [
-      (0, 288), (60, 252), (118, 282), (176, 248), (246, 290), //
-      (312, 262), (390, 290),
-    ], const Color(0xFF2A2A7E));
-  }
-
-  @override
-  bool shouldRepaint(_DawnPainter oldDelegate) => false;
-}
-
 /// A dotted flight path in local coordinates.
 class FlightPathPainter extends CustomPainter {
   const FlightPathPainter(this.build, {this.color = SkyColors.ink});
@@ -235,7 +200,7 @@ ButtonStyle skyButtonStyle({bool solid = false}) => IconButton.styleFrom(
   iconSize: 22,
   shape: const CircleBorder(),
   side: solid ? null : const BorderSide(color: SkyColors.glassLine),
-  foregroundColor: solid ? const Color(0xFF2563EB) : SkyColors.ink,
+  foregroundColor: solid ? SovoHues.blue600 : SkyColors.ink,
   backgroundColor: solid ? SkyColors.ink : SkyColors.glass,
 );
 

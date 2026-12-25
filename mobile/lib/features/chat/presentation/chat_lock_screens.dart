@@ -10,6 +10,7 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../localization.dart';
 import '../../../presentation/conversation_avatar.dart';
 import '../data/chat_lock_store.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 /// CH-01h & CH-01i: 6-digit PIN setup / unlock gate with temporary lockout.
 class ChatLockPinScreen extends StatefulWidget {
@@ -27,7 +28,7 @@ class ChatLockPinScreen extends StatefulWidget {
 }
 
 /// Readable red on the night scene.
-const _pinError = Color(0xFFFF9DB0);
+const _pinError = SovoHues.lockError;
 
 /// Smaller keys keep the whole pad visible on short phones.
 double _keySize(BuildContext context) =>
@@ -90,7 +91,22 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
         });
         return;
       }
-      await widget.store.setPin(entered);
+      if (widget.store.api.isDemo) {
+        await widget.store.setPin(entered);
+      } else if (!await _withPassword(
+        title: 'chatLock.setupTitle',
+        body: 'chatx.pinNeedsPassword',
+        confirm: 'chatx.pinSave',
+        action: (password) => widget.store.setPin(entered, password: password),
+      )) {
+        if (mounted) {
+          setState(() {
+            _firstPin = null;
+            _pin = '';
+          });
+        }
+        return;
+      }
       if (mounted) Navigator.of(context).pop(true);
       return;
     }
@@ -102,9 +118,11 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
     }
     setState(() {
       _pin = '';
-      _errorKey = result == PinCheckResult.lockedOut
-          ? 'chatLock.lockedOut'
-          : 'chatLock.wrongPin';
+      _errorKey = switch (result) {
+        PinCheckResult.lockedOut => 'chatLock.lockedOut',
+        PinCheckResult.failed => 'groupAdmin.loadFailed',
+        _ => 'chatLock.wrongPin',
+      };
     });
     if (result == PinCheckResult.lockedOut) _syncTimer();
   }
@@ -114,7 +132,36 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
+  /// Runs [action] with the account password. True once the server took it.
+  Future<bool> _withPassword({
+    required String title,
+    required String body,
+    required String confirm,
+    required Future<void> Function(String password) action,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PasswordDialog(
+          title: title,
+          body: body,
+          confirm: confirm,
+          action: action,
+        ),
+      ) ??
+      false;
+
   Future<void> _confirmReset() async {
+    if (!widget.store.api.isDemo) {
+      final done = await _withPassword(
+        title: 'chatLock.resetTitle',
+        body: 'chatLock.resetBody',
+        confirm: 'chatLock.resetConfirm',
+        action: (password) => widget.store.resetAll(password: password),
+      );
+      if (done && mounted) Navigator.of(context).pop(false);
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -142,7 +189,7 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
     return SizedBox.square(
       dimension: _keySize(context),
       child: Material(
-        color: const Color(0x33FFFFFF),
+        color: SovoHues.whiteA33,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -179,12 +226,12 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
         : (_errorKey != null ? tr(context, _errorKey!) : null);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1230),
+      backgroundColor: SovoHues.nightScrim,
       body: Stack(
         fit: StackFit.expand,
         children: [
           const SkyBackdrop(scene: SkyScene.chat, waveHeight: 0),
-          const ColoredBox(color: Color(0x660B1230)),
+          const ColoredBox(color: SovoHues.nightScrimA66),
           SafeArea(
             child: Column(
               children: [
@@ -204,7 +251,12 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
                       const Spacer(),
                       Flexible(
                         child: GlassPill(
-                          tr(context, 'chatLock.localBadge'),
+                          tr(
+                            context,
+                            widget.store.api.isDemo
+                                ? 'chatLock.localBadge'
+                                : 'chatx.lockBadge',
+                          ),
                           icon: LucideIcons.shieldCheck,
                         ),
                       ),
@@ -220,7 +272,7 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: const Color(0x33FFFFFF),
+                            color: SovoHues.whiteA33,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: errorText == null
@@ -343,7 +395,14 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
                               minimumSize: const Size(44, SocoTokens.touch),
                             ),
                             onPressed: _confirmReset,
-                            child: Text(tr(context, 'chatLock.forgotPin')),
+                            child: Text(
+                              tr(
+                                context,
+                                widget.store.api.isDemo
+                                    ? 'chatLock.forgotPin'
+                                    : 'chatx.forgotPin',
+                              ),
+                            ),
                           ),
                         ],
                       ],
@@ -357,6 +416,97 @@ class _ChatLockPinScreenState extends State<ChatLockPinScreen> {
       ),
     );
   }
+}
+
+/// Asks for the account password and stays open until [action] succeeds.
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({
+    required this.title,
+    required this.body,
+    required this.confirm,
+    required this.action,
+  });
+
+  final String title, body, confirm;
+  final Future<void> Function(String password) action;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final input = TextEditingController();
+  bool busy = false;
+  String? errorKey;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (busy || input.text.isEmpty) return;
+    setState(() {
+      busy = true;
+      errorKey = null;
+    });
+    try {
+      await widget.action(input.text);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      final status = error is ApiError ? error.status : null;
+      setState(() {
+        busy = false;
+        errorKey = switch (status) {
+          403 => 'chatx.wrongPassword',
+          429 => 'chatx.tooManyTries',
+          _ => 'groupAdmin.loadFailed',
+        };
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr(context, widget.title)),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr(context, widget.body)),
+          const SizedBox(height: SocoTokens.space3),
+          TextField(
+            key: const ValueKey('chat-lock-password'),
+            controller: input,
+            enabled: !busy,
+            autofocus: true,
+            obscureText: true,
+            autofillHints: const [AutofillHints.password],
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: tr(context, 'account.currentPassword'),
+              errorText: errorKey == null ? null : tr(context, errorKey!),
+              errorMaxLines: 3,
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: busy ? null : () => Navigator.pop(context, false),
+        child: Text(tr(context, 'common.cancel')),
+      ),
+      FilledButton(
+        key: const ValueKey('chat-lock-password-confirm'),
+        onPressed: busy ? null : _submit,
+        child: Text(tr(context, widget.confirm)),
+      ),
+    ],
+  );
 }
 
 /// CH-01j: Vault listing all locked conversations once unlocked.
@@ -378,6 +528,8 @@ class LockedChatsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = SnackBar(content: Text(tr(context, 'chatx.lockFailed')));
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: SkyAppBar(
@@ -387,7 +539,11 @@ class LockedChatsScreen extends StatelessWidget {
             key: const ValueKey('chat-lock-now'),
             tooltip: tr(context, 'chatLock.lockNow'),
             onPressed: () {
-              store.lockNow();
+              unawaited(
+                store.lockNow().catchError((Object _) {
+                  messenger.showSnackBar(failed);
+                }),
+              );
               Navigator.of(context).maybePop();
             },
             icon: const AppIcon(LucideIcons.lock),
@@ -448,7 +604,11 @@ class LockedChatsScreen extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           trailing: TextButton(
-                            onPressed: () => store.toggleRoomLock(id, false),
+                            onPressed: () => store
+                                .toggleRoomLock(id, false)
+                                .catchError((Object _) {
+                                  messenger.showSnackBar(failed);
+                                }),
                             child: Text(tr(context, 'chatLock.unlockRoom')),
                           ),
                           onTap: () {

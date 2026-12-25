@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"chatnet/internal/authx"
@@ -88,6 +89,22 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal([]byte(item.Payload), &event) != nil {
 				continue
 			}
+			// A locked chat stays silent until this session enters the PIN.
+			// Calls still ring, and list changes only name the conversation.
+			if event.ConversationID > 0 && !strings.HasPrefix(event.Type, "call.") {
+				locked, err := s.conversationLocked(r.Context(), event.ConversationID, claims)
+				if err != nil {
+					continue
+				}
+				if locked {
+					switch event.Type {
+					case "conversation.created", "conversation.updated", "conversation.removed":
+						fmt.Fprintf(w, "event: update\ndata: {\"type\":%q,\"conversationId\":%d}\n\n", event.Type, event.ConversationID)
+						flusher.Flush()
+					}
+					continue
+				}
+			}
 			channelID := event.ChannelID
 			if event.Message != nil {
 				channelID = event.Message.ChannelID
@@ -164,6 +181,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	if s.redis == nil {
+		return
+	}
 	channelID := event.ChannelID
 	if event.Message != nil {
 		channelID = event.Message.ChannelID
@@ -214,7 +234,7 @@ func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, 
 			// Each recipient receives a distinct, revocable media capability.
 			copyMessage := *outgoing.Message
 			copyMessage.Attachments = append([]mediax.Attachment(nil), outgoing.Message.Attachments...)
-			s.signChatAttachments(&copyMessage, userID)
+			s.signChatAttachments(ctx, &copyMessage, userID)
 			outgoing.Message = &copyMessage
 		}
 		data, err := json.Marshal(outgoing)

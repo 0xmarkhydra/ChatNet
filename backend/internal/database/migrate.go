@@ -131,6 +131,12 @@ var travelTripCoversSQL string
 //go:embed migrations/039_trip_places.sql
 var tripPlacesSQL string
 
+//go:embed migrations/101_travel_community.sql
+var travelCommunitySQL string
+
+//go:embed migrations/050_travel_social.sql
+var travelSocialSQL string
+
 //go:embed migrations/030_topic_aliases.sql
 var topicAliasesSQL string
 
@@ -304,6 +310,12 @@ var marketProductReportsSQL string
 
 //go:embed migrations/098_account_security_history.sql
 var accountSecurityHistorySQL string
+
+//go:embed migrations/100_friend_request_read.sql
+var friendRequestReadSQL string
+
+//go:embed migrations/099_notification_indexes.sql
+var notificationIndexesSQL string
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
@@ -614,8 +626,20 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err = tx.Exec(ctx, accountSecurityHistorySQL); err != nil {
 		return fmt.Errorf("migration 098 account security history: %w", err)
 	}
+	if _, err = tx.Exec(ctx, notificationIndexesSQL); err != nil {
+		return fmt.Errorf("migration 099 notification indexes: %w", err)
+	}
+	if _, err = tx.Exec(ctx, friendRequestReadSQL); err != nil {
+		return fmt.Errorf("migration 100 friend request read: %w", err)
+	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelSocialSQL); err != nil {
+		return fmt.Errorf("apply travel social migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelCommunitySQL); err != nil {
+		return fmt.Errorf("apply travel community migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

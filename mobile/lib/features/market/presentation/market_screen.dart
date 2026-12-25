@@ -11,6 +11,7 @@ import '../../../widgets.dart';
 import 'market_order_tracking_screen.dart';
 import 'market_product_pages.dart';
 import 'widgets/market_product_card.dart';
+import '../../../core/theme/sovo_hues.dart';
 
 export 'market_product_pages.dart';
 export 'widgets/market_product_card.dart' show formatMarketPrice;
@@ -728,14 +729,9 @@ class _MarketScreenState extends State<MarketScreen> {
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: switch (stage) {
-                      'pending' =>
-                        dark
-                            ? const Color(0xFFFBBF24)
-                            : const Color(0xFFB45309),
+                      'pending' => dark ? SovoHues.amber400 : SovoHues.amber700,
                       'completed' =>
-                        dark
-                            ? const Color(0xFF4ADE80)
-                            : const Color(0xFF15803D),
+                        dark ? SovoHues.green400 : SovoHues.green700,
                       _ => sovo.accent,
                     },
                   ),
@@ -985,8 +981,8 @@ class _MarketScreenState extends State<MarketScreen> {
               tr(context, 'market.onSale'),
               style: TextStyle(
                 color: Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xFF4ADE80)
-                    : const Color(0xFF15803D),
+                    ? SovoHues.green400
+                    : SovoHues.green700,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),

@@ -6,6 +6,7 @@ import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../data/travel_passport_themes.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 Future<void> showTravelPassportThemeSheet(BuildContext context, Api api) =>
     showModalBottomSheet<void>(
@@ -38,7 +39,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
-    final muted = dark ? SocoDarkColors.muted : const Color(0xFF64748B);
+    final muted = dark ? SocoDarkColors.muted : SovoHues.slate500;
     final regions = [
       ('all', tr(context, 'travel.regionAll')),
       ('north', tr(context, 'travel.regionNorth')),
@@ -75,7 +76,10 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                         ),
                         Text(
                           tr(context, 'travel.themeCount'),
-                          style: TextStyle(fontSize: 12, color: muted),
+                          style: TextStyle(
+                            fontSize: SocoTokens.caption,
+                            color: muted,
+                          ),
                         ),
                       ],
                     ),
@@ -86,6 +90,44 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                     icon: AppIcon(LucideIcons.x, color: ink),
                   ),
                 ],
+              ),
+            ),
+            SizedBox(
+              height: 48,
+              child: ValueListenableBuilder(
+                valueListenable: passportMaterialNotifier,
+                builder: (context, selected, _) => ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    Center(
+                      child: Text(
+                        tr(context, 'travel.passportMaterial'),
+                        style: TextStyle(
+                          fontSize: SocoTokens.label,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    for (final material in PassportMaterial.values)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                          key: ValueKey('passport-material-${material.name}'),
+                          label: Text(
+                            tr(
+                              context,
+                              'travel.passportMaterial.${material.name}',
+                            ),
+                          ),
+                          selected: selected == material,
+                          onSelected: (_) =>
+                              setPassportMaterial(widget.api, material),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             SizedBox(
@@ -135,7 +177,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                           border: Border.all(
                             color: selected
                                 ? theme.accent
-                                : Colors.white.withValues(alpha: 0.14),
+                                : SovoHues.white.withValues(alpha: 0.14),
                             width: selected ? 2.2 : 1,
                           ),
                           gradient: theme.assetPath == null
@@ -143,9 +185,9 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                   colors: [
-                                    Color(0xFF0B1224),
-                                    Color(0xFF162447),
-                                    Color(0xFF2E1E5C),
+                                    SovoHues.nightPassport,
+                                    SovoHues.passportNavy,
+                                    SovoHues.passportPlum,
                                   ],
                                 )
                               : null,
@@ -158,8 +200,9 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                               Image.asset(
                                 theme.assetPath!,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const ColoredBox(color: Color(0xFF121B30)),
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: SovoHues.nightSurface,
+                                ),
                               ),
                             DecoratedBox(
                               decoration: BoxDecoration(
@@ -167,8 +210,8 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    Colors.black.withValues(alpha: 0.08),
-                                    const Color(0xCC070B14),
+                                    SovoHues.black.withValues(alpha: 0.08),
+                                    SovoHues.nightInkACC,
                                   ],
                                 ),
                               ),
@@ -178,7 +221,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                               left: 8,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.45),
+                                  color: SovoHues.black.withValues(alpha: 0.45),
                                   borderRadius: BorderRadius.circular(
                                     SocoTokens.radiusFull,
                                   ),
@@ -215,7 +258,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                   child: const AppIcon(
                                     LucideIcons.check,
                                     size: 13,
-                                    color: Color(0xFF070B14),
+                                    color: SovoHues.nightInk,
                                   ),
                                 ),
                               ),
@@ -233,7 +276,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 13,
+                                      fontSize: SocoTokens.label,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -242,7 +285,7 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: Colors.white.withValues(
+                                      color: SovoHues.white.withValues(
                                         alpha: 0.78,
                                       ),
                                       fontSize: 10,

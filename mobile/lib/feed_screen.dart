@@ -22,6 +22,8 @@ import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/events_screen.dart';
 import 'features/feed/presentation/feed_thread_composer.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'core/widgets/sovo_burst.dart';
+import 'core/widgets/sovo_refresh.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/presentation/widgets/post_stamp.dart';
 import 'features/feed/presentation/widgets/story_postcard.dart';
@@ -42,6 +44,7 @@ import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
+import 'core/theme/sovo_hues.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({
@@ -49,6 +52,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.query,
     this.createRequest = 0,
+    this.scrollTopRequest = 0,
     this.openPostRequest = 0,
     this.openPostId,
     this.showCommunities = false,
@@ -61,6 +65,9 @@ class FeedScreen extends ConsumerStatefulWidget {
   final Api api;
   final String query;
   final int createRequest;
+
+  /// Bumped by the shell's back-to-top arrow to bring the timeline home.
+  final int scrollTopRequest;
   final int openPostRequest;
   final int? openPostId;
   final bool showCommunities;
@@ -79,6 +86,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final postController = TextEditingController();
   final _postTranslationCache = <(String, String), Future<String>>{};
   final postFocusNode = FocusNode();
+  final _timeline = ScrollController();
   List<Json> posts = [];
   List<Json> stories = [];
   List<Json> attachments = [];
@@ -110,6 +118,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool posting = false;
   bool uploading = false;
   final _pendingReactions = <int>{};
+
+  /// When the user last turned a post's heart on, by post id.
+  final _likeBursts = <int, DateTime>{};
   String error = '';
   Timer? _searchDebounce;
   int _searchRevision = 0;
@@ -139,6 +150,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
       _schedulePostSearch();
+    }
+    if (widget.scrollTopRequest != oldWidget.scrollTopRequest &&
+        _timeline.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _timeline.jumpTo(_timeline.position.minScrollExtent);
+      } else {
+        _timeline.animateTo(
+          _timeline.position.minScrollExtent,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        );
+      }
     }
     if (widget.createRequest != oldWidget.createRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1000,7 +1023,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       onPatch?.call(fields);
     }
 
-    setState(() => _pendingReactions.add(id));
+    bool on(Json fields) =>
+        fields['liked'] == true ||
+        (fields['myReaction'] ?? '').toString().isNotEmpty;
+    final turningOn = !on(current) && on({...current, ...optimistic});
+    setState(() {
+      _pendingReactions.add(id);
+      _likeBursts.removeWhere(
+        (_, start) => DateTime.now().difference(start) > SovoBurst.duration,
+      );
+      if (turningOn) _likeBursts[id] = DateTime.now();
+    });
+    if (turningOn) unawaited(HapticFeedback.lightImpact());
     apply(optimistic);
     try {
       final updated = object(
@@ -1207,7 +1241,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return FeedAttachmentImage(
       attachment: object(media),
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF3949AB)),
+      errorBuilder: (_, _, _) =>
+          const ColoredBox(color: SovoHues.postcardIndigo),
     );
   }
 
@@ -2813,6 +2848,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     _searchRevision++;
     postController.dispose();
     postFocusNode.dispose();
+    _timeline.dispose();
     super.dispose();
   }
 
@@ -2858,7 +2894,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return ColoredBox(
       key: const ValueKey('feed-timeline-canvas'),
       color: canvas,
-      child: RefreshIndicator(
+      child: SovoRefresh(
         onRefresh: () => widget.showCommunities
             ? (activeCommunity == null
                   ? _loadCommunities()
@@ -2871,6 +2907,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         child: NotificationListener<ScrollNotification>(
           onNotification: _onFeedScroll,
           child: CustomScrollView(
+            controller: _timeline,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (widget.showCommunities) ...[
@@ -2956,7 +2993,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         if (!compact && showFilters) _filters(),
                         if (widget.headerBuilder == null)
                           ColoredBox(
-                            color: const Color(0xFF2A2A7E),
+                            color: SovoHues.skyRidgeNear,
                             child: _storyTray(),
                           ),
                         _compactComposer(),
@@ -3033,6 +3070,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ),
     );
   }
+
+  /// A count button with a visible tooltip and a spoken name ("Bình luận, 3").
+  Widget _namedEngagement(String name, Widget button) => Tooltip(
+    message: name,
+    excludeFromSemantics: true,
+    child: MergeSemantics(
+      child: Semantics(label: name, child: button),
+    ),
+  );
 
   String _compactCount(int count) {
     if (count < 1000) return '$count';
@@ -3125,24 +3171,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InkWell(
-                key: ValueKey('feed-post-author-${post['id']}'),
-                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-                borderRadius: BorderRadius.circular(50),
-                child: SizedBox.square(
-                  dimension: compactAuthor ? SocoTokens.touch : 40,
-                  child: Center(
-                    child: UserAvatar(
-                      name:
-                          post['authorDisplayName']?.toString().isNotEmpty ==
-                              true
-                          ? post['authorDisplayName'].toString()
-                          : post['author']?.toString() ?? '',
-                      username: post['author']?.toString(),
-                      size: 40,
-                      circular: true,
-                      showShadow: false,
-                      fetchProfileImage: !widget.api.isDemo,
+              // The avatar opens the author's profile; say whose it is.
+              Semantics(
+                button: true,
+                label: post['authorDisplayName']?.toString().isNotEmpty == true
+                    ? post['authorDisplayName'].toString()
+                    : post['author']?.toString() ?? '',
+                child: InkWell(
+                  key: ValueKey('feed-post-author-${post['id']}'),
+                  onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                  borderRadius: BorderRadius.circular(50),
+                  child: SizedBox.square(
+                    dimension: compactAuthor ? SocoTokens.touch : 40,
+                    child: Center(
+                      child: UserAvatar(
+                        name:
+                            post['authorDisplayName']?.toString().isNotEmpty ==
+                                true
+                            ? post['authorDisplayName'].toString()
+                            : post['author']?.toString() ?? '',
+                        username: post['author']?.toString(),
+                        size: 40,
+                        circular: true,
+                        showShadow: false,
+                        fetchProfileImage: !widget.api.isDemo,
+                      ),
                     ),
                   ),
                 ),
@@ -3335,6 +3388,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
+                        // The button inside carries the spoken name and action.
+                        excludeFromSemantics: true,
                         // A pending like must not fall through to the card.
                         onTap: () {},
                         onLongPress:
@@ -3379,12 +3434,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   await _like(post, emoji: emoji);
                                 }
                               },
-                        child: Tooltip(
-                          message: tr(
-                            context,
-                            liked ? 'feed.unlike' : 'feed.like',
-                          ),
-                          child: TextButton.icon(
+                        child: _namedEngagement(
+                          tr(context, liked ? 'feed.unlike' : 'feed.like'),
+                          TextButton.icon(
                             key: ValueKey('feed-post-like-${post['id']}'),
                             onPressed:
                                 _pendingReactions.contains(
@@ -3402,20 +3454,28 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         : (liked ? '👍' : '❤️'),
                                   ),
                             style: engagementStyle,
-                            icon: AppIcon(
-                              LucideIcons.heart,
-                              selected: liked || post['myReaction'] != null,
-                              color: liked || post['myReaction'] != null
-                                  ? SocoTokens.reactionLike
-                                  : muted,
+                            icon: SovoBurst(
+                              startedAt:
+                                  _likeBursts[(post['id'] as num).toInt()],
+                              color: SocoTokens.reactionLike,
+                              sparksKey: ValueKey(
+                                'feed-like-burst-${post['id']}',
+                              ),
+                              child: AppIcon(
+                                LucideIcons.heart,
+                                selected: liked || post['myReaction'] != null,
+                                color: liked || post['myReaction'] != null
+                                    ? SocoTokens.reactionLike
+                                    : muted,
+                              ),
                             ),
                             label: Text(likes > 0 ? _compactCount(likes) : ''),
                           ),
                         ),
                       ),
-                      Tooltip(
-                        message: tr(context, 'feed.comment'),
-                        child: TextButton.icon(
+                      _namedEngagement(
+                        tr(context, 'feed.comment'),
+                        TextButton.icon(
                           key: ValueKey('feed-post-comment-${post['id']}'),
                           onPressed: () => _openPostDetail(post),
                           style: engagementStyle,
@@ -3426,9 +3486,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       ),
                     ],
-                    Tooltip(
-                      message: tr(context, 'feed.repost'),
-                      child: TextButton.icon(
+                    _namedEngagement(
+                      tr(context, 'feed.repost'),
+                      TextButton.icon(
                         key: ValueKey('feed-post-share-${post['id']}'),
                         onPressed: () => _sharePost(post),
                         style: engagementStyle,

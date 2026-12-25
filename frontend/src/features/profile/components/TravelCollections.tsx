@@ -321,7 +321,7 @@ function CollectionLibrary({ request, username, readOnly = false }: Props) {
           <>
             <header className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className={titleStyle}>{t('profile.travelCollections')}</h2>
+                <h2 className="sr-only">{t('profile.travelCollections')}</h2>
                 {!readOnly && (
                   <p className="mt-1 mb-0 text-ui-body text-muted-foreground">{t('profile.boardHint')}</p>
                 )}

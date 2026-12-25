@@ -10,7 +10,9 @@ COPY frontend/ ./
 COPY backend/cmd/call/translation.go /src/backend/cmd/call/translation.go
 COPY backend/cmd/call/main.go /src/backend/cmd/call/main.go
 COPY backend/cmd/call/revocations.go /src/backend/cmd/call/revocations.go
+COPY backend/cmd/call/call_e2ee.go /src/backend/cmd/call/call_e2ee.go
 COPY backend/cmd/chat/groups.go /src/backend/cmd/chat/groups.go
+COPY testdata/sse/phase1.json /src/testdata/sse/phase1.json
 RUN npm run build \
     && npm run check:pwa \
     && npm run check:session \

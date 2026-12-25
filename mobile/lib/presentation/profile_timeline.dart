@@ -710,7 +710,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       author,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: sovo.text2),
+                      style: TextStyle(
+                        fontSize: SocoTokens.caption,
+                        color: sovo.text2,
+                      ),
                     ),
                   ],
                 ),

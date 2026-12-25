@@ -1,9 +1,8 @@
 import { useState, type ComponentProps } from 'react'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
-import { ChevronRight, Compass, Globe2, Images, MapPin, MapPinned, CalendarDays, Route } from 'lucide-react'
+import { ChevronRight, Images, MapPinned, CalendarDays } from 'lucide-react'
 import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
-import cover from '@/shared/assets/travel/sun.webp'
 import type { ProfileRequest } from '../api/profile'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import { useTravelAnnual } from '../hooks/useTravelInsights'
@@ -18,78 +17,6 @@ import JourneyNotes from './JourneyNotes'
 import JourneyHighlights from './JourneyHighlights'
 import { JourneyMedals, JourneyFootprint, JourneyRecent, JourneyPhotos } from './JourneyShowcase'
 import TravelCollections from './TravelCollections'
-type SummaryProps = { passport: TravelPassportState; owner: boolean; onOpen?: () => void }
-export function JourneySummary({ passport, owner, onOpen }: SummaryProps) {
-  const t = useUiTranslation()
-  const locale = useUiLocale()
-  const { data } = passport
-  const visible = data && (owner || (!data.isOwner && data.visibility !== 'private'))
-  const metrics = visible
-    ? [
-        { Icon: MapPin, label: t('profile.visitedProvinces'), value: data.provincesVisited },
-        { Icon: Globe2, label: t('profile.visitedCountries'), value: data.countriesCount },
-        { Icon: Route, label: t('profile.travelTrips'), value: data.tripsCount },
-      ].filter((row) => row.value != null)
-    : []
-  const body = (
-    <>
-      <span className="relative isolate flex min-h-28 items-end justify-between gap-3 overflow-hidden bg-slate-900 p-4 text-white">
-        <img src={cover} alt="" className="absolute inset-0 -z-20 size-full object-cover object-center" />
-        <span className="absolute inset-0 -z-10 bg-linear-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
-        <span className="flex min-w-0 items-center gap-2.5">
-          <Compass size={30} className="shrink-0" />
-          <span className="grid gap-0.5">
-            <strong className="text-ui-display font-bold leading-tight">{t('profile.travelJourney')}</strong>
-            {owner && data?.isOwner && (
-              <span className="text-ui-caption">
-                {t('profile.travelCard')} ·{' '}
-                {t(
-                  data.visibility === 'private'
-                    ? 'profile.passportPrivate'
-                    : data.visibility === 'counts'
-                      ? 'profile.passportCounts'
-                      : 'profile.passportDetails',
-                )}
-              </span>
-            )}
-          </span>
-        </span>
-        {onOpen && (
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20">
-            <ChevronRight size={20} />
-          </span>
-        )}
-      </span>
-      {metrics.length > 0 && (
-        <span className="flex divide-x divide-border-subtle py-3">
-          {metrics.map(({ Icon, value, label }) => (
-            <span key={label} className="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 text-center">
-              <span className="flex items-center gap-1.5">
-                <Icon size={16} className="text-primary" />
-                <strong className="text-ui-section tabular-nums">{formatUiNumber(value!, locale)}</strong>
-              </span>
-              <span className="text-ui-caption leading-tight text-muted-foreground">{label}</span>
-            </span>
-          ))}
-        </span>
-      )}
-    </>
-  )
-  const style =
-    'grid min-w-0 w-full overflow-hidden rounded-ui-xl border border-border-subtle bg-card text-left text-foreground shadow-ui-sm'
-  return onOpen ? (
-    <button
-      type="button"
-      className={style + ' cursor-pointer hover:border-primary/50'}
-      aria-label={t('profile.travelViewJourney')}
-      onClick={onOpen}
-    >
-      {body}
-    </button>
-  ) : (
-    <div className={style}>{body}</div>
-  )
-}
 
 const tiles = [
   ['places', 'profile.travelPlaces', MapPinned],

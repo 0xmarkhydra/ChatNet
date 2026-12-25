@@ -208,7 +208,7 @@ export default function ProfileOverviewSection({
                 postsBusy={profilePostsBusy}
                 postsError={profilePostsError}
                 hasMorePosts={profileHasMore}
-                postCards={renderPosts(visibleProfilePosts, false, undefined, "thread")}
+                postCards={keep => renderPosts(keep ? visibleProfilePosts.filter(keep) : visibleProfilePosts, false, undefined, "thread")}
                 profileNote={
                   <ProfileNote
                     key={session.sessionId + ":desktop-note"}

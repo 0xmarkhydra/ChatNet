@@ -90,6 +90,7 @@ var excludedUserTables = map[string]string{
 	"safety_alerts":                  "Safety alerts and live locations may reveal another person's emergency or location; trusted contact relationships only are included.",
 	"saved_collections":              "Saved post collections reference other people's content; the approved saved-place sections are separate.",
 	"saved_posts":                    "Saved post collections reference other people's content; the approved saved-place sections are separate.",
+	"scheduled_messages":             "Private per-chat UI preferences or drafts are not in the approved export groups; review separately before exposing chat-specific state.",
 	"social_event_notifications":     "Generated notification records reference other actors' actions; own notification preferences and security history are exported instead.",
 	"story_hidden_viewers":           "Engagement records reference others' content or activity; not in the approved personal content sections.",
 	"story_likes":                    "Engagement records reference others' content or activity; not in the approved personal content sections.",
@@ -98,7 +99,10 @@ var excludedUserTables = map[string]string{
 	"topic_onboarding":               "Topic recommendations and onboarding preferences are outside the explicit export groups; avoid including derived recommendation profiles without review.",
 	"topic_preferences":              "Topic recommendations and onboarding preferences are outside the explicit export groups; avoid including derived recommendation profiles without review.",
 	"travel_import_receipts":         "Internal idempotency receipts, audit, invite secrets or event ledger are operational records, not user-authored export content.",
+	"travel_next_poll_votes":         "Engagement records reference others' content or activity; not in the approved personal content sections.",
+	"travel_next_polls":              "Next-trip polls collect friends' votes and are not in the approved export groups; review separately before exposing them.",
 	"travel_notifications":           "Generated notification records reference other actors' actions; own notification preferences and security history are exported instead.",
+	"travel_trip_join_requests":      "Shared trip membership is not a personal trip content record; exports restrict individual packing/document/expense records to their authors.",
 	"travel_trip_members":            "Shared trip membership is not a personal trip content record; exports restrict individual packing/document/expense records to their authors.",
 	"trusted_live_locations":         "Safety alerts and live locations may reveal another person's emergency or location; trusted contact relationships only are included.",
 	"two_factor_login_tickets":       "Session credentials, device cryptographic state, push tokens and account lock secrets are prohibited in exports.",
@@ -121,6 +125,10 @@ func TestAccountExportUserTableInventory(t *testing.T) {
 	}
 	defer db.Close()
 	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	// The chat service creates its queue separately from the shared schema.
+	if err = database.MigrateScheduledMessages(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})

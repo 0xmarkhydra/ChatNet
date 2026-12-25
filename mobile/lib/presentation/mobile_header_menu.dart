@@ -6,6 +6,7 @@ import '../core/theme/soco_dark_theme.dart';
 import '../core/theme/soco_tokens.dart';
 import '../core/widgets/app_icon.dart';
 import '../theme.dart';
+import '../core/theme/sovo_hues.dart';
 
 /// Shared mobile header menu: the same trigger and popover in every chat view.
 class MobileHeaderMenu extends StatelessWidget {
@@ -72,7 +73,7 @@ class MobileHeaderMenu extends StatelessWidget {
         color: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
-        shadowColor: dark ? const Color(0x66000000) : const Color(0x332B3152),
+        shadowColor: dark ? SovoHues.blackA66 : SovoHues.shadowMenuA33,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(15),
           side: BorderSide(color: borderColor),

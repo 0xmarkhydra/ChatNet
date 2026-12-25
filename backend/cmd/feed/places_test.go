@@ -267,6 +267,11 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	if !sees(2) || sees(1) {
 		t.Fatal("companion eligibility")
 	}
+	run("UPDATE users SET searchable_by_username=false WHERE id=$1", ids[1])
+	if sees(2) {
+		t.Fatal("companion search ignored account discoverability")
+	}
+	run("UPDATE users SET searchable_by_username=true WHERE id=$1", ids[1])
 	run("UPDATE travel_passport_settings SET visibility='counts' WHERE user_id=$1", ids[1])
 	if sees(2) {
 		t.Fatal("counts only")

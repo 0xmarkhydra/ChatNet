@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/soco_tokens.dart';
 import '../theme/sovo_colors.dart';
 
-/// Inbox-style tabs shared by compact primary screens.
+/// Inbox-style tabs shared by compact primary screens. The row is kept low so
+/// the content below it gets the room.
 class MobileSubtabBar extends StatefulWidget {
   const MobileSubtabBar({
     super.key,
@@ -16,7 +17,7 @@ class MobileSubtabBar extends StatefulWidget {
     this.scrollKey,
   }) : assert(labels.length == tabKeys.length);
 
-  static const _touchHeight = 44.0;
+  static const _touchHeight = 36.0;
   static const _verticalInset = 1.0;
   static const height = _touchHeight + 2 * _verticalInset;
   final List<String> labels;
@@ -92,10 +93,56 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _chip(BuildContext context, int i, Duration duration) {
     final colors = context.sovo;
     final primary = Theme.of(context).colorScheme.primary;
+    final selected = i == widget.selectedIndex;
+    return Semantics(
+      key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
+      selected: selected,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => widget.onSelected(i),
+        onLongPress: widget.longPressActions[i],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: AnimatedContainer(
+            key: widget.tabKeys[i],
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: selected ? primary : colors.surface,
+              border: Border.all(color: selected ? primary : colors.line),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.labels[i],
+                  style: TextStyle(
+                    fontSize: SocoTokens.label,
+                    color: selected ? Colors.white : colors.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (widget.badges[i] != null) ...[
+                  const SizedBox(width: 5),
+                  SizedBox(height: 18, child: widget.badges[i]!),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     _anchors.removeWhere((key, _) => !widget.tabKeys.contains(key));
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -107,68 +154,20 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
       child: SizedBox(
         height: MobileSubtabBar._touchHeight,
         width: double.infinity,
-        child: SingleChildScrollView(
-          key: widget.scrollKey,
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < widget.labels.length; i++)
-                Semantics(
-                  key: _anchors.putIfAbsent(widget.tabKeys[i], GlobalKey.new),
-                  selected: i == widget.selectedIndex,
-                  button: true,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => widget.onSelected(i),
-                    onLongPress: widget.longPressActions[i],
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
-                      ),
-                      child: AnimatedContainer(
-                        key: widget.tabKeys[i],
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: i == widget.selectedIndex
-                              ? primary
-                              : colors.surface,
-                          border: Border.all(
-                            color: i == widget.selectedIndex
-                                ? primary
-                                : colors.line,
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              widget.labels[i],
-                              style: TextStyle(
-                                fontSize: SocoTokens.label,
-                                color: i == widget.selectedIndex
-                                    ? Colors.white
-                                    : colors.text,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (widget.badges[i] != null) ...[
-                              const SizedBox(width: 5),
-                              SizedBox(height: 18, child: widget.badges[i]!),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+        // Larger text would not fit the low tabs.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.5,
+          child: SingleChildScrollView(
+            key: widget.scrollKey,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < widget.labels.length; i++)
+                  _chip(context, i, duration),
+              ],
+            ),
           ),
         ),
       ),

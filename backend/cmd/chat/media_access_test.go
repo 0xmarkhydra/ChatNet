@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func TestChatMediaTicketsAreScopedAndExpire(t *testing.T) {
 	s := &server{jwtSecret: "media-secret"}
-	raw := s.mediaTicket(48, 12)
+	raw := s.mediaTicket(context.Background(), 48, 12)
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -73,13 +74,13 @@ func TestOrphanCleanupRetention(t *testing.T) {
 func TestSignChatAttachmentsClearsUnpersistedURLs(t *testing.T) {
 	t.Setenv("MEDIA_PUBLIC_ORIGIN", "https://media.example.invalid")
 	s := &server{jwtSecret: "test-only-media-signing-key"}
-	s.signChatAttachments(nil, 12)
+	s.signChatAttachments(context.Background(), nil, 12)
 	m := &message{Attachments: []mediax.Attachment{
 		{URL: "placeholder"},
 		{ID: -1, URL: "placeholder"},
 		{ID: 48, URL: "placeholder"},
 	}}
-	s.signChatAttachments(m, 12)
+	s.signChatAttachments(context.Background(), m, 12)
 	for _, i := range []int{0, 1} {
 		if m.Attachments[i].URL != "" {
 			t.Fatalf("unpersisted attachment at index %d retained a URL", i)

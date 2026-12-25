@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"regexp"
@@ -32,7 +31,7 @@ const (
 var validChatLockPIN = regexp.MustCompile(`^[0-9]{6}$`)
 
 func chatLockSessionKey(userID int64, sessionID string) string {
-	return fmt.Sprintf("chatnet:chatlock:%d:%s", userID, sessionID)
+	return authx.ChatLockKey(userID, authx.ChatLockSession(sessionID))
 }
 
 func (s *server) chatLockPepper() []byte {
@@ -76,22 +75,34 @@ func chatLockBackoffDuration(failedAttempts int) time.Duration {
 }
 
 func (s *server) isChatLockUnlocked(ctx context.Context, claims *authx.Claims) bool {
-	if s.redis == nil || claims == nil || claims.SessionID == "" {
-		return false
+	return claims != nil && authx.ChatLockUnlocked(ctx, s.redis, claims.UserID, authx.ChatLockSession(claims.SessionID))
+}
+
+// conversationLocked reports whether this session must enter the PIN before it
+// may see the conversation. Non-members are left to the membership checks.
+func (s *server) conversationLocked(ctx context.Context, conversationID int64, claims *authx.Claims) (bool, error) {
+	// Check the session first: turning the PIN off unlocks the rows before it
+	// ends the session's unlock, so the other order could refuse an open chat.
+	if s.isChatLockUnlocked(ctx, claims) {
+		return false, nil
 	}
-	val, err := s.redis.Get(ctx, chatLockSessionKey(claims.UserID, claims.SessionID)).Result()
-	return err == nil && val == "1"
+	var locked bool
+	err := s.db.QueryRow(ctx, `
+		SELECT locked_at IS NOT NULL FROM conversation_members WHERE conversation_id=$1 AND user_id=$2
+	`, conversationID, claims.UserID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return locked, err
 }
 
 func (s *server) rejectIfConversationLocked(w http.ResponseWriter, r *http.Request, conversationID int64, claims *authx.Claims) bool {
-	if s.isChatLockUnlocked(r.Context(), claims) {
-		return false
+	locked, err := s.conversationLocked(r.Context(), conversationID, claims)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify chat lock")
+		return true
 	}
-	var locked bool
-	err := s.db.QueryRow(r.Context(), `
-		SELECT locked_at IS NOT NULL FROM conversation_members WHERE conversation_id=$1 AND user_id=$2
-	`, conversationID, claims.UserID).Scan(&locked)
-	if err == nil && locked {
+	if locked {
 		httpx.JSON(w, http.StatusLocked, map[string]any{"error": "chat_locked"})
 		return true
 	}
@@ -388,7 +399,10 @@ func (s *server) unlockChatLock(w http.ResponseWriter, r *http.Request) {
 func (s *server) lockChatLock(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	if s.redis != nil && claims.SessionID != "" {
-		_ = s.redis.Del(r.Context(), chatLockSessionKey(claims.UserID, claims.SessionID)).Err()
+		if s.redis.Del(r.Context(), chatLockSessionKey(claims.UserID, claims.SessionID)).Err() != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot lock chats")
+			return
+		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"unlocked": false})
 }

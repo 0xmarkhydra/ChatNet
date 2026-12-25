@@ -32,6 +32,8 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"places chat r":                              "group discovery validates and displays public place labels without writing the Feed-owned catalogue",
+	"friend_request_events feed r":               "the notification center lists friend requests addressed to the current user",
 	"market_products auth r":                     "draft account data export (not mounted) copies the user's own rows",
 	"saved_custom_places auth r":                 "draft account data export (not mounted) copies the user's own rows",
 	"translation_history auth r":                 "draft account data export (not mounted) copies the user's own rows",
@@ -152,6 +154,10 @@ func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map
 		dirs = append(dirs, filepath.Join("..", pkg))
 	}
 	for _, dir := range dirs {
+		// The sample-data CLI seeds and deletes synthetic fixtures across service tables; it is not a runtime service.
+		if filepath.Clean(dir) == filepath.Join("..", "..", "cmd", "sample-data") {
+			continue
+		}
 		service := filepath.Base(dir)
 		if filepath.Base(filepath.Dir(dir)) == ".." {
 			service = "internal/" + service

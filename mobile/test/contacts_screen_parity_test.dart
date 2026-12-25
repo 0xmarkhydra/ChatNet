@@ -268,12 +268,12 @@ void main() {
     expect(find.text('Thêm tin'), findsNothing);
     final row = find.byKey(const ValueKey('friend-row-2'));
     final add = find.byKey(const ValueKey('contacts-add-friend'));
-    expect(tester.getSize(tab).height, 36);
+    expect(tester.getSize(tab).height, 30);
     expect(
       tester
           .getSize(find.ancestor(of: tab, matching: find.byType(InkWell)).first)
           .height,
-      44,
+      36,
     );
     expect(tester.getSize(row), const Size(358, 64));
     expect(tester.getSize(add), const Size.square(44));
@@ -600,6 +600,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
 
+    // The open search covers the header actions.
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
     await selectContactSection(tester, 1);
     expect(compactSearch, findsNothing);
     expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);

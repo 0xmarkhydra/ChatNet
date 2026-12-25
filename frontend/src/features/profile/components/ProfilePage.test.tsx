@@ -13,7 +13,7 @@ vi.mock('./ProfileMediaGallery', () => ({ default: () => <div>Media gallery</div
 const defaultProps: ComponentProps<typeof ProfilePage> = {
   username: 'trung', displayName: 'Trung', coverSet: false, avatarSet: false, editBusy: false,
   friends: [], posts: [], pendingPost: null, postsBusy: false, postsError: '',
-  hasMorePosts: false, postCards: null, profileNote: null,
+  hasMorePosts: false, postCards: () => null, profileNote: null,
   onEditProfile: () => {}, onChangeAvatar: () => {}, onChangeCover: () => {},
   onCreatePost: () => {}, onCreateMediaPost: () => {}, onCreateStory: () => {}, onCheckIn: () => {},
   onReloadPosts: () => {}, onLoadMorePosts: () => {}, onViewFriend: () => {},
@@ -35,7 +35,7 @@ describe('own profile navigation and composer', () => {
       await act(async () => root.render(<MemoryRouter><ProfilePage
         username="trung" displayName="Trung" coverSet={false} avatarSet={false} editBusy={false}
         friends={[{ id: 2, username: 'friend', displayName: 'Bạn bè', online: true, status: 'accepted', updatedAt: '' }]} posts={[]} pendingPost={null} postsBusy={false} postsError=""
-        hasMorePosts={false} postCards={null} profileNote={null}
+        hasMorePosts={false} postCards={() => null} profileNote={null}
         highlights={<section aria-label="Tin nổi bật" />}
         onEditProfile={() => {}} onChangeAvatar={onChangeAvatar} onChangeCover={() => {}}
         onCreatePost={onCreatePost} onCreateMediaPost={() => {}} onCreateStory={onCreateStory} onCheckIn={() => {}}
@@ -51,7 +51,10 @@ describe('own profile navigation and composer', () => {
       expect(info?.querySelector('h2')?.textContent).toBe('Thông tin cá nhân')
       expect(info?.nextElementSibling?.getAttribute('aria-label')).toBe('Tin nổi bật')
       expect(host.querySelector('.profile-page-main [aria-label="Tin nổi bật"]')).toBeNull()
-      const story = [...host.querySelectorAll('button')].find(button => button.textContent === 'Thêm vào tin')
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('.profile-page-hero-actions button[aria-haspopup="menu"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      const story = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === 'Thêm vào tin')
       await act(async () => story?.click())
       expect(onCreateStory).toHaveBeenCalledOnce()
 

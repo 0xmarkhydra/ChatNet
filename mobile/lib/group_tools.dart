@@ -8,9 +8,11 @@ import 'core/widgets/app_icon.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
+import 'features/chat/data/chat_records.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 Future<void> showSharedContent(
   BuildContext context,
@@ -77,11 +79,45 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
   void initState() {
     super.initState();
     _load('media');
+    _loadStats();
     controller.addListener(() {
       if (!controller.indexIsChanging) {
         _load(_requestKind(_tabs[controller.index]));
       }
     });
+  }
+
+  Json? _stats;
+
+  Future<void> _loadStats() async {
+    try {
+      final data = await ChatRecords(
+        widget.api,
+      ).sharedStats(widget.conversation['id'], widget.channelId);
+      if (mounted) setState(() => _stats = data);
+    } catch (_) {
+      // The totals are extra; the lists below load on their own.
+    }
+  }
+
+  /// Totals of the open tab, or null while they are unknown or zero.
+  String? _statsLine(String tab) {
+    final row = _stats?['byKind'];
+    final value = row is Map ? row[tab] : null;
+    if (value is! Map || value['count'] is! num || value['count'] == 0) {
+      return null;
+    }
+    final bytes = (value['bytes'] as num? ?? 0).toDouble();
+    final size = bytes >= 1 << 30
+        ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB'
+        : bytes >= 1 << 20
+        ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
+        : '${(bytes / 1024).ceil()} KB';
+    final count = tr(
+      context,
+      'chatx.itemCount',
+    ).replaceAll('{n}', '${value['count']}');
+    return bytes > 0 ? '$count · $size' : count;
   }
 
   Future<void> _load(String kind, {bool append = false}) async {
@@ -259,6 +295,25 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
                 ],
               ),
             ),
+            AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final line = _statsLine(_tabs[controller.index]);
+                return line == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: SocoTokens.space2),
+                        child: Text(
+                          line,
+                          key: const ValueKey('chat-shared-stats'),
+                          style: TextStyle(
+                            fontSize: SocoTokens.caption,
+                            color: context.sovo.text2,
+                          ),
+                        ),
+                      );
+              },
+            ),
             Expanded(
               child: TabBarView(
                 controller: controller,
@@ -394,7 +449,7 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
           return _SharedContentRow(
             key: ValueKey('chat-shared-link-$index'),
             glyph: LucideIcons.link,
-            color: const Color(0xFF2563EB),
+            color: SovoHues.blue600,
             title: item.url,
             subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
             onOpen: () =>

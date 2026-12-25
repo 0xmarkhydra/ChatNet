@@ -21,7 +21,7 @@ class FriendsSky extends StatelessWidget {
   final ValueChanged<Json> onOpen;
   final bool showPeople, fetchProfileImage;
 
-  static const _stops = [(62.0, 77.0), (196.0, 37.0), (330.0, 39.0)];
+  static const _stops = [(62.0, 38.0), (196.0, 28.0), (330.0, 30.0)];
 
   static String _name(Json person) =>
       [person['nickname'], person['displayName'], person['username']]
@@ -65,10 +65,10 @@ class FriendsSky extends StatelessWidget {
                 child: CustomPaint(
                   painter: FlightPathPainter((size) {
                     final path = Path()
-                      ..moveTo(x(62), 102)
-                      ..quadraticBezierTo(x(120), -8, x(196), 52);
+                      ..moveTo(x(62), 63)
+                      ..quadraticBezierTo(x(120), 0, x(196), 43);
                     if (shown.length > 2) {
-                      path.quadraticBezierTo(x(262), -18, x(330), 54);
+                      path.quadraticBezierTo(x(262), -20, x(330), 45);
                     }
                     return path;
                   }),
@@ -76,7 +76,7 @@ class FriendsSky extends StatelessWidget {
               ),
               Positioned(left: x(116), top: 24, child: const _Plane(.4)),
               if (shown.length > 2)
-                Positioned(left: x(254), top: 9, child: const _Plane(.8)),
+                Positioned(left: x(254), top: 3, child: const _Plane(.8)),
             ],
             if (showPeople)
               for (final (index, person) in shown.indexed)

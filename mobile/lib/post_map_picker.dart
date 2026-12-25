@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'public_post_location.dart';
+import 'core/theme/soco_tokens.dart';
 
 Future<String?> choosePostMapLocation(BuildContext context, String previous) =>
     showDialog<String>(
@@ -135,7 +136,7 @@ class _PostMapPickerState extends State<_PostMapPicker> {
                             color: Colors.white,
                             child: Text(
                               '© OpenStreetMap contributors',
-                              style: TextStyle(fontSize: 12),
+                              style: TextStyle(fontSize: SocoTokens.caption),
                             ),
                           ),
                         ),

@@ -87,7 +87,7 @@ const _newKeys = [
 ];
 
 void main() {
-  testWidgets('Travel destination, saved notes and feed filters at 390', (
+  testWidgets('Chat header, saved notes and feed filters at 390', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -112,20 +112,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(key('travel-mode'));
-    await tester.enterText(find.byType(TextFormField).last, 'Osaka');
-    await tap(find.byType(FilledButton).last);
-    expect(find.textContaining('Osaka'), findsOneWidget);
-    await tap(key('saved-messages'));
-    await tester.enterText(find.byType(TextField).last, 'pass 123');
-    await tap(key('saved-add'));
-    expect(find.text('pass 123'), findsWidgets);
-    await tap(find.byType(CloseButton).last);
+    // The chat header shows stories only, without the Travel Mode row.
+    expect(key('inbox-stories-strip'), findsOneWidget);
+    expect(key('travel-mode'), findsNothing);
+    expect(find.text('Travel Mode'), findsNothing);
+    // The demo answers after a short delay without scheduling a frame.
+    Future<void> tapAndLoad(Finder item) async {
+      await tap(item);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await tapAndLoad(key('saved-messages'));
+    await tester.enterText(key('saved-note-field'), 'pass 123');
+    await tapAndLoad(key('saved-add'));
     expect(find.text('pass 123'), findsOneWidget);
-    await tap(key('saved-messages'));
-    await tap(find.byTooltip('Xóa ghi chú'));
-    await tap(find.byType(CloseButton).last);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
+    await tapAndLoad(key('saved-messages'));
+    expect(find.text('pass 123'), findsOneWidget);
+    await tapAndLoad(find.byTooltip('Xóa ghi chú'));
     expect(find.text('pass 123'), findsNothing);
+    Navigator.of(tester.element(key('saved-messages-screen'))).pop();
+    await tester.pumpAndSettle();
     await tap(key('nav-feed'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
@@ -144,8 +153,11 @@ void main() {
     await tester.pumpAndSettle();
     await tap(key('filter-feed.followingTab'));
     expect(key('feed-row-1'), findsOneWidget);
-    await tap(key('nav-profile'));
-    expect(find.text('18 / 34'), findsOneWidget);
+    // Reaching the filters scrolled the feed, which hides the navigation.
+    await tester.drag(key('feed-row-1'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await tapAndLoad(key('nav-profile').hitTestable());
+    expect(find.text('18/34 · 53%'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
     await tap(key('passport-badges'));
@@ -194,7 +206,7 @@ void main() {
   });
 
   testWidgets(
-    'SOCCO-186 compact Explore exposes the shared search and filters Nearby',
+    'SOCCO-186 compact Explore searches from its box, not a header icon',
     (tester) async {
       tester.view.physicalSize = const Size(375, 760);
       tester.view.devicePixelRatio = 1;
@@ -204,13 +216,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-discover')));
       await tester.pumpAndSettle();
 
-      final search = find.byKey(const ValueKey('explore-search'));
+      // The search box replaces the search icon in the header.
+      expect(find.byKey(const ValueKey('explore-search')), findsNothing);
+      final search = find.byKey(const ValueKey('explore-compact-search'));
       expect(search.hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Tìm kiếm'), findsWidgets);
       expect(tester.getSize(search).shortestSide, greaterThanOrEqualTo(44));
-      await tester.tap(search);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('header-search-close')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

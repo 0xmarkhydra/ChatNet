@@ -124,19 +124,38 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
       }
       return;
     }
-    final images = items.where((item) => item['kind'] == 'image').toList();
-    await showGeneralDialog<void>(
-      context: context,
-      barrierColor: Colors.transparent,
-      transitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : SocoTokens.motionNormal,
-      pageBuilder: (_, _, _) =>
-          FeedImageViewer(images: images, initialIndex: images.indexOf(item)),
-      transitionBuilder: (_, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
+    final images = <Json>[];
+    final heroTags = <Object>[];
+    for (final (i, entry) in items.indexed) {
+      if (entry['kind'] != 'image') continue;
+      images.add(entry);
+      heroTags.add(_heroTag(i));
+    }
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : SocoTokens.motionNormal;
+    // A page route (not a dialog) so the tapped image flies into the viewer
+    // and back; still transparent and on the root navigator, as before.
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.transparent,
+        transitionDuration: duration,
+        reverseTransitionDuration: duration,
+        pageBuilder: (_, _, _) => FeedImageViewer(
+          images: images,
+          initialIndex: images.indexOf(item),
+          heroTags: heroTags,
+        ),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
     );
   }
+
+  /// Unique to this post's media, so one author's posts never share a tag.
+  late final Object _heroScope = Object();
+  Object _heroTag(int index) => ('feed-image', _heroScope, index);
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(child: _media);
@@ -148,58 +167,67 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
       final media = InkWell(
         key: ValueKey('feed-media-$index'),
         onTap: () => _open(context, index),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          child: item['kind'] == 'image'
-              ? FeedAttachmentImage(
-                  attachment: item,
-                  fit: fit,
-                  errorBuilder: (_, _, _) {
-                    final latestUrl = widget.items.length > index
-                        ? widget.items[index]['url']?.toString() ?? ''
-                        : '';
-                    if (latestUrl.isNotEmpty && latestUrl != item['url']) {
-                      return FeedAttachmentImage(
-                        attachment: widget.items[index],
-                        fit: fit,
-                        errorBuilder: (_, _, _) =>
-                            const AppIcon(LucideIcons.imageOff),
+        child: _MediaHero(
+          tag: item['kind'] == 'image' ? _heroTag(index) : null,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            child: item['kind'] == 'image'
+                ? FeedAttachmentImage(
+                    attachment: item,
+                    fit: fit,
+                    errorBuilder: (_, _, _) {
+                      final latestUrl = widget.items.length > index
+                          ? widget.items[index]['url']?.toString() ?? ''
+                          : '';
+                      if (latestUrl.isNotEmpty && latestUrl != item['url']) {
+                        return FeedAttachmentImage(
+                          attachment: widget.items[index],
+                          fit: fit,
+                          errorBuilder: (_, _, _) =>
+                              const AppIcon(LucideIcons.imageOff),
+                        );
+                      }
+                      return const SizedBox(
+                        height: 120,
+                        child: Center(
+                          child: AppIcon(
+                            LucideIcons.imageOff,
+                            color: socoMuted,
+                          ),
+                        ),
                       );
-                    }
-                    return const SizedBox(
-                      height: 120,
+                    },
+                  )
+                : item['kind'] == 'video'
+                ? FeedVideoPreview(
+                    key: ValueKey(item['url']),
+                    url: feedAttachmentImageUrl(item['url']?.toString() ?? ''),
+                  )
+                : const SizedBox(
+                    height: 200,
+                    width: double.infinity,
+                    child: ColoredBox(
+                      color: socoNavy,
                       child: Center(
-                        child: AppIcon(LucideIcons.imageOff, color: socoMuted),
-                      ),
-                    );
-                  },
-                )
-              : item['kind'] == 'video'
-              ? FeedVideoPreview(
-                  key: ValueKey(item['url']),
-                  url: feedAttachmentImageUrl(item['url']?.toString() ?? ''),
-                )
-              : const SizedBox(
-                  height: 200,
-                  width: double.infinity,
-                  child: ColoredBox(
-                    color: socoNavy,
-                    child: Center(
-                      child: AppIcon(
-                        LucideIcons.play,
-                        color: Colors.white,
-                        size: 56,
+                        child: AppIcon(
+                          LucideIcons.play,
+                          color: Colors.white,
+                          size: 56,
+                        ),
                       ),
                     ),
                   ),
-                ),
+          ),
         ),
       );
-      if (item['kind'] != 'video') return media;
+      // The picture has no text, so the tile carries the spoken name.
       return Builder(
         builder: (context) => Semantics(
           button: true,
-          label: tr(context, 'media.play'),
+          label: tr(
+            context,
+            item['kind'] == 'video' ? 'media.play' : 'feed.openMedia',
+          ),
           child: media,
         ),
       );
@@ -269,10 +297,14 @@ class FeedImageViewer extends StatefulWidget {
     super.key,
     required this.images,
     required this.initialIndex,
+    this.heroTags,
   });
 
   final List<Json> images;
   final int initialIndex;
+
+  /// One per image: the tag of its tile in the feed, so it flies back there.
+  final List<Object>? heroTags;
 
   @override
   State<FeedImageViewer> createState() => FeedImageViewerState();
@@ -281,18 +313,7 @@ class FeedImageViewer extends StatefulWidget {
 class FeedImageViewerState extends State<FeedImageViewer>
     with SingleTickerProviderStateMixin {
   final _zoom = TransformationController();
-  late final AnimationController _animation =
-      AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 260),
-      )..addListener(() {
-        setState(
-          () => _offset =
-              _settleFrom +
-              (_settleTo - _settleFrom) *
-                  Curves.easeOutCubic.transform(_animation.value),
-        );
-      });
+  late final AnimationController _animation;
   final _pointers = <int>{};
   Offset? _start;
   int? _pointer;
@@ -392,6 +413,25 @@ class FeedImageViewerState extends State<FeedImageViewer>
   }
 
   @override
+  void initState() {
+    super.initState();
+    // Made here, not on first use: a viewer closed by its button never
+    // touches it, and creating a ticker during dispose is unsafe.
+    _animation =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 260),
+        )..addListener(() {
+          setState(
+            () => _offset =
+                _settleFrom +
+                (_settleTo - _settleFrom) *
+                    Curves.easeOutCubic.transform(_animation.value),
+          );
+        });
+  }
+
+  @override
   void dispose() {
     _animation.dispose();
     _zoom.dispose();
@@ -423,14 +463,17 @@ class FeedImageViewerState extends State<FeedImageViewer>
                       minScale: 1,
                       maxScale: 5,
                       child: Center(
-                        child: FeedAttachmentImage(
-                          attachment: widget.images[_index],
-                          key: ValueKey('feed-gallery-image-$_index'),
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const AppIcon(
-                            LucideIcons.imageOff,
-                            color: Colors.white70,
-                            size: 64,
+                        child: _MediaHero(
+                          tag: widget.heroTags?.elementAtOrNull(_index),
+                          child: FeedAttachmentImage(
+                            attachment: widget.images[_index],
+                            key: ValueKey('feed-gallery-image-$_index'),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const AppIcon(
+                              LucideIcons.imageOff,
+                              color: Colors.white70,
+                              size: 64,
+                            ),
                           ),
                         ),
                       ),
@@ -499,6 +542,20 @@ class FeedImageViewerState extends State<FeedImageViewer>
         ),
         icon: AppIcon(icon),
       );
+}
+
+/// A Hero when there is a tag and motion is allowed; otherwise just [child].
+class _MediaHero extends StatelessWidget {
+  const _MediaHero({required this.tag, required this.child});
+  final Object? tag;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tag = this.tag;
+    if (tag == null || MediaQuery.disableAnimationsOf(context)) return child;
+    return Hero(tag: tag, child: child);
+  }
 }
 
 class TranslatedPostText extends StatefulWidget {
@@ -609,40 +666,44 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: widget.onOpen,
-          child: Text.rich(
-            TextSpan(
-              text: visible,
-              children: [
-                if (canToggle)
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: InkWell(
-                        onTap: () => setState(() => original = !original),
-                        child: Text(
-                          tr(
-                            context,
-                            original
-                                ? 'feed.showTranslation'
-                                : 'feed.showOriginal',
+        // The toggle is a child node, so the tap target gets its own name.
+        Semantics(
+          label: tr(context, 'feed.openPost'),
+          child: InkWell(
+            onTap: widget.onOpen,
+            child: Text.rich(
+              TextSpan(
+                text: visible,
+                children: [
+                  if (canToggle)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: InkWell(
+                          onTap: () => setState(() => original = !original),
+                          child: Text(
+                            tr(
+                              context,
+                              original
+                                  ? 'feed.showTranslation'
+                                  : 'feed.showOriginal',
+                            ),
+                            style: linkStyle,
                           ),
-                          style: linkStyle,
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
+              style: style,
+              maxLines: widget.maxLines,
+              overflow: widget.maxLines == null
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+              textAlign: widget.colored ? TextAlign.center : TextAlign.start,
             ),
-            style: style,
-            maxLines: widget.maxLines,
-            overflow: widget.maxLines == null
-                ? TextOverflow.visible
-                : TextOverflow.ellipsis,
-            textAlign: widget.colored ? TextAlign.center : TextAlign.start,
           ),
         ),
         if (failed)

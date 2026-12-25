@@ -44,6 +44,7 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sovo_card.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 bool _settingsUseOled(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -284,7 +285,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _changePrivacy(String key) async {
     if (privacy == null || privacyBusy || privacy![key] is! bool) return;
-    final next = {...privacy!, key: privacy![key] != true};
+    await _savePrivacy({...privacy!, key: privacy![key] != true});
+  }
+
+  Future<void> _pickWhoCanMessage() async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr(context, 'account.whoCanMessage')),
+        children: [
+          for (final value in const ['friends', 'everyone'])
+            SimpleDialogOption(
+              key: ValueKey('who-can-message-$value'),
+              onPressed: () => Navigator.pop(context, value),
+              child: Text(tr(context, 'account.who.$value')),
+            ),
+        ],
+      ),
+    );
+    if (value == null || !mounted || value == privacy?['whoCanMessage']) return;
+    await _savePrivacy({...privacy!, 'whoCanMessage': value});
+  }
+
+  Future<void> _savePrivacy(Json next) async {
     setState(() => privacyBusy = true);
     try {
       final updated = object(
@@ -690,7 +713,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     if (MediaQuery.sizeOf(context).width <= 760) {
       return Material(
-        color: _settingsUseOled(context) ? SocoDarkColors.canvas : socoCanvas,
+        color: context.sovo.bg,
         child: MobileSubtabBar(
           key: const ValueKey('profile-tabs'),
           labels: [for (final tab in tabs) tr(context, tab.$2)],
@@ -701,7 +724,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     }
     return Material(
-      color: _settingsUseOled(context) ? SocoDarkColors.canvas : Colors.white,
+      color: _settingsUseOled(context) ? context.sovo.bg : Colors.white,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(
@@ -721,14 +744,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             minimumSize: const Size(0, 44),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             backgroundColor: _profileTab == tab.$1
-                                ? (_settingsUseOled(context)
-                                      ? SocoDarkColors.surfaceSoft
-                                      : socoSoftBlue)
+                                ? context.sovo.surface2
                                 : Colors.transparent,
                             foregroundColor: _profileTab == tab.$1
-                                ? (_settingsUseOled(context)
-                                      ? SocoDarkColors.accentText
-                                      : socoBlue)
+                                ? context.sovo.accent
                                 : _settingsInk(context),
                             shape: const StadiumBorder(),
                             textStyle: const TextStyle(
@@ -789,9 +808,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .map((friend) => friend.toJson())
         .toList();
     if (section == 'overview') {
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      final solidBar = dark ? SocoDarkColors.surface : Colors.white;
-      final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
+      final solidBar = context.sovo.surface;
+      final solidIcon = context.sovo.text;
       final compact = MediaQuery.sizeOf(context).width <= 760;
       final barHeight = compact ? MobilePageHeader.height : 48.0;
       final actions = <Widget>[
@@ -828,7 +846,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final city = profile?['city']?.toString() ?? '';
       final friendCount = profile?['friendCount'];
       return ColoredBox(
-        color: dark ? SocoDarkColors.canvas : socoCanvas,
+        color: context.sovo.bg,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
@@ -1300,6 +1318,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'allowFriendRequests',
           'showOnlineStatus',
         ]),
+        if (privacy!['whoCanMessage'] is String &&
+            _matchesSetting(tr(context, 'account.whoCanMessage')))
+          _group(tr(context, 'account.messages'), [
+            _settingRow(
+              key: const ValueKey('privacy-whoCanMessage'),
+              icon: LucideIcons.messageCircle,
+              color: SovoTileColors.blue,
+              title: tr(context, 'account.whoCanMessage'),
+              trailing: _valueTrailing(
+                tr(context, 'account.who.${privacy!['whoCanMessage']}'),
+              ),
+              onTap: privacyBusy ? null : _pickWhoCanMessage,
+            ),
+          ]),
       ],
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -1462,7 +1494,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-travel'),
           icon: LucideIcons.compass,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'profile.travelJourney'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -1536,7 +1568,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-saved'),
           icon: LucideIcons.bookmark,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'settings.saved'),
           onTap: () => _changeSection('saved'),
         ),
@@ -1581,7 +1613,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match(tr(context, 'profile.appLanguage')))
         _settingRow(
           icon: LucideIcons.globe,
-          color: const Color(0xFF4F46E5),
+          color: SovoTileColors.violet,
           title: tr(context, 'profile.appLanguage'),
           trailing: _valueTrailing(
             languageName(preferences['appLocale']?.toString()),
@@ -1745,7 +1777,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-permissions'),
           icon: LucideIcons.shieldCheck,
-          color: const Color(0xFF4F46E5),
+          color: SovoHues.indigo600,
           title: tr(context, 'settings07.permissions'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -1992,7 +2024,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 44),
                       backgroundColor: Colors.white.withValues(alpha: .92),
-                      foregroundColor: socoNavy,
+                      foregroundColor: SovoColors.light.text,
                     ),
                   ),
                 ),

@@ -447,5 +447,10 @@ const authMethodCopy = <String, Map<String, String>>{
     'ko': '이미 계정이 있나요? ',
   },
   'Sign in': {'zh': '登录', 'ja': 'ログイン', 'ko': '로그인'},
+  'New password saved. Sign in again.': {
+    'zh': '新密码已保存，请重新登录。',
+    'ja': '新しいパスワードを保存しました。もう一度ログインしてください。',
+    'ko': '새 비밀번호를 저장했습니다. 다시 로그인하세요.',
+  },
   'Other methods': {'zh': '其他方式', 'ja': '他の方法', 'ko': '다른 방법'},
 };

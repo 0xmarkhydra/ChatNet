@@ -94,11 +94,24 @@ class _CoverButton extends StatelessWidget {
 }
 
 class _TripCoverBackground extends StatelessWidget {
-  const _TripCoverBackground(this.trip, {this.photo});
+  const _TripCoverBackground(this.trip, {this.photo, this.heroTag, this.tint});
   final Json trip;
   final String? photo;
+
+  /// The cover's own colour, for the shade the title sits on.
+  final Color? tint;
+
+  /// Shared with the trip page header, so the cover grows into it.
+  final Object? heroTag;
   @override
   Widget build(BuildContext context) {
+    final tag = heroTag;
+    final art = _art();
+    if (tag == null || MediaQuery.disableAnimationsOf(context)) return art;
+    return Hero(tag: tag, child: art);
+  }
+
+  Widget _art() {
     final cover = _tripCover(trip['cover']);
     final hasImage = TripCoverArt.available(cover) || photo != null;
     return Stack(
@@ -116,27 +129,58 @@ class _TripCoverBackground extends StatelessWidget {
               ? TripCoverArt(cover: cover, fallbackUrl: photo)
               : null,
         ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x330b1020), Color(0x000b1020), Color(0xd90b1020)],
-              stops: [0, .35, 1],
+        if (tint case final tint?)
+          // A deep shade of the cover's colour, so the title stays white
+          // on a dark ground.
+          DecoratedBox(
+            key: const ValueKey('trip-cover-tint'),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  for (final alpha in [.2, 0.0, .88])
+                    HSLColor.fromColor(
+                      tint,
+                    ).withLightness(.1).toColor().withValues(alpha: alpha),
+                ],
+                stops: const [0, .35, 1],
+              ),
+            ),
+          )
+        else
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x330b1020),
+                  Color(0x000b1020),
+                  Color(0xd90b1020),
+                ],
+                stops: [0, .35, 1],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
 }
 
 class _TripBanner extends StatelessWidget {
-  const _TripBanner(this.trip, this.status, {this.photo, this.onTap});
+  const _TripBanner(
+    this.trip,
+    this.status, {
+    this.photo,
+    this.onTap,
+    this.heroTag,
+  });
   final Json trip;
   final _TripStatus status;
   final String? photo;
   final VoidCallback? onTap;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +190,7 @@ class _TripBanner extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _TripCoverBackground(trip, photo: photo),
+          _TripCoverBackground(trip, photo: photo, heroTag: heroTag),
           Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -218,10 +262,11 @@ class _TripBanner extends StatelessWidget {
 
 /// Upcoming trip card: cover with countdown, then title and dates.
 class _UpcomingTripCard extends StatelessWidget {
-  const _UpcomingTripCard(this.trip, this.today, {this.onTap});
+  const _UpcomingTripCard(this.trip, this.today, {this.onTap, this.heroTag});
   final Json trip;
   final String today;
   final VoidCallback? onTap;
+  final Object? heroTag;
   @override
   Widget build(BuildContext context) {
     final s = context.sovo;
@@ -256,7 +301,7 @@ class _UpcomingTripCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _TripCoverBackground(trip),
+                  _TripCoverBackground(trip, heroTag: heroTag),
                   PositionedDirectional(
                     start: 12,
                     top: 12,
@@ -300,9 +345,20 @@ class _UpcomingTripCard extends StatelessWidget {
   }
 }
 
+/// One tag per place a trip cover is shown, so a trip in both the banner and
+/// the list never gives two heroes the same tag.
+Object tripCoverHeroTag(String slot, Json trip) =>
+    ('trip-cover', slot, trip['id']);
+
 extension _TripListViews on _TravelListState {
-  Future<void> _openListedTrip(Json row) async {
-    await _openTravelTrip(context, widget.api, row, widget.onOpenPost);
+  Future<void> _openListedTrip(Json row, {Object? heroTag}) async {
+    await _openTravelTrip(
+      context,
+      widget.api,
+      row,
+      widget.onOpenPost,
+      heroTag: heroTag,
+    );
     if (_current) await _load();
   }
 
@@ -422,7 +478,11 @@ extension _TripListViews on _TravelListState {
                   photo: active['id'] == widget.coverTripId
                       ? widget.coverUrl
                       : null,
-                  onTap: () => _openListedTrip(active),
+                  heroTag: tripCoverHeroTag('banner', active),
+                  onTap: () => _openListedTrip(
+                    active,
+                    heroTag: tripCoverHeroTag('banner', active),
+                  ),
                 ),
               ),
             ),
@@ -454,7 +514,11 @@ extension _TripListViews on _TravelListState {
                 child: _UpcomingTripCard(
                   row,
                   today,
-                  onTap: () => _openListedTrip(row),
+                  heroTag: tripCoverHeroTag('card', row),
+                  onTap: () => _openListedTrip(
+                    row,
+                    heroTag: tripCoverHeroTag('card', row),
+                  ),
                 ),
               )
           else if (visible.isNotEmpty)
@@ -563,6 +627,36 @@ extension _TripListViews on _TravelListState {
           : _tripDateLabel(context, day);
     }
 
+    // During the trip, a drawn map of the route around today: up to two
+    // stops behind, then the stops ahead, five in all.
+    final dated = [
+      for (final row in ordered)
+        if ((row['day'] ?? '').toString().isNotEmpty) row,
+    ];
+    final firstAhead = dated.indexWhere(
+      (row) => row['day'].toString().compareTo(today) >= 0,
+    );
+    final routeStart = firstAhead < 0
+        ? max(0, dated.length - 5)
+        : max(0, firstAhead - 2);
+    final routeRows = active
+        ? dated.skip(routeStart).take(5).toList()
+        : const <Json>[];
+    final routeReached = routeRows
+        .where((row) => row['day'].toString().compareTo(today) < 0)
+        .length;
+    String stopName(Json row) {
+      final place = (row['placeName'] ?? '').toString().trim();
+      final note = (row['note'] ?? '').toString().trim();
+      return place.isNotEmpty
+          ? place
+          : note.isNotEmpty
+          ? note
+          : tr(context, 'profile.travelStop');
+    }
+
+    final routeNames = [for (final row in routeRows) stopName(row)];
+
     final strip = range.isNotEmpty || days.where((d) => d.isNotEmpty).length > 1
         ? days.where((d) => d.isNotEmpty).toList()
         : const <String>[];
@@ -656,6 +750,17 @@ extension _TripListViews on _TravelListState {
               children: [
                 if (days.isEmpty && !busy && !failed)
                   _quietMessage('profile.travelNoStages'),
+                if (routeNames.length >= 2)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: TripRouteMap(
+                      stops: routeNames,
+                      reached: routeReached,
+                      label: tr(context, 'profile.travelRouteLabel')
+                          .replaceAll('{stops}', routeNames.join(', '))
+                          .replaceAll('{n}', '$routeReached'),
+                    ),
+                  ),
                 if (collapse)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -1106,11 +1211,15 @@ class _TripDetail extends StatefulWidget {
     required this.initial,
     this.onOpenPost,
     this.focusStageId,
+    this.heroTag,
   });
   final Api api;
   final Json initial;
   final ValueChanged<int>? onOpenPost;
   final Object? focusStageId;
+
+  /// The tapped card's cover tag; the header cover takes it over.
+  final Object? heroTag;
   @override
   State<_TripDetail> createState() => _TripDetailState();
 }
@@ -1119,8 +1228,54 @@ class _TripDetailState extends State<_TripDetail> {
   late Json trip = {...widget.initial};
   late final int epoch = widget.api.generation;
   String? cover;
+
+  /// The trip's stops once loaded, for its story recap.
+  List<Json> _stages = const [];
   bool removing = false;
+
+  void _openStory() {
+    final story = TripStory.from(
+      trip,
+      _stages,
+      range: journeyDateRange(context, trip['startDate'], trip['endDate']),
+      dayLabel: (day) => _tripDateLabel(context, day),
+    );
+    unawaited(TripStoryRecap.open(context, story));
+  }
+
   bool get valid => mounted && epoch == widget.api.generation;
+
+  /// The cover picture's colour, which the page's primary roles take on.
+  Color? _tint;
+  String? _tintKey;
+
+  void _syncTint() {
+    final image = TripCoverArt.image(
+      _tripCover(trip['cover']),
+      fallbackUrl: cover,
+    );
+    final key = image?.$1;
+    if (key == _tintKey) return;
+    _tintKey = key;
+    if (image == null) {
+      if (_tint != null) setState(() => _tint = null);
+      return;
+    }
+    unawaited(
+      coverTint(image.$1, image.$2).then((tint) {
+        if (mounted && _tintKey == key && tint != _tint) {
+          setState(() => _tint = tint);
+        }
+      }),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTint();
+  }
+
   String get path => '$_base/me/trips/${_enc(trip['id'])}';
 
   Future<void> _editTrip() async {
@@ -1145,6 +1300,7 @@ class _TripDetailState extends State<_TripDetail> {
     );
     if (ok == true && valid && saved?.isNotEmpty == true) {
       setState(() => trip = {...trip, ...saved!, 'cover': saved!['cover']});
+      _syncTint();
     }
   }
 
@@ -1252,7 +1408,12 @@ class _TripDetailState extends State<_TripDetail> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _TripCoverBackground(trip, photo: cover),
+          _TripCoverBackground(
+            trip,
+            photo: cover,
+            heroTag: widget.heroTag,
+            tint: _tint,
+          ),
           Padding(
             padding: EdgeInsets.fromLTRB(12, top + 8, 12, 16),
             child: Column(
@@ -1273,7 +1434,61 @@ class _TripDetailState extends State<_TripDetail> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      JourneyCoverChip(_statusCaption(context, status)),
+                      Row(
+                        children: [
+                          JourneyCoverChip(_statusCaption(context, status)),
+                          // A finished trip can be replayed as a story.
+                          if (status == _TripStatus.past &&
+                              _stages.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Material(
+                                color: s.onPrimary.withValues(alpha: .18),
+                                shape: const StadiumBorder(),
+                                child: InkWell(
+                                  key: const ValueKey('trip-story-open'),
+                                  customBorder: const StadiumBorder(),
+                                  onTap: _openStory,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: SocoTokens.touch,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AppIcon(
+                                            LucideIcons.circlePlay,
+                                            size: 16,
+                                            color: s.onPrimary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              tr(context, 'profile.storyOpen'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: _tripText(
+                                                context,
+                                                13,
+                                                FontWeight.w700,
+                                                color: s.onPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         (trip['title'] ?? '').toString(),
@@ -1311,6 +1526,30 @@ class _TripDetailState extends State<_TripDetail> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tint = _tint;
+    final tinted = tint == null ? null : tintedSovo(context.sovo, tint);
+    return AnimatedTheme(
+      key: const ValueKey('trip-theme'),
+      // The page eases into the cover's colour once it is read.
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SocoTokens.motionSlow,
+      data: tinted == null
+          ? theme
+          : theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(primary: tinted.primary),
+              extensions: [
+                for (final extension in theme.extensions.values)
+                  if (extension is! SovoColors) extension,
+                tinted,
+              ],
+            ),
+      child: Builder(builder: _page),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final s = context.sovo;
     final label = _tripText(context, 14, FontWeight.w700);
     final tabs = [
@@ -1366,6 +1605,9 @@ class _TripDetailState extends State<_TripDetail> {
                             onStagesLoaded: kind != 'stages'
                                 ? null
                                 : (rows) {
+                                    if (valid && !identical(_stages, rows)) {
+                                      setState(() => _stages = rows);
+                                    }
                                     final next = rows
                                         .expand(
                                           (stage) => objects(stage['photos']),
@@ -1378,8 +1620,10 @@ class _TripDetailState extends State<_TripDetail> {
                                         .map((a) => (a['url'] as String).trim())
                                         .where((s) => s.isNotEmpty)
                                         .firstOrNull;
-                                    if (valid && cover != next)
+                                    if (valid && cover != next) {
                                       setState(() => cover = next);
+                                      _syncTint();
+                                    }
                                   },
                           ),
                       ],

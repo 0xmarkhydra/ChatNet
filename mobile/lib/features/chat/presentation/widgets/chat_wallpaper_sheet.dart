@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../presentation/chat_information_sheet.dart';
 import '../../data/chat_wallpaper_prefs.dart';
+import '../../../../core/theme/sovo_hues.dart';
 
 typedef ChatWallpaperOption = ({String value, String label, Color color});
 
@@ -160,7 +161,7 @@ class _ChatPhotoWallpaperBackgroundState
         ),
         IgnorePointer(
           child: ColoredBox(
-            color: const Color(0xFF0B1222).withValues(alpha: photo.dim),
+            color: SovoHues.nightPhoto.withValues(alpha: photo.dim),
           ),
         ),
         widget.child,

@@ -47,6 +47,10 @@ func (c *Client) SendSafetyForUser(ctx context.Context, db *pgxpool.Pool, userID
 	if len(ids) == 0 {
 		return "no_subscription"
 	}
+	locale, err := LoadPushLocale(ctx, db, userID)
+	if err != nil {
+		return "failed"
+	}
 	// Recheck consent after reading preferences and subscriptions, immediately before transport.
 	var eligible bool
 	if db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM visible_safety_alert_recipients WHERE alert_id=$1 AND user_id=$2)", alertID, userID).Scan(&eligible) != nil {
@@ -55,11 +59,20 @@ func (c *Client) SendSafetyForUser(ctx context.Context, db *pgxpool.Pool, userID
 	if !eligible {
 		return "revoked"
 	}
-	body := "A trusted contact checked in."
+	messageKey := "safety.safe"
 	if kind == "help" {
-		body = "A trusted contact needs help."
+		messageKey = "safety.help"
 	}
-	raw, err := json.Marshal(map[string]any{"app_id": c.appID, "target_channel": "push", "include_subscription_ids": ids, "headings": map[string]string{"en": "ChatNet"}, "contents": map[string]string{"en": body}, "data": map[string]any{"type": "safety.alert", "safetyAlertId": alertID}, "idempotency_key": key})
+	body := LocalizeNotification(Notification{MessageKey: messageKey}, locale).Body
+	headings, contents := map[string]string{"en": "ChatNet"}, map[string]string{"en": body}
+	if locale != "en" {
+		code := locale
+		if code == "zh" {
+			code = "zh-Hans"
+		}
+		headings[code], contents[code] = "ChatNet", body
+	}
+	raw, err := json.Marshal(map[string]any{"app_id": c.appID, "target_channel": "push", "include_subscription_ids": ids, "headings": headings, "contents": contents, "data": map[string]any{"type": "safety.alert", "safetyAlertId": alertID}, "idempotency_key": key})
 	if err != nil {
 		return "failed"
 	}

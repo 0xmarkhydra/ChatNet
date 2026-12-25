@@ -306,4 +306,5 @@ export default {
   "chat.lock.save": "Save PIN",
   "chat.lock.unlock": "Unlock",
   "chat.lock.openButton": "Locked chats",
+  "chat.lock.lockedNotice": "This chat is locked. Enter your PIN to view it.",
 } as const

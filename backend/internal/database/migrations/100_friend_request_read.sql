@@ -1,0 +1,1 @@
+ALTER TABLE friend_request_events ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;

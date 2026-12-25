@@ -1,6 +1,4 @@
-ALTER TABLE group_channels ADD COLUMN IF NOT EXISTS private BOOLEAN NOT NULL DEFAULT FALSE;
-DROP INDEX IF EXISTS idx_group_channels_name;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_group_channels_name ON group_channels(conversation_id,lower(name)) WHERE NOT private;
+-- group_channels.private and the channel name index are created in 010_channel_profile_notifications.sql.
 CREATE TABLE IF NOT EXISTS group_channel_members (
  channel_id BIGINT NOT NULL,
  conversation_id BIGINT NOT NULL,

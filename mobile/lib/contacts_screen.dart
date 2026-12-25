@@ -34,6 +34,7 @@ import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'core/theme/sovo_hues.dart';
 
 enum _InviteStatus { idle, loading, ready, failed }
 
@@ -702,7 +703,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
     final panel = dark ? SocoDarkColors.surface : Colors.white;
     final primary = contactTab == 0 || contactTab == 2;
-    final tall = MediaQuery.sizeOf(context).height >= 680;
+    final tall = MobilePageHeader.fitsTabScene(context);
 
     final collapsed = contactTab == 0 && widget.mobileChromeHidden;
     Widget slidingControls(Widget child) => ClipRect(
@@ -783,8 +784,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           children: [
             slidingControls(
               MobilePageHeader(
-                scene: primary ? SkyScene.dawn : null,
-                sceneHeight: tall ? 272 : 132,
+                scene: primary ? SkyScene.contacts : null,
+                sceneHeight: tall ? MobilePageHeader.tabScene : 132,
                 body: FriendsSky(
                   friends: friends,
                   showPeople: tall,
@@ -1078,7 +1079,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                 boxShadow: invitationTab == entry.$1
                                     ? const [
                                         BoxShadow(
-                                          color: Color(0x160F3370),
+                                          color: SovoHues.shadowNavyA16,
                                           blurRadius: 5,
                                           offset: Offset(0, 2),
                                         ),
@@ -1611,7 +1612,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 borderRadius: BorderRadius.circular(17),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x081D3364),
+                    color: SovoHues.shadowSoftA08,
                     blurRadius: 25,
                     offset: Offset(0, 5),
                   ),
@@ -1877,7 +1878,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     final actionInk = dark ? SocoDarkColors.ink : context.sovo.text;
     final actionAccent = dark ? SocoDarkColors.accentText : context.sovo.accent;
     final actionSoft = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
-    final online = dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A);
+    final online = dark ? SocoDarkColors.emeraldText : SovoHues.green600;
     final offline = dark ? SocoDarkColors.muted : context.sovo.text2;
     Widget action(
       Key key,
@@ -2248,7 +2249,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ? null
                 : const [
                     BoxShadow(
-                      color: Color(0x0D243572),
+                      color: SovoHues.shadowCardA0D,
                       blurRadius: 24,
                       offset: Offset(0, 7),
                     ),

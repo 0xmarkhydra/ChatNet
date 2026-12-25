@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'core/theme/sovo_colors.dart';
 import 'localization.dart';
 
 class PublicPostLocationPermissionDenied implements Exception {
@@ -271,7 +272,7 @@ class PublicPostLocationLink extends StatelessWidget {
             child: AppIcon(
               LucideIcons.mapPin,
               size: 14,
-              color: Colors.grey.shade600,
+              color: context.sovo.text2,
             ),
           ),
           const SizedBox(width: 4),
@@ -281,7 +282,7 @@ class PublicPostLocationLink extends StatelessWidget {
               child: Semantics(
                 link: true,
                 child: Material(
-                  color: Colors.grey.shade100,
+                  color: context.sovo.surface2,
                   borderRadius: BorderRadius.circular(6),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
@@ -308,7 +309,7 @@ class PublicPostLocationLink extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
+                          color: context.sovo.text2,
                           fontWeight: FontWeight.w500,
                           height: 1.3,
                         ),

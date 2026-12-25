@@ -207,8 +207,8 @@ func withForwardSourceFingerprint(base string, sourceID *int64) string {
 	return hex.EncodeToString(digest[:])
 }
 
-// A forward is a server-side copy of an accessible ordinary source. The client
-// must supply its ID; it cannot label arbitrary text as a verified forward.
+// A forward that names its source is a server-side copy of an accessible
+// ordinary message; the client cannot change its text or files.
 // Never copy any message with a configured TTL, even while it remains visible.
 func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool, destinationChannel int64) (string, []mediax.Attachment, error) {
 	var text string

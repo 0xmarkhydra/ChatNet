@@ -190,7 +190,7 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 	url := ""
 	if ref != "" && s.storage != nil && s.storage.Configured() {
 		if private {
-			url = s.channelAvatarTicket(channelID, claims.UserID)
+			url = s.channelAvatarTicket(r.Context(), channelID, claims.UserID)
 		} else {
 			url, _ = s.storage.SignedGetURL(ref, time.Hour)
 		}
