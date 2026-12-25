@@ -18,7 +18,7 @@ export default function FeedRepostPreview({ post, onOpen }: { post: Post; onOpen
       <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
         {Boolean(original.attachments?.length) && (
           <div className="feed-repost-media min-w-0 overflow-hidden">
-            <MediaAttachmentsView items={original.attachments} onImageClick={() => onOpen(original.id)} />
+            <MediaAttachmentsView items={original.attachments} maxVisible={4} onImageClick={() => onOpen(original.id)} />
           </div>
         )}
         <div className="grid min-w-0 gap-2 p-3">
