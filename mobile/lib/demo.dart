@@ -99,7 +99,6 @@ class DemoApi extends Api {
   bool nearbyEnabled = false;
   final Map<int, Json> notificationSettings = {};
   final Set<int> pinnedMessageIds = {};
-  final Map<int, String> pinnedMessageTimes = {};
   final Map<int, List<Json>> scheduledChats = {};
   final Map<int, List<Json>> groupActivities = {};
   final Map<int, List<Json>> groupActivityEvents = {};
@@ -323,6 +322,63 @@ class DemoApi extends Api {
     'url': 'data:$contentType;base64,${base64Encode(bytes)}',
   };
 
+  static const _publicCommunityFixtures = <Json>[
+    {
+      'id': 8101,
+      'name': 'Design Studio',
+      'description': 'A demo group for sharing design work.',
+      'visibility': 'public',
+      'topic': 'Design',
+      'memberCount': 24,
+      'joinMode': 'open',
+    },
+    {
+      'id': 8102,
+      'name': 'Weekend Explorers',
+      'description': 'A demo group for discovering new places.',
+      'visibility': 'public',
+      'topic': 'Travel',
+      'memberCount': 18,
+      'joinMode': 'approval',
+    },
+  ];
+  final _communityJoins = <int, String>{};
+
+  Object? _demoPublicCommunities(String method, Uri uri, List<String> parts) {
+    if (parts.length != 3 && parts.length != 4) return null;
+    if (parts[0] != 'api' || parts[1] != 'groups') return null;
+    if (method == 'GET' && parts.length == 3 && parts[2] == 'public') {
+      final filter = (uri.queryParameters['q'] ?? '').trim().toLowerCase();
+      final limit = (int.tryParse(uri.queryParameters['limit'] ?? '') ?? 30)
+          .clamp(1, 100);
+      return _publicCommunityFixtures
+          .where(
+            (row) =>
+                !_communityJoins.containsKey(row['id']) &&
+                "${row['name']} ${row['topic']} ${row['description']}"
+                    .toLowerCase()
+                    .contains(filter),
+          )
+          .take(limit)
+          .map(Json.of)
+          .toList();
+    }
+    if (method != 'POST' || parts.length != 4 || parts[3] != 'join') {
+      return null;
+    }
+    final id = int.tryParse(parts[2]);
+    for (final row in _publicCommunityFixtures) {
+      if (row['id'] != id || id == null) continue;
+      return {
+        'status': _communityJoins.putIfAbsent(
+          id,
+          () => row['joinMode'] == 'approval' ? 'pending' : 'member',
+        ),
+      };
+    }
+    throw const ApiError('Demo community not found.', 404);
+  }
+
   final Map<int, int> _cart = {};
 
   @override
@@ -351,6 +407,8 @@ class DemoApi extends Api {
     }
     final uri = Uri.parse(path);
     final parts = uri.path.split('/').where((s) => s.isNotEmpty).toList();
+    final publicCommunities = _demoPublicCommunities(method, uri, parts);
+    if (publicCommunities != null) return publicCommunities;
     final data = body ?? {};
     if (path == '/api/auth/me') return user;
     if (path == '/api/users/suggestions') {
@@ -802,16 +860,7 @@ class DemoApi extends Api {
         return [
           for (final item in messages[id] ?? <Json>[])
             if (pinnedMessageIds.contains(item['id']))
-              {
-                'message': item,
-                'pinnedAt': pinnedMessageTimes.putIfAbsent(
-                  item['id'] as int,
-                  () => DateTime.now().toIso8601String(),
-                ),
-                'pinnedById': user['id'],
-                'pinnedByUsername': user['username'],
-                'pinnedByDisplayName': user['displayName'],
-              },
+              {'message': item, 'pinnedAt': DateTime.now().toIso8601String()},
         ];
       }
       if (parts[3] == 'pin') {
@@ -1106,13 +1155,8 @@ class DemoApi extends Api {
           .expand((v) => v)
           .firstWhere((m) => '${m['id']}' == parts[2]);
       if (parts.length > 3 && parts[3] == 'pin') {
-        if (method == 'PUT' && pinnedMessageIds.add(m['id'] as int)) {
-          pinnedMessageTimes[m['id'] as int] = DateTime.now().toIso8601String();
-        }
-        if (method == 'DELETE') {
-          pinnedMessageIds.remove(m['id']);
-          pinnedMessageTimes.remove(m['id']);
-        }
+        if (method == 'PUT') pinnedMessageIds.add(m['id'] as int);
+        if (method == 'DELETE') pinnedMessageIds.remove(m['id']);
         return {...m};
       }
       if (parts.length > 3 && parts[3] == 'reactions' && method == 'GET') {

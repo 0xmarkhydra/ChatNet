@@ -1,8 +1,8 @@
+import 'package:soco/localization.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
-import '../localization.dart';
-import '../core/widgets/app_icon.dart';
 
 class PostTopicPicker extends StatefulWidget {
   const PostTopicPicker({
@@ -38,6 +38,7 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
   @override
   void initState() {
     super.initState();
+    search();
   }
 
   @override
@@ -47,7 +48,8 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
       timer?.cancel();
       revision++;
       loading = false;
-      suggestions = [];
+    } else if (oldWidget.disabled || oldWidget.selected.length >= 5) {
+      search();
     }
   }
 
@@ -84,17 +86,11 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
         widget.selected.length >= 5 ||
         value.isEmpty ||
         value.runes.length > 80 ||
-        contains(value)) {
+        contains(value))
       return;
-    }
     widget.onChanged([...widget.selected, value]);
     controller.clear();
-    timer?.cancel();
-    revision++;
-    setState(() {
-      suggestions = [];
-      loading = false;
-    });
+    search();
   }
 
   @override
@@ -113,7 +109,6 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
         .toList();
     final canCreate =
         term.isNotEmpty &&
-        term.runes.length <= 80 &&
         !contains(term) &&
         !available.any(
           (item) => key(item['name']?.toString() ?? '') == key(term),
@@ -142,10 +137,8 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
           TextField(
             controller: controller,
             maxLength: 80,
-            onTap: search,
             decoration: InputDecoration(
-              border: const UnderlineInputBorder(),
-              prefixIcon: const AppIcon(LucideIcons.hash),
+              prefixIcon: AppIcon(LucideIcons.hash),
               hintText: tr(context, 'feed.topicPlaceholder'),
               counterText: '',
             ),
@@ -153,43 +146,34 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
             onSubmitted: add,
             textInputAction: TextInputAction.done,
           ),
-          if (loading || available.isNotEmpty || canCreate)
-            SizedBox(
-              height: 48,
+          if (loading) const LinearProgressIndicator(),
+          if (available.isNotEmpty || canCreate)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
               child: ListView(
-                scrollDirection: Axis.horizontal,
+                shrinkWrap: true,
                 children: [
-                  if (loading)
-                    const Center(
-                      child: SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
                   for (final item in available)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        label: Text('# ${item['name']}'),
-                        onPressed: () => add(item['name'].toString()),
-                      ),
+                    ListTile(
+                      dense: true,
+                      leading: const AppIcon(LucideIcons.hash),
+                      title: Text(item['name']?.toString() ?? ''),
+                      trailing: const AppIcon(LucideIcons.plus),
+                      onTap: () => add(item['name']?.toString() ?? ''),
                     ),
-                  if (!loading && canCreate)
-                    ActionChip(
-                      label: Text(
-                        tr(
-                          context,
-                          'feed.topicCreate',
-                        ).replaceAll('{name}', term),
-                      ),
-                      onPressed: () => add(term),
+                  if (canCreate)
+                    ListTile(
+                      dense: true,
+                      leading: const AppIcon(LucideIcons.plus),
+                      title: Text('Tạo chủ đề “$term”'),
+                      onTap: () => add(term),
                     ),
                 ],
               ),
             ),
         ],
         Text(
-          "${tr(context, 'feed.topicSelectionCount').replaceAll('{count}', widget.selected.length.toString())} · ${tr(context, 'feed.topicHint')}",
+          '${widget.selected.length}/5 chủ đề · Bài viết theo chủ đề là công khai.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

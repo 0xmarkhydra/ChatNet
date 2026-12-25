@@ -2,6 +2,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useRef, useState } from 'react'
 import { Camera, Image, ImagePlus, CirclePlay } from 'lucide-react'
 import UserAvatar, { profileAssetUrl } from '@/shared/ui/UserAvatar'
+import { profilePresenceClass } from './profilePageStyles'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
@@ -30,7 +31,8 @@ export default function ProfileAvatarMenu({ username, displayName, avatarClassNa
   const showPhoto = url !== '' && failedUrl !== url
 
   return <>
-    <UserAvatar username={username} name={displayName} className={`${avatarClassName} profile-hero-avatar ${cameraBadge ? '[--story-ring-width:5px] [--story-ring-offset:9px] app-desktop:[--story-ring-width:6px] app-desktop:[--story-ring-offset:11px]' : ''}`} initialsOnly={!avatarSet} online />
+    <UserAvatar username={username} name={displayName} className={`${avatarClassName} profile-hero-avatar ${cameraBadge ? '[--story-ring-width:5px] [--story-ring-offset:9px] app-desktop:[--story-ring-width:6px] app-desktop:[--story-ring-offset:11px]' : ''}`} initialsOnly={!avatarSet} online
+      presenceClassName={profilePresenceClass} />
     <span className="sr-only">{trUi("profile.active")}</span>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>

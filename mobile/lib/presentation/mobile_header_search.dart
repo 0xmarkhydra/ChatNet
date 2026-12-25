@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_tokens.dart';
+import '../core/theme/soco_dark_theme.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../core/widgets/app_icon.dart';
 
 /// One search action for the app header and nested channel header.
 class MobileSearchAction extends StatelessWidget {
@@ -11,44 +12,36 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
-    this.style,
   });
 
   final VoidCallback onPressed;
   final bool back;
-  final ButtonStyle? style;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.sovo;
-    return IconButton(
-      tooltip: tr(context, back ? 'common.close' : 'common.search'),
-      onPressed: onPressed,
-      style:
-          style ??
-          IconButton.styleFrom(
-            foregroundColor: c.text,
-            backgroundColor: Colors.transparent,
-            hoverColor: c.surface2,
-            minimumSize: const Size.square(SocoTokens.touch),
-            maximumSize: const Size.square(SocoTokens.touch),
-            padding: EdgeInsets.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: const CircleBorder(),
-          ),
-      icon: back
-          ? Icon(Icons.arrow_back_rounded, size: style == null ? 22 : 20)
-          : SocoIcon(
-              SocoIconType.search,
-              size: style == null ? 24 : 20,
-              strokeWidth: 2,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tr(context, back ? 'common.close' : 'common.search'),
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      foregroundColor: Theme.of(context).brightness == Brightness.dark
+          ? SocoDarkColors.accentText
+          : socoBlue,
+      backgroundColor: Colors.transparent,
+      hoverColor: Theme.of(context).brightness == Brightness.dark
+          ? SocoDarkColors.surfaceSoft
+          : socoSoftBlue,
+      minimumSize: const Size.square(42),
+      maximumSize: const Size.square(42),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    icon: back
+        ? const Icon(Icons.arrow_back_rounded, size: 22)
+        : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
+  );
 }
 
-/// Search pill used by every header: surface2 fill, text3 placeholder and a
-/// 1.5px accent ring on focus.
+/// Same PWA-style input dimensions, icon family and colors everywhere.
 class MobileHeaderSearchField extends StatelessWidget {
   const MobileHeaderSearchField({
     super.key,
@@ -58,6 +51,7 @@ class MobileHeaderSearchField extends StatelessWidget {
     this.focusNode,
     this.onSubmitted,
     this.hintText,
+    this.inConversation = false,
   });
 
   final Key inputKey;
@@ -66,20 +60,27 @@ class MobileHeaderSearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
   final String? hintText;
+  final bool inConversation;
 
-  static OutlineInputBorder _border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SocoTokens.touch / 2),
-        borderSide: color.a == 0
-            ? BorderSide.none
-            : BorderSide(color: color, width: width),
-      );
+  OutlineInputBorder _border(Color color) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(inConversation ? 12 : 22),
+    borderSide: BorderSide(color: color),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final c = context.sovo;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final useScheme = inConversation || dark;
+    final iconColor = useScheme
+        ? scheme.onSurfaceVariant
+        : const Color(0xFF7991B5);
+    final borderColor = useScheme
+        ? scheme.outlineVariant
+        : const Color(0xFFDBE4F5);
     return SizedBox(
-      height: SocoTokens.touch,
+      height: inConversation || hintText == null ? 44 : 42,
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
         builder: (context, value, _) => TextField(
@@ -90,26 +91,37 @@ class MobileHeaderSearchField extends StatelessWidget {
           onSubmitted: onSubmitted,
           textInputAction: TextInputAction.search,
           textAlignVertical: TextAlignVertical.center,
-          cursorColor: c.accent,
-          style: TextStyle(fontSize: 15, color: c.text),
+          style: TextStyle(
+            fontSize: hintText == null ? 14 : 16,
+            color: useScheme ? scheme.onSurface : const Color(0xFF273C60),
+          ),
           decoration: InputDecoration(
             hintText: hintText ?? tr(context, 'common.search'),
-            hintStyle: TextStyle(fontSize: 15, color: c.text3),
+            hintStyle: TextStyle(
+              fontSize: hintText == null ? 14 : 13.5,
+              color: useScheme
+                  ? scheme.onSurfaceVariant
+                  : const Color(0xFF8393B0),
+            ),
             prefixIcon: IconTheme(
-              data: IconThemeData(color: c.text3),
-              child: const Center(
+              data: IconThemeData(color: iconColor),
+              child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
                 child: SocoIcon(
                   SocoIconType.search,
-                  size: SocoTokens.iconMd,
+                  size: inConversation
+                      ? 18
+                      : hintText == null
+                      ? 22
+                      : 20,
                   strokeWidth: 2,
                 ),
               ),
             ),
-            prefixIconConstraints: const BoxConstraints(
-              minWidth: 42,
-              minHeight: SocoTokens.touch,
+            prefixIconConstraints: BoxConstraints(
+              minWidth: hintText == null ? 42 : 40,
+              minHeight: hintText == null ? 44 : 40,
             ),
             suffixIcon: value.text.isEmpty
                 ? null
@@ -118,18 +130,17 @@ class MobileHeaderSearchField extends StatelessWidget {
                       context,
                     ).deleteButtonTooltip,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: SocoTokens.touch,
-                      height: SocoTokens.touch,
+                    constraints: BoxConstraints.tightFor(
+                      width: inConversation ? 44 : 40,
+                      height: inConversation || hintText == null ? 44 : 42,
                     ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                    ),
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: c.text3,
-                    ),
+                    icon: useScheme
+                        ? AppIcon(LucideIcons.x, size: 18, color: iconColor)
+                        : const Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: Color(0xFF7991B5),
+                          ),
                     onPressed: () {
                       controller.clear();
                       onChanged('');
@@ -139,10 +150,20 @@ class MobileHeaderSearchField extends StatelessWidget {
             isDense: true,
             contentPadding: const EdgeInsets.only(right: 10),
             filled: true,
-            fillColor: c.surface2,
-            border: _border(Colors.transparent),
-            enabledBorder: _border(Colors.transparent),
-            focusedBorder: _border(c.accent, 1.5),
+            fillColor: inConversation
+                ? scheme.surface
+                : dark
+                ? SocoDarkColors.surfaceSoft
+                : const Color(0xFFF3F6FC),
+            border: _border(borderColor),
+            enabledBorder: _border(borderColor),
+            focusedBorder: _border(
+              inConversation
+                  ? scheme.primary
+                  : dark
+                  ? SocoDarkColors.accentText
+                  : const Color(0xFF8BAEFF),
+            ),
           ),
         ),
       ),

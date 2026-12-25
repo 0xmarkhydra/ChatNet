@@ -757,10 +757,13 @@ class Api {
   }
 
   Json lastRealtimeEvent = const {'type': 'reconnect'};
+  final _reconnectJitter = Random();
   Stream<void> events() async* {
     final eventGeneration = generation;
+    var failures = 0;
     while (session != null && generation == eventGeneration) {
       final streamClient = http.Client();
+      var connected = false;
       try {
         final req = http.Request('GET', uri('/api/events'));
         req.headers['Authorization'] = 'Bearer ${session!['token']}';
@@ -772,6 +775,8 @@ class Api {
         if (response.statusCode == 401) {
           await refreshToken();
         } else if (response.statusCode == 200) {
+          connected = true;
+          failures = 0;
           lastRealtimeEvent = const {'type': 'reconnect'};
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
@@ -797,7 +802,10 @@ class Api {
       } finally {
         streamClient.close();
       }
-      await Future<void>.delayed(const Duration(seconds: 5));
+      if (!connected) failures++;
+      await Future<void>.delayed(
+        realtimeReconnectDelay(failures, _reconnectJitter.nextDouble()),
+      );
     }
   }
 
@@ -807,4 +815,15 @@ class Api {
     client.close();
     dio.close(force: true);
   }
+}
+
+/// ARC-008: capped exponential backoff with jitter for the realtime stream.
+/// [failures] counts consecutive attempts that never reached a 200 stream;
+/// [jitter] is in [0, 1) and spreads reconnects by ±20 %.
+Duration realtimeReconnectDelay(int failures, double jitter) {
+  const base = 2000, cap = 30000;
+  final step = failures.clamp(0, 10);
+  final ms = min(cap, base * (1 << step));
+  final spread = 0.8 + 0.4 * jitter.clamp(0.0, 1.0);
+  return Duration(milliseconds: (ms * spread).round());
 }

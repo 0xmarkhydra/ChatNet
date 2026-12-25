@@ -25,6 +25,7 @@ import type { MediaAttachment } from '../../../shared/utils/media'
 import { Button } from '@/shared/ui/button'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+import { postBackgroundClass } from '../utils/postBackgrounds'
 
 function SubmissionWaitHint() {
   const trUi = useUiTranslation()
@@ -176,7 +177,7 @@ export default function PostComposer({
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{destination}{postAudience}</div>
         </div>}
         <textarea ref={postComposerRef}
-          className={`col-span-full box-border w-full min-w-0 resize-none border-0 bg-transparent px-0 py-2 text-foreground shadow-none outline-none ${!postBackground ? 'placeholder:text-muted-foreground' : postBackground === 'violet' || postBackground === 'night' ? 'placeholder:text-white placeholder:opacity-100' : 'placeholder:text-black placeholder:opacity-100'} ${popup ? 'post-composer-text h-38 overflow-y-auto overscroll-y-contain text-base leading-normal focus-visible:ring-0 focus-visible:shadow-none' : 'min-h-16 overflow-y-auto text-base'} ${postBackground ? 'feed-composer-bg rounded-xl p-5 bg-' + postBackground : ''}`}
+          className={`col-span-full box-border w-full min-w-0 resize-none border-0 bg-transparent shadow-none outline-none ${!postBackground ? 'placeholder:text-muted-foreground' : postBackground === 'violet' || postBackground === 'night' ? 'placeholder:text-white placeholder:opacity-100' : 'placeholder:text-black placeholder:opacity-100'} ${popup ? 'post-composer-text h-38 overflow-y-auto overscroll-y-contain text-base leading-normal focus-visible:ring-0 focus-visible:shadow-none' : 'min-h-16 overflow-y-auto text-base'} ${postBackground ? 'feed-composer-bg rounded-[--spacing(3.5)] p-3.75 ' + postBackgroundClass(postBackground) : 'px-0 py-2 text-foreground'}`}
           disabled={isPosting}
           aria-label={trUi("feed.postContent")}
           placeholder={trUi("feed.whatThinking")}
@@ -195,10 +196,10 @@ export default function PostComposer({
           void addFeedFiles(files)
         }} />
       {activeTool === 'checkin' && checkInOpen && setCheckInLocation && (
-        <div className="social-feed-checkin-field">
+        <div className="social-feed-checkin-field app-mobile:my-2 flex flex-col gap-2 rounded-ui-md border border-solid border-border-subtle bg-surface-input px-3.75 py-3 text-ui-label focus-within:border-primary/50 focus-within:ring-3 focus-within:ring-primary/10 [&_input]:min-h-10">
           <span className="smart-checkin-heading flex items-center justify-between gap-2">
-            <strong className="inline-flex items-center gap-1.5"><MapPin size={16} aria-hidden="true" />{trUi("common.ui.tagLocation")}</strong>
-            <button type="button" aria-label={trUi("common.ui.removeCheckin")} disabled={isPosting}
+            <strong className="inline-flex items-center gap-1.5 text-ui-label font-[710] text-foreground"><MapPin size={16} aria-hidden="true" />{trUi("common.ui.tagLocation")}</strong>
+            <button type="button" className="inline-grid min-h-8 min-w-8 place-items-center rounded-lg border-0 bg-transparent text-muted-foreground hover:bg-secondary" aria-label={trUi("common.ui.removeCheckin")} disabled={isPosting}
               onClick={() => { setCheckInOpen?.(false); setCheckInLocation(''); setPostPlace?.(undefined); setActiveTool(null) }}><X size={17} aria-hidden="true" /></button>
           </span>
           {publicCheckIn && <MapAddressSearch disabled={isPosting} onSelect={pin => {
@@ -206,15 +207,15 @@ export default function PostComposer({
             setPostPlace?.(undefined)
             setCheckInLocation(formatMapCheckIn({ ...pin, name: label }))
           }} />}
-          {publicCheckIn ? <input type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
+          {publicCheckIn ? <input data-slot="checkin-input" className="box-border min-h-10 w-full rounded-none border-0 bg-transparent p-0 text-foreground shadow-none outline-none" type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
             onChange={event => { setPostPlace?.(undefined); setCheckInLocation(event.target.value) }}
             placeholder={trUi("common.ui.placeName")} disabled={isPosting} required /> :
-            <Suspense fallback={<small>{trUi("discover.loadingMap")}</small>}><PostMapPicker value={checkInLocation} disabled={isPosting} onConfirm={pin => { setPostPlace?.(undefined); setCheckInLocation(formatMapCheckIn(pin)); setActiveTool(null) }} /></Suspense>}
+            <Suspense fallback={<small className="text-[0.6875rem] leading-[1.35] text-muted-foreground">{trUi("discover.loadingMap")}</small>}><PostMapPicker value={checkInLocation} disabled={isPosting} onConfirm={pin => { setPostPlace?.(undefined); setCheckInLocation(formatMapCheckIn(pin)); setActiveTool(null) }} /></Suspense>}
           {publicCheckIn && setPostPlace && (postPlace && postPlace.name === checkInLocation
-            ? <small className="text-primary">{trUi('discover.placeLinked')}</small>
+            ? <small className="text-[0.6875rem] leading-[1.35] text-muted-foreground">{trUi('discover.placeLinked')}</small>
             : <PlaceSuggestions key={checkInLocation} query={checkInLocation} disabled={isPosting}
                 onSelect={place => { setCheckInLocation(place.name); setPostPlace(place) }} />)}
-          <small>{publicCheckIn ? trUi("feed.publicGpsHint") : trUi("feed.privateGpsHint")}</small>
+          <small className="text-[0.6875rem] leading-[1.35] text-muted-foreground">{publicCheckIn ? trUi("feed.publicGpsHint") : trUi("feed.privateGpsHint")}</small>
           {location && <span className="flex min-w-0 max-w-full items-start gap-1 text-xs font-medium text-neutral-600"><MapPin size={14} className="mt-1 shrink-0 text-neutral-500" aria-hidden="true" /><span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-0.5 line-clamp-2 [overflow-wrap:anywhere]" title={checkInDisplayName(location)}>{checkInDisplayName(location)}</span></span>}
         </div>
       )}
@@ -257,31 +258,31 @@ export default function PostComposer({
         <div className="feed-pending-media">
           <MediaAttachmentsView items={postAttachments} pending={!editingPost}
             onRemove={isPosting || !!editingPost ? undefined : removeAttachment} />
-          {editingPost && <small className="smart-composer-hint">{trUi('feed.editMediaHint')}</small>}
+          {editingPost && <small className="smart-composer-hint mx-0 my-1 text-[length:var(--text-xs)] leading-normal text-muted-foreground">{trUi('feed.editMediaHint')}</small>}
         </div>
       )}
       {mediaUploading === 'feed' && uploadProgress && (
-        <div className="smart-upload-progress" role="status" aria-live="polite">
+        <div className="smart-upload-progress flex flex-wrap items-center gap-2.25 rounded-[--spacing(2.5)] bg-secondary px-3 py-2.5 text-[length:var(--text-xs)] text-primary" role="status" aria-live="polite">
           <span>{trUi('feed.uploadingMedia', { percent: Math.round(100 * uploadProgress.loaded / Math.max(uploadProgress.total, 1)) })}</span>
-          <progress aria-label={trUi("common.ui.mediaProgress")} max={uploadProgress.total} value={uploadProgress.loaded} />
-          {cancelUpload && <button type="button" onClick={cancelUpload}>{trUi("common.cancelUpload")}</button>}
+          <progress className="min-w-20 flex-[1_1_120px] accent-primary" aria-label={trUi("common.ui.mediaProgress")} max={uploadProgress.total} value={uploadProgress.loaded} />
+          {cancelUpload && <button type="button" className="border-0 bg-transparent text-primary" onClick={cancelUpload}><span className="font-semibold">{trUi("common.cancelUpload")}</span></button>}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {!popup && <>{destination}{postAudience}</>}
         {showPostBackgrounds && <div className="feed-background-palette flex max-w-full flex-wrap items-center gap-2 p-1" aria-label={trUi("common.ui.choosePostBackground")}>
           {(['', 'violet', 'blue', 'sunset', 'mint', 'night'] as const).map(bg => (
-            <button key={bg || 'none'} type="button" className={'feed-palette-dot grid size-9 shrink-0 box-border place-items-center rounded-full border-2 border-card p-0 ring-1 ring-border aria-pressed:ring-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0 disabled:opacity-50 max-sm:size-11 bg-' + (bg || 'none')}
+            <button key={bg || 'none'} type="button" className={'feed-palette-dot grid size-9 shrink-0 box-border place-items-center rounded-full border-2 border-card p-0 ring-1 ring-border aria-pressed:ring-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0 disabled:opacity-50 max-sm:size-11 ' + postBackgroundClass(bg || 'none')}
               disabled={isPosting} aria-pressed={postBackground === bg} aria-label={bg ? trUi(`feed.background.${bg}`) : trUi("common.ui.noBackground")} onClick={() => setPostBackground(bg)}>
               {postBackground === bg && <Check size={16} strokeWidth={2.5} aria-hidden="true" />}
             </button>
           ))}
         </div>}
       </div>
-      {contentLength > 4500 && <p className="smart-composer-count" aria-live="polite">{trUi('feed.characterCount', { count: contentLength, limit: POST_CONTENT_LIMIT })}</p>}
-      {overLimit && <p className="smart-composer-error" role="alert">{trUi('feed.contentLimit')}</p>}
-      {missingLocation && <p className="smart-composer-hint">{trUi('feed.selectLocationHint')}</p>}
-       {submitError && <p className="profile-post-error" role="alert">{submitError}</p>}
+      {contentLength > 4500 && <p className="smart-composer-count m-0 text-right text-[length:var(--text-xs)] text-muted-foreground" aria-live="polite">{trUi('feed.characterCount', { count: contentLength, limit: POST_CONTENT_LIMIT })}</p>}
+      {overLimit && <p className="smart-composer-error mx-0 my-1 text-[length:var(--text-xs)] leading-normal text-danger" role="alert">{trUi('feed.contentLimit')}</p>}
+      {missingLocation && <p className="smart-composer-hint mx-0 my-1 text-[length:var(--text-xs)] leading-normal text-muted-foreground">{trUi('feed.selectLocationHint')}</p>}
+       {submitError && <p className="profile-post-error m-0 text-ui-body text-danger" role="alert">{submitError}</p>}
       </div>
       <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-2 sm:flex-nowrap">
       <PostComposerToolbar

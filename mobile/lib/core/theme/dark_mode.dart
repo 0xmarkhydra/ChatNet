@@ -1,18 +1,31 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
-import '../../theme.dart' show buildSocoTheme;
 
-/// App-wide dark appearance.
-///
-/// Screens that are on the Sovo role tokens (`context.sovo`) are drawn with a
-/// real dark palette through `MaterialApp.darkTheme`. Screens that still use
-/// hard-coded light colours are wrapped in [LegacyDarkScope], which keeps the
-/// old repaint (invert + 180° hue-rotate, so brand blues stay blue) for that
-/// subtree only. Remove a screen's [LegacyDarkScope] once it is on tokens.
-final ValueNotifier<bool> darkModeNotifier = ValueNotifier<bool>(false);
+/// DS-007: the appearance the person chose. [SocoAppearance.system] follows
+/// the device's light or dark setting.
+enum SocoAppearance { light, dark, system }
+
+final ValueNotifier<SocoAppearance> appearanceNotifier =
+    ValueNotifier<SocoAppearance>(SocoAppearance.dark);
+
+/// Resolved appearance, including system brightness changes.
+final ValueNotifier<bool> darkModeNotifier = ValueNotifier<bool>(true);
 
 const _storageKey = 'soco.theme.dark';
+
+bool _platformIsDark() =>
+    WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+    Brightness.dark;
+
+void _applyAppearance(SocoAppearance value) {
+  appearanceNotifier.value = value;
+  darkModeNotifier.value = switch (value) {
+    SocoAppearance.light => false,
+    SocoAppearance.dark => true,
+    SocoAppearance.system => _platformIsDark(),
+  };
+}
 
 const ColorFilter darkModeFilter = ColorFilter.matrix(<double>[
   0.574, -1.43, -0.144, 0, 255, //
@@ -23,117 +36,116 @@ const ColorFilter darkModeFilter = ColorFilter.matrix(<double>[
 
 Future<void> loadDarkMode(Api api) async {
   try {
-    darkModeNotifier.value = await api.storage.read(key: _storageKey) == '1';
+    final stored = await api.storage.read(key: _storageKey);
+    _applyAppearance(switch (stored) {
+      '0' => SocoAppearance.light,
+      'system' => SocoAppearance.system,
+      _ => SocoAppearance.dark,
+    });
   } catch (_) {
-    /* The theme falls back to light without local storage. */
+    _applyAppearance(SocoAppearance.dark);
   }
 }
 
-Future<void> setDarkMode(Api api, bool value) async {
-  darkModeNotifier.value = value;
+Future<void> setAppearance(Api api, SocoAppearance value) async {
+  _applyAppearance(value);
   try {
-    await api.storage.write(key: _storageKey, value: value ? '1' : '0');
+    await api.storage.write(
+      key: _storageKey,
+      value: switch (value) {
+        SocoAppearance.light => '0',
+        SocoAppearance.dark => '1',
+        SocoAppearance.system => 'system',
+      },
+    );
   } catch (_) {
     /* Preference stays for this session only. */
   }
 }
 
-/// The light theme that legacy screens are drawn with before the dark-mode
-/// filter repaints them (top-level finals are created on first use).
-final ThemeData _legacyLightTheme = buildSocoTheme(Brightness.light);
+Future<void> setDarkMode(Api api, bool value) =>
+    setAppearance(api, value ? SocoAppearance.dark : SocoAppearance.light);
 
-/// Keeps the old colour-inversion dark mode for a subtree whose colours are
-/// still hard-coded for light. Does nothing in light mode.
-class LegacyDarkScope extends StatelessWidget {
-  const LegacyDarkScope({super.key, required this.child});
+class DarkModeScope extends StatefulWidget {
+  const DarkModeScope({
+    super.key,
+    required this.child,
+    this.legacyFilter = true,
+  });
   final Widget child;
-
+  final bool legacyFilter;
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: darkModeNotifier,
-    builder: (context, dark, _) =>
-        dark ? _LegacyDarkFilter.apply(context, child) : child,
-  );
+  State<DarkModeScope> createState() => _DarkModeScopeState();
 }
 
-/// Marks a filtered subtree. It is an [InheritedTheme], so sheets and dialogs
-/// opened from a legacy screen are filtered the same way.
-class _LegacyDarkFilter extends InheritedTheme {
-  const _LegacyDarkFilter({required super.child});
-
-  static Widget apply(BuildContext context, Widget child) {
-    if (context.getInheritedWidgetOfExactType<_LegacyDarkFilter>() != null) {
-      return child;
-    }
-    return _LegacyDarkFilter(
-      child: ColorFiltered(
-        colorFilter: darkModeFilter,
-        child: Theme(data: _legacyLightTheme, child: child),
-      ),
-    );
+class _DarkModeScopeState extends State<DarkModeScope>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
-  Widget wrap(BuildContext context, Widget child) => apply(context, child);
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
-  bool updateShouldNotify(_LegacyDarkFilter oldWidget) => false;
+  void didChangePlatformBrightness() {
+    if (appearanceNotifier.value == SocoAppearance.system) {
+      darkModeNotifier.value = _platformIsDark();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _DarkRenderMode(
+    legacyFilter: widget.legacyFilter,
+    child: widget.legacyFilter
+        ? ValueListenableBuilder<bool>(
+            valueListenable: darkModeNotifier,
+            builder: (context, dark, _) => dark
+                ? ColorFiltered(
+                    colorFilter: darkModeFilter,
+                    child: widget.child,
+                  )
+                : widget.child,
+          )
+        : widget.child,
+  );
 }
 
-/// Wrap photos and avatars so they keep their colours inside a
-/// [LegacyDarkScope] (the filter is applied once more, which cancels it).
-/// Outside a legacy scope, real dark mode never recolours images.
+class _DarkRenderMode extends InheritedWidget {
+  const _DarkRenderMode({required this.legacyFilter, required super.child});
+
+  final bool legacyFilter;
+
+  @override
+  bool updateShouldNotify(_DarkRenderMode oldWidget) =>
+      oldWidget.legacyFilter != legacyFilter;
+}
+
+/// Wrap photos and avatars so they are not recoloured in dark mode.
 class DarkImageGuard extends StatelessWidget {
   const DarkImageGuard({super.key, required this.child});
 
-  /// Apply the correction to decoded frames, never to an error placeholder.
   static Widget frame(
     BuildContext context,
     Widget child,
     int? frame,
     bool synchronous,
-  ) => frame == null ? child : DarkImageGuard(child: child);
-
+  ) => frame == null && !synchronous ? child : DarkImageGuard(child: child);
   final Widget child;
   @override
-  Widget build(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_LegacyDarkFilter>() == null
-      ? child
-      : ColorFiltered(colorFilter: darkModeFilter, child: child);
-}
-
-/// Page transitions that put every pushed route not yet on tokens in a
-/// [LegacyDarkScope]. The app's first route (sign-in or the home shell) is
-/// drawn with the real dark theme.
-class LegacyDarkTransitionsBuilder extends PageTransitionsBuilder {
-  const LegacyDarkTransitionsBuilder(this.inner);
-
-  final PageTransitionsBuilder inner;
-
-  @override
-  Duration get transitionDuration => inner.transitionDuration;
-
-  @override
-  Duration get reverseTransitionDuration => inner.reverseTransitionDuration;
-
-  @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      inner.delegatedTransition;
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => inner.buildTransitions(
-    route,
-    context,
-    animation,
-    secondaryAnimation,
-    route.settings.name == Navigator.defaultRouteName
-        ? child
-        : LegacyDarkScope(child: child),
-  );
+  Widget build(BuildContext context) {
+    final mode = context.dependOnInheritedWidgetOfExactType<_DarkRenderMode>();
+    if (mode?.legacyFilter == false) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: darkModeNotifier,
+      builder: (context, dark, _) => dark
+          ? ColorFiltered(colorFilter: darkModeFilter, child: child)
+          : child,
+    );
+  }
 }

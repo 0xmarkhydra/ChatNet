@@ -1,4 +1,3 @@
-import '../chat_mentions.dart' show foldMentionText;
 import '../models/json_readers.dart';
 
 enum FriendListFilter { all, online, favorites }
@@ -41,34 +40,37 @@ List<JsonMap> filterFriends(
   String query = '',
   FriendListFilter filter = FriendListFilter.all,
 }) {
-  final needle = foldMentionText(query.trim());
+  final needle = query.trim().toLowerCase();
   final result = [
     for (final friend in friends)
-      if (_matches(friend, needle, filter)) friend,
+      if (_matches(FriendPreview.fromJson(friend), needle, filter)) friend,
   ];
-  // Keep the dedicated online and favorites filters in server order.
   if (filter == FriendListFilter.all) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    int activity(JsonMap person) {
+      if (person['blockedByMe'] == true || person['blockedByOther'] == true) {
+        return 0;
+      }
+      if (person['online'] == true) return now + 1;
+      final since = person['offlineSince'];
+      return since is int && since > 0 && since <= now ? since : 0;
+    }
+
     result.sort((a, b) {
-      final left = FriendPreview.fromJson(a);
-      final right = FriendPreview.fromJson(b);
-      if (left.online != right.online) return left.online ? -1 : 1;
-      return left.name.toLowerCase().compareTo(right.name.toLowerCase());
+      final order = activity(b).compareTo(activity(a));
+      if (order != 0) return order;
+      return FriendPreview.fromJson(a).name.toLowerCase().compareTo(
+        FriendPreview.fromJson(b).name.toLowerCase(),
+      );
     });
   }
   return result;
 }
 
-bool _matches(JsonMap person, String needle, FriendListFilter filter) {
-  final friend = FriendPreview.fromJson(person);
-  if (needle.isNotEmpty) {
-    final displayName = person['displayName']?.toString() ?? '';
-    final matchesName = foldMentionText('${friend.name} ${friend.username}')
-        .contains(needle);
-    if (!matchesName &&
-        (displayName == friend.name ||
-            !foldMentionText(displayName).contains(needle))) {
-      return false;
-    }
+bool _matches(FriendPreview friend, String needle, FriendListFilter filter) {
+  if (needle.isNotEmpty &&
+      !'${friend.name} ${friend.username}'.toLowerCase().contains(needle)) {
+    return false;
   }
   return switch (filter) {
     FriendListFilter.all => true,

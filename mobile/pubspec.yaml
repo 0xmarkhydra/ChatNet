@@ -75,15 +75,40 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
-    - assets/auth-hero.png
+    - assets/travel/
+    - assets/auth-hero.jpg
     - assets/soco-mark.svg
-    - assets/profile-cover.png
+    - assets/profile-cover.jpg
+    - assets/market-1.png
+    - assets/market-2.png
+    - assets/market-3.png
+    - assets/market-4.png
+    - assets/market-5.png
+    - assets/market-6.png
+    - assets/market-detail-hero.png
 
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Each weight uses the next heavier Nunito cut for a fuller look.
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Medium.ttf
+          weight: 400
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 500
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-Black.ttf
+          weight: 800
+        - asset: assets/fonts/Nunito-Black.ttf
+          weight: 900
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -35,6 +35,9 @@ class StoryReplyCard extends StatelessWidget {
       author,
     );
     final busy = preview?.busy == true;
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(SocoTokens.caption) >
+        SocoTokens.caption * 1.6;
     final colors = Theme.of(context).colorScheme;
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
@@ -45,6 +48,9 @@ class StoryReplyCard extends StatelessWidget {
     final video = attachment is Map && attachment['kind'] == 'video';
     final text = story?['text'];
     final canOpen = story != null && preview != null;
+    final reservePreview = canOpen || busy;
+    const previewWidth = 96.0;
+    const previewHeight = previewWidth * 16 / 9;
     final label = tr(
       context,
       canOpen
@@ -71,10 +77,14 @@ class StoryReplyCard extends StatelessWidget {
               size: SocoTokens.iconLg,
             ),
           const SizedBox(height: SocoTokens.space1),
-          Text(
-            video ? tr(context, 'chat.storyReplyVideo') : label,
-            style: style,
-            textAlign: TextAlign.center,
+          Flexible(
+            child: Text(
+              video ? tr(context, 'chat.storyReplyVideo') : label,
+              style: style,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -84,63 +94,100 @@ class StoryReplyCard extends StatelessWidget {
         ? null
         : (backgrounds[story['background']?.toString()] ??
               backgrounds['berry']);
-    final thumbnail = SizedBox(
-      width: 96,
-      height: 96 * 16 / 9,
-      child: Material(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-        clipBehavior: Clip.antiAlias,
-        child: Semantics(
-          button: canOpen,
-          label: label,
-          child: InkWell(
-            key: ValueKey('story-reply-thumbnail-$storyId'),
-            onTap: canOpen
-                ? () => unawaited(preview.open(storyId, author))
-                : null,
-            child: url != null
-                ? Image.network(
-                    url,
-                    fit: BoxFit.cover,
-                    cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context))
-                        .round(),
-                    frameBuilder: DarkImageGuard.frame,
-                    errorBuilder: (_, _, _) => fallback(),
-                  )
-                : text is String && text.isNotEmpty && palette != null
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: palette,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(SocoTokens.space2),
-                        child: Text(
-                          text,
-                          maxLines: 7,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: style?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
+    final thumbnail = reservePreview
+        ? SizedBox(
+            width: previewWidth,
+            height: previewHeight,
+            child: Material(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+              clipBehavior: Clip.antiAlias,
+              child: Semantics(
+                button: canOpen,
+                label: label,
+                excludeSemantics: !canOpen,
+                child: InkWell(
+                  key: ValueKey('story-reply-thumbnail-$storyId'),
+                  onTap: canOpen
+                      ? () => unawaited(preview.open(storyId, author))
+                      : null,
+                  child: url != null
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          cacheWidth:
+                              (previewWidth *
+                                      MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                          frameBuilder: DarkImageGuard.frame,
+                          errorBuilder: (_, _, _) => fallback(),
+                        )
+                      : text is String && text.isNotEmpty && palette != null
+                      ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: palette,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
                           ),
-                        ),
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(SocoTokens.space2),
+                              child: Text(
+                                text,
+                                maxLines: 7,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: style?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : fallback(),
+                ),
+              ),
+            ),
+          )
+        : SizedBox(
+            width: largeText ? 240 : 154,
+            child: Material(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+              child: Semantics(
+                label: label,
+                excludeSemantics: true,
+                child: InkWell(
+                  key: ValueKey('story-reply-thumbnail-$storyId'),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.all(SocoTokens.space2),
+                      child: Row(
+                        children: [
+                          if (!largeText)
+                            AppIcon(
+                              LucideIcons.imageOff,
+                              size: SocoTokens.iconMd,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          if (!largeText)
+                            const SizedBox(width: SocoTokens.space1),
+                          Expanded(child: Text(label, style: style)),
+                        ],
                       ),
                     ),
-                  )
-                : fallback(),
-          ),
-        ),
-      ),
-    );
+                  ),
+                ),
+              ),
+            ),
+          );
     final line = Container(
       width: 2,
-      height: 96 * 16 / 9,
+      height: reservePreview ? previewHeight : 32,
       decoration: BoxDecoration(
         color: colors.outlineVariant,
         borderRadius: BorderRadius.circular(2),

@@ -1,4 +1,3 @@
-import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { FriendConnection } from '../../contacts'
 import UserAvatar from '@/shared/ui/UserAvatar'
@@ -20,8 +19,8 @@ export default function ProfileFriendsPreview({ friends, onViewFriend, onViewAll
 
   return <section className="profile-friends-preview grid min-w-0 gap-ui-2" aria-label={trUi("contacts.friends")}>
     <header className="flex items-center justify-between gap-ui-2">
-      <h2 className="m-0 profile-section-title tracking-[-0.3px]">{trUi("contacts.friends")}</h2>
-      <button type="button" className="min-h-control-touch cursor-pointer rounded-ui-sm border-0 bg-transparent px-ui-1 profile-section-link focus-visible:outline-2 focus-visible:outline-ring" onClick={onViewAll}>{trUi("common.seeAll")}</button>
+      <h2 className="profile-section-title m-0 text-ui-section font-semibold tracking-[-0.3px] text-foreground">{trUi("contacts.friends")}</h2>
+      <span className="contents text-profile-detail font-medium"><button type="button" className="profile-section-link min-h-control-touch cursor-pointer rounded-ui-sm border-0 bg-transparent px-ui-1 text-primary focus-visible:outline-2 focus-visible:outline-ring" onClick={onViewAll}>{trUi("common.seeAll")}</button></span>
     </header>
     {loading ? <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">{trUi("contacts.loadingFriends")}</span>
@@ -40,7 +39,7 @@ export default function ProfileFriendsPreview({ friends, onViewFriend, onViewAll
           <button type="button" aria-label={trUi('common.ui.viewProfileNamed', { v1: String(label) })} onClick={() => onViewFriend(friend.username)}
             className="flex min-h-control-touch w-full min-w-0 cursor-pointer flex-col items-center gap-ui-2 rounded-ui-md border-0 bg-transparent p-0 text-center focus-visible:outline-2 focus-visible:outline-ring">
             <UserAvatar storyStatus="none" username={friend.username} name={label} className="aspect-square w-full max-w-19 rounded-full text-ui-page font-bold" />
-            <span className="line-clamp-2 w-full wrap-anywhere profile-friend-label leading-snug">{label}</span>
+            <span className="line-clamp-2 profile-friend-label w-full text-ui-body leading-snug font-semibold text-foreground wrap-anywhere">{label}</span>
           </button>
         </li>
       })}

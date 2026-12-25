@@ -1,12 +1,20 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin } from 'lucide-react'
 import { Skeleton as BaseSkeleton } from '@/shared/ui/skeleton'
-import '../styles/journey-loading.css'
 import { cn } from '@/shared/lib/utils'
 import { formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { TravelPassport } from '../api/travelPassport'
 
+const mix = 'bg-[color-mix(in_srgb,var(--soco-blue)_8%,var(--soco-canvas))]'
+const sheen = "before:pointer-events-none before:absolute before:inset-0 before:bg-[linear-gradient(110deg,transparent_20%,color-mix(in_srgb,var(--soco-canvas)_65%,transparent)_50%,transparent_80%)] before:content-[''] before:[transform:translateX(-100%)] before:animate-journey-shimmer motion-reduce:before:hidden motion-reduce:before:animate-none"
+const shimmer = cn('relative overflow-hidden', mix, sheen)
+const heroShimmer = cn(
+  'overflow-hidden bg-[linear-gradient(125deg,color-mix(in_srgb,var(--soco-blue)_18%,var(--soco-canvas)),color-mix(in_srgb,var(--soco-blue)_8%,var(--soco-canvas))_55%,color-mix(in_srgb,var(--soco-blue)_16%,var(--soco-canvas)))]',
+  sheen, 'before:-z-1 before:opacity-55',
+  '[&_[data-shimmer]]:bg-[color-mix(in_srgb,var(--soco-canvas)_85%,transparent)]',
+)
+
 function Skeleton({ className, ...props }: React.ComponentProps<typeof BaseSkeleton>) {
-  return <BaseSkeleton {...props} className={cn('journey-skeleton animate-none rounded-md', className)} />
+  return <BaseSkeleton {...props} data-shimmer className={cn(shimmer, 'animate-none rounded-md', className)} />
 }
 
 const card = 'min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card'
@@ -45,7 +53,7 @@ export function JourneyLoading({ children, className }: { children: React.ReactN
 }
 export function JourneyHeroSkeleton({ stats = true }: { stats?: boolean }) {
   return <div className={card}>
-    <div className="journey-skeleton-hero relative isolate flex min-h-64 flex-col justify-between p-5 sm:min-h-[386px] sm:p-6" aria-hidden="true">
+    <div className={cn(heroShimmer, 'relative isolate flex min-h-64 flex-col justify-between p-5 sm:min-h-[386px] sm:p-6')} aria-hidden="true">
       <div className="flex items-center justify-between gap-3"><div className="flex min-w-0 flex-1 items-center gap-2"><Skeleton className="size-7 shrink-0 rounded-full"/><Skeleton className="h-5 w-36 max-w-[75%] rounded-full"/></div><Skeleton className="h-10 w-24 shrink-0 rounded-ui-lg"/></div>
       <div className="flex items-end justify-between gap-3">
         <div className="grid min-w-0 flex-1 gap-3">
@@ -53,7 +61,7 @@ export function JourneyHeroSkeleton({ stats = true }: { stats?: boolean }) {
           <div className="flex items-center gap-2"><MapPin className="shrink-0 text-card/80" size={17}/><Skeleton className="h-4 w-2/5 rounded-full"/><ChevronRight className="text-card/80" size={16}/></div>
           <div className="flex h-5 max-w-56 items-center gap-1">{Array.from({length:6},(_,i)=><Skeleton key={i} className={cn('h-1 rounded-full',i===0?'flex-[1.5]':'flex-1 opacity-70')}/>)}</div>
         </div>
-        <div className="mb-2 flex shrink-0 gap-2">{[ChevronLeft,ChevronRight].map((Icon,i)=><span key={i} className="journey-skeleton grid size-10 place-items-center rounded-full text-muted-foreground"><Icon size={20}/></span>)}</div>
+        <div className="mb-2 flex shrink-0 gap-2">{[ChevronLeft,ChevronRight].map((Icon,i)=><span key={i} data-shimmer className={cn(shimmer, 'grid size-10 place-items-center rounded-full text-muted-foreground')}><Icon size={20}/></span>)}</div>
       </div>
     </div>
     {stats && <div className="grid grid-cols-2 gap-y-3 py-4 @min-[550px]:grid-cols-4">{Array.from({length:4},(_,i)=><div key={i} className={cn('grid gap-2 px-5',i%2===1&&'border-s border-border-subtle',i===2&&'@min-[550px]:border-s @min-[550px]:border-border-subtle')}><Skeleton className="h-7 w-10 rounded-lg"/><Skeleton className="h-4 w-3/4 rounded-full"/></div>)}</div>}

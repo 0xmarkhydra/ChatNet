@@ -6,20 +6,24 @@ import 'package:soco/models/feed_models.dart';
 import 'package:soco/state/app_providers.dart';
 
 void main() {
-  testWidgets('empty inbox stories take no vertical space', (tester) async {
+  testWidgets('empty inbox retains only the FigCraft add-story shortcut', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [storiesProvider.overrideWith((ref) async => [])],
         child: MaterialApp(
-          home: Column(children: [InboxStoriesStrip(onOpen: () {})]),
+          home: Scaffold(body: InboxStoriesStrip(onOpen: () {})),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(InboxStoriesStrip)).height, 0);
+    expect(tester.getSize(find.byType(InboxStoriesStrip)).height, 92);
+    expect(find.byKey(const ValueKey('inbox-story-add')), findsOneWidget);
+    expect(find.byType(InkWell), findsOneWidget);
   });
 
-  testWidgets('inbox only shows story authors and keeps viewing enabled', (
+  testWidgets('inbox deduplicates story authors alongside the add shortcut', (
     tester,
   ) async {
     var opened = false;
@@ -45,8 +49,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('inbox-story-add')), findsNothing);
-    expect(find.byType(InkWell), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-story-add')), findsOneWidget);
+    expect(find.byType(InkWell), findsNWidgets(2));
+    expect(find.text('linh'), findsOneWidget);
     await tester.tap(find.text('linh'));
     expect(opened, isTrue);
   });

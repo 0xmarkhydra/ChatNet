@@ -6,6 +6,8 @@ import { useLatest } from '@/shared/hooks/useLatest'
 
 type Choice = { key: string; name: string; category: string; preference: string }
 
+const collapsedCount = 8
+
 export default function TopicOnboarding({request}: {request: ApiRequest}) {
   const tr = useUiTranslation()
   const requestRef = useLatest(request)
@@ -14,6 +16,7 @@ export default function TopicOnboarding({request}: {request: ApiRequest}) {
   const [completed, setCompleted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const flight = useRef(false)
   const alive = useRef(true)
 
@@ -47,16 +50,21 @@ export default function TopicOnboarding({request}: {request: ApiRequest}) {
   }
 
   if (completed || !choices.length) return null
-  return <section className="grid min-w-0 gap-3 border-b border-border bg-card p-4">
-    <div><h2 className="text-base font-semibold">{tr('feed.interestTitle')}</h2><p className="text-sm text-muted-foreground">{tr('feed.interestHint')}</p></div>
-    <div className="flex flex-wrap gap-2">{choices.map(choice => {
-      const active = selected.includes(choice.key) || choice.preference === 'follow'
-      return <button key={choice.key} type="button" aria-pressed={active} disabled={busy || choice.preference === 'follow' || (!active && selected.length >= 12)} className={`rounded-full border px-3 py-1.5 text-sm ${active ? 'border-primary bg-secondary text-primary' : 'border-border'}`} onClick={() => setSelected(old => active ? old.filter(key => key !== choice.key) : [...old, choice.key])}>{choice.name}</button>
-    })}</div>
-    <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={busy || !selected.length} className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60" onClick={() => void finish(false)}>{tr('feed.interestSave')}</button>
-      <button type="button" disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm" onClick={() => void finish(true)}>{tr('feed.interestSkip')}</button>
+  const isActive = (choice: Choice) => selected.includes(choice.key) || choice.preference === 'follow'
+  const visible = expanded ? choices : choices.filter((choice, index) => index < collapsedCount || isActive(choice))
+  const hiddenCount = choices.length - visible.length
+  return <section className="grid min-w-0 gap-2 border-b border-border bg-card px-4 py-3">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0"><h2 className="m-0 text-sm font-semibold">{tr('feed.interestTitle')}</h2><p className="m-0 text-xs text-muted-foreground">{tr('feed.interestHint')}</p></div>
+      <button type="button" disabled={busy} className="shrink-0 rounded-lg border-0 bg-transparent px-2 py-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => void finish(true)}><span className="text-xs">{tr('feed.interestSkip')}</span></button>
     </div>
-    {error && <p role="alert" className="text-sm text-destructive">{tr('feed.interestError')}</p>}
+    <div className="flex flex-wrap items-center gap-1.5">{visible.map(choice => {
+      const active = isActive(choice)
+      return <button key={choice.key} type="button" aria-pressed={active} disabled={busy || choice.preference === 'follow' || (!active && selected.length >= 12)} className={`rounded-full border px-2.5 py-1 text-xs ${active ? 'border-primary bg-secondary text-primary' : 'border-border bg-transparent hover:bg-secondary'}`} onClick={() => setSelected(old => active ? old.filter(key => key !== choice.key) : [...old, choice.key])}><span className="text-xs">{choice.name}</span></button>
+    })}
+      {(expanded || hiddenCount > 0) && <button type="button" aria-expanded={expanded} className="rounded-full border-0 bg-transparent px-2 py-1 text-xs font-medium text-primary" onClick={() => setExpanded(value => !value)}><span className="text-xs font-medium">{expanded ? tr('common.collapse') : `${tr('common.seeMore')} (${hiddenCount})`}</span></button>}
+      {selected.length > 0 && <button type="button" disabled={busy} className="ml-auto rounded-lg border-0 bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60" onClick={() => void finish(false)}><span className="text-xs font-medium">{tr('feed.interestSave')} ({selected.length})</span></button>}
+    </div>
+    {error && <p role="alert" className="m-0 text-sm text-destructive">{tr('feed.interestError')}</p>}
   </section>
 }

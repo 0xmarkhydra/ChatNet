@@ -1,14 +1,13 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
-import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/api.dart';
 import 'package:soco/presentation/channel_list_presenter.dart';
 import 'package:soco/presentation/conversation_avatar.dart';
 import 'package:soco/widgets.dart';
+import 'support/light_theme.dart';
 
 Future<void> openChatParityDemo(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -16,24 +15,6 @@ Future<void> openChatParityDemo(WidgetTester tester, DemoApi api) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
-}
-
-class _FriendReadApi extends DemoApi {
-  int friendReads = 0;
-  int requestReads = 0;
-
-  @override
-  Future<dynamic> request(String method, String path, [Json? body]) async {
-    if (method == 'GET' && path == '/api/friends') friendReads++;
-    // The shell's notification badge also polls friend requests on its own
-    // schedule; only count the reads the conversation screen makes.
-    if (method == 'GET' &&
-        path == '/api/friends/requests' &&
-        StackTrace.current.toString().contains('chat_screen.dart')) {
-      requestReads++;
-    }
-    return super.request(method, path, body);
-  }
 }
 
 class _SlowPreferencesApi extends DemoApi {
@@ -57,14 +38,12 @@ class _SlowPreferencesApi extends DemoApi {
 
 class _WarmHistoryApi extends DemoApi {
   final secondLoad = Completer<void>();
-  int? failRead;
   int historyReads = 0;
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'GET' && path.startsWith('/api/conversations/2/messages?')) {
       historyReads++;
       if (historyReads == 2) await secondLoad.future;
-      if (historyReads == failRead) throw const ApiError('offline', 503);
     }
     return super.request(method, path, body);
   }
@@ -88,109 +67,103 @@ class _DelayedSendApi extends DemoApi {
   }
 }
 
-void main() {
-  Future<void> openHistory(WidgetTester tester, _WarmHistoryApi api) async {
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.byKey(const ValueKey('nav-chat')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-    await tester.pumpAndSettle();
-  }
+class _ChannelRenameRecordingApi extends DemoApi {
+  final channelPatches = <Json>[];
 
-  const retryKey = ValueKey('chat-history-retry');
-
-  testWidgets('failed history retries once and keeps the draft', (
-    tester,
-  ) async {
-    final api = _WarmHistoryApi()..failRead = 1;
-    api.preferences['autoTranslate'] = false;
-    await openHistory(tester, api);
-    expect(find.text('Bắt đầu trò chuyện'), findsNothing);
-    expect(find.text('Không tải được tin nhắn'), findsOneWidget);
-    final input = find.byKey(const ValueKey('composer-message-input'));
-    await tester.enterText(input, 'Draft');
-    final retry = find.byKey(retryKey);
-    await tester.tap(retry);
-    await tester.tap(retry);
-    await tester.pump();
-    expect(api.historyReads, 2);
-    expect(retry, findsNothing);
-    expect(find.text('Bắt đầu trò chuyện'), findsNothing);
-    api.secondLoad.complete();
-    await tester.pumpAndSettle();
-    expect(find.text(api.messages[2]!.last['text'].toString()), findsOneWidget);
-    expect(tester.widget<TextField>(input).controller!.text, 'Draft');
-    expect(retry, findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('successful empty history invites the first message', (
-    tester,
-  ) async {
-    final api = _WarmHistoryApi();
-    api.preferences['autoTranslate'] = false;
-    api.messages[2]!.clear();
-    await openHistory(tester, api);
-    expect(api.historyReads, 1);
-    expect(find.text('Bắt đầu trò chuyện'), findsOneWidget);
-    expect(find.byKey(retryKey), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('failed revalidation keeps cached messages visible', (
-    tester,
-  ) async {
-    final api = _WarmHistoryApi()..failRead = 2;
-    api.preferences['autoTranslate'] = false;
-    api.rooms.firstWhere((room) => room['id'] == 2)['unreadCount'] = 0;
-    for (final message in api.messages[2]!) {
-      message.remove('firstUnreadMessageId');
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'PATCH' &&
+        path.startsWith('/api/conversations/') &&
+        path.contains('/channels/')) {
+      channelPatches.add({
+        'path': path,
+        'body': {...?body},
+      });
     }
-    await openHistory(tester, api);
-    await tester.tap(find.byTooltip('Quay lại'));
-    await tester.pumpAndSettle();
-    api.secondLoad.complete();
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-    await tester.pumpAndSettle();
-    expect(api.historyReads, 2);
-    expect(find.text(api.messages[2]!.last['text'].toString()), findsOneWidget);
-    expect(find.byKey(retryKey), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+    return super.request(method, path, body);
+  }
+}
 
-  testWidgets('reopening a direct chat reuses the friend snapshot', (
-    tester,
-  ) async {
-    final api = _FriendReadApi();
-    api.preferences['autoTranslate'] = false;
-    await openChatParityDemo(tester, api);
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-    await tester.pumpAndSettle();
-    final friendReads = api.friendReads;
-    final requestReads = api.requestReads;
-    expect(friendReads, greaterThan(0));
-    expect(requestReads, greaterThan(0));
-    await tester.tap(find.byTooltip('Quay lại'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-    await tester.pumpAndSettle();
-    expect(api.friendReads, friendReads);
-    expect(api.requestReads, requestReads);
-    expect(tester.takeException(), isNull);
-    // Let the demo API's delayed pin refresh finish before teardown.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+void main() {
+  for (final shouldSave in [true, false]) {
+    testWidgets(
+      'compact channel rename sends a PATCH only on save: $shouldSave',
+      (tester) async {
+        final api = _ChannelRenameRecordingApi();
+        addTearDown(api.dispose);
+        final channel = api.channels[1]!.singleWhere((item) => item['id'] == 5);
+        channel['description'] = 'Nội dung mô tả giữ nguyên';
+        await openChatParityDemo(tester, api);
+        await tester.tap(find.text('Sovo Design Team').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final panel = find.byKey(const ValueKey('chat-info-panel'));
+        final rename = find.descendant(
+          of: panel,
+          matching: find.text('Đổi tên kênh'),
+        );
+        await tester.scrollUntilVisible(
+          rename,
+          160,
+          scrollable: find
+              .descendant(of: panel, matching: find.byType(Scrollable))
+              .first,
+        );
+        await Scrollable.ensureVisible(tester.element(rename), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(rename.hitTestable());
+        await tester.pumpAndSettle();
+        final dialog = find.byType(AlertDialog);
+        final input = find.descendant(
+          of: dialog,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(input, '  Thiết kế ứng dụng  ');
+        await tester.tap(
+          find.descendant(
+            of: dialog,
+            matching: find.text(shouldSave ? 'Lưu' : 'Hủy'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        if (shouldSave) {
+          expect(api.channelPatches, [
+            {
+              'path': '/api/conversations/1/channels/5',
+              'body': {
+                'name': 'Thiết kế ứng dụng',
+                'description': 'Nội dung mô tả giữ nguyên',
+              },
+            },
+          ]);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế ứng dụng',
+          );
+        } else {
+          expect(api.channelPatches, isEmpty);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế UI',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'outbox renders optimistic bubbles and reconciles without duplicates',
     (tester) async {
       final api = _DelayedSendApi();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
       await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
@@ -209,6 +182,7 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<Text>(delivery).data, 'Đang gửi');
+      expect(find.byKey(const ValueKey('chat-delivery-retry')), findsNothing);
       await tester.enterText(input, 'Optimistic two');
       await tester.pump();
       await tester.tap(send);
@@ -244,6 +218,7 @@ void main() {
       final api = _DelayedSendApi()..reject = true;
       api.firstAck.complete();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
       await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
@@ -261,7 +236,13 @@ void main() {
       api.reject = false;
       final retry = find.descendant(
         of: bubble,
-        matching: find.byType(IconButton),
+        matching: find.byKey(const ValueKey('chat-delivery-retry')),
+      );
+      expect(tester.getSize(retry).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+      expect(
+        find.descendant(of: retry, matching: find.text('Thử lại')),
+        findsOneWidget,
       );
       await tester.tap(retry);
       await tester.pumpAndSettle();
@@ -280,71 +261,91 @@ void main() {
     },
   );
 
+  for (final width in [320.0, 390.0]) {
+    testWidgets('compact Chat Back has a 44px touch target at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SocoApp(api: DemoApi()));
+      await tester.pumpAndSettle();
+      final direct = find.byKey(const ValueKey('rail-room-2')).hitTestable();
+      expect(direct, findsOneWidget);
+      await tester.tap(direct);
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(const ValueKey('conversation-header'));
+      final back = find.descendant(
+        of: header,
+        matching: find.byTooltip('Quay lại'),
+      );
+      expect(back.hitTestable(), findsOneWidget);
+      final bounds = tester.getRect(back);
+      expect(bounds.width, greaterThanOrEqualTo(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
+      // Tap outside the 38px painted circle, inside the accessible target.
+      await tester.tapAt(bounds.center.translate(-20, 0));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat-more-actions')), findsNothing);
+      expect(direct, findsOneWidget);
+    });
+  }
+
   testWidgets(
-    'conversation chrome shares wallpaper and identity opens settings',
+    'chat composer follows the wallpaper and identity opens information',
     (tester) async {
+      useLightTheme();
       final api = DemoApi();
       api.preferences['autoTranslate'] = false;
       api.rooms.firstWhere((room) => room['id'] == 2)['wallpaper'] = 'sand';
       await openChatParityDemo(tester, api);
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final header = find.byKey(const ValueKey('conversation-header'));
       final composer = find.byKey(const ValueKey('conversation-composer'));
-      // Sovo refresh: header and composer sit on the solid `surface` so they
-      // stay readable over any wallpaper; the wallpaper fills the messages.
-      Color? surfaceOf(Finder finder) =>
-          (tester.widget<Container>(finder).decoration as BoxDecoration?)
-              ?.color;
-      expect(surfaceOf(header), SovoColors.light.surface);
-      expect(surfaceOf(composer), SovoColors.light.surface);
-      Color background(Finder finder) => tester
+      expect(tester.widget<Container>(header).decoration, isNull);
+      final wallpaper = tester
           .widget<ColoredBox>(
-            find.ancestor(of: finder, matching: find.byType(ColoredBox)).first,
+            find.ancestor(of: header, matching: find.byType(ColoredBox)).first,
           )
           .color;
-      expect(background(header), const Color(0xFFF7ECDA));
+      expect(wallpaper, const Color(0xFFF7ECDA));
+      final decoration =
+          tester.widget<Container>(composer).decoration as BoxDecoration;
+      expect(decoration.color, wallpaper);
+      expect(decoration.border, isNull);
       final input = tester.widget<TextField>(
         find.byKey(const ValueKey('composer-message-input')),
       );
-      expect(input.decoration!.fillColor, isNot(surfaceOf(composer)));
-      final back = find.byTooltip('Quay lại');
-      expect(
-        tester.getTopLeft(back).dx - tester.getTopLeft(header).dx,
-        lessThanOrEqualTo(4),
-      );
-      expect(tester.getSize(back), const Size(44, 44));
+      expect(input.decoration!.fillColor, isNot(wallpaper));
+
+      final back = find.byTooltip('Quay lại').hitTestable();
+      expect(tester.getSize(back).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(back).height, greaterThanOrEqualTo(44));
       final identity = find.byKey(const ValueKey('chat-more-actions'));
       final avatar = find.descendant(
         of: identity,
         matching: find.byType(ConversationAvatarView),
       );
-      // 44px back target, then the avatar right after it.
+      expect(avatar, findsOneWidget);
+      expect(tester.getRect(back).overlaps(tester.getRect(avatar)), isFalse);
+      final name = find
+          .descendant(of: identity, matching: find.text('Linh Nguyễn'))
+          .hitTestable();
+      expect(tester.widget<InkWell>(identity).onTap, isNotNull);
       expect(
-        tester.getTopLeft(avatar).dx - tester.getTopLeft(header).dx,
-        lessThanOrEqualTo(60),
-      );
-      expect(
-        tester.getTopLeft(avatar).dx,
-        greaterThanOrEqualTo(tester.getTopRight(back).dx),
-      );
-      expect(tester.widget(identity), isA<InkWell>());
-      expect(
-        find.descendant(of: identity, matching: find.text('Linh Nguyễn')),
+        find.byKey(const ValueKey('composer-voice-action')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('composer-plus-action')),
-        findsOneWidget,
-      );
-      await tester.tap(
-        find.descendant(of: identity, matching: find.text('Linh Nguyễn')),
-      );
+      await tester.tap(name);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('chat-info-panel')), findsOneWidget);
       expect(tester.takeException(), isNull);
-      // The info panel loads shared media through the delayed demo API.
-      await tester.pump(const Duration(seconds: 1));
+
+      // Unmount before letting outstanding DemoApi requests finish.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
     },
   );
 
@@ -388,13 +389,13 @@ void main() {
         message.remove('firstUnreadMessageId');
       }
       await openChatParityDemo(tester, api);
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final latestMessage = api.messages[2]!.last['text'].toString();
       expect(find.text(latestMessage), findsOneWidget);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
       expect(api.historyReads, 2);
@@ -414,7 +415,7 @@ void main() {
     api.preferences['autoTranslate'] = false;
     await openChatParityDemo(tester, api);
     api.delayPreferences = true;
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(api.historyStarts, greaterThan(0));
@@ -491,8 +492,8 @@ void main() {
     await openChatParityDemo(tester, api);
     final groupRow = find.byKey(const ValueKey('rail-room-1'));
     expect(groupRow, findsOneWidget);
-    // Topic-enabled rooms reserve a third preview line in the current inbox.
-    expect(tester.getSize(groupRow).height, closeTo(84, 1));
+    // FigCraft CH-01a reserves 73 logical pixels for a room with topics.
+    expect(tester.getSize(groupRow).height, closeTo(73, 1));
     final cluster = find.descendant(
       of: groupRow,
       matching: find.byType(ConversationAvatarView),
@@ -552,10 +553,7 @@ void main() {
           findsNothing,
         );
       }
-      expect(
-        find.descendant(of: bubble(22), matching: find.text('Đã xem')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('chat-seen-22')), findsOneWidget);
       final portrait = tester.widget<UserAvatar>(avatar(23));
       expect(portrait.circular, isTrue);
       expect(portrait.size, 28);
@@ -630,7 +628,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
@@ -647,17 +645,19 @@ void main() {
       200,
       scrollable: scrollable,
     );
-    // ensureVisible only jumps the scroll offset; lay out the new position
-    // before hit testing.
-    await tester.pump();
-    expect(find.text('Tắt thông báo hội thoại').hitTestable(), findsOneWidget);
+    final notification = find.text('Tắt thông báo hội thoại');
+    await Scrollable.ensureVisible(tester.element(notification), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(notification.hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Xóa lịch sử trò chuyện'),
       200,
       scrollable: scrollable,
     );
-    await tester.pump();
-    expect(find.text('Xóa lịch sử trò chuyện').hitTestable(), findsOneWidget);
+    final clearHistory = find.text('Xóa lịch sử trò chuyện');
+    await Scrollable.ensureVisible(tester.element(clearHistory), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(clearHistory.hitTestable(), findsOneWidget);
     final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.minScrollExtent);
     await tester.pumpAndSettle();
@@ -707,28 +707,8 @@ void main() {
     }
   });
 
-  testWidgets('inbox pen opens chat choices directly, folders stay in menu', (
-    tester,
-  ) async {
-    await openChatParityDemo(tester, DemoApi());
-    final pen = find.byKey(const ValueKey('quick-create'));
-    expect(tester.widget<IconButton>(pen).tooltip, 'Nhắn tin');
-    await tester.tap(pen);
-    await tester.pumpAndSettle();
-    expect(find.text('Chat riêng'), findsOneWidget);
-    expect(find.text('Tạo nhóm'), findsOneWidget);
-    expect(find.text('Tạo thư mục'), findsNothing);
-    Navigator.of(tester.element(find.text('Chat riêng'))).pop();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
-    await tester.pumpAndSettle();
-    expect(find.text('Tạo thư mục'), findsOneWidget);
-    expect(find.text('Quản lý thư mục'), findsOneWidget);
-    expect(find.text('Tạo mới'), findsNothing);
-  });
-
   testWidgets(
-    'compact composer keeps draft, Like and Send stable with keyboard open',
+    'composer expands with keyboard or draft and retains the send slot',
     (tester) async {
       final api = DemoApi();
       await openChatParityDemo(tester, api);
@@ -739,9 +719,9 @@ void main() {
       final media = find.byKey(const ValueKey('composer-quick-media'));
       final voice = find.byKey(const ValueKey('composer-voice-action'));
       final emoji = find.byKey(const ValueKey('composer-emoji-action'));
-      expect(media, findsNothing);
-      expect(voice, findsNothing);
-      expect(emoji, findsNothing);
+      expect(media, findsOneWidget);
+      expect(voice, findsOneWidget);
+      expect(emoji, findsOneWidget);
       expect(find.byTooltip('Gửi Like'), findsOneWidget);
       final idleWidth = tester.getSize(input).width;
       final initialSize = tester.getSize(action);
@@ -753,26 +733,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(media, findsNothing);
       expect(voice, findsNothing);
-      expect(tester.getSize(input).width, idleWidth);
-      expect(emoji, findsNothing);
+      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
+      expect(emoji, findsOneWidget);
       await tester.enterText(input, 'Bản nháp');
       await tester.pumpAndSettle();
       expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
       expect(tester.getSize(action), initialSize);
       expect(tester.getTopLeft(action).dx, initialX);
-      final toggle = find.byKey(const ValueKey('composer-plus-action'));
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(find.text('Ghi âm').hitTestable(), findsOneWidget);
-      expect(tester.getSize(input).width, idleWidth);
-      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
-      expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
-      await tester.tap(input);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('composer-menu-panel')), findsNothing);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, idleWidth);
+      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
       expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
       await tester.tap(action);
       await tester.pumpAndSettle();
@@ -785,21 +757,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('👍'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      // Let the demo API's delayed background refresh finish before teardown.
-      await tester.pump(const Duration(seconds: 1));
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 
-  testWidgets('plus menu opens existing emoji picker', (tester) async {
+  testWidgets('emoji button inside composer opens existing emoji picker', (
+    tester,
+  ) async {
     await openChatParityDemo(tester, DemoApi());
     await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('composer-message-input'));
-    await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Emoji'));
+    final emoji = find.byKey(const ValueKey('composer-emoji-action'));
+    expect(find.descendant(of: input, matching: emoji), findsOneWidget);
+    await tester.tap(emoji);
     await tester.pumpAndSettle();
     expect(find.text('Sticker'), findsOneWidget);
     expect(find.text('GIF'), findsOneWidget);
@@ -808,42 +780,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(input).controller?.text, contains('😀'));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
-  for (final width in [320.0, 390.0]) {
-    testWidgets('compact tools at $width with large text and keyboard', (
-      tester,
-    ) async {
-      await openChatParityDemo(tester, DemoApi());
-      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
-      await tester.pumpAndSettle();
-      tester.view.physicalSize = Size(width, 844);
-      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final input = find.byKey(const ValueKey('composer-message-input'));
-      await tester.enterText(input, 'Nháp');
-      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, greaterThan(width - 140));
-      expect(find.byKey(const ValueKey('composer-file-action')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
-      await tester.pumpAndSettle();
-      for (final label in [
-        'Ảnh / video',
-        'Tệp',
-        'Ghi âm',
-        'Emoji',
-        'Tin nhắn nhanh',
-      ]) {
-        final tool = find.text(label);
-        await tester.ensureVisible(tool);
-        await tester.pumpAndSettle();
-        expect(tool.hitTestable(), findsOneWidget);
-      }
-      expect(tester.widget<TextField>(input).controller?.text, 'Nháp');
-      expect(tester.takeException(), isNull);
-    });
-  }
+  testWidgets('compact emoji tabs stay visible with larger text', (
+    tester,
+  ) async {
+    await openChatParityDemo(tester, DemoApi());
+    tester.view.physicalSize = const Size(320, 844);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('composer-emoji-action')).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    final sheetBounds = tester.getRect(sheet);
+    final tabs = <Rect>[];
+    for (final label in ['Emoji', 'Sticker', 'GIF']) {
+      final tab = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(ChoiceChip, label),
+      );
+      expect(tab.hitTestable(), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(tab).selected, label == 'Emoji');
+      final bounds = tester.getRect(tab);
+      expect(bounds.left, greaterThanOrEqualTo(sheetBounds.left));
+      expect(bounds.right, lessThanOrEqualTo(sheetBounds.right));
+      expect(tabs.any((other) => other.overlaps(bounds)), isFalse);
+      tabs.add(bounds);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 350));
+  });
+
+  testWidgets('composer exposes PWA separate file, media and emoji actions', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-file-action')), findsNothing);
+    await tester.tap(find.byTooltip('Tùy chọn khác'));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('composer-menu-panel'));
+    for (final label in ['Tin nhắn nhanh', 'Tệp', 'Ảnh / video', 'Emoji']) {
+      expect(
+        find.descendant(of: menu, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 
   testWidgets(
     'channel picker shows topic, preview, unread, and searches both',

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'core/widgets/app_icon.dart';
 import 'localization.dart';
 import 'theme.dart';
-import './core/widgets/app_icon.dart';
 
 const languageCatalog = <String, (String, String)>{
   'vi': ('Tiếng Việt', 'Việt Nam'),
@@ -218,12 +218,19 @@ class _LanguageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      key: ValueKey('language-option-$code'),
+      minTileHeight: 56,
+      minVerticalPadding: 6,
+      minLeadingWidth: 34,
+      horizontalTitleGap: 10,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      visualDensity: VisualDensity.standard,
       selected: selected,
       selectedTileColor: socoSoftBlue,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: Container(
-        width: 40,
-        height: 40,
+        width: 34,
+        height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -234,20 +241,23 @@ class _LanguageTile extends StatelessWidget {
           ),
         ),
         child: code == 'auto'
-            ? const AppIcon(LucideIcons.globe, size: 22, color: socoBlue)
+            ? const AppIcon(LucideIcons.globe, size: 18, color: socoBlue)
             : Text(
                 languageFlag(code) ?? code.toUpperCase(),
                 style: TextStyle(
-                  fontSize: languageFlag(code) == null ? 11 : 22,
+                  fontSize: languageFlag(code) == null ? 11 : 19,
                   fontWeight: FontWeight.w800,
                   color: socoMuted,
                 ),
               ),
       ),
-      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(region),
+      title: Text(
+        name,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(region, style: Theme.of(context).textTheme.bodySmall),
       trailing: selected
-          ? const Icon(Icons.check_circle_rounded, color: socoBlue)
+          ? const AppIcon(LucideIcons.circleCheck, size: 18, color: socoBlue)
           : null,
       onTap: () => Navigator.pop(context, code),
     );
