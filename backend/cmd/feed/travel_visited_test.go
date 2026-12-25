@@ -32,10 +32,7 @@ func TestJourneyVisited(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	geo, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	geo := testBundledTravelGeography(t)
 	t.Setenv("S3_ENDPOINT", "https://s3.example.test")
 	t.Setenv("S3_BUCKET", "private-media")
 	t.Setenv("S3_REGION", "us-east-1")

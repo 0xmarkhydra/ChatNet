@@ -88,10 +88,7 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	if err := json.Unmarshal(request(0, "GET", base, "", 200), &list); err != nil || len(list) < 44 {
 		t.Fatalf("catalogue %d %v", len(list), err)
 	}
-	geo, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	geo := testBundledTravelGeography(t)
 	for _, p := range list {
 		if p.Kind == "province" {
 			_, code := geo.resolve(p.Latitude, p.Longitude)

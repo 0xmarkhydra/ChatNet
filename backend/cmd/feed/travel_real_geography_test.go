@@ -2,14 +2,27 @@ package main
 
 import (
 	"math"
+	"sync"
 	"testing"
 )
 
-func TestTravelBundledGeography(t *testing.T) {
-	g, err := loadTravelGeography("")
+// The reviewed bundle is immutable after parsing. Every test can initialize
+// this fixture independently, without repeatedly decoding the same data.
+var bundledTravelGeographyFixture = sync.OnceValues(func() (*travelGeography, error) {
+	return loadTravelGeography("")
+})
+
+func testBundledTravelGeography(t testing.TB) *travelGeography {
+	t.Helper()
+	g, err := bundledTravelGeographyFixture()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return g
+}
+
+func TestTravelBundledGeography(t *testing.T) {
+	g := testBundledTravelGeography(t)
 	for _, tc := range []struct {
 		name              string
 		lat, lon          float64

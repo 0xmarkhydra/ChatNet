@@ -21,10 +21,7 @@ func geographyWorldPoints() []travelPoint {
 }
 
 func TestGeographyWorldFingerprint(t *testing.T) {
-	g, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	g := testBundledTravelGeography(t)
 	h := sha256.New()
 	for _, p := range geographyWorldPoints() {
 		country, province := g.resolve(p[1], p[0])
