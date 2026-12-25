@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -40,6 +42,50 @@ Widget _wrap(Widget child, {String locale = 'vi'}) => UiTranslations(
 );
 
 void main() {
+  testWidgets(
+    'image cache reports real bytes and clears only after confirmation',
+    (tester) async {
+      final cache = PaintingBinding.instance.imageCache;
+      cache.clear();
+      cache.clearLiveImages();
+      addTearDown(() {
+        cache.clear();
+        cache.clearLiveImages();
+      });
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder);
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(512, 512);
+      picture.dispose();
+      cache.putIfAbsent(
+        'storage-fixture',
+        () =>
+            OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
+      );
+      await tester.pump();
+      final bytes = cache.currentSizeBytes;
+      expect(bytes, 512 * 512 * 4);
+      await tester.pumpWidget(_wrap(const StorageAndAccountScreen()));
+      await tester.pumpAndSettle();
+      final size = find.byKey(const ValueKey('storage-image-size'));
+      expect(tester.widget<Text>(size).data, '1.0 MB');
+      final clear = find.byKey(const ValueKey('storage-clear'));
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(cache.currentSizeBytes, bytes);
+      await tester.tap(find.byKey(const ValueKey('storage-clear-cancel')));
+      await tester.pumpAndSettle();
+      expect(cache.currentSizeBytes, bytes);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('storage-clear-confirm')));
+      await tester.pumpAndSettle();
+      expect(cache.currentSizeBytes, 0);
+      expect(tester.widget<Text>(size).data, '0.0 MB');
+      expect(tester.widget<FilledButton>(clear).enabled, isFalse);
+    },
+  );
+
   testWidgets('TravelHub navigates to expenses, utilities and safety', (
     tester,
   ) async {
@@ -97,7 +143,9 @@ void main() {
     final clear = find.byKey(const ValueKey('storage-clear'));
     if (tester.widget<FilledButton>(clear).enabled) {
       await tester.tap(clear);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('storage-clear-confirm')));
+      await tester.pumpAndSettle();
     }
     expect(find.text('0.0 MB'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
@@ -179,7 +227,8 @@ void main() {
           locale: lang,
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
+
       for (final key in requiredKeys) {
         expect(
           find.textContaining('$lang:$key=$key'),

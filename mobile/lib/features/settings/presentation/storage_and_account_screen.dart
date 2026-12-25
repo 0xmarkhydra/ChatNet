@@ -64,7 +64,27 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
     );
   }
 
-  void _clearImages() {
+  Future<void> _clearImages() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, 'settings07.clearCache')),
+        content: Text(tr(context, 'account.imageMemory')),
+        actions: [
+          TextButton(
+            key: const ValueKey('storage-clear-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(context, 'common.cancel')),
+          ),
+          FilledButton(
+            key: const ValueKey('storage-clear-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, 'settings07.clearCache')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     PaintingBinding.instance.imageCache
       ..clear()
       ..clearLiveImages();
