@@ -117,6 +117,45 @@ type discoverPost struct {
 	Attachments []mediax.Attachment `json:"attachments,omitempty"`
 }
 
+const discoverPostsTextSQL = "concat_ws(' ',u.username,u.display_name,p.content,l.name,array_to_string(p.topic_names,' '))"
+
+// Turn each folded needle rune into a literal or its one-rune accent class.
+// Escape every regex metacharacter; the generated pattern has no quantifiers.
+var discoverPostsSearchCTEs = `search_term AS MATERIALIZED (SELECT ` + searchx.FoldSQL("$3") + ` AS folded), search_classes AS MATERIALIZED (
+ SELECT substr('` + searchx.To + `',i,1) AS target,string_agg(substr('` + searchx.From + `',i,1),'' ORDER BY i) AS variants
+ FROM generate_series(1,char_length('` + searchx.From + `')) g(i) GROUP BY 1
+ ), search_pattern AS MATERIALIZED (
+ SELECT COALESCE(string_agg(CASE WHEN c.variants IS NOT NULL THEN '['||substr(t.folded,i,1)||c.variants||']'
+ WHEN strpos('.*+?()[]{}^$|'||chr(92),substr(t.folded,i,1))>0 THEN chr(92)||substr(t.folded,i,1)
+ ELSE substr(t.folded,i,1) END,'' ORDER BY i),'') AS pattern
+ FROM search_term t CROSS JOIN LATERAL generate_series(1,char_length(t.folded)) g(i)
+ LEFT JOIN search_classes c ON c.target=substr(t.folded,i,1)
+ )`
+
+// Keep lower's original collation; use exact character matching in C.
+// A boolean CASE avoids expensive regex-selectivity startup plans for common pages.
+func discoverPostsSearchMatchSQL(value string) string {
+	return "CASE WHEN (lower(" + value + ") COLLATE \"C\") ~ (SELECT pattern FROM search_pattern) THEN true ELSE false END"
+}
+
+func discoverPostsQuerySQL(ctes, match string) string {
+	return `
+ WITH ` + ctes + `page AS MATERIALIZED (
+ SELECT p.id,p.user_id,u.username,COALESCE(u.display_name,'') AS display,p.content,p.topic_names,p.created_at,` + postPlaceSQL + ` AS place
+ FROM posts p JOIN users u ON p.user_id=u.id LEFT JOIN places l ON l.id=p.place_id
+ WHERE p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
+ AND ($1::bigint=0 OR p.id<$1) AND ` + feedAccessSQL + ` AND ` + placeAllowedSQL + `
+ AND ($3='' OR ` + match + `)
+ ORDER BY p.id DESC LIMIT $4)
+ SELECT page.*,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'storageRef',a.storage_ref,'kind',a.kind,
+ 'contentType',a.content_type,'sizeBytes',a.size_bytes,'name',a.original_name) ORDER BY a.position,a.id)
+ FROM post_attachments a WHERE a.post_id=page.id AND a.kind IN ('image','video','audio')), '[]'::jsonb)
+ FROM page ORDER BY page.id DESC`
+}
+
+var discoverPostsDefaultSQL = discoverPostsQuerySQL("", "strpos("+searchx.FoldSQL(discoverPostsTextSQL)+","+searchx.FoldSQL("$3")+")>0")
+var discoverPostsSearchSQL = discoverPostsQuerySQL(discoverPostsSearchCTEs+", ", discoverPostsSearchMatchSQL(discoverPostsTextSQL))
+
 // Fetch public originals and their media in one statement. Never return publish_location.
 func (s *server) discoverPosts(w http.ResponseWriter, r *http.Request) {
 	f, ok := readDiscoveryFilter(w, r)
@@ -125,18 +164,11 @@ func (s *server) discoverPosts(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `
- WITH page AS MATERIALIZED (
- SELECT p.id,p.user_id,u.username,COALESCE(u.display_name,'') AS display,p.content,p.topic_names,p.created_at,`+postPlaceSQL+` AS place
- FROM posts p JOIN users u ON p.user_id=u.id LEFT JOIN places l ON l.id=p.place_id
- WHERE p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
- AND ($1::bigint=0 OR p.id<$1) AND `+feedAccessSQL+` AND `+placeAllowedSQL+`
- AND ($3='' OR strpos(`+searchx.FoldSQL("concat_ws(' ',u.username,u.display_name,p.content,l.name,array_to_string(p.topic_names,' '))")+`,`+searchx.FoldSQL("$3")+`)>0)
- ORDER BY p.id DESC LIMIT $4)
- SELECT page.*,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'storageRef',a.storage_ref,'kind',a.kind,
- 'contentType',a.content_type,'sizeBytes',a.size_bytes,'name',a.original_name) ORDER BY a.position,a.id)
- FROM post_attachments a WHERE a.post_id=page.id AND a.kind IN ('image','video','audio')), '[]'::jsonb)
- FROM page ORDER BY page.id DESC`, f.before, f.viewer, f.query, f.limit+1)
+	sql := discoverPostsDefaultSQL
+	if f.query != "" {
+		sql = discoverPostsSearchSQL
+	}
+	rows, err := s.db.Query(ctx, sql, f.before, f.viewer, f.query, f.limit+1)
 	if err != nil {
 		httpx.Error(w, 503, "discovery unavailable")
 		return
