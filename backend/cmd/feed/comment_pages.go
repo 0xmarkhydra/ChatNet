@@ -102,16 +102,19 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only IDs and parent links are traversed. Content, author and reactions are
 	// fetched for the bounded result rows. Replies always load parent-first.
+	// Hash membership in the non-null block and visible-ID sets instead of
+	// repeating pair lookups for every comment, including on generic plans.
+	const pageVisibilitySQL = `c.post_id=$1 AND ` + previewVisibleCommentViewerSQL
 	const treeSQL = `WITH RECURSIVE visible AS MATERIALIZED (
 	 SELECT c.id,c.parent_id,c.created_at FROM comments c JOIN posts p ON p.id=c.post_id
-	 WHERE ` + visibleCommentSQL + ` AND ` + feedAccessSQL + `
+	 WHERE ` + pageVisibilitySQL + ` AND ` + feedAccessSQL + `
 	), tree AS (
-	 SELECT v.id,v.id AS root,v.created_at FROM visible v WHERE NOT EXISTS(SELECT 1 FROM visible p WHERE p.id=v.parent_id)
+	 SELECT v.id,v.id AS root,v.created_at FROM visible v WHERE v.parent_id IS NULL OR v.parent_id NOT IN (SELECT id FROM visible)
 	 UNION ALL
 	 SELECT v.id,t.root,v.created_at FROM tree t JOIN visible v ON v.parent_id=t.id
 	)`
 	page := commentPage{Items: []comment{}}
-	if err := s.db.QueryRow(r.Context(), `WITH visible AS MATERIALIZED (SELECT c.id,c.parent_id FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL+`) SELECT COUNT(*), COUNT(*) FILTER (WHERE parent.id IS NULL) FROM visible v LEFT JOIN visible parent ON parent.id=v.parent_id`, postID, claims.UserID).Scan(&page.TotalCount, &page.RootCount); err != nil {
+	if err := s.db.QueryRow(r.Context(), `WITH visible AS MATERIALIZED (SELECT c.id,c.parent_id FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+pageVisibilitySQL+` AND `+feedAccessSQL+`) SELECT COUNT(*), COUNT(*) FILTER (WHERE v.parent_id IS NULL OR v.parent_id NOT IN (SELECT id FROM visible)) FROM visible v`, postID, claims.UserID).Scan(&page.TotalCount, &page.RootCount); err != nil {
 		httpx.Error(w, 500, "cannot count comments")
 		return
 	}

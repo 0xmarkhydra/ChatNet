@@ -23,15 +23,21 @@ import (
 
 type commentVolumeTrace struct {
 	feedReactionQueryTracer
-	capture bool
-	query   string
-	args    []any
+	capture    bool
+	query      string
+	args       []any
+	countQuery string
+	countArgs  []any
 }
 
 func (t *commentVolumeTrace) TraceQueryStart(ctx context.Context, c *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
 	if t.capture && strings.HasPrefix(d.SQL, "WITH RECURSIVE visible AS MATERIALIZED") {
 		t.query = d.SQL
 		t.args = slices.Clone(d.Args)
+	}
+	if t.capture && strings.HasPrefix(d.SQL, "WITH visible AS MATERIALIZED") {
+		t.countQuery = d.SQL
+		t.countArgs = slices.Clone(d.Args)
 	}
 	return t.feedReactionQueryTracer.TraceQueryStart(ctx, c, d)
 }
@@ -512,6 +518,121 @@ func BenchmarkCommentVolumeReplies(b *testing.B) {
 			b.ReportMetric(float64(f.trace.queries.Load())/float64(b.N), "sql-queries/op")
 			for _, q := range []int{50, 95, 99} {
 				b.ReportMetric(float64(lat[(q*b.N+99)/100-1]), fmt.Sprintf("p%d-ns", q))
+			}
+		})
+	}
+}
+
+// A large unrelated graph must not change visibility, counts, or thread ordering.
+func TestCommentVolumeDenseContactsIntegration(t *testing.T) {
+	f := newCommentVolumeFixture(t, 2000)
+	(&previewVolumeFixture{db: f.db, viewer: f.viewer}).addUnrelatedContacts(t, 5000)
+	m := f.model(t)
+	var focus int64
+	for _, id := range m.rootIDs {
+		if m.items[id].ParentID != nil {
+			focus = id
+			break
+		}
+	}
+	if focus == 0 || len(m.items) < 4000 {
+		t.Fatal("fixture lacks promoted roots or replies")
+	}
+	for _, mode := range []string{"newest", "oldest", "engagement"} {
+		t.Run(mode, func(t *testing.T) {
+			want := m.ordered(mode, 0)
+			cursor := ""
+			for offset := 0; offset < 100; offset += 50 {
+				q := url.Values{"sort": {mode}, "limit": {"50"}, "focus": {strconv.FormatInt(focus, 10)}}
+				if cursor != "" {
+					q.Set("cursor", cursor)
+				}
+				f.trace.capture = true
+				start := time.Now()
+				page := f.page(t, q.Encode())
+				f.trace.capture = false
+				t.Logf("page latency %s", time.Since(start))
+				checkCommentVolumePage(t, page, m, want, 50, offset, 0, focus, mode)
+				cursor = page.NextCursor
+			}
+		})
+	}
+	// Repeat after the prepared statement is warm: the generic plan must
+	// preserve the same results as the first execution.
+	for range 8 {
+		page := f.page(t, "sort=engagement&limit=50")
+		checkCommentVolumePage(t, page, m, m.ordered("engagement", 0), 50, 0, 0, 0, "engagement")
+	}
+	root := m.rootIDs[0]
+	page := f.page(t, fmt.Sprintf("root=%d&limit=50", root))
+	checkCommentVolumePage(t, page, m, m.ordered("newest", root), 50, 0, root, 0, "newest")
+	for _, q := range []struct {
+		name, sql string
+		args      []any
+	}{{"count", f.trace.countQuery, f.trace.countArgs}, {"page", f.trace.query, f.trace.args}} {
+		if q.sql == "" {
+			t.Fatal("missing captured query", q.name)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		rows, e := f.db.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS) "+q.sql, q.args...)
+		if e != nil {
+			cancel()
+			t.Fatal(e)
+		}
+		for rows.Next() {
+			var line string
+			if e = rows.Scan(&line); e != nil {
+				rows.Close()
+				cancel()
+				t.Fatal(e)
+			}
+			t.Log(q.name, line)
+		}
+		e = rows.Err()
+		rows.Close()
+		cancel()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e := f.db.Exec(context.Background(), "UPDATE posts SET visibility='private' WHERE id=$1", f.post); e != nil {
+		t.Fatal(e)
+	}
+	if w := f.get("sort=engagement"); w.Code != 404 {
+		t.Fatalf("private status %d", w.Code)
+	}
+}
+
+func BenchmarkCommentVolumeDense(b *testing.B) {
+	for _, n := range []int{500, 2000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			f := newCommentVolumeFixture(b, n)
+			(&previewVolumeFixture{db: f.db, viewer: f.viewer}).addUnrelatedContacts(b, 5000)
+			for _, mode := range []string{"newest", "engagement", "replies"} {
+				b.Run(mode, func(b *testing.B) {
+					query := "limit=50&sort=" + mode
+					if mode == "replies" {
+						query = fmt.Sprintf("limit=50&root=%d", f.model(b).rootIDs[0])
+					}
+					lat := make([]int64, b.N)
+					f.trace.queries.Store(0)
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := range lat {
+						start := time.Now()
+						w := f.get(query)
+						lat[i] = time.Since(start).Nanoseconds()
+						if w.Code != 200 {
+							b.Fatalf("status %d: %s", w.Code, w.Body.String())
+						}
+					}
+					b.StopTimer()
+					slices.Sort(lat)
+					b.ReportMetric(float64(f.trace.queries.Load())/float64(b.N), "sql-queries/op")
+					for _, q := range []int{50, 95, 99} {
+						b.ReportMetric(float64(lat[(q*b.N+99)/100-1]), fmt.Sprintf("p%d-ns", q))
+					}
+				})
 			}
 		})
 	}
