@@ -47,6 +47,7 @@ class ExploreScreen extends StatefulWidget {
     this.interpretationRequest = 0,
     this.interpretationBottomInset = 0,
     this.onCategoryChanged,
+    this.onOpenInterpretation,
     this.onBack,
     this.headerSearch,
     this.destination = '',
@@ -64,6 +65,11 @@ class ExploreScreen extends StatefulWidget {
   final int interpretationRequest;
   final double interpretationBottomInset;
   final ValueChanged<ExploreCategory>? onCategoryChanged;
+
+  /// When set, the Phiên dịch tab opens the same live interpretation modal
+  /// as the floating button instead of switching to an inline interpreter,
+  /// so the current category stays underneath.
+  final VoidCallback? onOpenInterpretation;
 
   /// Shown only when Khám phá is opened as a secondary screen. As a bottom
   /// tab (IA-001) it has no back button.
@@ -380,6 +386,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _select(ExploreCategory next) {
+    if (next == ExploreCategory.interpretation &&
+        widget.onOpenInterpretation != null) {
+      FocusScope.of(context).unfocus();
+      widget.onOpenInterpretation!();
+      return;
+    }
     if (category == next) return;
     FocusScope.of(context).unfocus();
     _activate(next);
@@ -1902,8 +1914,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       index: category.index,
                       count: ExploreCategory.values.length,
                       velocity: details.primaryVelocity ?? 0,
-                      onSelected: (index) =>
-                          _select(ExploreCategory.values[index]),
+                      onSelected: (index) {
+                        final next = ExploreCategory.values[index];
+                        // A swipe never opens the interpreter modal; only a
+                        // tap on its tab does.
+                        if (next == ExploreCategory.interpretation &&
+                            widget.onOpenInterpretation != null) {
+                          return;
+                        }
+                        _select(next);
+                      },
                     )
                   : null,
               child: IndexedStack(

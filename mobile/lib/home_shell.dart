@@ -837,6 +837,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ? _expandedHeaderSearch()
                 : null,
             interpretationRequest: _interpretationRequest,
+            onOpenInterpretation: _openInterpretation,
             interpretationBottomInset: compact
                 ? SocoBottomNavigationBar.height
                 : 0,
