@@ -962,6 +962,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profile['bio'], 'Flutter và PWA đồng bộ');
     expect(api.profile['city'], 'Hà Nội');
+    // The overview reloads its data after the demo transport's latency.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('feed story opens fullscreen native viewer and returns to feed', (

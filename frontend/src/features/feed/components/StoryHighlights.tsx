@@ -144,7 +144,7 @@ export default function StoryHighlights({
         }}
       >
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="m-0 flex items-center gap-2 text-ui-section font-semibold tracking-tight text-foreground!">
+          <h2 className="m-0 flex items-center gap-2 text-ui-section font-semibold tracking-tight text-foreground">
             {trUi('feed.highlights')}
             {!!items?.length && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-ui-caption font-medium text-muted-foreground">
