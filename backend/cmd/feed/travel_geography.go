@@ -25,11 +25,13 @@ type travelPolygon []travelRing
 var bundledTravelBoundaries []byte
 
 const travelBoundaryMaxSize = 128 << 20
-const travelRingBuckets = 128
+const travelRingMaxBuckets = 256
 
 type travelRingIndex struct {
-	minY, maxY float64
-	buckets    [][]int
+	minX, minY, maxX, maxY float64
+	bounded                bool
+	offsets                []int
+	edges                  []uint32
 }
 
 type travelArea struct {
@@ -40,9 +42,11 @@ type travelArea struct {
 	MinX, MinY, MaxX, MaxY float64
 }
 type travelGeography struct {
-	Areas   []travelArea
-	Version string
-	grid    map[int][]int
+	Areas       []travelArea
+	Version     string
+	gridOffsets []int
+	gridAreas   []uint32
+	gridStep    int
 }
 
 func loadTravelGeography(path string) (*travelGeography, error) {
@@ -166,43 +170,69 @@ func newTravelArea(country, province string, poly travelPolygon) (travelArea, er
 			if i > 0 && math.Abs(v[0]-ring[i-1][0]) > 180 {
 				return a, errors.New("uncut antimeridian polygon")
 			}
-			a.MinX = math.Min(a.MinX, v[0])
-			a.MaxX = math.Max(a.MaxX, v[0])
-			a.MinY = math.Min(a.MinY, v[1])
-			a.MaxY = math.Max(a.MaxY, v[1])
 		}
-		a.Rings = append(a.Rings, indexTravelRing(ring))
+		index := indexTravelRing(ring)
+		a.MinX = math.Min(a.MinX, index.minX)
+		a.MaxX = math.Max(a.MaxX, index.maxX)
+		a.MinY = math.Min(a.MinY, index.minY)
+		a.MaxY = math.Max(a.MaxY, index.maxY)
+		a.Rings = append(a.Rings, index)
 	}
 	return a, nil
 }
 
 // Index large rings by latitude so ray casting visits only edges that can cross the query latitude.
 func indexTravelRing(r travelRing) travelRingIndex {
-	var index travelRingIndex
-	if len(r) < 512 {
-		return index
-	}
-	index.minY, index.maxY = 90, -90
-	for _, p := range r {
-		index.minY = math.Min(index.minY, p[1])
-		index.maxY = math.Max(index.maxY, p[1])
-	}
-	if index.minY == index.maxY {
+	if len(r) == 0 {
 		return travelRingIndex{}
 	}
-	index.buckets = make([][]int, travelRingBuckets)
+	index := travelRingIndex{minX: 180, maxX: -180, minY: 90, maxY: -90, bounded: true}
+	for _, p := range r {
+		if p[0] < index.minX {
+			index.minX = p[0]
+		}
+		if p[0] > index.maxX {
+			index.maxX = p[0]
+		}
+		if p[1] < index.minY {
+			index.minY = p[1]
+		}
+		if p[1] > index.maxY {
+			index.maxY = p[1]
+		}
+	}
+	if len(r) < 128 || index.minY == index.maxY {
+		return index
+	}
+	// Compact contiguous edge ranges preserve exact original edge order.
+	buckets := min(travelRingMaxBuckets, max(4, (len(r)-1)/16))
+	index.offsets = make([]int, buckets+1)
 	for i := 1; i < len(r); i++ {
 		lo := index.bucket(math.Min(r[i-1][1], r[i][1]))
 		hi := index.bucket(math.Max(r[i-1][1], r[i][1]))
 		for b := lo; b <= hi; b++ {
-			index.buckets[b] = append(index.buckets[b], i)
+			index.offsets[b+1]++
+		}
+	}
+	for i := 1; i < len(index.offsets); i++ {
+		index.offsets[i] += index.offsets[i-1]
+	}
+	index.edges = make([]uint32, index.offsets[buckets])
+	next := append([]int(nil), index.offsets[:buckets]...)
+	for i := 1; i < len(r); i++ {
+		lo := index.bucket(math.Min(r[i-1][1], r[i][1]))
+		hi := index.bucket(math.Max(r[i-1][1], r[i][1]))
+		for b := lo; b <= hi; b++ {
+			index.edges[next[b]] = uint32(i)
+			next[b]++
 		}
 	}
 	return index
 }
 
-func (r travelRingIndex) bucket(y float64) int {
-	return max(0, min(travelRingBuckets-1, int((y-r.minY)/(r.maxY-r.minY)*travelRingBuckets)))
+func (r *travelRingIndex) bucket(y float64) int {
+	buckets := len(r.offsets) - 1
+	return max(0, min(buckets-1, int((y-r.minY)/(r.maxY-r.minY)*float64(buckets))))
 }
 
 func travelEdge(a, b travelPoint, x, y float64) (boundary, crosses bool) {
@@ -222,11 +252,12 @@ func travelRingContains(r travelRing, x, y float64) bool {
 
 func travelRingContainsIndexed(r travelRing, index travelRingIndex, x, y float64) bool {
 	inside := false
-	if len(index.buckets) > 0 {
-		if y < index.minY || y > index.maxY {
-			return false
-		}
-		for _, i := range index.buckets[index.bucket(y)] {
+	if index.bounded && (x < index.minX || x > index.maxX || y < index.minY || y > index.maxY) {
+		return false
+	}
+	if len(index.offsets) > 0 {
+		bucket := index.bucket(y)
+		for _, i := range index.edges[index.offsets[bucket]:index.offsets[bucket+1]] {
 			boundary, crosses := travelEdge(r[i-1], r[i], x, y)
 			if boundary {
 				return true
@@ -249,7 +280,7 @@ func travelRingContainsIndexed(r travelRing, index travelRingIndex, x, y float64
 	return inside
 }
 
-func (a travelArea) contains(x, y float64) bool {
+func (a *travelArea) contains(x, y float64) bool {
 	if x < a.MinX || x > a.MaxX || y < a.MinY || y > a.MaxY || !travelRingContainsIndexed(a.Polygon[0], a.Rings[0], x, y) {
 		return false
 	}
@@ -261,16 +292,49 @@ func (a travelArea) contains(x, y float64) bool {
 	return true
 }
 
-// Five-degree grid limits candidate polygons without rounding check-in coordinates.
-func travelGridX(x float64) int { return max(0, min(71, int((x+180)/5))) }
-func travelGridY(y float64) int { return max(0, min(35, int((y+90)/5))) }
+// A finer grid reduces candidate polygons without rounding check-in coordinates.
+// Bound amplification for operator-supplied polygons with very broad extents.
+const travelFineGridMaxEntries = 4_000_000
+
+func (g *travelGeography) gridX(x float64) int {
+	return max(0, min(360/g.gridStep-1, int((x+180)/float64(g.gridStep))))
+}
+func (g *travelGeography) gridY(y float64) int {
+	return max(0, min(180/g.gridStep-1, int((y+90)/float64(g.gridStep))))
+}
 func (g *travelGeography) buildIndex() {
-	g.grid = make(map[int][]int)
-	for i, a := range g.Areas {
-		for y := travelGridY(a.MinY); y <= travelGridY(a.MaxY); y++ {
-			for x := travelGridX(a.MinX); x <= travelGridX(a.MaxX); x++ {
-				key := y*72 + x
-				g.grid[key] = append(g.grid[key], i)
+	g.gridStep = 1
+	entries := 0
+	for i := range g.Areas {
+		a := &g.Areas[i]
+		entries += (g.gridX(a.MaxX) - g.gridX(a.MinX) + 1) * (g.gridY(a.MaxY) - g.gridY(a.MinY) + 1)
+		if entries > travelFineGridMaxEntries {
+			g.gridStep = 5
+			break
+		}
+	}
+	width := 360 / g.gridStep
+	g.gridOffsets = make([]int, width*(180/g.gridStep)+1)
+	for i := range g.Areas {
+		a := &g.Areas[i]
+		for y := g.gridY(a.MinY); y <= g.gridY(a.MaxY); y++ {
+			for x := g.gridX(a.MinX); x <= g.gridX(a.MaxX); x++ {
+				g.gridOffsets[y*width+x+1]++
+			}
+		}
+	}
+	for i := 1; i < len(g.gridOffsets); i++ {
+		g.gridOffsets[i] += g.gridOffsets[i-1]
+	}
+	g.gridAreas = make([]uint32, g.gridOffsets[len(g.gridOffsets)-1])
+	next := append([]int(nil), g.gridOffsets[:len(g.gridOffsets)-1]...)
+	for i := range g.Areas {
+		a := &g.Areas[i]
+		for y := g.gridY(a.MinY); y <= g.gridY(a.MaxY); y++ {
+			for x := g.gridX(a.MinX); x <= g.gridX(a.MaxX); x++ {
+				key := y*width + x
+				g.gridAreas[next[key]] = uint32(i)
+				next[key]++
 			}
 		}
 	}
@@ -281,15 +345,20 @@ func (g *travelGeography) resolve(lat, lon float64) (country, province string) {
 		return "", ""
 	}
 	provinceAmbiguous := false
-	candidates := g.grid[travelGridY(lat)*72+travelGridX(lon)]
-	if g.grid == nil {
-		candidates = make([]int, len(g.Areas))
-		for i := range candidates {
-			candidates[i] = i
-		}
+	count := len(g.Areas)
+	var candidates []uint32
+	indexed := g.gridOffsets != nil
+	if indexed {
+		key := g.gridY(lat)*(360/g.gridStep) + g.gridX(lon)
+		candidates = g.gridAreas[g.gridOffsets[key]:g.gridOffsets[key+1]]
+		count = len(candidates)
 	}
-	for _, i := range candidates {
-		a := g.Areas[i]
+	for i := 0; i < count; i++ {
+		area := i
+		if indexed {
+			area = int(candidates[i])
+		}
+		a := &g.Areas[area]
 		if !a.contains(lon, lat) {
 			continue
 		}
