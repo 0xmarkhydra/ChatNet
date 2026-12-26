@@ -48,6 +48,8 @@ void main() {
       await tap(key('profile-settings-open'));
       await tap(key('profile-back'));
       expect(key('profile-settings-open').hitTestable(), findsOneWidget);
+      // The trips tab is ready at once; let the posts behind it load.
+      await tester.pump(const Duration(milliseconds: 200));
     });
   }
 
@@ -90,6 +92,8 @@ void main() {
         find.byKey(const ValueKey('header-search-open')).hitTestable(),
         findsOneWidget,
       );
+      // The trips tab is ready at once; let the posts behind it load.
+      await tester.pump(const Duration(milliseconds: 200));
     });
   }
 
