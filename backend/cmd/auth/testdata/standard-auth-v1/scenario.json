@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "actors": [
+    {"role": "owner", "password": true, "devices": ["phone", "desktop", "qr-web"]},
+    {"role": "other", "password": true, "devices": ["other-phone"]},
+    {"role": "email-only", "password": false, "devices": []}
+  ],
+  "recoveryCodes": 10,
+  "expectedActiveSessionsBeforeRestart": {"owner": 1, "other": 1, "email-only": 0}
+}
