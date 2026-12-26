@@ -1,4 +1,5 @@
 export default {
+  "common.install.beta": "TestFlight · Cần Apple duyệt để tham gia",
   "common.install.email": "Email iCloud (Tài khoản Apple)",
   "common.install.invite": "Nhận lời mời qua email",
   "common.install.accepted": "Apple đã nhận yêu cầu. Kiểm tra thư mời TestFlight trong hộp thư và thư rác.",

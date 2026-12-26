@@ -55,12 +55,10 @@ function Guide({ locale, change }: { locale: string; change: (value: string) => 
     ).catch(() => { canvas.hidden = true })
   }, [])
 
-  const steps = android
-    ? [[t('common.install.chrome'), t('common.install.web'), '/']]
-    : [
-        [t('common.install.first'), t('common.install.get'), 'https://apps.apple.com/app/testflight/id899247664'],
-        [t('common.install.second'), t('common.install.join'), 'https://testflight.apple.com/join/2uXGBB7n'],
-      ]
+  const steps = [
+    [t('common.install.first'), t('common.install.get'), 'https://apps.apple.com/app/testflight/id899247664'],
+    [t('common.install.second'), t('common.install.join'), 'https://testflight.apple.com/join/2uXGBB7n'],
+  ]
   return (
     <main lang={locale} className="fixed inset-0 overflow-y-auto bg-background text-foreground">
       <title>{t('common.install.title')}</title>
@@ -86,24 +84,33 @@ function Guide({ locale, change }: { locale: string; change: (value: string) => 
                   aria-pressed={selected} onClick={() => setAndroid(device === 'Android')}>{device}</Button>
               })}
             </div>
-            <ol className="m-0 grid list-none gap-6 p-0">
-              {steps.map(([hint, label, href], i) => (
-                <li key={href} className="flex gap-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted font-bold text-primary">{i + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="mt-0 mb-3 text-base leading-relaxed">{hint}</p>
-                    <Button asChild size="lg" variant={i === steps.length - 1 ? 'default' : 'outline'}
-                      className="min-h-12 h-auto w-full whitespace-normal px-2 py-2 text-center no-underline">
-                      <a href={href}>{label}</a>
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            {!android && <InviteForm />}
-            {!android && <details className="text-sm leading-relaxed">
-              <summary className="cursor-pointer py-3 font-semibold text-primary">{t('common.install.code')}</summary>
-              {t('common.install.help')}
+            <Button asChild size="lg" className="min-h-12 w-full no-underline">
+              <a href="/">{t('common.install.web')}</a>
+            </Button>
+            <p className="my-4 text-base leading-relaxed">
+              {android ? t('common.install.chrome') : t('notifications.system.installIos')}
+            </p>
+            {!android && <details>
+              <summary className="cursor-pointer py-3 font-semibold text-primary">{t('common.install.beta')}</summary>
+              <ol className="m-0 grid list-none gap-6 p-0">
+                {steps.map(([hint, label, href], i) => (
+                  <li key={href} className="flex gap-3">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted font-bold text-primary">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="mt-0 mb-3 text-base leading-relaxed">{hint}</p>
+                      <Button asChild size="lg" variant={i === steps.length - 1 ? 'default' : 'outline'}
+                        className="min-h-12 h-auto w-full whitespace-normal px-2 py-2 text-center no-underline">
+                        <a href={href}>{label}</a>
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <InviteForm />
+              <details className="text-sm leading-relaxed">
+                <summary className="cursor-pointer py-3 font-semibold text-primary">{t('common.install.code')}</summary>
+                {t('common.install.help')}
+              </details>
             </details>}
           </div>
         </section>

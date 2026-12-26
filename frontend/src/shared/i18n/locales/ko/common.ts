@@ -1,4 +1,5 @@
 export default {
+  "common.install.beta": "TestFlight · Apple 승인 후 참여 가능",
   "common.install.email": "iCloud 이메일(Apple 계정)",
   "common.install.invite": "이메일로 초대받기",
   "common.install.accepted": "Apple이 요청을 접수했습니다. 받은 편지함과 스팸함에서 TestFlight 초대를 확인하세요.",

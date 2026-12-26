@@ -93,6 +93,7 @@ describe("app route tree", () => {
     const { container, onMount } = renderAt("/cai-app");
     expect(onMount).not.toHaveBeenCalled();
     expect(Array.from(container.querySelectorAll("main a"), a => a.getAttribute("href"))).toEqual([
+      "/",
       "https://apps.apple.com/app/testflight/id899247664",
       "https://testflight.apple.com/join/2uXGBB7n",
     ]);
