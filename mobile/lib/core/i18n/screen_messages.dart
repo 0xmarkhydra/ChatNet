@@ -6,6 +6,7 @@ import 'travel_community_messages.dart';
 const screenMessages = <String, Map<String, String>>{
   'vi': {
     'common.all': 'Tất cả',
+    'calls.speaking': 'Đang nói',
     ...notificationVi,
     ...travelCommunityVi,
     'events.rsvpStarted': 'Sự kiện đã bắt đầu nên không đổi được phản hồi.',
@@ -1745,6 +1746,7 @@ const screenMessages = <String, Map<String, String>>{
   },
   'en': {
     'common.all': 'All',
+    'calls.speaking': 'Speaking',
     ...notificationEn,
     ...travelCommunityEn,
     'events.rsvpStarted':
@@ -3487,6 +3489,7 @@ const screenMessages = <String, Map<String, String>>{
   },
   'zh': {
     'common.all': '全部',
+    'calls.speaking': '正在说话',
     ...notificationZh,
     ...travelCommunityZh,
     'events.rsvpStarted': '活动已开始，无法更改您的回复。',
@@ -5122,6 +5125,7 @@ const screenMessages = <String, Map<String, String>>{
   },
   'ja': {
     'common.all': 'すべて',
+    'calls.speaking': '発話中',
     ...notificationJa,
     ...travelCommunityJa,
     'events.rsvpStarted': 'イベントはすでに始まっているため、回答を変更できません。',
@@ -6768,6 +6772,7 @@ const screenMessages = <String, Map<String, String>>{
   },
   'ko': {
     'common.all': '전체',
+    'calls.speaking': '말하는 중',
     ...notificationKo,
     ...travelCommunityKo,
     'events.rsvpStarted': '이벤트가 이미 시작되어 응답을 변경할 수 없습니다.',
