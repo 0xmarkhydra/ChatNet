@@ -50,6 +50,13 @@ class _Api extends Fake implements Api {
     if (path.contains('/entries?')) {
       return {'items': entries, 'hasMore': false};
     }
+    if (path.startsWith('/api/groups/public?')) {
+      expect(Uri.parse(path).queryParameters['facets'], '1');
+      return {
+        'items': entries,
+        'topics': ['Food', 'Tech'],
+      };
+    }
     if (path == '/api/conversations?id=1') {
       return [
         {'id': 1},
@@ -289,10 +296,10 @@ void main() {
     expect(find.byKey(const ValueKey('companion-details-2')), findsOneWidget);
 
     expect(find.byType(TextField), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('companion-filters')));
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('companion-filters')));
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('companion-action-1')));
@@ -302,6 +309,75 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('companion-action-3')));
     await tester.pumpAndSettle();
     expect(api.writes.last['path'], '/api/conversations/direct');
+    expect(chat?['id'], 1);
+  });
+
+  testWidgets('communities open on their own screen with topics and states', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..entries = [
+        for (final (id, membership, approval) in [
+          (1, 'member', false),
+          (2, 'pending', true),
+          (3, '', true),
+          (4, '', false),
+        ])
+          {
+            'id': id,
+            'name': 'Group $id',
+            'description': 'About $id',
+            'topic': 'Food',
+            'memberCount': 24800,
+            'membership': membership,
+            'approval': approval,
+          },
+      ];
+    Json? chat;
+    String vi(String key) => screenMessages['vi']![key]!;
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TravelCommunityScreen(
+          api: api,
+          onOpenConversation: (value) => chat = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(vi('discover.hubGroups')));
+    await tester.pumpAndSettle();
+    expect(find.text(vi('discover.hubSafety')), findsOneWidget);
+    expect(find.textContaining('24.800'), findsNWidgets(4));
+    for (final key in ['hubMember', 'hubPending', 'hubAsk']) {
+      expect(find.text(vi('discover.$key')), findsOneWidget);
+    }
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Tech'));
+    await tester.pumpAndSettle();
+    expect(
+      Uri.parse(api.calls.last.substring(4)).queryParameters['topic'],
+      'Tech',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    final writes = api.writes.length;
+    await tester.tap(
+      find.byKey(const ValueKey('community-action-2')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    expect(api.writes.length, writes);
+    await tester.tap(find.byKey(const ValueKey('community-action-3')));
+    await tester.pumpAndSettle();
+    expect(api.writes.last['path'], '/api/groups/3/join');
+    await tester.tap(find.byKey(const ValueKey('community-action-1')));
+    await tester.pumpAndSettle();
     expect(chat?['id'], 1);
   });
 }

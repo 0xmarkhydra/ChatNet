@@ -1,4 +1,5 @@
 const travelCommunityVi = <String, String>{
+  'discover.hubMember': 'Đã vào',
   'discover.hubAsk': 'Xin tham gia',
   'discover.hubAnyPlace': 'Mọi điểm đến',
   'discover.hubNoExactLocation':
@@ -80,6 +81,7 @@ const travelCommunityVi = <String, String>{
 };
 
 const travelCommunityEn = <String, String>{
+  'discover.hubMember': 'Joined',
   'discover.hubAsk': 'Ask to join',
   'discover.hubAnyPlace': 'Any destination',
   'discover.hubNoExactLocation':
@@ -162,6 +164,7 @@ const travelCommunityEn = <String, String>{
 };
 
 const travelCommunityZh = <String, String>{
+  'discover.hubMember': '已加入',
   'discover.hubAsk': '申请加入',
   'discover.hubAnyPlace': '所有目的地',
   'discover.hubNoExactLocation': '只显示目的地，不显示准确位置',
@@ -232,6 +235,7 @@ const travelCommunityZh = <String, String>{
 };
 
 const travelCommunityJa = <String, String>{
+  'discover.hubMember': '参加中',
   'discover.hubAsk': '参加を申請',
   'discover.hubAnyPlace': 'すべての目的地',
   'discover.hubNoExactLocation': '目的地のみ表示し、正確な位置は表示しません',
@@ -303,6 +307,7 @@ const travelCommunityJa = <String, String>{
 };
 
 const travelCommunityKo = <String, String>{
+  'discover.hubMember': '참여 중',
   'discover.hubAsk': '참여 요청',
   'discover.hubAnyPlace': '모든 여행지',
   'discover.hubNoExactLocation': '목적지만 표시하고 정확한 위치는 표시하지 않음',
