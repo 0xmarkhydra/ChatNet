@@ -4216,10 +4216,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
     final navigation = railNavigationGeneration;
+    final revision = channelCacheRevision;
     final data = await _requestChannels(roomId);
     if (!mounted ||
         (pickerGroup?['id'] != roomId && active?['id'] != roomId) ||
         epoch != widget.api.generation ||
+        revision != channelCacheRevision ||
         navigation != railNavigationGeneration) {
       return;
     }
@@ -4703,16 +4705,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (confirmed != true || !mounted) return;
     try {
-      recentHistory.clear();
-      await widget.api.request('DELETE', '/api/conversations/$roomId/history');
+      final result = await widget.api.request(
+        'DELETE',
+        '/api/conversations/$roomId/history',
+      );
       if (!mounted) return;
+      final cutoff = result is Map ? result['clearedThroughMessageId'] : null;
+      historyCacheRevision++;
+      recentHistory.clear();
       if (active?['id'] == roomId) {
+        // Ignore history requests started before the server confirmed the cutoff.
+        messageLoadGeneration++;
         setState(() {
-          messages = [];
+          messages = messages
+              .where(
+                (row) =>
+                    cutoff is num &&
+                    cutoff >= 0 &&
+                    row['id'] is num &&
+                    (row['id'] as num) > cutoff,
+              )
+              .toList();
           pinnedMessages = [];
           _resetPinPresentation();
           replyingTo = null;
+          loading = false;
+          initialTimelinePending = false;
         });
+        if (cutoff is! num || cutoff < 0) {
+          await _loadMessages(
+            active!,
+            channelId: selectedChannelId,
+            resetHistory: true,
+          );
+        }
       }
       await _refresh();
       _show(_t('ui.chatHistoryCleared'));

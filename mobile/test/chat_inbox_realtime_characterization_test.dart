@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/presentation/mobile_channel_picker.dart';
 
 import 'message_screen_parity_test.dart' show openChatParityDemo;
 
@@ -59,6 +60,30 @@ class _InboxApi extends DemoApi {
   }
 }
 
+class _ChatChangesApi extends DemoApi {
+  final updates = StreamController<void>.broadcast();
+  int channelReads = 0;
+
+  @override
+  Stream<void> events() => updates.stream;
+
+  void updateChannels() {
+    lastRealtimeEvent = {'type': 'conversation.updated', 'conversationId': 1};
+    updates.add(null);
+  }
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/conversations/1/channels') {
+      channelReads++;
+    }
+    if (method == 'DELETE' && path == '/api/conversations/2/history') {
+      return {'clearedThroughMessageId': 101, 'historyHidden': true};
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> _refresh(WidgetTester tester, _InboxApi api) async {
   api.update();
   await tester.pump();
@@ -67,6 +92,70 @@ Future<void> _refresh(WidgetTester tester, _InboxApi api) async {
 }
 
 void main() {
+  testWidgets('channel list refreshes on conversation update', (tester) async {
+    final api = _ChatChangesApi();
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.text('Sovo Design Team').first);
+    await tester.pumpAndSettle();
+    final channel = api.channels[1]!.singleWhere((item) => item['id'] == 5);
+    channel['name'] = 'Kênh vừa đổi';
+    final reads = api.channelReads;
+    api.updateChannels();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(api.channelReads, greaterThan(reads));
+    final picker = tester.widget<MobileChannelPicker>(
+      find.byType(MobileChannelPicker),
+    );
+    expect(
+      picker.channels.single['name'],
+      'Kênh vừa đổi',
+      reason: 'reads=$reads/${api.channelReads}',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.updates.close();
+    api.dispose();
+  });
+
+  testWidgets('clearing history keeps messages newer than server cutoff', (
+    tester,
+  ) async {
+    final api = _ChatChangesApi();
+    api.preferences['autoTranslate'] = false;
+    api.messages[2] = [
+      api.message(101, 2, 2, 'Linh Nguyễn', 'Tin trước mốc'),
+      api.message(102, 2, 2, 'Linh Nguyễn', 'Tin sau mốc'),
+    ];
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Tin sau mốc'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('chat-info-panel'));
+    final clear = find.text('Xóa lịch sử trò chuyện');
+    await tester.scrollUntilVisible(
+      clear,
+      200,
+      scrollable: find
+          .descendant(of: panel, matching: find.byType(Scrollable))
+          .first,
+    );
+    await Scrollable.ensureVisible(tester.element(clear), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(clear.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xóa lịch sử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tin trước mốc'), findsNothing);
+    expect(find.text('Tin sau mốc'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.updates.close();
+    api.dispose();
+  });
+
   testWidgets('initial inbox loading, failure and empty retry', (tester) async {
     final api = _InboxApi()
       ..gate = Completer<void>()

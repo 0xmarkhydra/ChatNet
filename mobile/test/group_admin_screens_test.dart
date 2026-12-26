@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/chat/presentation/group_admin_screens.dart';
+import 'package:soco/localization.dart';
 
 class _AdminApi extends DemoApi {
   final sent = <(String, Json?)>[];
@@ -48,8 +49,12 @@ class _AdminApi extends DemoApi {
     }
     if (path.endsWith('/channels')) {
       return [
+        {'id': 0, 'name': 'Thảo luận chung'},
         {'id': 8, 'name': 'ăn uống'},
       ];
+    }
+    if (path.endsWith('/channels/0/notifications')) {
+      return body ?? {'muted': false};
     }
     if (path.endsWith('/channels/8/notifications'))
       return body ?? {'muted': true};
@@ -169,5 +174,49 @@ void main() {
     });
     expect(on(tester, 'group-notify-messages'), isFalse);
     expect(on(tester, 'group-notify-mentions'), isTrue);
+  });
+
+  testWidgets('general channel notifications can be muted per member', (
+    tester,
+  ) async {
+    final api = _AdminApi();
+    await pump(
+      tester,
+      GroupNotificationsScreen(api: api, conversationId: 7, groupName: 'Trip'),
+    );
+    final key = const ValueKey('group-notify-channel-0');
+    expect(tester.widget<Switch>(find.byKey(key)).value, isTrue);
+    await tester.ensureVisible(find.byKey(key));
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+    expect(api.sent.single.$1, '/api/conversations/7/channels/0/notifications');
+    expect(api.sent.single.$2, {'muted': true});
+    expect(tester.widget<Switch>(find.byKey(key)).value, isFalse);
+  });
+
+  testWidgets('general channel uses the selected language', (tester) async {
+    for (final (locale, label) in const [
+      ('vi', 'Thảo luận chung'),
+      ('en', 'General'),
+      ('zh', '综合讨论'),
+      ('ja', '全体の会話'),
+      ('ko', '일반 대화'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: UiTranslations(
+            locale: locale,
+            messages: locale == 'en' ? demoEnglishBundle : uiSourceMessages,
+            child: GroupNotificationsScreen(
+              api: _AdminApi(),
+              conversationId: 7,
+              groupName: 'Trip',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+    }
   });
 }
