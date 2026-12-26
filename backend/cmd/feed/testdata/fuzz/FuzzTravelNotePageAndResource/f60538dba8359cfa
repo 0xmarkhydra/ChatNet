@@ -1,0 +1,7 @@
+go test fuzz v1
+string("\xce\xd2")
+string("aabbccdd-1234-4567-89ab-01234567")
+int64(1700000025)
+uint32(123456835)
+int8(7)
+byte('Z')
