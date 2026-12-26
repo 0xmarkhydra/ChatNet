@@ -20,6 +20,7 @@ class _Api extends Fake implements Api {
   final calls = <String>[];
   final writes = <Json>[];
   bool reject = false, enabled = true;
+  List<Json> entries = const [];
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     calls.add('$method $path');
@@ -46,7 +47,14 @@ class _Api extends Fake implements Api {
         'hasMore': false,
       };
     }
-    if (path.contains('/entries?')) return {'items': [], 'hasMore': false};
+    if (path.contains('/entries?')) {
+      return {'items': entries, 'hasMore': false};
+    }
+    if (path == '/api/conversations?id=1') {
+      return [
+        {'id': 1},
+      ];
+    }
     throw StateError(path);
   }
 }
@@ -232,5 +240,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.enabled, false);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('companions open on their own screen with one next step each', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..entries = [
+        for (final (id, joined) in [(1, ''), (2, 'pending'), (3, 'accepted')])
+          {
+            'id': id,
+            'kind': 'companion',
+            'title': 'Trip $id',
+            'placeName': 'Hanoi',
+            'startDate': '2027-01-01',
+            'endDate': '2027-01-05',
+            'owner': false,
+            'username': 'user$id',
+            'published': true,
+            'cancelled': false,
+            'joined': joined,
+          },
+      ];
+    Json? chat;
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TravelCommunityScreen(
+          api: api,
+          initialPlace: 'vn-01',
+          onOpenConversation: (value) => chat = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(screenMessages['vi']!['discover.hubCompanions']!),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hanoi'), findsOneWidget);
+    expect(
+      find.text(screenMessages['vi']!['discover.hubSafety']!),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('companion-action-2')), findsNothing);
+    expect(find.byKey(const ValueKey('companion-details-2')), findsOneWidget);
+
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('companion-filters')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('companion-filters')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('companion-action-1')));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains(matches(r'^PUT .*/entry/1/join$')));
+
+    await tester.tap(find.byKey(const ValueKey('companion-action-3')));
+    await tester.pumpAndSettle();
+    expect(api.writes.last['path'], '/api/conversations/direct');
+    expect(chat?['id'], 1);
   });
 }

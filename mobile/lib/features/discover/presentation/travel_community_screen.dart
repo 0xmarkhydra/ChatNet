@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
+import '../../../core/theme/sovo_colors.dart';
+import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
 import 'travel_community_editor.dart';
 import 'travel_community_detail.dart';
+import 'widgets/companion_card.dart';
 import 'widgets/hub_day.dart';
 
 const _tabs = {
@@ -24,11 +29,15 @@ class TravelCommunityScreen extends StatefulWidget {
     this.onOpenPost,
     this.initialPlace = '',
     this.initialTopic = '',
+    this.companions = false,
   });
   final Api api;
   final ValueChanged<Json>? onOpenConversation;
   final ValueChanged<int>? onOpenPost;
   final String initialPlace, initialTopic;
+
+  /// Shows only the people looking for company, on their own scene.
+  final bool companions;
   @override
   State<TravelCommunityScreen> createState() => _TravelCommunityScreenState();
 }
@@ -38,7 +47,8 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
   late final epoch = widget.api.generation;
   bool get current => mounted && epoch == widget.api.generation;
   final search = TextEditingController();
-  String kind = 'question', q = '', from = '', to = '';
+  late String kind = widget.companions ? 'companion' : 'question';
+  String q = '', from = '', to = '';
   late String place = widget.initialPlace, topic = widget.initialTopic;
   HubOptions? options;
   List<Json> items = [];
@@ -46,7 +56,8 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
       loading = false,
       failed = false,
       more = false,
-      mutating = false;
+      mutating = false,
+      filtersOpen = false;
   bool? localPreference;
   int revision = 0;
   @override
@@ -259,6 +270,21 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
     });
   }
 
+  Future<void> openCompanions() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => TravelCommunityScreen(
+        api: widget.api,
+        companions: true,
+        initialPlace: place,
+        initialTopic: topic,
+        onOpenConversation: widget.onOpenConversation == null
+            ? null
+            : openConversation,
+      ),
+    ),
+  );
+
   Future<void> detail(Json row) async {
     final changed = await Navigator.push<bool>(
       context,
@@ -360,6 +386,34 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
         ),
       );
     }
+    if (kind == 'companion') {
+      final id = (row['id'] as num).toInt();
+      final joined = row['joined']?.toString() ?? '';
+      final open =
+          !mutating &&
+          row['owner'] != true &&
+          row['published'] == true &&
+          row['cancelled'] != true;
+      return Padding(
+        padding: const EdgeInsets.only(top: SocoTokens.space3),
+        child: CompanionCard(
+          entry: row,
+          onDetails: () => detail(row),
+          onJoin: open && joined.isEmpty
+              ? () => action(() => repository.entryAction('PUT', id, '/join'))
+              : null,
+          onMessage:
+              open && joined == 'accepted' && widget.onOpenConversation != null
+              ? () => action(() async {
+                  final chat = await repository.chat(
+                    row['username'].toString(),
+                  );
+                  if (current) openConversation(chat);
+                }, refresh: false)
+              : null,
+        ),
+      );
+    }
     return Card(
       child: ListTile(
         title: Text(row['title'].toString()),
@@ -377,8 +431,187 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
     );
   }
 
+  bool get dated => kind == 'event' || kind == 'companion';
+
+  Widget placeFilter() =>
+      select('discover.places', place, options!.places, 'id', (v) => place = v);
+
+  List<Widget> searchFilters() => [
+    const SizedBox(height: SocoTokens.space3),
+    TextField(
+      controller: search,
+      maxLength: 100,
+      decoration: InputDecoration(labelText: t('discover.hubSearch')),
+      onSubmitted: (v) {
+        setState(() => q = v.trim());
+        load();
+      },
+    ),
+    if (dated)
+      Wrap(
+        spacing: 6,
+        children: [
+          OutlinedButton(
+            onPressed: () => date(true),
+            child: Text('${t('discover.hubFrom')}: ${hubDay(context, from)}'),
+          ),
+          OutlinedButton(
+            onPressed: () => date(false),
+            child: Text('${t('discover.hubTo')}: ${hubDay(context, to)}'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                from = '';
+                to = '';
+              });
+              load();
+            },
+            child: Text(t('common.all')),
+          ),
+        ],
+      ),
+    OutlinedButton(
+      onPressed: () {
+        setState(() => q = search.text.trim());
+        load();
+      },
+      child: Text(t('discover.hubApply')),
+    ),
+    if (kind != 'groups')
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(t('discover.hubMine')),
+        value: mine,
+        onChanged: mutating
+            ? null
+            : (v) {
+                setState(() => mine = v);
+                load();
+              },
+      ),
+  ];
+
+  Widget createButton() => FilledButton(
+    onPressed: mutating ? null : create,
+    child: Text(
+      t(kind == 'groups' ? 'discover.hubGroupCreate' : 'discover.hubCreate'),
+    ),
+  );
+
+  List<Widget> results() => [
+    const SizedBox(height: 8),
+    if (loading || mutating) const LinearProgressIndicator(),
+    if (failed)
+      OutlinedButton(
+        onPressed: options == null
+            ? _initialize
+            : () => load(append: items.isNotEmpty),
+        child: Text(t('common.retry')),
+      ),
+    if (!loading &&
+        !failed &&
+        items.isEmpty &&
+        !(kind == 'locals' && place.isEmpty))
+      Text(t('discover.hubEmpty')),
+    for (final row in items) card(row),
+    if (more && !loading && !failed)
+      OutlinedButton(
+        onPressed: () => load(append: true),
+        child: Text(t('discover.hubMore')),
+      ),
+  ];
+
+  Widget topicChips() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+    child: Row(
+      spacing: SocoTokens.space2,
+      children: [
+        for (final row in options!.topics)
+          ChoiceChip(
+            label: Text(row['name'].toString()),
+            selected: topic == row['key'],
+            onSelected: mutating
+                ? null
+                : (on) {
+                    setState(() => topic = on ? row['key'].toString() : '');
+                    load();
+                  },
+          ),
+      ],
+    ),
+  );
+
+  Widget companions() {
+    final places = options?.places.where((row) => row['id'] == place);
+    return Scaffold(
+      backgroundColor: context.sovo.bg,
+      appBar: SkyAppBar(
+        scene: SkyScene.companions,
+        title: t('discover.hubCompanions'),
+        actions: [
+          IconButton(
+            key: const ValueKey('companion-filters'),
+            tooltip: t('discover.hubFilters'),
+            isSelected: filtersOpen,
+            onPressed: options == null
+                ? null
+                : () => setState(() => filtersOpen = !filtersOpen),
+            icon: AppIcon(filtersOpen ? LucideIcons.x : LucideIcons.settings2),
+          ),
+        ],
+        bodyHeight: CompanionHeadline.height(context),
+        body: CompanionHeadline(
+          place: places == null || places.isEmpty
+              ? ''
+              : places.first['name'].toString(),
+          from: from,
+          to: to,
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: SocoTokens.space2),
+          children: [
+            if (options != null) topicChips(),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SocoTokens.space4,
+                vertical: SocoTokens.space3,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (filtersOpen && options != null) ...[
+                    placeFilter(),
+                    ...searchFilters(),
+                    const SizedBox(height: SocoTokens.space3),
+                  ],
+                  SovoCard(
+                    padding: const EdgeInsets.all(SocoTokens.space3),
+                    child: Text(t('discover.hubSafety')),
+                  ),
+                  ...results(),
+                  if (options != null) ...[
+                    const SizedBox(height: SocoTokens.space3),
+                    createButton(),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      widget.companions ? companions() : hub();
+
+  Widget hub() => Scaffold(
     appBar: AppBar(title: Text(t('discover.hubNav'))),
     body: SafeArea(
       child: ListView(
@@ -400,6 +633,10 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
                   onSelected: mutating
                       ? null
                       : (_) {
+                          if (tab.key == 'companion') {
+                            openCompanions();
+                            return;
+                          }
                           setState(() => kind = tab.key);
                           load();
                         },
@@ -412,14 +649,8 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
             child: Text(t('discover.hubSafety')),
           ),
           if (options != null) ...[
-            select(
-              'discover.places',
-              place,
-              options!.places,
-              'id',
-              (v) => place = v,
-            ),
-            if (kind != 'groups' && kind != 'locals')
+            placeFilter(),
+            if (kind == 'question' || kind == 'event')
               select(
                 'feed.topicDestination',
                 topic,
@@ -428,73 +659,8 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
                 (v) => topic = v,
               ),
             if (kind != 'locals') ...[
-              const SizedBox(height: SocoTokens.space3),
-              TextField(
-                controller: search,
-                maxLength: 100,
-                decoration: InputDecoration(labelText: t('discover.hubSearch')),
-                onSubmitted: (v) {
-                  setState(() => q = v.trim());
-                  load();
-                },
-              ),
-              if (kind == 'event' || kind == 'companion')
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => date(true),
-                      child: Text(
-                        '${t('discover.hubFrom')}: ${hubDay(context, from)}',
-                      ),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => date(false),
-                      child: Text(
-                        '${t('discover.hubTo')}: ${hubDay(context, to)}',
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          from = '';
-                          to = '';
-                        });
-                        load();
-                      },
-                      child: Text(t('common.all')),
-                    ),
-                  ],
-                ),
-              OutlinedButton(
-                onPressed: () {
-                  setState(() => q = search.text.trim());
-                  load();
-                },
-                child: Text(t('discover.hubApply')),
-              ),
-              if (kind != 'groups')
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t('discover.hubMine')),
-                  value: mine,
-                  onChanged: mutating
-                      ? null
-                      : (v) {
-                          setState(() => mine = v);
-                          load();
-                        },
-                ),
-              FilledButton(
-                onPressed: mutating ? null : create,
-                child: Text(
-                  t(
-                    kind == 'groups'
-                        ? 'discover.hubGroupCreate'
-                        : 'discover.hubCreate',
-                  ),
-                ),
-              ),
+              ...searchFilters(),
+              createButton(),
             ] else ...[
               Text(t('discover.hubExperienceHint')),
               if (localPreference != null)
@@ -509,26 +675,7 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
               if (place.isEmpty) Text(t('discover.hubNoPlace')),
             ],
           ],
-          const SizedBox(height: 8),
-          if (loading || mutating) const LinearProgressIndicator(),
-          if (failed)
-            OutlinedButton(
-              onPressed: options == null
-                  ? _initialize
-                  : () => load(append: items.isNotEmpty),
-              child: Text(t('common.retry')),
-            ),
-          if (!loading &&
-              !failed &&
-              items.isEmpty &&
-              !(kind == 'locals' && place.isEmpty))
-            Text(t('discover.hubEmpty')),
-          for (final row in items) card(row),
-          if (more && !loading && !failed)
-            OutlinedButton(
-              onPressed: () => load(append: true),
-              child: Text(t('discover.hubMore')),
-            ),
+          ...results(),
         ],
       ),
     ),
