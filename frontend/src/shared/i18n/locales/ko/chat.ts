@@ -325,4 +325,10 @@ export default {
   "chat.stickerPackAll": "전체 팩",
   "chat.stickerSuggestTitle": "추천 스티커",
   "chat.stickerSuggestDismiss": "추천 닫기",
+  "chat.memeBorder": "흰 테두리",
+  "chat.memeStampLabel": "밈 효과",
+  "chat.memeStampNone": "없음",
+  "chat.memeCaptionPlaceholder": "밈 문구 (선택)",
+  "chat.stickerPreviewClose": "미리보기 닫기",
+  "chat.stickerPreviewHint": "우클릭 / 길게 눌러 확대",
 } as const

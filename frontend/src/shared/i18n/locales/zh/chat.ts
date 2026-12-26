@@ -325,4 +325,10 @@ export default {
   "chat.stickerPackAll": "全部贴纸包",
   "chat.stickerSuggestTitle": "推荐贴纸",
   "chat.stickerSuggestDismiss": "隐藏推荐贴纸",
+  "chat.memeBorder": "白色描边",
+  "chat.memeStampLabel": "梗图特效",
+  "chat.memeStampNone": "无",
+  "chat.memeCaptionPlaceholder": "梗图文字（可选）",
+  "chat.stickerPreviewClose": "关闭预览",
+  "chat.stickerPreviewHint": "右键 / 长按放大预览",
 } as const

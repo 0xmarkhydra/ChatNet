@@ -1,6 +1,6 @@
 import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Heart } from 'lucide-react'
+import { Heart, X } from 'lucide-react'
 import { getGiphyByIds, giphyConfigured, searchGiphyPage, type GiphyItem } from '../api/giphy'
 import { fetchStickerPacks, setStickerFavorite } from '../api/stickers'
 import type { ApiRequest } from '@/shared/types/api'
@@ -49,6 +49,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const [offset, setOffset] = useState(0)
   const [retry, setRetry] = useState(0)
   const [busySlug, setBusySlug] = useState<string | null>(null)
+  const [previewSticker, setPreviewSticker] = useState<CatalogSticker | null>(null)
   const [sendError, setSendError] = useState('')
   const [packs, setPacks] = useState<StickerPack[]>(defaultStickerPacks)
   const [remote, setRemote] = useState<{ key: string; items: GiphyItem[]; nextOffset: number | null; error?: string }>()
@@ -116,7 +117,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   function remember(id: string) {
     save({ ...library, recent: [id, ...library.recent.filter(value => value !== id)].slice(0, 30) })
   }
-  function changeTab(next: Tab) { setTab(next); setOffset(0); setQuery(''); setSendError('') }
+  function changeTab(next: Tab) { setTab(next); setOffset(0); setQuery(''); setSendError(''); setPreviewSticker(null) }
 
   async function selectCatalogSticker(item: CatalogSticker) {
     if (disabled || busySlug) return
@@ -127,6 +128,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
       const file = await fetchStickerFile(url, item.slug)
       if (!mountedRef.current) return
       remember(item.slug)
+      setPreviewSticker(null)
       onSelect(file)
     } catch {
       if (mountedRef.current) setSendError(trUi('chat.stickerSendFailed'))
@@ -223,16 +225,63 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
       </div>
       <div className="min-h-0 max-h-64 flex-1 overflow-y-auto overscroll-contain">
         {sendError && <p role="alert" className="text-ui-label text-danger">{sendError}</p>}
+        {previewSticker && (
+          <div
+            role="dialog"
+            aria-label={resolveStickerLabel(previewSticker, locale)}
+            className="mb-ui-2 flex flex-col items-center gap-ui-2 rounded-ui-lg border border-border bg-card p-ui-3 shadow-sm"
+          >
+            <div className="flex w-full items-center justify-between gap-ui-2">
+              <strong className="truncate text-ui-label text-foreground">{resolveStickerLabel(previewSticker, locale)}</strong>
+              <button
+                type="button"
+                aria-label={trUi('chat.stickerPreviewClose')}
+                onClick={() => setPreviewSticker(null)}
+                className="flex min-h-control-touch min-w-control-touch shrink-0 items-center justify-center rounded-ui-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <img
+              src={resolveStickerImage(previewSticker, memeCaptionVi)}
+              alt={resolveStickerLabel(previewSticker, locale)}
+              draggable={false}
+              className="size-40 object-contain"
+            />
+            <div className="flex w-full gap-ui-2">
+              <button
+                type="button"
+                disabled={disabled || busySlug === previewSticker.slug}
+                onClick={() => void selectCatalogSticker(previewSticker)}
+                className="min-h-control-touch flex-1 rounded-ui-md border-0 bg-primary px-ui-3 text-ui-label font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {trUi('chat.stickerSend')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={library.favorites.includes(previewSticker.slug)}
+                aria-label={trUi('chat.stickerFavoriteItem', { name: resolveStickerLabel(previewSticker, locale) })}
+                onClick={() => favorite(previewSticker.slug)}
+                className="flex min-h-control-touch min-w-control-touch items-center justify-center rounded-ui-md border border-border bg-card text-muted-foreground aria-pressed:text-primary"
+              >
+                <Heart size={18} fill={library.favorites.includes(previewSticker.slug) ? 'currentColor' : 'none'} />
+              </button>
+            </div>
+          </div>
+        )}
         {tab === 'discover' && !onlineEnabled && <p role="status">{trUi('chat.stickerGiphyUnconfigured')}</p>}
         {needsRemote && !current && <p role="status">{trUi('chat.stickerLoading')}</p>}
         {current?.error && <div role="alert">{current.error} <button type="button" onClick={() => setRetry(value => value + 1)}>{trUi('chat.stickerRetry')}</button></div>}
+        {shownCatalog.length > 0 && !previewSticker && <p className="mb-ui-1 text-ui-caption text-muted-foreground">{trUi('chat.stickerPreviewHint')}</p>}
         {shownCatalog.length > 0 && <div className={gridClass}>
           {shownCatalog.map(item => {
             const label = resolveStickerLabel(item, locale)
             const src = resolveStickerImage(item, memeCaptionVi)
             return <div key={item.slug} className="relative min-w-0">
               <button type="button" disabled={disabled || busySlug === item.slug} aria-label={label} title={label} className={itemClass}
-                onClick={() => void selectCatalogSticker(item)}>
+                onContextMenu={event => { event.preventDefault(); setPreviewSticker(item) }}
+                onKeyDown={event => { if (event.key === 'p' || event.key === 'P') { event.preventDefault(); setPreviewSticker(item) } else if (event.key === 'Escape') { setPreviewSticker(null) } }}
+                onClick={event => { if (event.shiftKey) { setPreviewSticker(item); return } void selectCatalogSticker(item) }}>
                 <img src={src} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-contain" />
               </button>
               {favoriteButton(item.slug, label)}

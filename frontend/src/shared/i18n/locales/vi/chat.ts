@@ -325,4 +325,10 @@ export default {
   "chat.stickerPackAll": "Tất cả bộ",
   "chat.stickerSuggestTitle": "Gợi ý sticker",
   "chat.stickerSuggestDismiss": "Ẩn gợi ý sticker",
+  "chat.memeBorder": "Viền trắng",
+  "chat.memeStampLabel": "Hiệu ứng meme",
+  "chat.memeStampNone": "Không",
+  "chat.memeCaptionPlaceholder": "Chữ meme (tuỳ chọn)",
+  "chat.stickerPreviewClose": "Đóng xem trước",
+  "chat.stickerPreviewHint": "Chuột phải / nhấn giữ để xem lớn",
 } as const

@@ -20,7 +20,15 @@ export default function NotFoundPage() {
   return (
     <AppPageErrorBoundary>
       <section className="phone-frame modern-frame" aria-labelledby="route-not-found-title">
-      <div className="soco-empty-state">
+      <div className="soco-empty-state" role="status">
+        <img
+          src="/stickers/sovi/clean/meme-brain-lag.webp"
+          alt=""
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          className="mx-auto mb-ui-2 size-28 select-none object-contain"
+        />
         <h1 id="route-not-found-title">{trUi("app.notFound")}</h1>
         <p>{trUi("app.notFoundHint")}</p>
         <Link to={fallbackPath}>{trUi("common.backShort") + ' '}{fallbackLabel}</Link>

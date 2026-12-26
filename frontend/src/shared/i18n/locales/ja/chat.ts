@@ -325,4 +325,10 @@ export default {
   "chat.stickerPackAll": "すべて",
   "chat.stickerSuggestTitle": "おすすめスタンプ",
   "chat.stickerSuggestDismiss": "おすすめを閉じる",
+  "chat.memeBorder": "白フチ",
+  "chat.memeStampLabel": "ミーム効果",
+  "chat.memeStampNone": "なし",
+  "chat.memeCaptionPlaceholder": "テキスト（任意）",
+  "chat.stickerPreviewClose": "プレビューを閉じる",
+  "chat.stickerPreviewHint": "右クリック / 長押しで拡大",
 } as const

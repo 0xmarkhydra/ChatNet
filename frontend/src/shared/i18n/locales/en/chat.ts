@@ -325,4 +325,10 @@ export default {
   "chat.stickerPackAll": "All packs",
   "chat.stickerSuggestTitle": "Suggested stickers",
   "chat.stickerSuggestDismiss": "Dismiss sticker suggestions",
+  "chat.memeBorder": "White border",
+  "chat.memeStampLabel": "Meme effect",
+  "chat.memeStampNone": "None",
+  "chat.memeCaptionPlaceholder": "Meme caption (optional)",
+  "chat.stickerPreviewClose": "Close preview",
+  "chat.stickerPreviewHint": "Right-click / hold to preview",
 } as const
