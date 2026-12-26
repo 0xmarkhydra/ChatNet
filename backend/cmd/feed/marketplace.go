@@ -380,8 +380,14 @@ func (s *server) marketListOrders(w http.ResponseWriter, r *http.Request, seller
 		httpx.Error(w, 400, "invalid pagination")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved
- FROM market_orders WHERE (($4 AND seller_id=$1) OR (NOT $4 AND buyer_id=$1)) AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit, seller)
+	// Keep the role key in the ordering and express the equality as a
+	// single-key range so generic plans can use the matching composite index.
+	const columns = `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved FROM market_orders WHERE `
+	query := columns + `buyer_id BETWEEN $1 AND $1 AND id<$2 ORDER BY buyer_id,id DESC LIMIT $3`
+	if seller {
+		query = columns + `seller_id BETWEEN $1 AND $1 AND id<$2 ORDER BY seller_id,id DESC LIMIT $3`
+	}
+	rows, err := s.db.Query(r.Context(), query, marketUser(r), before, limit)
 	if err != nil {
 		httpx.Error(w, 503, "unable to load orders")
 		return
