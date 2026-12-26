@@ -113,6 +113,63 @@ func (s *server) marketStorePage(w http.ResponseWriter, r *http.Request, reviews
 	}
 	ctx := r.Context()
 	viewer := marketUser(r)
+	if reviews {
+		// The authorization check and page use one snapshot. An authorized
+		// empty page has one sentinel row; a missing/blocked seller has none.
+		rows, e := s.db.Query(ctx, `WITH allowed AS MATERIALIZED (
+ SELECT id FROM users WHERE id=$1 AND `+marketSellerAccess+`
+ ), blocked_reviewers AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id IN ($1,$2)
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id IN ($1,$2)
+ ), page AS MATERIALIZED (
+ SELECT o.id,o.buyer_id FROM market_orders o
+ WHERE o.seller_id BETWEEN $1 AND $1 AND o.status='received' AND o.id<$3
+ AND EXISTS(SELECT 1 FROM allowed)
+ AND o.buyer_id NOT IN(SELECT id FROM blocked_reviewers)
+ AND EXISTS(SELECT 1 FROM market_order_reviews v WHERE v.order_id=o.id)
+ ORDER BY o.seller_id,o.id DESC LIMIT $4
+ )
+ SELECT o.id IS NOT NULL,COALESCE(v.order_id,0),COALESCE(o.buyer_id,0),COALESCE(u.username,''),COALESCE(u.display_name,''),
+ COALESCE(v.rating,0),COALESCE(v.comment,''),COALESCE(v.created_at::text,''),COALESCE(v.updated_at::text,'')
+ FROM allowed a LEFT JOIN page o ON TRUE LEFT JOIN market_order_reviews v ON v.order_id=o.id
+ LEFT JOIN users u ON u.id=o.buyer_id ORDER BY o.id DESC`, seller, viewer, before, limit+1)
+		if e != nil {
+			marketStoreError(w, e)
+			return
+		}
+		items := []marketReview{}
+		authorized := false
+		var v marketReview
+		var present bool
+		for rows.Next() {
+			if e = rows.Scan(&present, &v.OrderID, &v.ReviewerID, &v.ReviewerUsername, &v.ReviewerName, &v.Rating, &v.Comment, &v.CreatedAt, &v.UpdatedAt); e != nil {
+				rows.Close()
+				marketStoreError(w, e)
+				return
+			}
+			authorized = true
+			if present {
+				items = append(items, v)
+			}
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			marketStoreError(w, e)
+			return
+		}
+		if !authorized {
+			marketStoreError(w, pgx.ErrNoRows)
+			return
+		}
+		var next *int64
+		if len(items) > limit {
+			items = items[:limit]
+			next = &items[len(items)-1].OrderID
+		}
+		httpx.JSON(w, 200, map[string]any{"reviews": items, "nextBefore": next})
+		return
+	}
 	tx, e := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
 		marketStoreError(w, e)
@@ -124,41 +181,6 @@ func (s *server) marketStorePage(w http.ResponseWriter, r *http.Request, reviews
 		return
 	}
 	var next *int64
-	if reviews {
-		rows, e := tx.Query(ctx, `SELECT v.order_id,o.buyer_id,u.username,u.display_name,v.rating,v.comment,v.created_at::text,v.updated_at::text
- FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id JOIN users u ON u.id=o.buyer_id
- WHERE o.seller_id=$1 AND o.status='received' AND `+marketReviewerAccess+` AND v.order_id<$3 ORDER BY v.order_id DESC LIMIT $4`, seller, viewer, before, limit+1)
-		if e != nil {
-			marketStoreError(w, e)
-			return
-		}
-		items := []marketReview{}
-		for rows.Next() {
-			var v marketReview
-			if e = rows.Scan(&v.OrderID, &v.ReviewerID, &v.ReviewerUsername, &v.ReviewerName, &v.Rating, &v.Comment, &v.CreatedAt, &v.UpdatedAt); e != nil {
-				rows.Close()
-				marketStoreError(w, e)
-				return
-			}
-			items = append(items, v)
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
-			marketStoreError(w, e)
-			return
-		}
-		if len(items) > limit {
-			items = items[:limit]
-			next = &items[len(items)-1].OrderID
-		}
-		if e = tx.Commit(ctx); e != nil {
-			marketStoreError(w, e)
-			return
-		}
-		httpx.JSON(w, 200, map[string]any{"reviews": items, "nextBefore": next})
-		return
-	}
 	rows, e := tx.Query(ctx, marketProductSelect+` WHERE p.seller_id=$1 AND p.status='published' AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` AND p.id<$3 ORDER BY p.id DESC LIMIT $4`, seller, viewer, before, limit+1)
 	if e != nil {
 		marketStoreError(w, e)
