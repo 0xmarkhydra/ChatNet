@@ -288,7 +288,8 @@ func (s *server) marketReorder(w http.ResponseWriter, r *http.Request) {
 		marketStoreError(w, e)
 		return
 	}
-	rows, e := tx.Query(ctx, `SELECT i.product_id,i.title,i.quantity,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END FROM market_order_items i JOIN market_products p ON p.id=i.product_id AND p.seller_id=$2
+	// Look up the ordered products by primary key even with stale seller statistics.
+	rows, e := tx.Query(ctx, `SELECT i.product_id,i.title,i.quantity,p.stock,CASE WHEN p.moderation_removed_at IS NOT NULL THEN 'archived' ELSE p.status END FROM market_order_items i JOIN market_products p ON p.id=i.product_id AND p.seller_id+0=$2
  WHERE i.order_id=$1 ORDER BY p.id FOR UPDATE OF p`, id, seller)
 	if e != nil {
 		marketStoreError(w, e)
@@ -317,24 +318,58 @@ func (s *server) marketReorder(w http.ResponseWriter, r *http.Request) {
 		marketStoreError(w, e)
 		return
 	}
-	added, unavailable := []line{}, []line{}
+	ids, quantities := make([]int64, 0, len(lines)), make([]int32, 0, len(lines))
+	var stock int
 	for _, l := range lines {
-		if l.Status != "published" || l.Quantity < 1 || l.Quantity > 99 || l.Stock < l.Quantity {
-			unavailable = append(unavailable, l)
-			continue
+		if l.Status == "published" && l.Quantity >= 1 && l.Quantity <= 99 && l.Stock >= l.Quantity {
+			ids = append(ids, l.ProductID)
+			quantities = append(quantities, int32(l.Quantity))
+			stock = l.Stock
 		}
-		// Preserve a larger existing cart quantity without increasing it on retries.
+	}
+	accepted := make(map[int64]bool, len(ids))
+	if len(ids) == 1 {
 		tag, e := tx.Exec(ctx, `INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,$3)
  ON CONFLICT(buyer_id,product_id) DO UPDATE SET quantity=GREATEST(market_cart_items.quantity,EXCLUDED.quantity),updated_at=NOW()
- WHERE GREATEST(market_cart_items.quantity,EXCLUDED.quantity)<=$4`, buyer, l.ProductID, l.Quantity, l.Stock)
+ WHERE GREATEST(market_cart_items.quantity,EXCLUDED.quantity)<=$4`, buyer, ids[0], quantities[0], stock)
 		if e != nil {
 			marketStoreError(w, e)
 			return
 		}
-		if tag.RowsAffected() == 0 {
-			unavailable = append(unavailable, l)
-		} else {
+		accepted[ids[0]] = tag.RowsAffected() != 0
+	} else if len(ids) > 1 {
+		// Product locks remain held; preserve larger cart quantities without exceeding stock.
+		rows, e = tx.Query(ctx, `INSERT INTO market_cart_items(buyer_id,product_id,quantity)
+ SELECT $1,x.product_id,x.quantity FROM unnest($2::bigint[],$3::integer[]) AS x(product_id,quantity) ORDER BY x.product_id
+ ON CONFLICT(buyer_id,product_id) DO UPDATE SET quantity=GREATEST(market_cart_items.quantity,EXCLUDED.quantity),updated_at=NOW()
+ WHERE GREATEST(market_cart_items.quantity,EXCLUDED.quantity)<=(SELECT stock FROM market_products WHERE id=EXCLUDED.product_id)
+ RETURNING product_id`, buyer, ids, quantities)
+		if e != nil {
+			marketStoreError(w, e)
+			return
+		}
+		for rows.Next() {
+			var product int64
+			if e = rows.Scan(&product); e != nil {
+				rows.Close()
+				marketStoreError(w, e)
+				return
+			}
+			accepted[product] = true
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			marketStoreError(w, e)
+			return
+		}
+	}
+	added, unavailable := make([]line, 0, len(ids)), make([]line, 0, len(lines)-len(ids))
+	for _, l := range lines {
+		if accepted[l.ProductID] {
 			added = append(added, l)
+		} else {
+			unavailable = append(unavailable, l)
 		}
 	}
 	if e = tx.Commit(ctx); e != nil {
