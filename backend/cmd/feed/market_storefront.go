@@ -43,12 +43,23 @@ func (s *server) marketStorefront(w http.ResponseWriter, r *http.Request) {
 		AverageRating *float64 `json:"averageRating,omitempty"`
 		ReviewCount   int64    `json:"reviewCount"`
 	}
-	e := s.db.QueryRow(r.Context(), `SELECT u.id,u.username,u.display_name,u.market_introduction,
+	// Reviewer visibility depends only on seller and viewer. Build their
+	// reciprocal block set once and calculate both rating aggregates together.
+	e := s.db.QueryRow(r.Context(), `WITH blocked_reviewers AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id IN ($1,$2)
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id IN ($1,$2)
+ )
+ SELECT u.id,u.username,u.display_name,u.market_introduction,
  (SELECT count(*) FROM market_products p WHERE p.seller_id=u.id AND p.status='published' AND p.moderation_removed_at IS NULL),
- (SELECT COALESCE(sum(i.quantity),0) FROM market_orders o JOIN market_order_items i ON i.order_id=o.id WHERE o.seller_id=u.id AND o.status='received'),
- (SELECT avg(v.rating)::double precision FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id WHERE o.seller_id=u.id AND o.status='received' AND `+marketReviewerAccess+`),
- (SELECT count(*) FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id WHERE o.seller_id=u.id AND o.status='received' AND `+marketReviewerAccess+`)
- FROM users u WHERE u.id=$1 AND `+marketSellerAccess, id, marketUser(r)).Scan(&v.ID, &v.Username, &v.DisplayName, &v.Introduction, &v.ActiveCount, &v.SoldCount, &v.AverageRating, &v.ReviewCount)
+ (SELECT COALESCE(sum(i.quantity),0) FROM market_orders o JOIN market_order_items i ON i.order_id=o.id WHERE o.seller_id BETWEEN u.id AND u.id AND o.status='received'),
+ reviews.average_rating,reviews.review_count
+ FROM users u
+ CROSS JOIN LATERAL (
+ SELECT avg(v.rating)::double precision AS average_rating,count(*) AS review_count
+ FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id
+ WHERE o.seller_id BETWEEN u.id AND u.id AND o.status='received' AND NOT EXISTS(SELECT 1 FROM blocked_reviewers b WHERE b.id=o.buyer_id)
+ ) reviews
+ WHERE u.id=$1 AND `+marketSellerAccess, id, marketUser(r)).Scan(&v.ID, &v.Username, &v.DisplayName, &v.Introduction, &v.ActiveCount, &v.SoldCount, &v.AverageRating, &v.ReviewCount)
 	if e != nil {
 		marketStoreError(w, e)
 		return
