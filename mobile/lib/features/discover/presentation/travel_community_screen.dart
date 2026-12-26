@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
+import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
 import 'travel_community_editor.dart';
@@ -406,11 +407,9 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(t('discover.hubSafety')),
-            ),
+          SovoCard(
+            padding: const EdgeInsets.all(SocoTokens.space3),
+            child: Text(t('discover.hubSafety')),
           ),
           if (options != null) ...[
             select(
