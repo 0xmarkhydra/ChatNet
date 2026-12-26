@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/features/profile/models/passport_appearance.dart';
 
 void main() {
-  test('parses, validates, and clamps PassportAppearance safely', () {
+  test('snaps placements to canonical fixed slots safely', () {
     final parsed = PassportAppearance.fromJson({
       'designId': '01',
       'material': 'fabric',
@@ -10,38 +10,26 @@ void main() {
       'tagline': '  Đi   khắp   Việt Nam  ',
       'stickers': [
         {
-          'id': 'st-1',
+          'id': 'cover-tl',
           'url': '/stickers/cats/meme-vi/cat-01-curious.webp',
-          'target': 'cover',
+          'target': 'identity',
           'x': 200,
           'y': -5,
           'scale': 3,
           'rotate': 90,
         },
         {
-          'id': 'bad',
-          'url': 'https://evil.example/x.png',
-          'target': 'cover',
-          'x': 50,
-          'y': 50,
-          'scale': 1,
-        },
-        {
-          'id': 'st-1',
-          'url': '/stickers/sovi/clean/sovi-ok.webp',
-          'target': 'identity',
-          'x': 50,
-          'y': 50,
-          'scale': 1,
-        },
-        {
-          'id': 'st-2',
+          'id': 'free-slot',
           'url': '/stickers/sovi/clean/sovi-hi.webp',
-          'target': 'identity',
-          'x': 30,
-          'y': 70,
-          'scale': 0,
-          'rotate': -10,
+        },
+        {
+          'id': 'cover-tl',
+          'url': '/stickers/sovi/clean/sovi-ok.webp',
+        },
+        {
+          'id': 'id-br',
+          'url': '/stickers/sovi/clean/sovi-hi.webp',
+          'target': 'cover',
         },
       ],
     });
@@ -53,11 +41,12 @@ void main() {
     expect(parsed.tagline, 'Đi khắp Việt Nam');
     expect(parsed.coverStickers.length, 1);
     expect(parsed.identityStickers.length, 1);
-    expect(parsed.coverStickers.first.x, 92);
-    expect(parsed.coverStickers.first.y, 8);
-    expect(parsed.coverStickers.first.scale, 1.6);
-    expect(parsed.coverStickers.first.rotate, 45);
-    expect(parsed.identityStickers.first.scale, 1.0);
+    expect(parsed.coverStickers.first.x, 18);
+    expect(parsed.coverStickers.first.y, 16);
+    expect(parsed.coverStickers.first.scale, 0.9);
+    expect(parsed.coverStickers.first.rotate, -10);
+    expect(parsed.identityStickers.first.x, 84);
+    expect(parsed.identityStickers.first.y, 76);
     expect(
       parsed.coverStickers.first.assetPath,
       'assets/stickers/cats/meme-vi/cat-01-curious.webp',

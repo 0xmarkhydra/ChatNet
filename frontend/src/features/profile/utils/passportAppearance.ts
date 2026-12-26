@@ -6,8 +6,31 @@ export type PassportFoil = typeof PASSPORT_FOILS[number]
 
 export type PassportStickerTarget = 'cover' | 'identity'
 
+export type PassportSlotId = 'cover-tl' | 'cover-tr' | 'cover-bl' | 'cover-br' | 'id-tr' | 'id-br'
+
+export type PassportSlotSpec = {
+  id: PassportSlotId
+  target: PassportStickerTarget
+  x: number
+  y: number
+  scale: number
+  rotate: number
+}
+
+/** Canonical fixed slots: lightweight, overlap-free, and identical on web/mobile/export. */
+export const PASSPORT_SLOTS: readonly PassportSlotSpec[] = [
+  { id: 'cover-tl', target: 'cover', x: 18, y: 16, scale: 0.9, rotate: -10 },
+  { id: 'cover-tr', target: 'cover', x: 84, y: 16, scale: 0.9, rotate: 9 },
+  { id: 'cover-bl', target: 'cover', x: 18, y: 78, scale: 0.9, rotate: 8 },
+  { id: 'cover-br', target: 'cover', x: 84, y: 78, scale: 0.9, rotate: -9 },
+  { id: 'id-tr', target: 'identity', x: 84, y: 22, scale: 0.85, rotate: 8 },
+  { id: 'id-br', target: 'identity', x: 84, y: 76, scale: 0.85, rotate: -7 },
+] as const
+
+const SLOT_MAP = new Map<string, PassportSlotSpec>(PASSPORT_SLOTS.map(slot => [slot.id, slot]))
+
 export type PassportStickerPlacement = {
-  id: string
+  id: PassportSlotId
   url: string
   target: PassportStickerTarget
   x: number
@@ -24,7 +47,7 @@ export type PassportAppearance = {
   stickers: PassportStickerPlacement[]
 }
 
-export const MAX_PASSPORT_STICKERS = 8
+export const MAX_PASSPORT_STICKERS = PASSPORT_SLOTS.length
 export const MAX_PASSPORT_TAGLINE = 40
 
 export const DEFAULT_PASSPORT_APPEARANCE: PassportAppearance = {
@@ -52,8 +75,6 @@ export const FOIL_SWATCH: Record<PassportFoil, string> = {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
-
 export function isSafePassportStickerUrl(url: unknown): url is string {
   return typeof url === 'string' &&
     url.startsWith('/stickers/') &&
@@ -64,6 +85,17 @@ export function isSafePassportStickerUrl(url: unknown): url is string {
 
 export function normalizePassportTagline(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_PASSPORT_TAGLINE)
+}
+
+export function placeStickerInSlot(
+  stickers: PassportStickerPlacement[],
+  slotId: PassportSlotId,
+  url: string,
+): PassportStickerPlacement[] {
+  const spec = SLOT_MAP.get(slotId)
+  if (!spec || !isSafePassportStickerUrl(url)) return stickers
+  const next: PassportStickerPlacement = { id: spec.id, url, target: spec.target, x: spec.x, y: spec.y, scale: spec.scale, rotate: spec.rotate }
+  return [...stickers.filter(st => st.id !== slotId), next]
 }
 
 export function parsePassportAppearance(raw: unknown): PassportAppearance | undefined {
@@ -77,21 +109,12 @@ export function parsePassportAppearance(raw: unknown): PassportAppearance | unde
   if (Array.isArray(raw.stickers)) {
     for (const item of raw.stickers) {
       if (stickers.length >= MAX_PASSPORT_STICKERS || !isRecord(item)) continue
-      const id = typeof item.id === 'string' ? item.id.trim() : ''
-      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id) || seen.has(id)) continue
-      if (!isSafePassportStickerUrl(item.url)) continue
-      const target: PassportStickerTarget = item.target === 'identity' ? 'identity' : 'cover'
-      const x = typeof item.x === 'number' && Number.isFinite(item.x) ? clamp(item.x, 8, 92) : 50
-      const y = typeof item.y === 'number' && Number.isFinite(item.y) ? clamp(item.y, 8, 92) : 50
-      const scale = typeof item.scale === 'number' && Number.isFinite(item.scale) ? clamp(item.scale || 1, 0.6, 1.6) : 1
-      const rotate = typeof item.rotate === 'number' && Number.isFinite(item.rotate) ? clamp(item.rotate, -45, 45) : 0
-      seen.add(id)
-      stickers.push({ id, url: item.url, target, x, y, scale, rotate })
+      const slotId = typeof item.id === 'string' ? item.id.trim() : ''
+      const spec = SLOT_MAP.get(slotId)
+      if (!spec || seen.has(slotId) || !isSafePassportStickerUrl(item.url)) continue
+      seen.add(slotId)
+      stickers.push({ id: spec.id, url: item.url, target: spec.target, x: spec.x, y: spec.y, scale: spec.scale, rotate: spec.rotate })
     }
   }
   return { designId, material, foil, tagline, stickers }
-}
-
-export function createPassportStickerId(): string {
-  return `ps-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 }

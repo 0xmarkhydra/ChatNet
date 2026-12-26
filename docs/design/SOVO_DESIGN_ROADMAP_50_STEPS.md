@@ -111,6 +111,6 @@ Nguyên tắc bắt buộc:
 - **Đợt 2 (Digital Passport Studio & Sticker Customizer):**
   - DB migration `106_passport_customization.sql` (`travel_passport_settings.appearance_json`) + API `PUT /api/feed/travel/me/appearance` & trả `appearance` cho cả khách xem trên `GET /api/feed/travel/passports/{username}`.
   - Thiết kế lại trang hộ chiếu (`TravelPassportBanner`, `PassportCover` 4 màu nhũ ép kim + khẩu hiệu, `IdentityPage` sạch & sắc nét hơn, lớp `PassportStickerLayer` dán sticker tuỳ chỉnh lên bìa & trang thông tin).
-  - Studio chỉnh sửa 3 tab (`PassportDesignPicker` + `PassportStickerEditor`): Bìa/Chất liệu, Nhũ/Khẩu hiệu, Sticker (tối đa 8 sticker từ kho 78 Sovi/Cat Meme, chạm để di chuyển, chỉnh cỡ/xoay/xóa).
+  - Studio chỉnh sửa 3 tab gọn nhẹ (`PassportDesignPicker` + `PassportStickerEditor`): Bìa/Chất liệu, Nhũ/Khẩu hiệu, **6 vị trí dán cố định** (4 góc bìa trước + 2 vị trí trang thông tin; chạm ô → chọn sticker trong kho 78 Sovi/Cat Meme là dính cố định, server tự snap vị trí để nhẹ tải & không đè chữ/avatar).
   - Model thuần Dart đồng bộ trên Mobile (`passport_appearance.dart`).
   - Còn **45/50 bước** theo Track A–H.

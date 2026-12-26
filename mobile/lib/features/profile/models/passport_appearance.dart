@@ -5,8 +5,41 @@ import 'dart:convert';
 /// `PUT /api/feed/travel/me/appearance`.
 enum PassportFoil { sky, gold, rose, emerald }
 
-const int kMaxPassportStickers = 8;
+const int kMaxPassportStickers = 6;
 const int kMaxPassportTagline = 40;
+
+class PassportSlotSpec {
+  const PassportSlotSpec({
+    required this.id,
+    required this.target,
+    required this.x,
+    required this.y,
+    required this.scale,
+    required this.rotate,
+  });
+
+  final String id;
+  final String target;
+  final double x;
+  final double y;
+  final double scale;
+  final double rotate;
+}
+
+/// Canonical fixed slots keep passport layouts lightweight, overlap-free, and
+/// identical across web, mobile, and exported cards.
+const List<PassportSlotSpec> kPassportSlots = [
+  PassportSlotSpec(id: 'cover-tl', target: 'cover', x: 18, y: 16, scale: 0.9, rotate: -10),
+  PassportSlotSpec(id: 'cover-tr', target: 'cover', x: 84, y: 16, scale: 0.9, rotate: 9),
+  PassportSlotSpec(id: 'cover-bl', target: 'cover', x: 18, y: 78, scale: 0.9, rotate: 8),
+  PassportSlotSpec(id: 'cover-br', target: 'cover', x: 84, y: 78, scale: 0.9, rotate: -9),
+  PassportSlotSpec(id: 'id-tr', target: 'identity', x: 84, y: 22, scale: 0.85, rotate: 8),
+  PassportSlotSpec(id: 'id-br', target: 'identity', x: 84, y: 76, scale: 0.85, rotate: -7),
+];
+
+final Map<String, PassportSlotSpec> _kPassportSlotMap = {
+  for (final slot in kPassportSlots) slot.id: slot,
+};
 
 class PassportStickerPlacement {
   const PassportStickerPlacement({
@@ -43,29 +76,18 @@ class PassportStickerPlacement {
   };
 
   static PassportStickerPlacement? fromJson(Map<String, dynamic> json) {
-    final id = json['id']?.toString().trim() ?? '';
+    final slotId = json['id']?.toString().trim() ?? '';
+    final spec = _kPassportSlotMap[slotId];
     final url = json['url']?.toString().trim() ?? '';
-    if (!RegExp(r'^[a-zA-Z0-9_-]{1,32}$').hasMatch(id)) return null;
-    if (!isSafePassportStickerUrl(url)) return null;
-    final target = json['target'] == 'identity' ? 'identity' : 'cover';
-    double numOr(dynamic raw, double fallback, double min, double max) {
-      final value = raw is num && raw.isFinite ? raw.toDouble() : fallback;
-      return value.clamp(min, max);
-    }
-
-    final rawScale = json['scale'];
-    final scaleVal = rawScale is num && rawScale.isFinite && rawScale != 0
-        ? rawScale.toDouble().clamp(0.6, 1.6)
-        : 1.0;
-
+    if (spec == null || !isSafePassportStickerUrl(url)) return null;
     return PassportStickerPlacement(
-      id: id,
+      id: spec.id,
       url: url,
-      target: target,
-      x: numOr(json['x'], 50, 8, 92),
-      y: numOr(json['y'], 50, 8, 92),
-      scale: scaleVal,
-      rotate: numOr(json['rotate'], 0, -45, 45),
+      target: spec.target,
+      x: spec.x,
+      y: spec.y,
+      scale: spec.scale,
+      rotate: spec.rotate,
     );
   }
 }

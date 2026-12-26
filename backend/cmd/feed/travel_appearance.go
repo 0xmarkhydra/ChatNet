@@ -2,9 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"math"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -15,14 +13,28 @@ import (
 )
 
 const (
-	maxPassportStickers = 8
+	maxPassportStickers = 6
 	maxPassportTagline  = 40
 )
 
-var (
-	passportDesignPattern    = regexp.MustCompile(`^[0-9]{2}$`)
-	passportStickerIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
-)
+type passportSlotSpec struct {
+	Target string
+	X      float64
+	Y      float64
+	Scale  float64
+	Rotate float64
+}
+
+// Canonical fixed slots keep passport layouts lightweight, overlap-free, and
+// identical across web, mobile, and exported cards.
+var passportSlots = map[string]passportSlotSpec{
+	"cover-tl": {Target: "cover", X: 18, Y: 16, Scale: 0.9, Rotate: -10},
+	"cover-tr": {Target: "cover", X: 84, Y: 16, Scale: 0.9, Rotate: 9},
+	"cover-bl": {Target: "cover", X: 18, Y: 78, Scale: 0.9, Rotate: 8},
+	"cover-br": {Target: "cover", X: 84, Y: 78, Scale: 0.9, Rotate: -9},
+	"id-tr":    {Target: "identity", X: 84, Y: 22, Scale: 0.85, Rotate: 8},
+	"id-br":    {Target: "identity", X: 84, Y: 76, Scale: 0.85, Rotate: -7},
+}
 
 type passportStickerPlacement struct {
 	ID     string  `json:"id"`
@@ -58,12 +70,16 @@ func validPassportStickerURL(raw string) bool {
 	return strings.HasSuffix(raw, ".webp") || strings.HasSuffix(raw, ".png")
 }
 
+func validPassportDesignID(id string) bool {
+	return len(id) == 2 && id[0] >= '0' && id[0] <= '9' && id[1] >= '0' && id[1] <= '9'
+}
+
 func normalizePassportAppearance(in passportAppearance) (passportAppearance, bool) {
 	out := defaultPassportAppearance()
 	if in.DesignID != nil {
 		id := strings.TrimSpace(*in.DesignID)
 		if id != "" {
-			if !passportDesignPattern.MatchString(id) {
+			if !validPassportDesignID(id) {
 				return out, false
 			}
 			out.DesignID = &id
@@ -92,36 +108,25 @@ func normalizePassportAppearance(in passportAppearance) (passportAppearance, boo
 	seen := make(map[string]bool, len(in.Stickers))
 	out.Stickers = make([]passportStickerPlacement, 0, len(in.Stickers))
 	for _, st := range in.Stickers {
-		id := strings.TrimSpace(st.ID)
-		if !passportStickerIDPattern.MatchString(id) || seen[id] {
+		slotID := strings.TrimSpace(st.ID)
+		spec, ok := passportSlots[slotID]
+		if !ok || seen[slotID] {
 			return out, false
 		}
-		seen[id] = true
+		seen[slotID] = true
 		url := strings.TrimSpace(st.URL)
 		if !validPassportStickerURL(url) {
 			return out, false
 		}
-		target := st.Target
-		if target == "" {
-			target = "cover"
-		}
-		if target != "cover" && target != "identity" {
-			return out, false
-		}
-		if math.IsNaN(st.X) || math.IsInf(st.X, 0) || math.IsNaN(st.Y) || math.IsInf(st.Y, 0) ||
-			math.IsNaN(st.Scale) || math.IsInf(st.Scale, 0) || math.IsNaN(st.Rotate) || math.IsInf(st.Rotate, 0) {
-			return out, false
-		}
-		x := math.Max(8, math.Min(92, st.X))
-		y := math.Max(8, math.Min(92, st.Y))
-		scale := st.Scale
-		if scale == 0 {
-			scale = 1
-		}
-		scale = math.Max(0.6, math.Min(1.6, scale))
-		rotate := math.Max(-45, math.Min(45, st.Rotate))
+		// Always snap to the canonical fixed slot position/size/tilt.
 		out.Stickers = append(out.Stickers, passportStickerPlacement{
-			ID: id, URL: url, Target: target, X: x, Y: y, Scale: scale, Rotate: rotate,
+			ID:     slotID,
+			URL:    url,
+			Target: spec.Target,
+			X:      spec.X,
+			Y:      spec.Y,
+			Scale:  spec.Scale,
+			Rotate: spec.Rotate,
 		})
 	}
 	return out, true

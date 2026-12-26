@@ -3,6 +3,8 @@ import {
   isSafePassportStickerUrl,
   normalizePassportTagline,
   parsePassportAppearance,
+  PASSPORT_SLOTS,
+  placeStickerInSlot,
 } from './passportAppearance'
 
 describe('passportAppearance', () => {
@@ -14,17 +16,18 @@ describe('passportAppearance', () => {
     expect(isSafePassportStickerUrl('/stickers/sovi/clean/bad.svg')).toBe(false)
   })
 
-  it('parses and clamps appearance safely', () => {
+  it('snaps placements to canonical fixed slots and drops unknown/duplicate slots', () => {
+    expect(PASSPORT_SLOTS).toHaveLength(6)
     const parsed = parsePassportAppearance({
       designId: '01',
       material: 'fabric',
       foil: 'gold',
       tagline: '  Đi   khắp   Việt Nam  ',
       stickers: [
-        { id: 'st-1', url: '/stickers/cats/meme-vi/cat-01-curious.webp', target: 'cover', x: 150, y: -20, scale: 4, rotate: 99 },
-        { id: 'bad-url', url: 'https://evil.example/x.png', target: 'cover', x: 50, y: 50, scale: 1, rotate: 0 },
-        { id: 'st-1', url: '/stickers/sovi/clean/sovi-ok.webp', target: 'identity', x: 50, y: 50, scale: 1, rotate: 0 },
-        { id: 'st-2', url: '/stickers/sovi/clean/sovi-hi.webp', target: 'identity', x: 30, y: 70, scale: 0, rotate: -10 },
+        { id: 'cover-tl', url: '/stickers/cats/meme-vi/cat-01-curious.webp', target: 'identity', x: 99, y: 99, scale: 5, rotate: 90 },
+        { id: 'free-slot', url: '/stickers/sovi/clean/sovi-ok.webp', target: 'cover', x: 50, y: 50, scale: 1, rotate: 0 },
+        { id: 'cover-tl', url: '/stickers/sovi/clean/sovi-ok.webp', target: 'cover', x: 50, y: 50, scale: 1, rotate: 0 },
+        { id: 'id-br', url: '/stickers/sovi/clean/sovi-hi.webp', target: 'cover', x: 0, y: 0, scale: 0, rotate: 0 },
       ],
     })
     expect(parsed).toEqual({
@@ -33,13 +36,17 @@ describe('passportAppearance', () => {
       foil: 'gold',
       tagline: 'Đi khắp Việt Nam',
       stickers: [
-        { id: 'st-1', url: '/stickers/cats/meme-vi/cat-01-curious.webp', target: 'cover', x: 92, y: 8, scale: 1.6, rotate: 45 },
-        { id: 'st-2', url: '/stickers/sovi/clean/sovi-hi.webp', target: 'identity', x: 30, y: 70, scale: 1, rotate: -10 },
+        { id: 'cover-tl', url: '/stickers/cats/meme-vi/cat-01-curious.webp', target: 'cover', x: 18, y: 16, scale: 0.9, rotate: -10 },
+        { id: 'id-br', url: '/stickers/sovi/clean/sovi-hi.webp', target: 'identity', x: 84, y: 76, scale: 0.85, rotate: -7 },
       ],
     })
   })
 
-  it('clamps taglines to 40 characters and rejects non-objects', () => {
+  it('replaces an existing sticker when sticking into the same slot', () => {
+    const first = placeStickerInSlot([], 'cover-tr', '/stickers/sovi/clean/sovi-hi.webp')
+    const second = placeStickerInSlot(first, 'cover-tr', '/stickers/cats/meme-vi/cat-04-blank.webp')
+    expect(second).toHaveLength(1)
+    expect(second[0]?.url).toBe('/stickers/cats/meme-vi/cat-04-blank.webp')
     expect(normalizePassportTagline('a'.repeat(60))).toHaveLength(40)
     expect(parsePassportAppearance(null)).toBeUndefined()
   })
