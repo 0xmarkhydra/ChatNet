@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -106,6 +108,53 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 		}
 		return l
 	}
+	// atAge sends a request whose previous location is exactly age old, however
+	// slow the machine is: the request waits on a lock while the test dates that
+	// location against the request's own transaction time.
+	atAge := func(age, lockSQL, dateSQL string, id int64, method, path, body string, status int) {
+		t.Helper()
+		hold, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hold.Rollback(context.Background())
+		var pid int
+		if err = hold.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = hold.Exec(ctx, lockSQL); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+			r.Header.Set("Authorization", "Bearer "+tokens[0])
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			done <- w
+		}()
+		var started time.Time
+		for started.IsZero() {
+			err = db.QueryRow(ctx, "SELECT xact_start FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", pid).Scan(&started)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatal(err)
+			}
+			select {
+			case w := <-done:
+				t.Fatalf("request did not wait for the lock: %d %s", w.Code, w.Body.String())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		if _, err = hold.Exec(ctx, dateSQL, id, started, age); err != nil {
+			t.Fatal(err)
+		}
+		if err = hold.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if w := <-done; w.Code != status {
+			t.Fatalf("%s after %s got %d want %d: %s", method, age, w.Code, status, w.Body.String())
+		}
+	}
 	clearRate := func() {
 		exec("UPDATE messages SET created_at=NOW()-interval '2 seconds' WHERE conversation_id=$1 AND user_id=$2 AND kind IN ('location','live_location')", room, ids[0])
 	}
@@ -129,7 +178,10 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	call(3, "POST", createPath, body("outsider", "location", 0), 403)
 	static := create("static", "location", 0)
 	call(0, "POST", createPath, body("static", "location", 0), 200)
-	call(0, "POST", createPath, body("rapid", "location", 0), 429)
+	sendLock := fmt.Sprintf("SELECT pg_advisory_xact_lock(hashtextextended('chatnet:location:%d:%d',0))", room, ids[0])
+	const dateSend = "UPDATE messages SET created_at=$2::timestamptz-$3::text::interval WHERE id=$1"
+	atAge("999 milliseconds", sendLock, dateSend, static.ID, "POST", createPath, body("rapid", "location", 0), 429)
+	atAge("1 second", sendLock, dateSend, static.ID, "POST", createPath, body("spaced", "location", 0), 201)
 	call(3, "GET", path(static.ID), "", 404)
 	if l := read(1, static.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 12.345678 || l.ExpiresAt != nil {
 		t.Fatalf("static %+v", l)
@@ -145,9 +197,10 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	}
 	call(1, "PUT", path(live.ID), `{"latitude":1,"longitude":2}`, 404)
 	call(0, "PUT", path(live.ID), `{"latitude":0,"longitude":-181}`, 400)
-	call(0, "PUT", path(live.ID), `{"latitude":1,"longitude":2}`, 429)
-	exec("UPDATE message_structured_data SET updated_at=NOW()-interval '6 seconds' WHERE message_id=$1", live.ID)
-	call(0, "PUT", path(live.ID), `{"latitude":1,"longitude":2}`, 204)
+	updateLock := fmt.Sprintf("SELECT 1 FROM message_structured_data WHERE message_id=%d FOR UPDATE", live.ID)
+	const dateUpdate = "UPDATE message_structured_data SET updated_at=$2::timestamptz-$3::text::interval WHERE message_id=$1"
+	atAge("4999 milliseconds", updateLock, dateUpdate, live.ID, "PUT", path(live.ID), `{"latitude":1,"longitude":2}`, 429)
+	atAge("5 seconds", updateLock, dateUpdate, live.ID, "PUT", path(live.ID), `{"latitude":1,"longitude":2}`, 204)
 	if l := read(2, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 1 || *l.Coordinates.Longitude != 2 {
 		t.Fatalf("updated %+v", l)
 	}

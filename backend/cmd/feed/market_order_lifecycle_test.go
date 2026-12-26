@@ -197,7 +197,38 @@ func TestMarketOrderLifecycleIntegration(t *testing.T) {
 	call(1, "PUT", path(old)+"/status", cancelOrder, 200)
 	stock(2)
 	old = legacy("legacy-confirm")
+	sales := func(actor int, query string) []marketSellerOrder {
+		t.Helper()
+		var out struct{ Orders []marketSellerOrder }
+		if e := json.Unmarshal(call(actor, "GET", base+"/seller"+query, "", 200), &out); e != nil {
+			t.Fatal(e)
+		}
+		return out.Orders
+	}
+	var buyerName string
+	if e = db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", ids[1]).Scan(&buyerName); e != nil {
+		t.Fatal(e)
+	}
+	pending := sales(0, "?status=pending_confirmation")
+	if len(pending) != 1 || pending[0].ID != old || pending[0].BuyerName != buyerName || pending[0].BuyerUsername != buyerName ||
+		len(pending[0].Items) != 1 || pending[0].Items[0] != (marketOrderItem{ProductID: product, Title: "fixture", UnitPrice: 100, Quantity: 1}) {
+		t.Fatal("seller order", pending)
+	}
+	if all := sales(0, ""); len(all) != 3 || all[0].ID != old {
+		t.Fatal("seller orders", all)
+	}
+	// The buyer and a stranger get their own, empty, sales list.
+	if len(sales(1, "")) != 0 || len(sales(3, "")) != 0 {
+		t.Fatal("seller orders leaked")
+	}
+	if raw := string(call(1, "GET", base, "", 200)); !strings.Contains(raw, fmt.Sprintf(`"id":%d,`, old)) || strings.Contains(raw, "buyerName") {
+		t.Fatal("buyer order list changed", raw)
+	}
+	call(0, "GET", base+"/seller?status=unknown", "", 400)
 	call(0, "PUT", path(old)+"/status", confirm, 200)
+	if len(sales(0, "?status=pending_confirmation")) != 0 {
+		t.Fatal("confirmed order still pending")
+	}
 	stock(1)
 	call(1, "PUT", path(old)+"/status", cancelOrder, 200)
 	stock(2)

@@ -165,6 +165,20 @@ func TestMediaDiscardIntegration(t *testing.T) {
 	if state(unused) != "pending" {
 		t.Fatal("not pending")
 	}
+	// The worker locks a marked row before the file lock; a repeated discard
+	// must not wait for that row while it holds the file lock.
+	worker, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Rollback(context.Background())
+	if _, err = worker.Exec(ctx, "SELECT 1 FROM expired_message_media WHERE storage_ref=$1 FOR UPDATE", unused); err != nil {
+		t.Fatal(err)
+	}
+	call(0, "POST", "/api/media/discard", discard(unused), 204)
+	if err = worker.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	call(0, "POST", base, send(unused), 409)
 	exec("UPDATE expired_message_media SET created_at=to_timestamp(0) WHERE storage_ref=$1", unused)
 	if _, e := s.deleteOneExpiredMedia(ctx); e == nil {
