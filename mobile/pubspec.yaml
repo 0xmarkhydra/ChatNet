@@ -86,6 +86,8 @@ flutter:
     - assets/travel/stamps/world/
     - assets/stickers/sovi/clean/
     - assets/stickers/sovi/meme-vi/
+    - assets/stickers/cats/clean/
+    - assets/stickers/cats/meme-vi/
     - assets/auth-hero.jpg
     - assets/soco-mark.svg
     - assets/profile-cover.jpg

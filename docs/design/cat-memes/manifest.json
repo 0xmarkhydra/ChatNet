@@ -1,0 +1,887 @@
+{
+  "packId": "real-cats",
+  "name": {
+    "vi": "Meme Mèo Thực",
+    "en": "Real Cat Memes",
+    "zh": "真猫表情包",
+    "ja": "リアル猫ミーム",
+    "ko": "리얼 고양이 밈"
+  },
+  "style": "photorealistic isolated real cat cutouts, transparent background, no text",
+  "count": 30,
+  "stitchProjectId": "4902223606423109869",
+  "stitchUrl": "https://stitch.google.com/projects/4902223606423109869",
+  "items": [
+    {
+      "id": "cat-01-curious",
+      "kind": "meme",
+      "file": "clean/cat-01-curious.png",
+      "webpFile": "webp/cat-01-curious.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Hả? Gì cơ?",
+        "en": "Curious tilt",
+        "zh": "嗯？什么？",
+        "ja": "ん？なあに？",
+        "ko": "응? 뭐라고?"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_9067587913118232629",
+        "sourceFile": "source/sheet-01.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-01-curious.png",
+      "memeWebpFile": "meme-webp/cat-01-curious.webp"
+    },
+    {
+      "id": "cat-02-shock",
+      "kind": "meme",
+      "file": "clean/cat-02-shock.png",
+      "webpFile": "webp/cat-02-shock.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Sốc tận nóc",
+        "en": "Shocked",
+        "zh": "震惊",
+        "ja": "びっくり！",
+        "ko": "깜짝!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_9067587913118232629",
+        "sourceFile": "source/sheet-01.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-02-shock.png",
+      "memeWebpFile": "meme-webp/cat-02-shock.webp"
+    },
+    {
+      "id": "cat-03-side-eye",
+      "kind": "meme",
+      "file": "clean/cat-03-side-eye.png",
+      "webpFile": "webp/cat-03-side-eye.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Liếc xéo",
+        "en": "Side-eye",
+        "zh": "斜眼看",
+        "ja": "ジト目",
+        "ko": "눈치"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_9067587913118232629",
+        "sourceFile": "source/sheet-01.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-03-side-eye.png",
+      "memeWebpFile": "meme-webp/cat-03-side-eye.webp"
+    },
+    {
+      "id": "cat-04-blank",
+      "kind": "meme",
+      "file": "clean/cat-04-blank.png",
+      "webpFile": "webp/cat-04-blank.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Não trống rỗng",
+        "en": "Blank stare",
+        "zh": "放空呆滞",
+        "ja": "真顔",
+        "ko": "멍때림"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_9067587913118232629",
+        "sourceFile": "source/sheet-01.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-04-blank.png",
+      "memeWebpFile": "meme-webp/cat-04-blank.webp"
+    },
+    {
+      "id": "cat-05-smirk",
+      "kind": "meme",
+      "file": "clean/cat-05-smirk.png",
+      "webpFile": "webp/cat-05-smirk.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Cười nhếch mép",
+        "en": "Cheeky smirk",
+        "zh": "坏笑",
+        "ja": "ニヤリ",
+        "ko": "씨익"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15048322813415433047",
+        "sourceFile": "source/sheet-02.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-05-smirk.png",
+      "memeWebpFile": "meme-webp/cat-05-smirk.webp"
+    },
+    {
+      "id": "cat-06-laugh",
+      "kind": "meme",
+      "file": "clean/cat-06-laugh.png",
+      "webpFile": "webp/cat-06-laugh.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Cười tít mắt",
+        "en": "Happy laugh",
+        "zh": "眯眼笑",
+        "ja": "満面の笑み",
+        "ko": "빵긋"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15048322813415433047",
+        "sourceFile": "source/sheet-02.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-06-laugh.png",
+      "memeWebpFile": "meme-webp/cat-06-laugh.webp"
+    },
+    {
+      "id": "cat-07-blep",
+      "kind": "meme",
+      "file": "clean/cat-07-blep.png",
+      "webpFile": "webp/cat-07-blep.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Lè lưỡi ngố",
+        "en": "Tiny blep",
+        "zh": "吐舌卖萌",
+        "ja": "てへぺろ",
+        "ko": "메롱"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15048322813415433047",
+        "sourceFile": "source/sheet-02.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-07-blep.png",
+      "memeWebpFile": "meme-webp/cat-07-blep.webp"
+    },
+    {
+      "id": "cat-08-judging",
+      "kind": "meme",
+      "file": "clean/cat-08-judging.png",
+      "webpFile": "webp/cat-08-judging.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Nheo mắt phán xét",
+        "en": "Squint judge",
+        "zh": "眯眼审视",
+        "ja": "じっと見る",
+        "ko": "의심 눈초리"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15048322813415433047",
+        "sourceFile": "source/sheet-02.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-08-judging.png",
+      "memeWebpFile": "meme-webp/cat-08-judging.webp"
+    },
+    {
+      "id": "cat-09-sad-eyes",
+      "kind": "meme",
+      "file": "clean/cat-09-sad-eyes.png",
+      "webpFile": "webp/cat-09-sad-eyes.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Mắt rưng rưng",
+        "en": "Sad pleading",
+        "zh": "委屈巴巴",
+        "ja": "うるうる",
+        "ko": "글썽글썽"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_16561003612135959008",
+        "sourceFile": "source/sheet-03.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-09-sad-eyes.png",
+      "memeWebpFile": "meme-webp/cat-09-sad-eyes.webp"
+    },
+    {
+      "id": "cat-10-pout",
+      "kind": "meme",
+      "file": "clean/cat-10-pout.png",
+      "webpFile": "webp/cat-10-pout.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Dỗi nặng",
+        "en": "Grumpy pout",
+        "zh": "不开心",
+        "ja": "むすっ",
+        "ko": "뾰루퉁"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_16561003612135959008",
+        "sourceFile": "source/sheet-03.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-10-pout.png",
+      "memeWebpFile": "meme-webp/cat-10-pout.webp"
+    },
+    {
+      "id": "cat-11-panic",
+      "kind": "meme",
+      "file": "clean/cat-11-panic.png",
+      "webpFile": "webp/cat-11-panic.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ôm đầu hoảng hốt",
+        "en": "Paws on head",
+        "zh": "抱头崩溃",
+        "ja": "頭を抱える",
+        "ko": "멘붕"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_16561003612135959008",
+        "sourceFile": "source/sheet-03.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-11-panic.png",
+      "memeWebpFile": "meme-webp/cat-11-panic.webp"
+    },
+    {
+      "id": "cat-12-tired",
+      "kind": "meme",
+      "file": "clean/cat-12-tired.png",
+      "webpFile": "webp/cat-12-tired.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Bẹp dí hết pin",
+        "en": "Exhausted flat",
+        "zh": "累瘫了",
+        "ja": "ぐったり",
+        "ko": "지침"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_16561003612135959008",
+        "sourceFile": "source/sheet-03.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-12-tired.png",
+      "memeWebpFile": "meme-webp/cat-12-tired.webp"
+    },
+    {
+      "id": "cat-13-grumpy",
+      "kind": "meme",
+      "file": "clean/cat-13-grumpy.png",
+      "webpFile": "webp/cat-13-grumpy.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Mặt quạu",
+        "en": "Grumpy ears",
+        "zh": "炸毛生气",
+        "ja": "イライラ",
+        "ko": "심기 불편"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_13048798333796196844",
+        "sourceFile": "source/sheet-04.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-13-grumpy.png",
+      "memeWebpFile": "meme-webp/cat-13-grumpy.webp"
+    },
+    {
+      "id": "cat-14-scream",
+      "kind": "meme",
+      "file": "clean/cat-14-scream.png",
+      "webpFile": "webp/cat-14-scream.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Gào hết cỡ",
+        "en": "Dramatic meow",
+        "zh": "大声尖叫",
+        "ja": "絶叫",
+        "ko": "절규"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_13048798333796196844",
+        "sourceFile": "source/sheet-04.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-14-scream.png",
+      "memeWebpFile": "meme-webp/cat-14-scream.webp"
+    },
+    {
+      "id": "cat-15-wave",
+      "kind": "meme",
+      "file": "clean/cat-15-wave.png",
+      "webpFile": "webp/cat-15-wave.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Giơ tay xin chào",
+        "en": "Raised paw",
+        "zh": "举爪打招呼",
+        "ja": "はーい",
+        "ko": "손!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_13048798333796196844",
+        "sourceFile": "source/sheet-04.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-15-wave.png",
+      "memeWebpFile": "meme-webp/cat-15-wave.webp"
+    },
+    {
+      "id": "cat-16-glare",
+      "kind": "meme",
+      "file": "clean/cat-16-glare.png",
+      "webpFile": "webp/cat-16-glare.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Nhìn đầy sát khí",
+        "en": "Intense glare",
+        "zh": "死亡凝视",
+        "ja": "睨み",
+        "ko": "노려보기"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_13048798333796196844",
+        "sourceFile": "source/sheet-04.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-16-glare.png",
+      "memeWebpFile": "meme-webp/cat-16-glare.webp"
+    },
+    {
+      "id": "cat-17-polite",
+      "kind": "meme",
+      "file": "clean/cat-17-polite.png",
+      "webpFile": "webp/cat-17-polite.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Cười lịch sự",
+        "en": "Polite smile",
+        "zh": "礼貌微笑",
+        "ja": "おすまし笑顔",
+        "ko": "예의 바른 미소"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_4045122974350060377",
+        "sourceFile": "source/sheet-05.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-17-polite.png",
+      "memeWebpFile": "meme-webp/cat-17-polite.webp"
+    },
+    {
+      "id": "cat-18-beg",
+      "kind": "meme",
+      "file": "clean/cat-18-beg.png",
+      "webpFile": "webp/cat-18-beg.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Chắp tay năn nỉ",
+        "en": "Begging please",
+        "zh": "双手合十求求",
+        "ja": "お願い",
+        "ko": "제발"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_4045122974350060377",
+        "sourceFile": "source/sheet-05.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-18-beg.png",
+      "memeWebpFile": "meme-webp/cat-18-beg.webp"
+    },
+    {
+      "id": "cat-19-bliss",
+      "kind": "meme",
+      "file": "clean/cat-19-bliss.png",
+      "webpFile": "webp/cat-19-bliss.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Phê pha mãn nguyện",
+        "en": "Pure bliss",
+        "zh": "一脸享受",
+        "ja": "うっとり",
+        "ko": "황홀"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_4045122974350060377",
+        "sourceFile": "source/sheet-05.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-19-bliss.png",
+      "memeWebpFile": "meme-webp/cat-19-bliss.webp"
+    },
+    {
+      "id": "cat-20-peek",
+      "kind": "meme",
+      "file": "clean/cat-20-peek.png",
+      "webpFile": "webp/cat-20-peek.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ló mặt hóng",
+        "en": "Sneaky peek",
+        "zh": "探头偷看",
+        "ja": "ちらっ",
+        "ko": "빼꼼"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_4045122974350060377",
+        "sourceFile": "source/sheet-05.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-20-peek.png",
+      "memeWebpFile": "meme-webp/cat-20-peek.webp"
+    },
+    {
+      "id": "cat-21-yawn",
+      "kind": "meme",
+      "file": "clean/cat-21-yawn.png",
+      "webpFile": "webp/cat-21-yawn.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ngáp rách miệng",
+        "en": "Huge yawn",
+        "zh": "打大哈欠",
+        "ja": "大あくび",
+        "ko": "하품"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15255366700253751972",
+        "sourceFile": "source/sheet-06.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-21-yawn.png",
+      "memeWebpFile": "meme-webp/cat-21-yawn.webp"
+    },
+    {
+      "id": "cat-22-sleepy",
+      "kind": "meme",
+      "file": "clean/cat-22-sleepy.png",
+      "webpFile": "webp/cat-22-sleepy.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Díp mắt buồn ngủ",
+        "en": "Drowsy sleepy",
+        "zh": "困得睁不开",
+        "ja": "ねむい",
+        "ko": "꾸벅꾸벅"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15255366700253751972",
+        "sourceFile": "source/sheet-06.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-22-sleepy.png",
+      "memeWebpFile": "meme-webp/cat-22-sleepy.webp"
+    },
+    {
+      "id": "cat-23-loaf",
+      "kind": "meme",
+      "file": "clean/cat-23-loaf.png",
+      "webpFile": "webp/cat-23-loaf.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ổ bánh mì bình thản",
+        "en": "Calm loaf",
+        "zh": "镇定揣手手",
+        "ja": "香箱座り",
+        "ko": "식빵 굽기"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15255366700253751972",
+        "sourceFile": "source/sheet-06.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-23-loaf.png",
+      "memeWebpFile": "meme-webp/cat-23-loaf.webp"
+    },
+    {
+      "id": "cat-24-bedhead",
+      "kind": "meme",
+      "file": "clean/cat-24-bedhead.png",
+      "webpFile": "webp/cat-24-bedhead.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Mới ngủ dậy",
+        "en": "Messy bedhead",
+        "zh": "刚睡醒懵圈",
+        "ja": "寝起き",
+        "ko": "자다 깸"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_15255366700253751972",
+        "sourceFile": "source/sheet-06.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-24-bedhead.png",
+      "memeWebpFile": "meme-webp/cat-24-bedhead.webp"
+    },
+    {
+      "id": "cat-25-shout",
+      "kind": "meme",
+      "file": "clean/cat-25-shout.png",
+      "webpFile": "webp/cat-25-shout.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Kêu gào trời ơi",
+        "en": "Shouting meow",
+        "zh": "仰天长啸",
+        "ja": "にゃー！",
+        "ko": "야옹!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17449231802609109964",
+        "sourceFile": "source/sheet-07.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-25-shout.png",
+      "memeWebpFile": "meme-webp/cat-25-shout.webp"
+    },
+    {
+      "id": "cat-26-stretch",
+      "kind": "meme",
+      "file": "clean/cat-26-stretch.png",
+      "webpFile": "webp/cat-26-stretch.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Vươn vai sảng khoái",
+        "en": "Big stretch",
+        "zh": "伸懒腰",
+        "ja": "のびー",
+        "ko": "기지개"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17449231802609109964",
+        "sourceFile": "source/sheet-07.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-26-stretch.png",
+      "memeWebpFile": "meme-webp/cat-26-stretch.webp"
+    },
+    {
+      "id": "cat-27-sniff",
+      "kind": "meme",
+      "file": "clean/cat-27-sniff.png",
+      "webpFile": "webp/cat-27-sniff.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Dí sát mũi soi",
+        "en": "Close-up sniff",
+        "zh": "凑近闻闻",
+        "ja": "くんくん",
+        "ko": "킁킁"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17449231802609109964",
+        "sourceFile": "source/sheet-07.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-27-sniff.png",
+      "memeWebpFile": "meme-webp/cat-27-sniff.webp"
+    },
+    {
+      "id": "cat-28-turnback",
+      "kind": "meme",
+      "file": "clean/cat-28-turnback.png",
+      "webpFile": "webp/cat-28-turnback.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ngoảnh lại hết hồn",
+        "en": "Startled turn",
+        "zh": "回头吓一跳",
+        "ja": "振り返り驚き",
+        "ko": "화들짝"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17449231802609109964",
+        "sourceFile": "source/sheet-07.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-28-turnback.png",
+      "memeWebpFile": "meme-webp/cat-28-turnback.webp"
+    },
+    {
+      "id": "cat-29-sweet",
+      "kind": "meme",
+      "file": "clean/cat-29-sweet.png",
+      "webpFile": "webp/cat-29-sweet.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ngọt lịm tim",
+        "en": "Sweet smile",
+        "zh": "甜甜微笑",
+        "ja": "にっこり",
+        "ko": "방긋 미소"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_8631255773058368323",
+        "sourceFile": "source/sheet-08.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      },
+      "memeFile": "meme/cat-29-sweet.png",
+      "memeWebpFile": "meme-webp/cat-29-sweet.webp"
+    },
+    {
+      "id": "cat-30-fold",
+      "kind": "meme",
+      "file": "clean/cat-30-fold.png",
+      "webpFile": "webp/cat-30-fold.webp",
+      "size": [
+        512,
+        512
+      ],
+      "textFree": true,
+      "labels": {
+        "vi": "Ngơ ngác tai cụp",
+        "en": "Puzzled fold",
+        "zh": "懵懵折耳",
+        "ja": "きょとん",
+        "ko": "어리둥절"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_8631255773058368323",
+        "sourceFile": "source/sheet-08.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      },
+      "memeFile": "meme/cat-30-fold.png",
+      "memeWebpFile": "meme-webp/cat-30-fold.webp"
+    }
+  ],
+  "effectSheet": "sheet-effects.png"
+}

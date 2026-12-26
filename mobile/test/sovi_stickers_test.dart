@@ -2,12 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/features/chat/data/sovi_stickers.dart';
 
 void main() {
-  test('defaultStickerPacks has 5 packs and 48 unique stickers/memes', () {
+  test('defaultStickerPacks has 6 packs and 78 unique stickers/memes', () {
     final all = defaultStickerPacks.expand((p) => p.stickers).toList();
-    expect(defaultStickerPacks.length, 5);
-    expect(all.length, 48);
-    expect(all.map((i) => i.slug).toSet().length, 48);
+    expect(defaultStickerPacks.length, 6);
+    expect(all.length, 78);
+    expect(all.map((i) => i.slug).toSet().length, 78);
     expect(soviFallbackPack.stickers.where((i) => i.isMeme).length, 8);
+    final cats = defaultStickerPacks.firstWhere((p) => p.slug == 'real-cats');
+    expect(cats.stickers.length, 30);
   });
 
   test('URL safety and asset mapping', () {
@@ -46,6 +48,16 @@ void main() {
     expect(hungry.first.slug, 'daily-hungry');
     final alo = suggestCatalogStickers(defaultStickerPacks, 'ủa alo chuyện gì vậy');
     expect(alo.first.slug, 'slang-alo');
+    final cat = suggestCatalogStickers(defaultStickerPacks, 'não trống rỗng quá');
+    expect(cat.first.slug, 'cat-04-blank');
+    expect(
+      cat.first.imageFor(memeCaptionVi: false),
+      '/stickers/cats/clean/cat-04-blank.webp',
+    );
+    expect(
+      cat.first.imageFor(memeCaptionVi: true),
+      '/stickers/cats/meme-vi/cat-04-blank.webp',
+    );
     expect(suggestCatalogStickers(defaultStickerPacks, '/help'), isEmpty);
   });
 }

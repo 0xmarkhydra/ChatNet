@@ -60,6 +60,7 @@ func TestRankStickerSuggestions(t *testing.T) {
 		{Slug: "daily-hungry", Labels: map[string]string{"vi": "Đói bụng quá"}, SuggestPhrases: "doi,doi bung,an gi"},
 		{Slug: "work-lunch", Labels: map[string]string{"vi": "Cơm trưa nào"}, SuggestPhrases: "com trua,an trua"},
 		{Slug: "work-payday", Labels: map[string]string{"vi": "Lương về rồi!"}, SuggestPhrases: "luong,luong ve,ting ting", Favorite: true},
+		{Slug: "cat-04-blank", Labels: map[string]string{"vi": "Não trống rỗng"}, SuggestPhrases: "nao trong rong,mat ket noi,disconnected"},
 	}
 	got := rankStickerSuggestions(items, "tối nay đói bụng quá", 4)
 	if len(got) == 0 || got[0].Slug != "daily-hungry" {
@@ -68,6 +69,10 @@ func TestRankStickerSuggestions(t *testing.T) {
 	pay := rankStickerSuggestions(items, "lương về", 4)
 	if len(pay) == 0 || pay[0].Slug != "work-payday" {
 		t.Fatalf("expected work-payday first, got %#v", pay)
+	}
+	cat := rankStickerSuggestions(items, "não trống rỗng rồi", 4)
+	if len(cat) == 0 || cat[0].Slug != "cat-04-blank" {
+		t.Fatalf("expected cat-04-blank first, got %#v", cat)
 	}
 	if empty := rankStickerSuggestions(items, "   ", 4); len(empty) != 0 {
 		t.Fatalf("expected empty result for blank query, got %#v", empty)

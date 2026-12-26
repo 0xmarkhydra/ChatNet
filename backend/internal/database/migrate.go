@@ -326,6 +326,9 @@ var stickerCatalogSQL string
 //go:embed migrations/104_sticker_packs_and_suggest.sql
 var stickerPacksSuggestSQL string
 
+//go:embed migrations/105_cat_meme_pack.sql
+var catMemePackSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -685,6 +688,9 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, stickerPacksSuggestSQL); err != nil {
 		return fmt.Errorf("migration 104 sticker packs and suggest: %w", err)
+	}
+	if _, err = tx.Exec(ctx, catMemePackSQL); err != nil {
+		return fmt.Errorf("migration 105 cat meme pack: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)

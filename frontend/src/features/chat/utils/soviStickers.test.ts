@@ -10,12 +10,14 @@ import {
 } from './soviStickers'
 
 describe('soviStickers', () => {
-  it('contains 5 packs with 48 unique stickers and memes', () => {
+  it('contains 6 packs with 78 unique stickers and memes', () => {
     const all = defaultStickerPacks.flatMap(p => p.stickers)
-    expect(defaultStickerPacks).toHaveLength(5)
-    expect(all).toHaveLength(48)
-    expect(new Set(all.map(i => i.slug)).size).toBe(48)
+    expect(defaultStickerPacks).toHaveLength(6)
+    expect(all).toHaveLength(78)
+    expect(new Set(all.map(i => i.slug)).size).toBe(78)
     expect(soviFallbackPack.stickers.filter(i => i.kind === 'meme')).toHaveLength(8)
+    const cats = defaultStickerPacks.find(p => p.slug === 'real-cats')
+    expect(cats?.stickers).toHaveLength(30)
   })
 
   it('allows only local /stickers/ or https URLs', () => {
@@ -43,6 +45,10 @@ describe('soviStickers', () => {
     expect(hungry[0]?.slug).toBe('daily-hungry')
     const tiktok = suggestCatalogStickers(defaultStickerPacks, 'ủa alo chuyện gì vậy', new Set(), 4)
     expect(tiktok[0]?.slug).toBe('slang-alo')
+    const cat = suggestCatalogStickers(defaultStickerPacks, 'não trống rỗng quá', new Set(), 4)
+    expect(cat[0]?.slug).toBe('cat-04-blank')
+    expect(resolveStickerImage(cat[0]!, false)).toBe('/stickers/cats/clean/cat-04-blank.webp')
+    expect(resolveStickerImage(cat[0]!, true)).toBe('/stickers/cats/meme-vi/cat-04-blank.webp')
     expect(suggestCatalogStickers(defaultStickerPacks, '/help', new Set(), 4)).toEqual([])
   })
 })
