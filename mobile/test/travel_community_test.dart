@@ -350,7 +350,7 @@ void main() {
     await tester.tap(find.text(vi('discover.hubGroups')));
     await tester.pumpAndSettle();
     expect(find.text(vi('discover.hubSafety')), findsOneWidget);
-    expect(find.textContaining('24.800'), findsNWidgets(4));
+    expect(find.textContaining('24,8K'), findsNWidgets(4));
     for (final key in ['hubMember', 'hubPending', 'hubAsk']) {
       expect(find.text(vi('discover.$key')), findsOneWidget);
     }

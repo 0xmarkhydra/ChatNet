@@ -23,9 +23,10 @@ class CommunityCard extends StatelessWidget {
     final description = group['description']?.toString() ?? '';
     final member = group['membership'] == 'member';
     final pending = group['membership'] == 'pending';
-    final count = numberFormatOf(
-      UiTranslations.localeOf(context),
-    ).format(group['memberCount'] ?? 0);
+    final count = compactCount(
+      context,
+      (group['memberCount'] as num? ?? 0).toInt(),
+    );
     const small = TextStyle(
       color: SkyColors.inkSoft,
       fontSize: SocoTokens.caption,
