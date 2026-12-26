@@ -57,13 +57,7 @@ func newReactionVolumeFixture(t testing.TB, n, contacts int) *reactionVolumeFixt
 	if err = rows.Err(); err != nil || len(ids) != n {
 		t.Fatalf("seed users %d %v", len(ids), err)
 	}
-	t.Cleanup(func() {
-		for chunk := range slices.Chunk(ids, 250) {
-			if _, err := f.db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", chunk); err != nil {
-				t.Error(err)
-			}
-		}
-	})
+
 	slices.SortFunc(f.users, func(a, b reactionUser) int {
 		if a.UserID < b.UserID {
 			return -1

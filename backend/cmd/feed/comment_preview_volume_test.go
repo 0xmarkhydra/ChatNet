@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
-	"chatnet/internal/database"
 	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,28 +42,11 @@ type previewVolumeFixture struct {
 
 func newPreviewVolumeFixture(t testing.TB, n, roots int) *previewVolumeFixture {
 	t.Helper()
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL required")
-	}
-	cfg, e := pgxpool.ParseConfig(dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
-		t.Fatal("requires test database")
-	}
 	trace := &previewVolumeTrace{}
-	cfg.ConnConfig.Tracer = trace
 	ctx := context.Background()
-	db, e := pgxpool.NewWithConfig(ctx, cfg)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(db.Close)
-	if e = database.Migrate(ctx, db); e != nil {
-		t.Fatal(e)
-	}
+	db := newVolumeFixturePool(t, trace)
+	var e error
+
 	f := &previewVolumeFixture{db: db, trace: trace, s: &server{db: db}}
 	users := make([]int64, 7)
 	for i := range users {
@@ -73,12 +54,6 @@ func newPreviewVolumeFixture(t testing.TB, n, roots int) *previewVolumeFixture {
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&users[i]); e != nil {
 			t.Fatal(e)
 		}
-		id := users[i]
-		t.Cleanup(func() {
-			if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id); e != nil {
-				t.Error(e)
-			}
-		})
 	}
 	f.viewer = users[1]
 	exec := func(q string, args ...any) {
@@ -469,13 +444,7 @@ func (f *previewVolumeFixture) addUnrelatedContacts(t testing.TB, n int) {
 	if e = rows.Err(); e != nil || len(ids) != n*2 {
 		t.Fatalf("contacts %d: %v", len(ids), e)
 	}
-	t.Cleanup(func() {
-		for chunk := range slices.Chunk(ids, 250) {
-			if _, e := f.db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", chunk); e != nil {
-				t.Error(e)
-			}
-		}
-	})
+
 	if _, e = f.db.Exec(ctx, `INSERT INTO friend_connections(user_low,user_high,requested_by,status)
 	SELECT LEAST($1::bigint,id),GREATEST($1::bigint,id),$1,'accepted' FROM unnest($2::bigint[]) AS ids(id)`, f.viewer, ids[:n]); e != nil {
 		t.Fatal(e)
