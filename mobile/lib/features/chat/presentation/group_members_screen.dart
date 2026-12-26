@@ -27,10 +27,14 @@ class GroupMembersScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.conversation,
+    this.leaveOnOpen = false,
   });
 
   final Api api;
   final Json conversation;
+
+  /// Asks to leave as soon as the members are there; cancelling goes back.
+  final bool leaveOnOpen;
 
   @override
   State<GroupMembersScreen> createState() => _GroupMembersScreenState();
@@ -60,7 +64,7 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    widget.leaveOnOpen ? _openLeave() : _load();
   }
 
   @override
@@ -68,6 +72,12 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
     nameController.dispose();
     inviteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openLeave() async {
+    await _load();
+    if (!mounted || members.isEmpty) return;
+    if (!await _leave() && mounted) Navigator.pop(context);
   }
 
   Future<void> _load() async {
@@ -156,7 +166,8 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
       ) ??
       false;
 
-  Future<void> _leave() async {
+  /// Returns false when the user cancels.
+  Future<bool> _leave() async {
     if (!isOwner) {
       final yes = await _confirm(
         t('group.leaveTitle', groupName),
@@ -164,10 +175,10 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
         t('group.leave'),
       );
       if (yes && mounted) await _run(_leaveNow);
-      return;
+      return yes;
     }
     final heirs = members.where((member) => member['id'] != myId).toList();
-    if (heirs.isEmpty) return;
+    if (heirs.isEmpty) return true;
     final heir = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
@@ -181,13 +192,14 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
         api: widget.api,
       ),
     );
-    if (heir == null || !mounted) return;
+    if (heir == null || !mounted) return false;
     await _run(() async {
       await _setRole(heir, 'owner');
       // If leaving fails, the list must already show the new owner.
       await _load();
       await _leaveNow();
     });
+    return true;
   }
 
   Future<void> _leaveNow() async {

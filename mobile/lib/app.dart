@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
@@ -275,6 +276,16 @@ class _SocoAppState extends State<SocoApp> {
         theme: buildSocoTheme(accent: accent),
         darkTheme: buildSocoDarkTheme(accent: accent),
         themeMode: mode,
+        locale: Locale(uiLocale),
+        supportedLocales: [
+          for (final code in languageCatalog.keys) Locale(code),
+        ],
+        // Without GlobalWidgetsLocalizations the layout stays left to right, as
+        // no screen has been designed for right-to-left languages yet.
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         builder: (context, child) => SocoMotionScope(
           preference: _motion,
           child: SocoMotionMedia(

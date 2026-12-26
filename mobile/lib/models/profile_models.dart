@@ -11,6 +11,7 @@ class ProfileMediaState {
     this.city,
     this.workplace,
     this.school,
+    this.followersCount,
   });
   final String username;
   final String displayName;
@@ -23,6 +24,7 @@ class ProfileMediaState {
   final String? city;
   final String? workplace;
   final String? school;
+  final int? followersCount;
 
   factory ProfileMediaState.fromJson(JsonMap json) => ProfileMediaState(
     username: requiredField<String>(json, 'username'),
@@ -34,6 +36,7 @@ class ProfileMediaState {
     city: optionalField<String>(json, 'city'),
     workplace: optionalField<String>(json, 'workplace'),
     school: optionalField<String>(json, 'school'),
+    followersCount: optionalField<int>(json, 'followersCount'),
   );
 
   ProfileMediaState copyWith({
@@ -60,6 +63,7 @@ class ProfileMediaState {
         ? this.workplace
         : workplace as String?,
     school: identical(school, absent) ? this.school : school as String?,
+    followersCount: followersCount,
   );
 
   JsonMap toJson() => {
@@ -72,6 +76,7 @@ class ProfileMediaState {
     if (city != null) 'city': city,
     if (workplace != null) 'workplace': workplace,
     if (school != null) 'school': school,
+    if (followersCount != null) 'followersCount': followersCount,
   };
 }
 
@@ -86,6 +91,7 @@ class ProfileUpdateResponse extends ProfileMediaState {
     super.city,
     super.workplace,
     super.school,
+    super.followersCount,
     required this.token,
   });
   final String token;
@@ -102,6 +108,7 @@ class ProfileUpdateResponse extends ProfileMediaState {
       city: state.city,
       workplace: state.workplace,
       school: state.school,
+      followersCount: state.followersCount,
       token: requiredField<String>(json, 'token'),
     );
   }
@@ -132,6 +139,7 @@ class ProfileUpdateResponse extends ProfileMediaState {
         ? this.workplace
         : workplace as String?,
     school: identical(school, absent) ? this.school : school as String?,
+    followersCount: followersCount,
     token: token ?? this.token,
   );
 

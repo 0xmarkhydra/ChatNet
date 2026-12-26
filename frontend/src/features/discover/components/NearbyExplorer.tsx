@@ -183,7 +183,7 @@ export default function NearbyExplorer({
       {!count && !busy && !peopleError && <div className="nearby-empty">
         <Users size={36} /><h2>{normalized ? trUi("discover.noMatch") : peopleActive ? trUi('discover.nobody') : trUi('discover.peopleAround')}</h2>
         {(normalized || peopleActive) && <p>{trUi(normalized ? 'discover.trySearch' : 'discover.widen')}</p>}
-        <Button className="h-auto min-h-control-touch whitespace-normal px-4 py-2 text-primary-foreground!" onClick={() => normalized ? onQueryChange('') : void scan()}>{normalized ? trUi("common.clearSearch") : peopleActive ? trUi("discover.searchAgain") : trUi('discover.shareAction')}</Button>
+        <Button className="h-auto min-h-control-touch whitespace-normal px-4 py-2 text-primary-foreground" onClick={() => normalized ? onQueryChange('') : void scan()}>{normalized ? trUi("common.clearSearch") : peopleActive ? trUi("discover.searchAgain") : trUi('discover.shareAction')}</Button>
       </div>}
       {visibleUsers.map((user) => <article className="nearby-person" key={user.id}>
         <div className="nearby-avatar" aria-hidden="true">{(user.displayName || user.username).trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toUpperCase()}</div>
@@ -191,7 +191,7 @@ export default function NearbyExplorer({
         <Button variant="secondary" className="h-auto min-h-control-touch max-w-1/2 whitespace-normal px-3 text-primary" disabled={friendActionBusy === user.id || getFriendActionLabel(user) === 'Đã gửi'} onClick={() => void onFriendAction(user)}>{getFriendActionLabel(user)}</Button>
       </article>)}
     </div> : <>
-      {!location && !busy && <div className="nearby-empty"><MapPin size={36} /><h2>{trUi('discover.nearLocations')}</h2><Button className="h-auto min-h-control-touch whitespace-normal px-4 py-2 text-primary-foreground!" onClick={() => void locate()}>{trUi('discover.useGps')}</Button></div>}
+      {!location && !busy && <div className="nearby-empty"><MapPin size={36} /><h2>{trUi('discover.nearLocations')}</h2><Button className="h-auto min-h-control-touch whitespace-normal px-4 py-2 text-primary-foreground" onClick={() => void locate()}>{trUi('discover.useGps')}</Button></div>}
       {location && <div ref={mapArea} className={`nearby-place-content${view === 'map' ? ' map-view' : ''}`}>
       {view === 'map' && <ErrorBoundary fallback={() => <div className="nearby-map nearby-map-fallback"><div className="nearby-map-error" role="alert">{trUi('discover.mapUnavailable')}<button type="button" onClick={showListAfterMapFailure}>{trUi("discover.listView")}</button></div></div>}><Suspense fallback={<DiscoverLoading layout="map" label={trUi('discover.loadingMap')}/>}><NearbyMap location={location} places={visiblePlaces} selected={visibleSelected} onSelect={selectMarker} onShowList={showListAfterMapFailure} /></Suspense></ErrorBoundary>}
       <div ref={placeList} className="nearby-place-list" aria-label={trUi("common.ui.placeResults")}>

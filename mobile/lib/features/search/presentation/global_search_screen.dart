@@ -443,7 +443,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final id = p['id'];
     final amount = p['priceAmount'];
     final price = amount is num
-        ? formatMarketPrice(amount.toInt(), '${p['priceUnit'] ?? 'VND'}')
+        ? formatMarketPrice(
+            context,
+            amount.toInt(),
+            '${p['priceUnit'] ?? 'VND'}',
+          )
         : '';
     return _row(
       key: ValueKey('search-product-$id'),

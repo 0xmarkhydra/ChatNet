@@ -191,7 +191,10 @@ void main() {
         find.descendant(
           of: item,
           matching: find.text(
-            chatDateTime(DateTime.parse(schedule['sendAt'] as String)),
+            chatDateTime(
+              tester.element(item),
+              DateTime.parse(schedule['sendAt'] as String),
+            ),
           ),
         ),
         findsOneWidget,

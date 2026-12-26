@@ -192,8 +192,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     final value = DateTime.tryParse(date?.toString() ?? '')?.toLocal();
     if (value == null) return date?.toString() ?? '';
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(value.day)}/${two(value.month)} '
-        '${two(value.hour)}:${two(value.minute)}';
+    final day = MaterialLocalizations.of(context).formatShortMonthDay(value);
+    return '$day · ${two(value.hour)}:${two(value.minute)}';
   }
 
   Future<void> _openDetails(Json call) async {

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/sovo_hues.dart';
@@ -30,10 +29,8 @@ class PassportStamp {
 
 // Darker than the fill roles, so small text reads on a light page.
 Color _roseText(SovoColors s) => s.isDark ? s.like : s.badge;
-Color _greenText(SovoColors s) =>
-    s.isDark ? SocoDarkColors.emeraldText : SovoHues.green700;
-Color _tealText(SovoColors s) =>
-    s.isDark ? SocoDarkColors.greenText : SovoHues.teal700;
+Color _greenText(SovoColors s) => s.isDark ? s.success : SovoHues.green700;
+Color _tealText(SovoColors s) => s.isDark ? s.info : SovoHues.teal700;
 
 String _place(Json stage) => (stage['placeName'] ?? '').toString().trim();
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
@@ -12,6 +13,25 @@ import 'package:soco/theme.dart';
 class _AccountApi extends DemoApi {
   @override
   bool get isDemo => false;
+}
+
+/// Adds a product that is no longer listed.
+class _RemovedApi extends _AccountApi {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final data = await super.request(method, path, body);
+    if (path == '/api/marketplace/products/mine') {
+      (data['products'] as List).add({
+        'id': 3,
+        'title': 'Đèn bàn cũ',
+        'priceAmount': 90000,
+        'priceUnit': 'VND',
+        'stock': 4,
+        'status': 'archived',
+      });
+    }
+    return data;
+  }
 }
 
 void main() {
@@ -70,7 +90,7 @@ void main() {
           theme: buildSocoTheme(),
           home: Scaffold(
             body: MarketScreen(
-              api: DemoApi(),
+              api: _RemovedApi(),
               initialSection: MarketSection.sell,
             ),
           ),
@@ -82,10 +102,16 @@ void main() {
     expect(find.text('2.450.000đ · Còn 2'), findsOneWidget);
     expect(find.text('Đang bán'), findsOneWidget);
     expect(find.text('Bản nháp'), findsOneWidget);
+    final removed = tester.widget<Text>(find.text('Đã gỡ'));
+    expect(removed.style!.color, tester.element(find.text('Đã gỡ')).sovo.text2);
+    // Only the draft can be published.
+    expect(find.text('Đăng bán'), findsOneWidget);
     await tester.tap(find.text('Đăng bán'));
     await tester.pumpAndSettle();
     expect(find.text('Đang bán'), findsNWidgets(2));
     expect(find.text('Bản nháp'), findsNothing);
+    expect(find.text('Đã gỡ'), findsOneWidget);
+    expect(find.text('Đăng bán'), findsNothing);
   });
 
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
@@ -108,7 +134,7 @@ void main() {
               ),
               home: Scaffold(
                 body: MarketScreen(
-                  api: _AccountApi(),
+                  api: _RemovedApi(),
                   initialSection: MarketSection.sell,
                   headerBuilder: (header) => header,
                 ),

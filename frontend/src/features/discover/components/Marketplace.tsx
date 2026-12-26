@@ -25,6 +25,7 @@ type Props = {
   userId: number
   searchQuery: string
   request: (path: string, init?: RequestInit) => Promise<Response>
+  initialView?: 'products' | 'orders'
 }
 const showMoney = (n: number, unit: string) => n.toLocaleString('vi-VN') + ' ' + unit
 const sortOptions = [
@@ -78,7 +79,7 @@ export default function Marketplace(props: Props) {
   return <MarketplaceSession key={props.userId} {...props} />
 }
 
-function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
+function MarketplaceSession({ userId, searchQuery = '', request, initialView = 'products' }: Props) {
   const trUi = useUiTranslation()
 
   const apiRef = useLatest(request)
@@ -88,7 +89,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const cacheSync = useRef<ReturnType<typeof createCacheSynchronizer<void>> | null>(null)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
-  const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
+  const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>(initialView)
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
   const [orders, setOrders] = useState<Order[]>([])

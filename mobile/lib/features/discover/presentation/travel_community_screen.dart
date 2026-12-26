@@ -4,6 +4,7 @@ import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
 import 'travel_community_editor.dart';
 import 'travel_community_detail.dart';
+import 'widgets/hub_day.dart';
 
 const _tabs = {
   'groups': 'discover.hubGroups',
@@ -439,11 +440,15 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
                   children: [
                     OutlinedButton(
                       onPressed: () => date(true),
-                      child: Text('${t('discover.hubFrom')}: $from'),
+                      child: Text(
+                        '${t('discover.hubFrom')}: ${hubDay(context, from)}',
+                      ),
                     ),
                     OutlinedButton(
                       onPressed: () => date(false),
-                      child: Text('${t('discover.hubTo')}: $to'),
+                      child: Text(
+                        '${t('discover.hubTo')}: ${hubDay(context, to)}',
+                      ),
                     ),
                     TextButton(
                       onPressed: () {

@@ -14,13 +14,20 @@ Future<void> openProfile(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openTab(WidgetTester tester, String id) async {
+  final tab = find.byKey(ValueKey('profile-tab-$id'));
+  await tester.ensureVisible(tab);
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('own profile has PWA sections and preserves account settings', (
     tester,
   ) async {
     final api = DemoApi();
     await openProfile(tester, api);
-    expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-timeline')), findsNothing);
     expect(find.byKey(const ValueKey('profile-cover')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('profile-passport-open')).hitTestable(),
@@ -31,7 +38,14 @@ void main() {
       find.byKey(const ValueKey('profile-owner-identity-card')),
       findsOneWidget,
     );
-    for (final section in ['posts', 'image', 'video']) {
+    for (final section in [
+      'trips',
+      'badges',
+      'posts',
+      'image',
+      'saved',
+      'video',
+    ]) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('profile-tab-about')), findsNothing);
@@ -39,6 +53,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(find.text('@minhanh'), findsWidgets);
+    await openTab(tester, 'posts');
+    expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-friend-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-open-contacts')), findsOneWidget);
   });
@@ -64,10 +80,9 @@ void main() {
       'createdAt': DateTime.now().toIso8601String(),
     });
     await openProfile(tester, api);
+    await openTab(tester, 'posts');
     expect(find.byKey(const ValueKey('profile-post-200')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('profile-tab-image')));
-    await tester.tap(find.byKey(const ValueKey('profile-tab-image')));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'image');
     expect(find.byKey(const ValueKey('profile-media-grid')), findsOneWidget);
   });
 
@@ -78,6 +93,7 @@ void main() {
     await openProfile(tester, api);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
+    await openTab(tester, 'posts');
     final open = find.byKey(const ValueKey('profile-open-contacts'));
     await tester.ensureVisible(open);
     await tester.pumpAndSettle();

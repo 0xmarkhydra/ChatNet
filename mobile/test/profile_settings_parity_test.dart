@@ -101,6 +101,7 @@ void main() {
     };
     api.stories.add(story);
     await openProfile(tester, api);
+    await tapVisible(tester, key('profile-tab-posts'));
     expect(key('profile-highlight-501'), findsOneWidget);
     await tapVisible(tester, key('profile-highlights-manage'));
     await tapVisible(tester, key('profile-highlight-remove-501'));
