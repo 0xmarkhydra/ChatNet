@@ -121,8 +121,9 @@ func (s *server) blockUser(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
 		return
 	}
-	// Preserve accepted friendships in the directory. Only unaccepted
-	// invitations are cancelled by a block; contact actions remain forbidden.
+	// A block ends the friendship and cancels any pending request between the
+	// two (Master's decision, 26/12/2026). An unblock does not restore it.
+	// The old direct chat stays readable (D-01).
 	low, high := orderedUserPair(claims.UserID, targetID)
 	if _, err = tx.Exec(r.Context(), "DELETE FROM user_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)", claims.UserID, targetID); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
@@ -132,7 +133,7 @@ func (s *server) blockUser(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), "DELETE FROM friend_connections WHERE user_low=$1 AND user_high=$2 AND status='pending'", low, high); err != nil {
+	if _, err = tx.Exec(r.Context(), "DELETE FROM friend_connections WHERE user_low=$1 AND user_high=$2", low, high); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot block user")
 		return
 	}

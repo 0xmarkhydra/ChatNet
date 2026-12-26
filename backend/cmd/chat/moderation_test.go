@@ -72,22 +72,26 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 	}
 	call(0, "POST", "/api/friends/request", s.sendFriendRequest, "", ids[1], 200)
 	call(1, "POST", "/api/friends/accept", s.acceptFriendRequest, "", ids[0], 200)
-	// Existing direct history and accepted friendship remain visible after a block.
-	// Sending new messages, calling and media requests are still forbidden.
+	// Existing direct history remains readable after a block (D-01), but the
+	// friendship ends for both people. Sending new messages, calling and media
+	// requests are forbidden.
 	if _, err := db.Exec(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'old direct message')", direct.ID, ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	call(1, "POST", "/api/users/1/block", s.blockUser, "", ids[0], 200)
 	call(1, "POST", "/api/users/1/block", s.blockUser, "", ids[0], 200)
-	for actor := range ids {
+	friendsOf := func(actor int) []friendConnection {
+		t.Helper()
 		raw := call(actor, "GET", "/api/friends", s.listFriends, "", 0, 200).Body.Bytes()
 		var saved []friendConnection
-		if err := json.Unmarshal(raw, &saved); err != nil || len(saved) != 1 {
-			t.Fatalf("blocking removed an accepted friend for user %d: %s (%v)", actor, raw, err)
+		if err := json.Unmarshal(raw, &saved); err != nil {
+			t.Fatalf("friends for user %d: %s (%v)", actor, raw, err)
 		}
-		if actor == 0 && (!saved[0].BlockedByOther || saved[0].BlockedByMe) ||
-			actor == 1 && (!saved[0].BlockedByMe || saved[0].BlockedByOther) {
-			t.Fatalf("incorrect directional block status for user %d: %+v", actor, saved[0])
+		return saved
+	}
+	for actor := range ids {
+		if saved := friendsOf(actor); len(saved) != 0 {
+			t.Fatalf("a block must end the friendship for user %d: %+v", actor, saved)
 		}
 	}
 	call(0, "POST", "/api/friends/request", s.sendFriendRequest, "", ids[1], 403)
@@ -135,11 +139,17 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 		t.Fatalf("block list missing user: %s", w.Body.String())
 	}
 	call(1, "DELETE", "/api/users/1/block", s.unblockUser, "", ids[0], 200)
+	// Unblocking does not restore the friendship; the two can befriend again.
 	for actor := range ids {
-		raw := call(actor, "GET", "/api/friends", s.listFriends, "", 0, 200).Body.Bytes()
-		var saved []friendConnection
-		if err := json.Unmarshal(raw, &saved); err != nil || len(saved) != 1 || saved[0].BlockedByMe || saved[0].BlockedByOther {
-			t.Fatalf("unblock did not preserve the friend for user %d: %s (%v)", actor, raw, err)
+		if saved := friendsOf(actor); len(saved) != 0 {
+			t.Fatalf("unblock restored a friendship for user %d: %+v", actor, saved)
+		}
+	}
+	call(0, "POST", "/api/friends/request", s.sendFriendRequest, "", ids[1], 200)
+	call(1, "POST", "/api/friends/accept", s.acceptFriendRequest, "", ids[0], 200)
+	for actor := range ids {
+		if saved := friendsOf(actor); len(saved) != 1 || saved[0].BlockedByMe || saved[0].BlockedByOther {
+			t.Fatalf("friendship after unblock for user %d: %+v", actor, saved)
 		}
 	}
 	w = call(0, "POST", "/api/conversations/direct", s.createDirect, fmt.Sprintf(`{"username":%q}`, names[1]), 0, 201)
