@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/app_icon.dart';
@@ -108,9 +109,9 @@ class _SharedContentScreenState extends State<_SharedContentScreen>
     }
     final bytes = (value['bytes'] as num? ?? 0).toDouble();
     final size = bytes >= 1 << 30
-        ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB'
+        ? '${localeDecimal(context, bytes / (1 << 30))} GB'
         : bytes >= 1 << 20
-        ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
+        ? '${localeDecimal(context, bytes / (1 << 20))} MB'
         : '${(bytes / 1024).ceil()} KB';
     final count = tr(
       context,
@@ -584,7 +585,7 @@ class _SharedFileRow extends StatelessWidget {
   final String host;
   final VoidCallback onOpen;
 
-  String? get _formattedSize {
+  String? _formattedSize(BuildContext context) {
     final bytes = switch (sizeBytes) {
       int value => value,
       num value
@@ -605,12 +606,12 @@ class _SharedFileRow extends StatelessWidget {
       value /= 1000;
       unit++;
     }
-    return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+    return '${localeDecimal(context, value, digits: value < 10 ? 1 : 0)} ${units[unit]}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final size = _formattedSize;
+    final size = _formattedSize(context);
     return _SharedContentRow(
       glyph: LucideIcons.fileText,
       color: const Color(0xFFBE123C),
