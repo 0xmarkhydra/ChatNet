@@ -40,7 +40,7 @@ class MarketSellerOrderCard extends StatelessWidget {
         ),
       ),
       textStyle: WidgetStatePropertyAll(
-        socoButtonLabel.copyWith(fontSize: SocoTokens.label),
+        socoButtonLabel.copyWith(fontSize: SocoTokens.body),
       ),
     );
     return SovoCard(
@@ -57,7 +57,7 @@ class MarketSellerOrderCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: SocoTokens.label,
+                  fontSize: SocoTokens.body,
                   fontWeight: FontWeight.w600,
                   color: sovo.text,
                 ),
@@ -80,7 +80,7 @@ class MarketSellerOrderCard extends StatelessWidget {
                     ? '${item['title']}'
                     : '${item['title']} × ${item['quantity']}',
             ].join(', '),
-            style: TextStyle(fontSize: SocoTokens.label, color: sovo.text2),
+            style: TextStyle(fontSize: SocoTokens.body, color: sovo.text2),
           ),
           const SizedBox(height: SocoTokens.space3),
           Row(
