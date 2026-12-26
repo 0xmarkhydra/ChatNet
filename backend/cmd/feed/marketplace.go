@@ -152,20 +152,48 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 }
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	rows, e := s.db.Query(r.Context(), `SELECT `+marketProductColumns+`,c.quantity FROM market_products p JOIN users u ON u.id=p.seller_id
- JOIN market_cart_items c ON c.product_id=p.id WHERE c.buyer_id=$2 AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` ORDER BY c.updated_at DESC LIMIT $1`, 200, marketUser(r))
+	// Page the narrow cart keys before projecting product/media data. The
+	// bounded head is sufficient only when it contains a full visible page
+	// or the entire unblocked cart; otherwise search the whole cart.
+	rows, e := s.db.Query(r.Context(), `WITH blocked_sellers AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+ ), head AS MATERIALIZED (
+ SELECT product_id,quantity,updated_at FROM market_cart_items WHERE buyer_id=$2
+ AND NOT EXISTS(SELECT 1 FROM blocked_sellers)
+ ORDER BY updated_at DESC LIMIT $1*2
+ ), visible_head AS MATERIALIZED (
+ SELECT c.product_id,c.quantity,c.updated_at FROM head c JOIN market_products p ON p.id=c.product_id
+ WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC LIMIT $1
+ ), full_scan AS MATERIALIZED (
+ SELECT EXISTS(SELECT 1 FROM blocked_sellers) OR ((SELECT count(*) FROM head)=$1*2 AND (SELECT count(*) FROM visible_head)<$1) AS needed
+ ), page AS MATERIALIZED (
+ SELECT product_id,quantity,updated_at FROM visible_head WHERE NOT (SELECT needed FROM full_scan)
+ UNION ALL
+ SELECT product_id,quantity,updated_at FROM (
+ SELECT c.product_id,c.quantity,c.updated_at FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
+ WHERE (SELECT needed FROM full_scan) AND c.buyer_id=$2 AND p.moderation_removed_at IS NULL
+ AND p.seller_id NOT IN(SELECT id FROM blocked_sellers)
+ ORDER BY c.updated_at DESC LIMIT $1
+ ) fallback
+ )
+ SELECT `+marketProductColumns+`,c.quantity,count(*) OVER () FROM page c JOIN market_products p ON p.id=c.product_id
+ JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC`, 200, marketUser(r))
 	if e != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
 	defer rows.Close()
 	items := []marketCartLine{}
+	var qty, pageSize int
 	for rows.Next() {
-		var qty int
-		p, e := scanMarketProduct(rows, &qty)
+		p, e := scanMarketProduct(rows, &qty, &pageSize)
 		if e != nil {
 			httpx.Error(w, 503, "unable to load cart")
 			return
+		}
+		if len(items) == 0 {
+			items = make([]marketCartLine, 0, pageSize)
 		}
 		s.marketProductMedia(&p, false)
 		items = append(items, marketCartLine{marketProduct: p, Quantity: qty})
