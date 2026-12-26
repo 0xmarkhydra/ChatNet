@@ -116,9 +116,13 @@ func (s *server) readOfflinePackage(ctx context.Context, tx pgx.Tx, r *http.Requ
 	if len(p.Stages) > offlineMaxItems {
 		return p, errOfflineTooLarge
 	}
-	rows, err = tx.Query(ctx, `SELECT l.id,l.name,l.latitude,l.longitude FROM places l WHERE
- EXISTS(SELECT 1 FROM travel_trip_stages i WHERE i.user_id=$1 AND i.trip_id=$2::uuid AND i.deleted_at IS NULL AND i.place_id=l.id)
- OR ($1=$3 AND EXISTS(SELECT 1 FROM travel_trip_places x WHERE x.user_id=$1 AND x.trip_id=$2::uuid AND x.place_id=l.id)) ORDER BY l.id LIMIT 10001`, owner, trip, viewer)
+	// Resolve distinct trip keys before looking up the catalog, keeping saved stops owner-only.
+	rows, err = tx.Query(ctx, `SELECT l.id,l.name,l.latitude,l.longitude FROM (
+ SELECT i.place_id FROM travel_trip_stages i WHERE i.user_id=$1 AND i.trip_id=$2::uuid AND i.deleted_at IS NULL AND i.place_id IS NOT NULL
+ UNION
+ SELECT x.place_id FROM travel_trip_places x WHERE $1=$3 AND x.user_id=$1 AND x.trip_id=$2::uuid
+ ) selected
+ JOIN LATERAL (SELECT id,name,latitude,longitude FROM places WHERE id=selected.place_id LIMIT 1) l ON TRUE ORDER BY l.id LIMIT 10001`, owner, trip, viewer)
 	if err != nil {
 		return p, err
 	}
