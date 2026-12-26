@@ -453,6 +453,7 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
           ),
         ],
       ),
+    if (dated) const SizedBox(height: SocoTokens.space3),
     OutlinedButton(
       onPressed: () {
         setState(() => q = search.text.trim());
