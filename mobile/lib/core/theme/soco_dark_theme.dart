@@ -100,6 +100,7 @@ ThemeData buildSocoDarkTheme({
       style: OutlinedButton.styleFrom(
         textStyle: socoButtonLabel,
         foregroundColor: accent.accentTextDark,
+        minimumSize: const Size(48, 46),
         side: const BorderSide(color: SocoDarkColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

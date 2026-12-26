@@ -70,10 +70,9 @@ void main() {
         );
       }
       expect(style.side!.resolve({})!.color, SocoDarkColors.line);
-      expect(
-        style.shape!.resolve({}),
-        buildSocoTheme().outlinedButtonTheme.style!.shape!.resolve({}),
-      );
+      final light = buildSocoTheme().outlinedButtonTheme.style!;
+      expect(style.shape!.resolve({}), light.shape!.resolve({}));
+      expect(style.minimumSize!.resolve({}), light.minimumSize!.resolve({}));
     }
   });
 
