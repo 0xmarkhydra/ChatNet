@@ -1,11 +1,11 @@
 ---
 document_id: SEC-ID-001
 title: Identity, Privacy and Blocking Security Policy
-version: 1.0.2
+version: 1.0.3
 status: Draft
 owner: Security and Identity Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -32,7 +32,7 @@ The retained policy models user_blocks as a directional database record but trea
 
 The intended effect covers:
 - direct conversation writes: new messages, edits, reactions, pins, shared files/links and media downloads. The old text of an existing direct chat stays readable to both people and the chat stays in the conversation list (decision D-01, 25/12/2026);
-- user search/discovery and friend actions;
+- user search/discovery and friend actions. A block ends the friendship and cancels pending friend requests in either direction; an unblock does not restore it (decision 26/12/2026);
 - group content visibility for the blocked pair;
 - replies and reaction visibility;
 - shared media and link previews;
@@ -84,3 +84,4 @@ Run tests against isolated PostgreSQL and Redis. Use a real LiveKit environment 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
 - 1.0.2 (2026-12-25) — D-01: chủ dự án chọn giữ đọc được chữ cũ của chat riêng sau khi chặn; ghi rõ các thao tác vẫn bị chặn.
+- 1.0.3 (2026-12-26) — Chủ dự án chọn: chặn thì hủy kết bạn, bỏ chặn không tự kết bạn lại.

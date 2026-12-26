@@ -1,11 +1,11 @@
 ---
 document_id: BE-ID-001
 title: Identity, Profile, Contacts and Blocking
-version: 1.0.1
+version: 1.0.2
 status: Draft
 owner: Identity and Backend Engineering
 baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -38,7 +38,7 @@ The retained cross-service policy document defines a block as a directional data
 
 The policy aims to apply to existing content, not only future writes, except the old text of an existing direct chat, which both people keep reading while new messages, edits and files stay blocked. Group membership and administrative rights remain separate from blocking. Group history and media visibility, replies, unread state, search, preview, SSE and push must be tested for both sides. An unrelated third participant should continue to see content they are authorized to access.
 
-Unblocking removes the block record; it does not delete historical content.
+A block also ends the friendship and cancels pending friend requests in either direction. Unblocking removes the block record; it does not delete historical content and does not restore the friendship.
 
 ## 4. Known residual risks
 
@@ -69,3 +69,4 @@ The retained source policy and its acceptance matrix are at docs/BLOCK_USER_CROS
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
 - 1.0.1 (2026-12-25) — D-01: chữ cũ của chat riêng vẫn đọc được sau khi chặn.
+- 1.0.2 (2026-12-26) — Chặn thì hủy kết bạn, bỏ chặn không tự kết bạn lại.
