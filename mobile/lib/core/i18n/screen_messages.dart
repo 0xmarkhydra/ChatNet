@@ -5,6 +5,7 @@ import 'travel_community_messages.dart';
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'common.all': 'Tất cả',
     ...notificationVi,
     ...travelCommunityVi,
     'events.rsvpStarted': 'Sự kiện đã bắt đầu nên không đổi được phản hồi.',
@@ -1743,6 +1744,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.followerCount': '{n} người theo dõi',
   },
   'en': {
+    'common.all': 'All',
     ...notificationEn,
     ...travelCommunityEn,
     'events.rsvpStarted':
@@ -3484,6 +3486,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.followerCount': '{n} followers',
   },
   'zh': {
+    'common.all': '全部',
     ...notificationZh,
     ...travelCommunityZh,
     'events.rsvpStarted': '活动已开始，无法更改您的回复。',
@@ -5026,6 +5029,7 @@ const screenMessages = <String, Map<String, String>>{
     'common.retry': '重试',
   },
   'ja': {
+    'common.all': 'すべて',
     ...notificationJa,
     ...travelCommunityJa,
     'events.rsvpStarted': 'イベントはすでに始まっているため、回答を変更できません。',
@@ -6578,6 +6582,7 @@ const screenMessages = <String, Map<String, String>>{
     'common.retry': '再試行',
   },
   'ko': {
+    'common.all': '전체',
     ...notificationKo,
     ...travelCommunityKo,
     'events.rsvpStarted': '이벤트가 이미 시작되어 응답을 변경할 수 없습니다.',
