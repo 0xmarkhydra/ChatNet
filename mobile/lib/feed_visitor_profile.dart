@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'public_post_location.dart';
 import 'features/feed/presentation/widgets/post_extras_view.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +16,8 @@ import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'core/theme/sovo_hues.dart';
+
+const _heroAvatar = 68.0;
 
 /// Visitor page shared by post, comment, and story author actions.
 /// Opening it after dismissing post detail prevents stacked modal backdrops.
@@ -249,7 +253,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
             icon: const AppIcon(LucideIcons.refreshCw),
           ),
         ],
-        bodyHeight: person == null ? 0 : 136,
+        bodyHeight: person == null ? 0 : _heroHeight(context, person),
         body: person == null
             ? null
             : _hero(context, person, name, resolvedUsername, relation),
@@ -356,6 +360,29 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
     );
   }
 
+  List<String> _heroLines(BuildContext context, Json person) {
+    final friendCount = person['friendCount'];
+    return [
+      person['bio']?.toString().trim() ?? '',
+      [
+        person['city']?.toString().trim() ?? '',
+        if (friendCount is num && friendCount > 0)
+          tr(context, 'visitor.friends').replaceAll('{count}', '$friendCount'),
+      ].where((part) => part.isNotEmpty).join(' · '),
+    ].where((line) => line.isNotEmpty).toList();
+  }
+
+  /// Larger text makes the name and its lines taller than the avatar.
+  double _heroHeight(BuildContext context, Json person) {
+    final text = MediaQuery.textScalerOf(context);
+    final identity =
+        text.scale(SocoTokens.page) * 1.25 +
+        _heroLines(context, person).length *
+            text.scale(SocoTokens.caption) *
+            1.4;
+    return 136 + math.max(0, (identity - _heroAvatar).ceilToDouble());
+  }
+
   Widget _hero(
     BuildContext context,
     Json person,
@@ -363,15 +390,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
     String username,
     String relation,
   ) {
-    final friendCount = person['friendCount'];
-    final lines = [
-      person['bio']?.toString().trim() ?? '',
-      [
-        person['city']?.toString().trim() ?? '',
-        if (friendCount is num && friendCount > 0)
-          tr(context, 'visitor.friends').replaceAll('{count}', '$friendCount'),
-      ].where((part) => part.isNotEmpty).join(' · '),
-    ].where((line) => line.isNotEmpty);
+    final lines = _heroLines(context, person);
     return Column(
       children: [
         Row(
@@ -379,7 +398,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
             UserAvatar(
               name: name,
               username: username,
-              size: 68,
+              size: _heroAvatar,
               circular: true,
               online: person['online'] == true,
               imageUrl:
