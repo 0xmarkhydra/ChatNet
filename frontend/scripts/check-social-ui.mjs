@@ -49,8 +49,6 @@ let lastCommentPayload = null
 let commentRequests = 0
 const suggestions = [{id: 4, username:'phuonglinh', displayName:'Phương Linh', online:true}]
 let followingRequests = 0
-let savedRequests = 0
-let savedDelay = 0
 let lastFeedCreated = null
 const socialEvents = [{ id: 800, creatorId: 2, title: 'Buổi gặp mặt cộng đồng du lịch miền Trung cuối tuần này', description: '',
   location: 'Trung tâm hội nghị thành phố Đà Nẵng, đường Trần Phú', startsAt: '2026-10-05T00:00:00Z',
@@ -204,7 +202,7 @@ try {
     if (path.endsWith('/members')) return json([{ id: 1, username: 'soco_user', displayName: 'Sovo Tester', role: 'owner', online: true }])
     if (path.endsWith('/group-settings')) return json({ requireApproval: false, adminCanInvite: true, adminCanApprove: true, adminCanEditInfo: true })
     if (/\/(invites|join-requests|admin-audit)$/.test(path)) return json([])
-    if (path === '/api/friends') return json((process.argv.includes('--smart-composer-only') || process.argv.includes('--legacy-smart-composer-only')) ? [
+    if (path === '/api/friends') return json(process.argv.includes('--smart-composer-only') ? [
       { id: 24, username: 'minhanh', displayName: 'Minh Anh', online: true, status: 'accepted', updatedAt: '2026-11-01T00:00:00Z' },
       { id: 25, username: 'anhthu', displayName: 'Anh Thư', online: false, status: 'accepted', updatedAt: '2026-11-01T00:00:00Z' },
     ] : [])
@@ -313,11 +311,7 @@ try {
       }
       if (params.get('ranked') === '1') return json({ posts: feedPosts })
       if (params.get('scope') === 'following') { followingRequests++; return json(feedPosts) }
-      if (params.get('scope') === 'saved') {
-        savedRequests++
-        const respond = () => json(feedPosts.filter(post => post.saved))
-        return savedDelay ? new Promise(resolve => setTimeout(resolve, savedDelay)).then(respond) : respond()
-      }
+      if (params.get('scope') === 'saved') return json(feedPosts.filter(post => post.saved))
       if (params.get('q')) return json(feedPosts.filter(post=>post.content.toLowerCase().includes(params.get('q').toLowerCase())))
       if (params.get('author') === 'minhanh') return json(feedPosts)
       if (params.get('scope') === 'mine') return json([{
@@ -433,40 +427,6 @@ try {
     server.kill()
     process.exit(0)
   }
-  if (process.argv.includes('--feed-filter-scroll-only')) {
-    feedPosts.push(...Array.from({ length: 4 }, (_, i) => ({ ...fixturePost, id: 900 + i })))
-    savedDelay = 800
-    const warmed = page.waitForResponse(response => new URL(response.url()).searchParams.get('scope') === 'saved')
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(origin + '/feed?feed=all', { waitUntil: 'domcontentloaded', timeout: 90000 })
-    const feed = page.locator('.feed-view.social-feed')
-    const filters = feed.getByRole('group', { name: 'Lọc bảng tin' })
-    const latest = filters.getByRole('button', { name: 'Mới nhất', exact: true })
-    const saved = filters.getByRole('button', { name: 'Đã lưu', exact: true })
-    await feed.locator('.feed-post-card').first().waitFor()
-    const previous = await feed.evaluate(el => { el.scrollTop = 120; return el.scrollTop })
-    assert(previous >= 100, 'Fixture needs enough scroll distance to catch a reset')
-    await warmed
-    await saved.click()
-    await feed.getByText('Chưa có bài viết đã lưu', { exact: true }).waitFor()
-    assert(await saved.getAttribute('aria-pressed') === 'true', 'Saved tab should be selected')
-    const savedTop = await feed.evaluate(el => el.scrollTop)
-    assert(Math.abs(savedTop - previous) <= 1, 'Saved empty state reset the feed from ' + previous + ' to ' + savedTop)
-    await latest.click()
-    await feed.locator('.feed-post-card').first().waitFor()
-    assert(await latest.getAttribute('aria-pressed') === 'true', 'Latest tab should be selected again')
-    const latestTop = await feed.evaluate(el => el.scrollTop)
-    assert(Math.abs(latestTop - previous) <= 1, 'Latest tab reset the feed from ' + previous + ' to ' + latestTop)
-    await saved.click()
-    await feed.getByText('Chưa có bài viết đã lưu', { exact: true }).waitFor()
-    assert(savedRequests === 1, 'First Saved page should be warmed once and reused across filter changes')
-    console.log('PASS: one background Saved request despite 800 ms latency and repeated switches')
-    console.log('PASS: mobile feed scroll across Latest → empty Saved → Latest (' + previous + ' → ' + savedTop + ' → ' + latestTop + ' px)')
-    await browser.close()
-    browser = null
-    server.kill()
-    process.exit(0)
-  }
   if (repostOnly) {
     await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded', timeout: 90000 })
     const cards = page.locator('.social-feed-center article[data-layout="thread"]')
@@ -570,59 +530,6 @@ try {
     await expectVisitor('phuonglinh', 'Phương Linh')
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('Profile route smoke PASS: author, commenter, own profile, desktop media, mobile, Back, shared and legacy links')
-    await browser.close()
-    server.kill()
-    process.exit(0)
-  }
-  if (process.argv.includes('--post-detail-dock-only')) {
-    await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded', timeout: 90000 })
-    const post = page.locator('.feed-post-card').first()
-    await post.getByRole('button', { name: 'Mở bài viết' }).press('Enter')
-    const details = page.getByRole('dialog', { name: 'Bài viết của Minh Anh' })
-    await details.getByRole('textbox', { name: 'Viết bình luận' }).waitFor()
-    for (const viewport of [{ width: 1352, height: 977 }, { width: 1000, height: 460 }]) {
-      await page.setViewportSize(viewport)
-      const dock = await details.evaluate(modal => {
-        const actions = modal.querySelector('.post-comments-post-footer').getBoundingClientRect()
-        const composer = modal.querySelector('.post-comments-composer').getBoundingClientRect()
-        const dialog = modal.getBoundingClientRect()
-        const controls = [...modal.querySelectorAll('.post-comments-post-actions > button, .feed-comment-compose textarea')]
-        return {
-          aligned: Math.abs(actions.top - composer.top) < 1 && Math.abs(actions.right - composer.left) < 1,
-          bounded: actions.bottom <= dialog.bottom && composer.bottom <= dialog.bottom,
-          hitTargets: controls.length === 4 && controls.every(control => {
-            const rect = control.getBoundingClientRect()
-            const center = rect.left + rect.width / 2
-            return [rect.top + 4, rect.bottom - 4].every(y => control.contains(document.elementFromPoint(center, y)))
-          }),
-        }
-      })
-      assert(Object.values(dock).every(Boolean),
-        'Desktop details must show every control in the aligned bottom row at ' + viewport.width + '×' + viewport.height + ': ' + JSON.stringify(dock))
-    }
-    await page.setViewportSize({ width: 390, height: 700 })
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 700 })
-      const mobile = await details.evaluate(node => {
-        const bounds = selector => node.querySelector(selector).getBoundingClientRect()
-        const post = bounds('.post-comments-original')
-        const actions = bounds('.post-comments-post-footer')
-        const thread = bounds('.post-comments-thread')
-        const composer = bounds('.post-comments-composer')
-        return {
-          stacked: post.bottom <= actions.top && actions.bottom <= thread.top,
-          composerVisible: composer.bottom <= innerHeight && composer.width <= innerWidth,
-          noHorizontalScroll: node.scrollWidth <= node.clientWidth,
-        }
-      })
-      assert(Object.values(mobile).every(Boolean),
-        'Mobile details should preserve post, actions, and comments reading order: ' + JSON.stringify(mobile))
-      await details.getByRole('button', { name: 'Bình luận', exact: true }).click()
-      assert(await details.getByRole('textbox', { name: 'Viết bình luận' })
-        .evaluate(input => input === document.activeElement), 'The post action should focus the commentary input')
-    }
-    assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
-    console.log('Post detail dock PASS: footer hit targets and aligned columns on desktop, stacked layout and composer focus on mobile')
     await browser.close()
     server.kill()
     process.exit(0)
@@ -816,7 +723,7 @@ try {
       const geometry = await toolbar.evaluate(node => {
         const modal = node.closest('dialog')
         const body = modal.querySelector('[data-slot="post-composer-scroll"]')
-        const actions = [...node.querySelectorAll('button:not(.post-composer-more)')]
+        const actions = [...node.querySelectorAll('button:not(.post-composer-more):not([aria-disabled="true"])')]
           .filter(button => button.getClientRects().length > 0)
           .map(button => button.getBoundingClientRect().toJSON())
         return { viewport: innerWidth, box: modal.getBoundingClientRect().toJSON(),
@@ -824,9 +731,9 @@ try {
       })
       assert(geometry.box.left >= -1 && geometry.box.right <= geometry.viewport + 1
         && geometry.scrollWidth <= geometry.width + 1
-        && geometry.actions.length === 7 && geometry.actions.every(action => action.width >= (width < 640 ? 43.5 : 35.5) && action.height >= (width < 640 ? 43.5 : 35.5)
+        && geometry.actions.length === 8 && geometry.actions.every(action => action.width >= (width < 640 ? 43.5 : 35.5) && action.height >= (width < 640 ? 43.5 : 35.5)
           && action.left >= geometry.box.left - 1 && action.right <= geometry.box.right + 1),
-      width + 'px: seven reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
+      width + 'px: eight reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
       await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
       await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
       assert(await dialog.locator('[data-slot="post-composer-scroll"]').evaluate(body => body.scrollWidth <= body.clientWidth + 1),
@@ -862,185 +769,6 @@ try {
     await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
     await dialog.waitFor({ state: 'hidden' })
     console.log('PASS: responsive composer at 260, 284, 320, 390 and 1586px plus short-viewport scroll and publish reachability')
-    await browser.close()
-    server.kill()
-    process.exit(0)
-  }
-  if (process.argv.includes('--socco-feed-layout-only')) {
-    await page.goto(origin + '/feed')
-    const headerAccount = page.locator('header.chatnet-appbar').getByRole('button', { name: 'Mở trang cá nhân' })
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 740 })
-      await headerAccount.waitFor({ state: 'visible' })
-      const geometry = await headerAccount.evaluate(button => {
-        const rect = button.getBoundingClientRect()
-        const avatar = button.querySelector('.app-header-avatar').getBoundingClientRect()
-        const initials = button.querySelector('.avatar-initials').getBoundingClientRect()
-        const centerY = (box) => box.top + box.height / 2
-        return { target: rect.width >= 44 && rect.height >= 44 && rect.right <= innerWidth,
-          circle: avatar.width >= 32 && avatar.width === avatar.height,
-          centered: Math.abs(centerY(avatar) - centerY(rect)) < 1 &&
-            Math.abs((avatar.left + avatar.right - rect.left - rect.right) / 2) < 1,
-          initialsFit: initials.left >= avatar.left && initials.right <= avatar.right &&
-            initials.top >= avatar.top && initials.bottom <= avatar.bottom,
-          sameRow: [...button.parentElement.querySelectorAll('button')].every(action =>
-            Math.abs(centerY(action.getBoundingClientRect()) - centerY(rect)) < 1) }
-      })
-      assert(Object.values(geometry).every(Boolean),
-        'Mobile account avatar and header actions should stay centered and tappable at ' + width + 'px: ' + JSON.stringify(geometry))
-    }
-    const launcher = page.locator('.social-feed-launcher-prompt')
-    const dialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    const audience = dialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
-    const menu = dialog.getByRole('menu', { name: 'Ai có thể xem bài viết' })
-    for (const viewport of [{ width: 1440, height: 820 }, { width: 320, height: 380 }]) {
-      await page.setViewportSize(viewport)
-      await launcher.click()
-      await audience.press('ArrowDown')
-      const publicOption = menu.getByRole('menuitemradio', { name: 'Công khai' })
-      await publicOption.waitFor()
-      assert(await publicOption.evaluate(button => button === document.activeElement),
-        'Opening the audience menu should focus the selected option')
-      const privateOption = menu.getByRole('menuitemradio', { name: 'Chỉ mình tôi' })
-      const fits = await menu.evaluate(panel => {
-        const area = panel.getBoundingClientRect()
-        return area.left >= 0 && area.right <= innerWidth && area.top >= 0 && area.bottom <= innerHeight
-          && panel.scrollHeight <= panel.clientHeight + 1
-          && [...panel.querySelectorAll('[role="menuitemradio"]')].every(option => {
-            const rect = option.getBoundingClientRect()
-            const topmost = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-            return rect.top >= area.top && rect.bottom <= area.bottom && option.contains(topmost)
-          })
-      })
-      assert(fits, 'All audience options should fit and be clickable before scrolling at ' + viewport.width + '×' + viewport.height)
-      const bounds = await menu.boundingBox()
-      assert(bounds && bounds.width <= 336, 'The audience picker should stay compact: ' + JSON.stringify(bounds))
-      if (viewport.width === 1440) assert(await dialog.evaluate(node => node.clientWidth >= 650),
-        'Desktop composer should use the widened dialog')
-      await publicOption.press('End')
-      assert(await privateOption.evaluate(button => button === document.activeElement), 'End should reach the last option')
-      await privateOption.press('Escape')
-      assert(await menu.count() === 0 && await audience.evaluate(button => button === document.activeElement),
-        'Escape must close only the audience menu and restore focus')
-      await audience.click()
-      await privateOption.click()
-      assert((await audience.textContent()).includes('Chỉ mình tôi'),
-        'All three options should remain reachable in a short viewport')
-      await audience.click()
-      await publicOption.click()
-      await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    }
-
-    await page.setViewportSize({ width: 1440, height: 820 })
-    const card = page.locator('.feed-post-card').first()
-    const like = card.locator('.feed-like-button')
-    const total = card.locator('.feed-post-likes svg')
-    assert(await total.getAttribute('fill') === 'currentColor' && await like.locator('svg').getAttribute('fill') === 'none',
-      'The total uses a filled heart independently of the outline on an unselected action')
-    await Promise.all([
-      page.waitForResponse(response => response.url().endsWith('/api/posts/88/reactions') && response.ok()),
-      like.click(),
-    ])
-    await card.locator('.feed-post-likes').getByText('13 lượt thích').waitFor()
-    await card.getByRole('button', { name: 'Bỏ thích bài viết' }).click()
-    await card.locator('.feed-post-likes').getByText('12 lượt thích').waitFor()
-
-    const commentToggle = card.getByRole('button', { name: 'Bình luận', exact: true })
-    const inline = card.getByRole('region', { name: 'Bình luận về bài viết' })
-    const originalURL = page.url()
-    await commentToggle.click()
-    await inline.getByRole('textbox', { name: 'Viết bình luận' }).waitFor()
-    for (const width of [1440, 320]) {
-      await page.setViewportSize({ width, height: 820 })
-      const avatarFits = await inline.locator('.feed-comment-composer-avatar').evaluate(node => {
-        const avatar = node.getBoundingClientRect()
-        const initials = node.querySelector('.avatar-initials').getBoundingClientRect()
-        const row = node.parentElement.getBoundingClientRect()
-        return avatar.width === 36 && avatar.height === 36 &&
-          Math.abs(avatar.top + avatar.height / 2 - row.top - row.height / 2) < 1 &&
-          initials.left >= avatar.left && initials.right <= avatar.right &&
-          initials.top >= avatar.top && initials.bottom <= avatar.bottom
-      })
-      assert(avatarFits, 'Inline comment initials must fit inside a centered circular avatar at ' + width + 'px')
-    }
-    await page.setViewportSize({ width: 1440, height: 820 })
-    assert(page.url() === originalURL && await commentToggle.getAttribute('aria-expanded') === 'true',
-      'Comments must expand below the card without leaving the feed')
-    await inline.getByRole('textbox', { name: 'Viết bình luận' }).fill('Bình luận thử ngay trong bảng tin')
-    await inline.getByRole('button', { name: 'Gửi bình luận' }).click()
-    await inline.locator('.feed-comment-bubble').getByText('Bình luận thử ngay trong bảng tin', { exact: true }).waitFor()
-    await inline.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
-    await inline.getByRole('textbox', { name: 'Phản hồi Sovo Tester' }).fill('Phản hồi thử trong bảng tin')
-    await inline.getByRole('button', { name: 'Gửi bình luận' }).click()
-    await inline.locator('.feed-comment-replies .feed-comment-bubble').getByText('Phản hồi thử trong bảng tin').waitFor()
-    const checkCommentTools = async (host) => {
-      const rows = await host.locator('.feed-comment-actions').evaluateAll(actions => actions.map(row => {
-        const centerY = node => { const box = node.getBoundingClientRect(); return box.top + box.height / 2 }
-        const controls = [...row.children].filter(node => getComputedStyle(node).display !== 'none')
-        const heart = row.querySelector('.lucide-heart')
-        const menu = row.querySelector('.feed-comment-menu button')
-        const bounds = row.getBoundingClientRect()
-        return controls.every(node => Math.abs(centerY(node) - centerY(controls[0])) < 1 &&
-          node.getBoundingClientRect().right <= bounds.right + 1) &&
-          Math.abs(centerY(heart) - centerY(heart.parentElement)) < 1 &&
-          Math.abs(centerY(menu.querySelector('svg')) - centerY(menu)) < 1
-      }))
-      assert(rows.length === 2 && rows.every(Boolean), 'Comment and reply actions must align without clipping: ' + JSON.stringify(rows))
-    }
-    for (const width of [1440, 390, 320]) {
-      await page.setViewportSize({ width, height: 820 })
-      await checkCommentTools(inline)
-    }
-    await page.setViewportSize({ width: 1440, height: 820 })
-    await commentToggle.click()
-    assert(await inline.count() === 0 && await commentToggle.getAttribute('aria-expanded') === 'false',
-      'The comment button should collapse the inline thread')
-
-    const details = page.getByRole('dialog', { name: 'Bài viết của Minh Anh' })
-    await card.locator('.feed-post-text').click()
-    await details.waitFor()
-    assert(page.url() === originalURL && await launcher.count() === 1 &&
-      await details.evaluate(node => node.matches(':modal')), 'Opening post content should overlay the existing feed on the same URL')
-    assert(await details.locator('.post-comments-stats .lucide-heart').getAttribute('fill') === 'currentColor',
-      'The dialog must also show a filled summary heart')
-    await details.getByText('Bình luận thử ngay trong bảng tin', { exact: true }).waitFor()
-    await details.getByRole('button', { name: 'Xem 1 phản hồi' }).click()
-    const measure = () => details.evaluate(node => {
-      const rect = selector => node.querySelector(selector).getBoundingClientRect()
-      const post = rect('.post-comments-original')
-      const thread = rect('.post-comments-thread')
-      const form = rect('.feed-comment-form')
-      const header = rect('.post-comments-modal-heading')
-      return { stacked: thread.top >= post.bottom && Math.abs(thread.left - post.left) < 2,
-        split: Math.abs(thread.top - post.top) < 2 && thread.left >= post.right - 1 && post.width > thread.width,
-        composerOnRight: form.left >= post.right - 16,
-        composerInViewport: form.bottom <= innerHeight && form.top > header.bottom,
-        overflow: node.scrollWidth - node.clientWidth }
-    })
-    for (const viewport of [{ width: 1440, height: 820 }, { width: 390, height: 700 }]) {
-      await page.setViewportSize(viewport)
-      await checkCommentTools(details)
-      const layout = await measure()
-      const expected = viewport.width >= 900 ? layout.split && layout.composerOnRight : layout.stacked
-      assert(expected && layout.composerInViewport && layout.overflow <= 1,
-        'The dialog should split on desktop, stack on mobile and keep the composer visible: ' + JSON.stringify(layout))
-    }
-    await details.getByRole('button', { name: 'Bình luận', exact: true }).click()
-    assert(await details.getByRole('textbox', { name: 'Viết bình luận' }).evaluate(input => input === document.activeElement),
-      'The comment action should focus the pinned input')
-    await page.keyboard.press('Escape')
-    await details.waitFor({ state: 'hidden' })
-    const openPost = card.getByRole('button', { name: 'Mở bài viết' })
-    await openPost.press('Enter')
-    await details.waitFor()
-    await details.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
-    assert(await openPost.evaluate(button => button === document.activeElement), 'Closing the post should restore focus')
-    await page.goto(origin + '/feed/posts/88')
-    await details.waitFor()
-    await details.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
-    await page.waitForURL(origin + '/feed')
-    assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
-    console.log('SOCCO-60/62/63 PASS: popover without scroll, inline comments, responsive post dialog, legacy link, filled heart')
     await browser.close()
     server.kill()
     process.exit(0)
@@ -1086,7 +814,7 @@ try {
   if (process.argv.includes('--socco-61-65-only')) {
     await page.goto(origin + '/feed?filter=latest#unused-fragment')
     const feed = page.locator('.social-feed')
-    const card = feed.locator('.feed-post-card').first()
+    const card = page.locator('.social-feed-center article[data-layout="thread"]').first()
     const rail = feed.locator('.social-feed-side')
     const suggestions = rail.getByRole('region', { name: 'Gợi ý kết nối' })
     const forbiddenCards = feed.locator('.social-feed-trending, .social-feed-translation')
@@ -1095,7 +823,6 @@ try {
       await card.waitFor({ state: 'visible' })
       if (viewport.width > 760) {
         await suggestions.getByRole('button', { name: 'Kết bạn' }).waitFor({ state: 'visible' })
-        assert(await rail.locator('section').count() === 1, 'The rail should contain only connection suggestions')
       } else {
         await rail.waitFor({ state: 'hidden' })
       }
@@ -1107,240 +834,18 @@ try {
     await page.getByRole('button', { name: 'Sao chép liên kết' }).click()
     await page.getByText('Đã sao chép liên kết bài viết.', { exact: true }).waitFor()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    assert(copied === origin + '/feed/posts/88?ref=share', 'Copied permalink should include only the share source: ' + copied)
-    const details = page.getByRole('dialog', { name: 'Bài viết của Minh Anh' })
+    assert(copied === origin + '/minhanh/post/88?ref=share', 'Copied permalink should include only the share source: ' + copied)
+    const details = page.locator('[data-slot="post-detail-scroll"]')
     for (const link of [copied, origin + '/feed/posts/88', origin + '/?tab=feed&post=88']) {
       await page.goto(link)
       await details.getByText(fixturePost.content, { exact: true }).waitFor()
-      await details.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
-      await page.waitForURL(origin + '/feed')
+      await page.locator('.post-detail-back').click()
+      await details.waitFor({ state: 'hidden' })
+      await card.waitFor({ state: 'visible' })
     }
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('SOCCO-61/65 PASS: responsive suggestions, hidden sidebar cards, clipboard, direct and legacy post links')
     await browser.close()
-    server.kill()
-    process.exit(0)
-  }
-  if (process.argv.includes('--composer-motion-only')) {
-    await page.goto(origin + '/feed')
-    const launcher = page.locator('.social-feed-launcher')
-    const checkin = launcher.getByRole('button', { name: 'Check-in' })
-    const dialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    const animations = [
-      ['Ảnh / Video', '.feed-shortcut-icon > svg', ['feed-shortcut-photo-forward', 'feed-shortcut-photo-back']],
-      ['Story', '.feed-shortcut-clapper-lid', ['feed-shortcut-clap']],
-      ['Check-in', '.feed-shortcut-icon > svg', ['feed-shortcut-pin-hop']],
-    ]
-    const namesOf = (shortcut, selector) => shortcut.locator(selector).evaluateAll(nodes =>
-      nodes.flatMap(node => node.getAnimations().map(animation => animation.animationName)))
-    const closeCheckin = async () => {
-      await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
-      await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-      await dialog.waitFor({ state: 'detached' })
-    }
-    for (const width of [1440, 768, 390, 320]) {
-      await page.setViewportSize({ width, height: 840 })
-      await launcher.waitFor({ state: 'visible' })
-      for (const [label, selector, names] of animations) {
-        const shortcut = launcher.getByRole('button', { name: label })
-        await shortcut.hover()
-        const played = await namesOf(shortcut, selector)
-        assert(names.every(name => played.includes(name)), label + ' must play its own animation: ' + played)
-        if (label === 'Ảnh / Video') {
-          const cards = await shortcut.locator(selector).evaluateAll(nodes => {
-            const snapshot = at => nodes.map(node => {
-              for (const animation of node.getAnimations()) {
-                animation.pause()
-                animation.currentTime = at
-              }
-              const css = getComputedStyle(node)
-              return { transform: css.transform, layer: css.zIndex, angle: new DOMMatrix(css.transform).b,
-                fill: getComputedStyle(node.querySelector('rect')).fill }
-            })
-            const start = snapshot(0)
-            const swapped = snapshot(300)
-            const end = snapshot(599)
-            nodes.forEach(node => node.getAnimations().forEach(animation => animation.finish()))
-            return { start, swapped, end }
-          })
-          assert(cards.start[0].angle < 0 && cards.start[1].angle === 0 &&
-            cards.start[0].layer === '0' && cards.start[1].layer === '1' &&
-            cards.start[1].fill !== 'none' && cards.start[1].fill !== 'transparent' &&
-            cards.swapped[0].layer === '1' && cards.swapped[1].layer === '0' &&
-            Math.abs(cards.end[0].angle) < .02 && cards.end[1].angle < -.2,
-          'Photo cards must be readable, overlap with an opaque front, and exchange the same two poses')
-        }
-      }
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.mouse.move(0, 0)
-      await checkin.hover()
-      assert((await namesOf(checkin, 'svg')).length === 0, 'Reduced motion must disable pin animation')
-      await checkin.click()
-      await closeCheckin()
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
-      console.log('PASS: animated shortcuts and reduced motion at ' + width + 'px')
-    }
-    const touch = await page.context().newCDPSession(page)
-    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-    await page.setViewportSize({ width: 390, height: 840 })
-    const box = await checkin.boundingBox()
-    assert(box, 'Check-in shortcut must be visible on touch devices')
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-    })
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
-    assert((await namesOf(checkin, 'svg')).includes('feed-shortcut-pin-hop'), 'Touch must replay the pin bounce')
-    await closeCheckin()
-    await page.waitForFunction(button => getComputedStyle(button).transform === 'none', await checkin.elementHandle())
-    console.log('PASS: touch opens Check-in and plays the bounce')
-    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 })
-    await page.setViewportSize({ width: 1440, height: 840 })
-    await launcher.getByRole('button', { name: 'Bạn đang nghĩ gì?' }).click()
-    const toolbar = dialog.getByRole('group', { name: 'Thêm vào bài viết' })
-    const glyph = '.feed-shortcut-icon'
-    const action = label => toolbar.getByRole('button', { name: label, exact: true })
-    const allGlyphNodes = glyph + ' :is(svg, g, path)'
-    for (const [label, names] of [
-      ['Thêm ảnh hoặc video', ['feed-shortcut-photo-forward']],
-      ['Nền chữ', ['composer-art-brush-behind', 'composer-art-brush-front', 'composer-art-ink']],
-      ['Gắn thẻ bạn bè', ['composer-tag-visitor', 'composer-tag-resident', 'composer-tag-plus']],
-      ['Cảm xúc', ['composer-face-happy', 'composer-face-sad', 'composer-face-crying']],
-      ['Check-in địa điểm', ['feed-shortcut-pin-hop']],
-    ]) {
-      const button = action(label)
-      await button.hover()
-      const observed = await namesOf(button, allGlyphNodes)
-      assert(names.every(name => observed.includes(name)), label + ' must play all assigned animations')
-    }
-
-    const sample = (button, selectors, phases) => button.locator(glyph).evaluate((root, args) => {
-      const running = root.getAnimations({ subtree: true })
-      const animations = running.filter(animation => animation.effect?.target?.closest('.feed-shortcut-icon') === root)
-      if (!animations.length) throw Error('Toolbar glyph is not playing')
-      const duration = animations[0].effect.getTiming().duration
-      const looping = animations.every(animation => animation.effect.getTiming().iterations === Infinity)
-      animations.forEach(animation => animation.pause())
-      const frames = args.phases.map(phase => {
-        animations.forEach(animation => { animation.currentTime = duration * phase })
-        return Object.fromEntries(args.selectors.map(selector => {
-          const style = getComputedStyle(root.querySelector(selector))
-          const worldOpacity = Number(style.opacity) *
-            (selector === '.composer-face-tear' ? Number(getComputedStyle(root.querySelector('.composer-face-crying')).opacity) : 1)
-          return [selector, { opacity: worldOpacity, transform: style.transform, dash: parseFloat(style.strokeDashoffset) }]
-        }))
-      })
-      return { looping, frames }
-    }, { selectors, phases })
-
-    const art = action('Nền chữ')
-    await art.hover()
-    const back = '.composer-art-brush--behind'
-    const front = '.composer-art-brush--front'
-    const ink = '.composer-art-ink'
-    const paint = await sample(art, [back, front, ink, '.composer-art-board'], [0, .18, .45, .57, .85, 1])
-    assert(paint.looping && paint.frames[1][back].opacity === 1 && paint.frames[1][front].opacity === 0 &&
-      paint.frames[2][front].opacity === 1 && paint.frames[2][ink].dash > 0 &&
-      paint.frames[3][ink].dash === 0 && paint.frames[4][back].opacity === 1 &&
-      paint.frames[5][ink].opacity === 0 && paint.frames[5][front].opacity === 0 &&
-      paint.frames[5]['.composer-art-board'].transform === paint.frames[0]['.composer-art-board'].transform,
-      'The brush must emerge behind the palette, draw in front, duck behind, and return seamlessly')
-
-    const tag = action('Gắn thẻ bạn bè')
-    await tag.hover()
-    const original = '.composer-tag-resident'
-    const visitor = '.composer-tag-visitor'
-    const plus = '.composer-tag-plus'
-    const bump = await sample(tag, [original, visitor, plus], [0, .2, .46, .67, 1])
-    const xOf = value => parseFloat(value.transform.split(',').at(-2))
-    const yOf = value => parseFloat(value.transform.split(',').at(-1))
-    assert(bump.looping && xOf(bump.frames[1][visitor]) > 0 &&
-      xOf(bump.frames[2][original]) < 0 && xOf(bump.frames[2][plus]) < 0 &&
-      bump.frames[3][original].opacity === 0 && yOf(bump.frames[3][plus]) < -4 &&
-      bump.frames[4][plus].transform === bump.frames[0][plus].transform,
-      'The incoming avatar must bump the first left while the plus slides and hops back')
-
-    const mood = action('Cảm xúc')
-    await mood.hover()
-    const faces = ['.composer-face-idle', '.composer-face-happy', '.composer-face-sad', '.composer-face-crying']
-    const expressions = await sample(mood, [...faces, '.composer-face-tear'], [0, .23, .46, .72, .95, 1])
-    assert(expressions.looping &&
-      expressions.frames.every((frame, index) => faces.findIndex(face => frame[face].opacity === 1) === [0, 1, 2, 3, 0, 0][index]) &&
-      expressions.frames[3]['.composer-face-tear'].opacity > 0,
-      'Feeling cycles through smile, sad and crying with tears and ends on the original face')
-
-    // Re-entry gets a fresh animation instead of leaving the glyph at a sampled phase.
-    await page.mouse.move(0, 0)
-    await mood.hover()
-    assert(await mood.locator(glyph).evaluate(root =>
-      root.getAnimations({ subtree: true }).every(animation => animation.playState === 'running')),
-    'Hovering the same icon again must restart its sequence')
-    await page.mouse.move(0, 0)
-    await tag.press('Tab')
-    assert(await mood.locator(glyph).evaluate(root =>
-      root.getAnimations({ subtree: true }).some(animation => animation.effect.getTiming().iterations === 1)),
-    'Keyboard focus must keep finite playback')
-
-    const feeling = toolbar.getByRole('button', { name: 'Cảm xúc', exact: true })
-    await feeling.click()
-    const feelingOptions = dialog.getByRole('group', { name: 'Chọn cảm xúc' })
-    const openFeelingOptions = async () => {
-      if (await feelingOptions.isVisible()) return
-      await feeling.click()
-      // A selected chip keeps the current tool active until the next toggle.
-      if (!(await feelingOptions.isVisible())) await feeling.click()
-      await feelingOptions.waitFor({ state: 'visible' })
-    }
-    const options = feelingOptions.getByRole('button')
-    assert(await options.count() === 9, 'All nine feelings must remain available')
-    const feelingMotions = new Set()
-    for (const option of await options.all()) {
-      await option.hover()
-      const played = await namesOf(option, '.smart-feeling-emoji')
-      assert(played.length === 1, 'Feeling must play one animation on hover')
-      feelingMotions.add(played[0])
-    }
-    assert(feelingMotions.size === 9, 'All nine feelings should have distinct motions')
-    const loved = dialog.getByRole('button', { name: 'hạnh phúc', exact: true })
-    await loved.press('Tab')
-    const excited = dialog.getByRole('button', { name: 'hào hứng', exact: true })
-    await page.mouse.move(0, 0)
-    assert((await namesOf(excited, '.smart-feeling-emoji')).includes('feed-feeling-cheer'),
-      'Tab focus must animate the feeling without a pointer')
-    await excited.press('Enter')
-    const selected = dialog.locator('.smart-feeling-selected')
-    assert((await selected.innerText()).includes('hào hứng') &&
-      (await namesOf(selected, '.smart-feeling-emoji')).includes('feed-feeling-cheer'),
-      'Keyboard selection must animate the selected emoji and preserve its label')
-
-    // A touch selection also plays the feedback in the chip after the options close.
-    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-    await page.setViewportSize({ width: 390, height: 840 })
-    await openFeelingOptions()
-    const sleepy = dialog.getByRole('button', { name: 'mệt mỏi', exact: true })
-    await sleepy.scrollIntoViewIfNeeded()
-    const sleepyBox = await sleepy.boundingBox()
-    assert(sleepyBox, 'Sleepy feeling must be reachable at 390px')
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchStart', touchPoints: [{ x: sleepyBox.x + sleepyBox.width / 2, y: sleepyBox.y + sleepyBox.height / 2 }],
-    })
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await selected.getByText(/Đang cảm thấy mệt mỏi/).waitFor()
-    assert((await namesOf(selected, '.smart-feeling-emoji')).includes('feed-feeling-nod'),
-      'Touch selection must animate the selected feeling')
-
-    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await openFeelingOptions()
-    await dialog.getByRole('button', { name: 'bình yên', exact: true }).click()
-    assert((await selected.innerText()).includes('bình yên') &&
-      (await namesOf(selected, '.smart-feeling-emoji')).length === 0 &&
-      (await namesOf(feeling, allGlyphNodes)).length === 0,
-      'Reduced motion must suppress toolbar and emoji animations without preventing selection')
-    console.log('PASS: composer icon choreography, loop closure, replay, nine feelings, keyboard, touch and reduced motion')
-    assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join('; '))
-    await browser.close()
-    browser = null
     server.kill()
     process.exit(0)
   }
@@ -1361,8 +866,8 @@ try {
       await page.setViewportSize({ width, height })
       const bounds = await composer.boundingBox()
       // Saved-draft controls are not part of the two story type cards.
-      const cards = [choice.getByRole('button', { name: 'Tạo tin có ảnh hoặc video', exact: true }),
-        choice.getByRole('button', { name: 'Tạo tin dạng văn bản', exact: true })]
+      const cards = [choice.getByRole('button', { name: 'Ảnh hoặc video' }),
+        choice.getByRole('button', { name: 'Văn bản' })]
       const [left, right] = await Promise.all(cards.map(card => card.boundingBox()))
       assert(bounds && left && right, 'Story chooser must render both cards')
       const edge = bounds.x + bounds.width
@@ -1373,19 +878,23 @@ try {
       const dims = JSON.stringify({ width, height, bounds, left, right })
       assert(Math.abs(midpoint - width / 2) < 2 && bounds.y >= 0 && bottom <= height + 1,
         'Story chooser should be horizontally centered and fit the viewport: ' + dims)
+      // Phones stack the two cards; wider screens put them side by side.
+      const stacked = width < 640
       assert(leftInset >= 14 && rightInset >= 14 && Math.abs(leftInset - rightInset) < 2
-        && bottom - left.y - left.height >= 14 && right.x - left.x - left.width >= 12,
+        && bottom - right.y - right.height >= 14
+        && (stacked ? right.y - left.y - left.height : right.x - left.x - left.width) >= 12 - .5,
         'Cards must have even side insets and stay clear of the modal edges: ' + dims)
-      assert(Math.abs(left.width - right.width) < 2 && Math.abs(left.height - right.height) < 2
-        && Math.abs(left.y - right.y) < 2 && left.height >= 140 && left.height <= 300,
-        'Cards must stay the same size without stretching: ' + dims)
+      assert(Math.abs(left.width - right.width) < 2 && (stacked
+        ? Math.abs(left.x - right.x) < 2 && left.height >= 44 && right.height >= 44
+        : Math.abs(left.y - right.y) < 2 && Math.abs(left.height - right.height) < 2 && left.height >= 140 && left.height <= 300),
+        'Cards must stay the same width without stretching: ' + dims)
     }
     await choice.waitFor()
     await assertChooserLayout(1440, 900)
     await assertChooserLayout(768, 520)
     await assertChooserLayout(320, 520)
     await page.setViewportSize({ width: 1440, height: 900 })
-    await composer.getByRole('button', { name: 'Tạo tin dạng văn bản' }).click()
+    await choice.getByRole('button', { name: 'Văn bản' }).click()
     const draft = composer.getByRole('textbox', { name: 'Nội dung tin' })
     const publish = composer.getByRole('button', { name: 'Đăng Story' })
     assert(await publish.isDisabled(), 'Blank Story must not publish')
@@ -1409,7 +918,7 @@ try {
     await failed.getByRole('button', { name: 'Hủy', exact: true }).click()
     await create.click()
     page.once('dialog', dialog => dialog.accept())
-    await composer.getByRole('button', { name: 'Tiếp tục bản nháp' }).click()
+    await composer.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
     await draft.waitFor()
     assert(await draft.inputValue() === text, 'Uncertain submission must retain the editable draft')
     assert(await preview.getAttribute('data-story-background') === 'teal', 'Restored draft retains palette')
@@ -1435,15 +944,16 @@ try {
     await content.waitFor()
     assert(await content.locator('p').isVisible(), 'Persisted text story must render on mobile')
     await viewer.getByRole('button', { name: 'Đóng', exact: true }).click()
+    await viewer.waitFor({ state: 'hidden' })
     await create.click()
-    await composer.getByRole('button', { name: 'Tạo tin dạng văn bản' }).click()
+    await choice.getByRole('button', { name: 'Văn bản' }).click()
     await draft.waitFor()
     const bounds = await composer.boundingBox()
     assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 391, 'Mobile composer fits viewport')
     await composer.getByRole('button', { name: 'Quay lại chọn loại tin', exact: true }).click()
     await assertChooserLayout(390, 844)
     const mediaPicker = page.waitForEvent('filechooser')
-    await composer.getByRole('button', { name: 'Tạo tin có ảnh hoặc video' }).click()
+    await choice.getByRole('button', { name: 'Ảnh hoặc video' }).click()
     await (await mediaPicker).setFiles({
       name: 'story-test.png', mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGMUr9rCQApgIkn1qIZRDUNKAwAUdQFl1VM3GAAAAABJRU5ErkJggg==', 'base64'),
@@ -1476,30 +986,21 @@ try {
 
   if (headerOnly) {
     const header = page.locator('main > .chatnet-appbar')
-    for (const [path, label, navLabel] of [
+    for (const [path, title, navLabel] of [
       ['/chat', 'Tin nhắn', 'Tin nhắn'], ['/feed', 'Bảng tin', 'Bảng tin'],
-      ['/discover', 'Khám phá', 'Khám phá'], ['/marketplace', 'Marketplace', 'Marketplace'],
-      ['/contacts', 'Bạn bè', 'Bạn bè'], ['/notifications', 'Thông báo', 'Thông báo'], ['/profile', 'Hồ sơ cá nhân', 'Cá nhân'],
+      ['/discover', 'Khám phá', 'Khám phá'],
+      ['/contacts', 'Danh bạ', 'Danh bạ'], ['/notifications', 'Thông báo', 'Thông báo'],
     ]) {
-      await sidebar.getByRole('button', { name: navLabel, exact: true }).click()
-      await header.waitFor({ state: 'visible' })
-      await header.locator('.app-page-heading strong').getByText(label, { exact: true }).waitFor()
-      await page.waitForFunction(() => document.querySelector('main > .chatnet-appbar')?.getBoundingClientRect().height >= 85)
+      await sidebar.getByRole('button', { name: navLabel }).click()
+      await header.locator('.app-page-heading strong').getByText(title, { exact: true }).waitFor()
       const size = await header.evaluate(node => ({
         height: node.getBoundingClientRect().height,
         background: getComputedStyle(node).backgroundColor,
+        overflow: node.scrollWidth - node.clientWidth,
       }))
-      assert(Math.abs(size.height - 86) < 2 && size.background === 'rgb(255, 255, 255)',
-        path + ': desktop Header must match 86px white Penpot shell: ' + JSON.stringify(size))
-      await header.locator('.appbar-search-anchor input').waitFor({ state: 'visible' })
-      await header.locator('.notification-appbar').waitFor({ state: 'visible' })
-      await header.locator('.app-header-account').waitFor({ state: 'visible' })
+      assert(Math.abs(size.height - 64) < 2 && size.background === 'rgb(255, 255, 255)' && size.overflow <= 1,
+        path + ': desktop header must stay a 64px white bar: ' + JSON.stringify(size))
     }
-    await sidebar.getByRole('button', { name: 'Khám phá' }).click()
-    const search = header.locator('.appbar-search')
-    const box = await search.boundingBox()
-    assert(Math.abs(box.height - 46) < 2 && Math.abs(box.width - 321) < 2,
-      'Desktop Header search should be 321x46: ' + JSON.stringify(box))
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(origin + '/chat')
     await page.locator('.conversation-avatar-rail').waitFor({ state: 'visible' })
@@ -1507,7 +1008,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2),
       'Mobile layout must not overflow horizontally')
     assert(errors.length === 0, 'Header smoke test must not throw browser errors: ' + JSON.stringify(errors))
-    console.log('Header Penpot smoke PASS: shared desktop topbar, seven routes, search and mobile conversation rail')
+    console.log('Header smoke PASS: shared desktop topbar on five routes and mobile conversation rail')
     await browser.close()
     browser = null
     server.kill()
@@ -2070,401 +1571,6 @@ try {
     'Canceling the media file picker must leave the create-post dialog open with the existing draft')
   await createDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
   await createDialog.waitFor({ state: 'detached' })
-  if (process.argv.includes('--legacy-smart-composer-only')) {
-    const launcher = feed.locator('.social-feed-launcher')
-    assert(await launcher.locator('.social-feed-launcher-publish').count() === 0,
-      'Feed must not show a separate create-post button')
-    const quickButtons = launcher.locator('.social-feed-launcher-shortcuts > button')
-    assert(await quickButtons.count() === 3
-      && await quickButtons.evaluateAll(buttons => buttons.every(button => !button.textContent.trim())),
-      'Media, Story and Check-in shortcuts must be three icon-only buttons')
-    const assertLauncherRow = async (label) => {
-      const layout = await launcher.evaluate(root => {
-        const prompt = root.querySelector('.social-feed-launcher-prompt').getBoundingClientRect()
-        const actions = [...root.querySelectorAll('.social-feed-launcher-shortcuts > button')]
-        const buttons = actions.map(button => button.getBoundingClientRect())
-        const rootRect = root.getBoundingClientRect()
-        return {
-          prompt: { right: prompt.right, centerY: prompt.y + prompt.height / 2 },
-          buttons: buttons.map(rect => ({ left: rect.left, right: rect.right, centerY: rect.y + rect.height / 2 })),
-          rootRight: rootRect.right,
-          colors: actions.map(button => getComputedStyle(button).color),
-        }
-      })
-      assert(layout.buttons.length === 3 && layout.buttons[0].left >= layout.prompt.right - 2
-        && layout.buttons[2].right <= layout.rootRight + 1
-        && layout.buttons.every(button => Math.abs(button.centerY - layout.prompt.centerY) <= 5),
-        label + ' prompt and actions must remain on the same row, icons on the right: ' + JSON.stringify(layout))
-      assert(new Set(layout.colors).size === 3,
-        label + ' must use three distinct accent colors: ' + JSON.stringify(layout.colors))
-    }
-    await assertLauncherRow('Desktop')
-    const storyShortcut = launcher.getByRole('button', { name: 'Story' })
-    await storyShortcut.hover()
-    await page.waitForFunction(() => {
-      const button = document.querySelector('.social-feed-launcher-shortcuts button[aria-label="Story"]')
-      return button && getComputedStyle(button, '::after').opacity === '1'
-    })
-    assert((await storyShortcut.evaluate(button => getComputedStyle(button, '::after').content)).includes('Tạo Story'),
-      'Hovering a shortcut icon must reveal its descriptive tooltip')
-    await launcher.getByRole('button', { name: 'Check-in' }).click()
-    const checkinDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    await checkinDialog.waitFor({ state: 'visible' })
-    const locationInput = checkinDialog.getByRole('textbox', { name: 'Địa điểm check-in' })
-    assert(await locationInput.isVisible(), 'Check-in shortcut must open the location form')
-    const audienceTrigger = checkinDialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
-    assert(await audienceTrigger.isVisible() && (await audienceTrigger.textContent()).includes('Công khai'),
-      'Audience selector should be a styled compact pill near the author')
-    await audienceTrigger.click()
-    const audienceMenu = checkinDialog.getByRole('menu', { name: 'Ai có thể xem bài viết' })
-    assert(await audienceMenu.isVisible() && await audienceMenu.getByRole('menuitemradio').count() === 3,
-      'Audience menu should show three clear privacy options')
-    await audienceMenu.getByRole('menuitemradio', { name: 'Bạn bè' }).click()
-    assert((await audienceTrigger.textContent()).includes('Bạn bè') && await audienceTrigger.getAttribute('aria-expanded') === 'false',
-      'Choosing friends must update audience and close the menu')
-    await audienceTrigger.click()
-    await audienceMenu.getByRole('menuitemradio', { name: 'Chỉ mình tôi' }).click()
-    assert((await audienceTrigger.textContent()).includes('Chỉ mình tôi'),
-      'Choosing private audience must update the compact trigger')
-    await audienceTrigger.click()
-    await audienceMenu.getByRole('menuitemradio', { name: 'Công khai' }).click()
-    await audienceTrigger.click()
-    await audienceMenu.getByRole('menuitemradio', { name: 'Công khai' }).press('Escape')
-    assert(await checkinDialog.isVisible() && await audienceMenu.count() === 0,
-      'Escape must only dismiss the audience menu, not the create-post dialog')
-    await audienceTrigger.press('ArrowDown')
-    const publicOption = audienceMenu.getByRole('menuitemradio', { name: 'Công khai' })
-    assert(await publicOption.evaluate(option => document.activeElement === option), 'Keyboard opening should focus the selected audience')
-    await publicOption.press('ArrowDown')
-    assert(await audienceMenu.getByRole('menuitemradio', { name: 'Bạn bè' }).evaluate(option => document.activeElement === option),
-      'ArrowDown should move keyboard focus between audience choices')
-    await audienceMenu.getByRole('menuitemradio', { name: 'Bạn bè' }).press('Escape')
-    assert(await audienceMenu.count() === 0 && await checkinDialog.isVisible(),
-      'Escape should dismiss audience menu without leaving the composer')
-    await audienceTrigger.click()
-    await checkinDialog.getByRole('heading', { name: 'Tạo bài viết' }).click()
-    assert(await audienceMenu.count() === 0 && await checkinDialog.isVisible(),
-      'Clicking outside audience dropdown should close only the dropdown')
-    const modalActions = checkinDialog.locator('.smart-composer-action-icons > button')
-    assert(await modalActions.count() === 5
-      && await modalActions.evaluateAll(buttons => buttons.every(button => !button.textContent.trim())),
-      'Composer must offer five consistent icon-only actions including tagging and feelings')
-    assert(await checkinDialog.locator('.smart-composer-actions').evaluate(toolbar => getComputedStyle(toolbar).overflowX === 'visible'),
-      'Composer toolbar must not clip its hover tooltips')
-    const feelingButton = checkinDialog.getByRole('button', { name: 'Cảm xúc', exact: true })
-    await feelingButton.hover()
-    await page.waitForFunction(() => {
-      const button = document.querySelector('.profile-post-dialog .smart-composer-action-icons button[aria-label="Cảm xúc"]')
-      return button && getComputedStyle(button, '::after').opacity === '1'
-    })
-    assert((await feelingButton.evaluate(button => getComputedStyle(button, '::after').content))
-      .includes('Bạn đang cảm thấy thế nào?'), 'Feeling tooltip must describe the icon clearly')
-    await feelingButton.click()
-    assert(await checkinDialog.locator('.social-feed-checkin-field').count() === 0
-      && await checkinDialog.locator('.smart-tag-picker').count() === 0,
-      'Opening feelings must hide other tool panels and dismiss an empty check-in')
-    const feelingPicker = checkinDialog.locator('.smart-feeling-picker')
-    await feelingPicker.getByRole('button', { name: 'vui vẻ', exact: true }).click()
-    assert(await feelingPicker.locator('.smart-feeling-selected').count() === 1,
-      'Selected feeling must appear as a removable chip')
-    await feelingPicker.getByRole('button', { name: 'Bỏ cảm xúc đã chọn' }).click()
-    assert(await feelingPicker.count() === 0, 'Removing the feeling must clear the current selection')
-    await feelingButton.click()
-    await feelingPicker.getByRole('button', { name: 'vui vẻ', exact: true }).click()
-    await checkinDialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
-    assert(await feelingPicker.count() === 0 && await checkinDialog.locator('.smart-tag-picker').count() === 1,
-      'Choosing tagging must hide the previously selected feeling panel while preserving its value')
-    const tagSearch = checkinDialog.getByRole('searchbox', { name: 'Tìm bạn bè để gắn thẻ' })
-    await tagSearch.fill('Minh')
-    await checkinDialog.locator('.smart-tag-person').filter({ hasText: 'Minh Anh' }).click()
-    assert(await checkinDialog.locator('.smart-tag-chip').count() === 1,
-      'Tagging must show a removable selected person')
-    await checkinDialog.getByRole('button', { name: 'Bỏ gắn thẻ Minh Anh' }).click()
-    assert(await checkinDialog.locator('.smart-tag-chip').count() === 0,
-      'Tag chip remove must update current selection')
-    await checkinDialog.locator('.smart-tag-person').filter({ hasText: 'Minh Anh' }).click()
-    await checkinDialog.getByRole('button', { name: 'Nền chữ' }).click()
-    assert(await checkinDialog.locator('.smart-tag-picker').count() === 0
-      && await feelingPicker.count() === 0
-      && await checkinDialog.locator('.feed-background-palette').count() === 1,
-      'Opening background options must close tagging and feeling panels')
-    await checkinDialog.getByRole('button', { name: 'violet' }).click()
-    await checkinDialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
-    assert(await checkinDialog.locator('.feed-background-palette').count() === 0
-      && await checkinDialog.locator('.smart-tag-picker').count() === 0
-      && await locationInput.isVisible(),
-      'Opening check-in must close background palette without clearing selected background')
-    const publish = checkinDialog.getByRole('button', { name: 'Đăng', exact: true })
-    assert(await publish.isDisabled(), 'Missing check-in location must block publishing')
-    await locationInput.fill('Hà Nội')
-    await checkinDialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
-    assert(await checkinDialog.locator('.social-feed-checkin-field').count() === 0
-      && await checkinDialog.locator('.smart-tag-chip').count() === 1,
-      'Switching away from check-in must hide its panel while retaining its filled location and tags')
-    await checkinDialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
-    assert(await locationInput.inputValue() === 'Hà Nội'
-      && await checkinDialog.locator('.smart-tag-picker').count() === 0,
-      'Reopening check-in must restore the selected location and hide tagging')
-    const caption = checkinDialog.getByRole('textbox', { name: 'Nội dung bài viết' })
-    await caption.fill('x'.repeat(5000))
-    assert(await publish.isDisabled(), 'Location and long caption must respect the server 5000-character limit')
-    await caption.fill('Ngày mới')
-    await publish.click()
-    await checkinDialog.waitFor({ state: 'detached' })
-    assert(lastFeedCreated?.content?.startsWith('📍 Hà Nội') && lastFeedCreated.content.includes('👥 Cùng với @minhanh')
-      && lastFeedCreated.content.includes('😊 Đang cảm thấy vui vẻ')
-      && lastFeedCreated.content.endsWith('Ngày mới') && lastFeedCreated.visibility === 'public'
-      && lastFeedCreated.background === 'violet',
-      'Selected feeling, friend tags, location and caption must persist in the post payload: ' + JSON.stringify(lastFeedCreated))
-
-    // Published extras must be real interactions, not lines of inert text.
-    const postedCard = feed.locator('.feed-post-card').filter({ hasText: 'Ngày mới' }).first()
-    await postedCard.waitFor({ state: 'visible' })
-    const postExtras = postedCard.locator('.feed-post-extras')
-    assert(await postExtras.count() === 1 && !(await postedCard.locator('.feed-post-text, .feed-text-background').innerText()).includes('👥 Cùng với'),
-      'Tags/location/feeling should be distinct interactive elements outside caption')
-    const locationLink = postExtras.getByRole('link', { name: 'Xem địa điểm Hà Nội trên bản đồ' })
-    assert((await locationLink.getAttribute('href')).includes('google.com/maps/search'),
-      'Check-in location must open an actual map search')
-    await postExtras.getByRole('button', { name: 'Xem cảm xúc vui vẻ' }).click()
-    assert(await postExtras.getByRole('status').isVisible(),
-      'Mood control must open a useful details disclosure')
-    await postExtras.getByRole('button', { name: 'Xem hồ sơ @minhanh' }).click()
-    const taggedProfile = page.getByRole('dialog', { name: 'Trang cá nhân người dùng' })
-    await taggedProfile.waitFor({ state: 'visible' })
-    await taggedProfile.getByRole('heading', { name: 'Minh Anh' }).waitFor({ state: 'visible' })
-    assert((await taggedProfile.textContent()).includes('@minhanh'),
-      'Tagged friend must open the matching profile')
-    await taggedProfile.getByRole('button', { name: 'Quay lại' }).click()
-    await taggedProfile.waitFor({ state: 'detached' })
-
-    const postMenu = async card => {
-      await card.getByRole('button', { name: 'Tùy chọn bài viết' }).click()
-      await page.getByRole('dialog', { name: 'Tùy chọn bài viết' })
-        .getByRole('button', { name: 'Chỉnh sửa bài viết' }).click()
-      const dialog = page.getByRole('dialog', { name: 'Chỉnh sửa bài viết' })
-      await dialog.waitFor({ state: 'visible' })
-      return dialog
-    }
-    const editDialog = await postMenu(postedCard)
-    const editCaption = editDialog.getByRole('textbox', { name: 'Nội dung bài viết' })
-    assert(await editCaption.inputValue() === 'Ngày mới',
-      'Editing must restore the caption separately from metadata in the shared composer')
-    assert(await editDialog.locator('.feed-pending-media').count() === 0,
-      'Text-only post editor should not invent attachments')
-    const editLocation = editDialog.getByRole('textbox', { name: 'Địa điểm check-in' })
-    assert(await editLocation.inputValue() === 'Hà Nội',
-      'Editing must preload an existing check-in into its real input')
-    await editLocation.fill('Hồ Tây')
-    await editDialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
-    assert(await editDialog.locator('.smart-tag-chip').count() === 1,
-      'Editing must retain selected tagged friends')
-    await editDialog.getByRole('button', { name: 'Cảm xúc', exact: true }).click()
-    assert((await editDialog.locator('.smart-feeling-selected').innerText()).includes('vui vẻ'),
-      'Editing must restore the previous feeling')
-    await editDialog.locator('.smart-feeling-options').getByRole('button', { name: 'hạnh phúc', exact: true }).click()
-    await editCaption.fill('Ngày mới đã chỉnh sửa')
-    rejectNextEdit = true
-    await editDialog.getByRole('button', { name: 'Lưu thay đổi' }).click()
-    await editDialog.getByRole('alert', { name: '' }).waitFor({ state: 'visible' })
-    assert(await editDialog.isVisible() && await editCaption.inputValue() === 'Ngày mới đã chỉnh sửa',
-      'Failed PATCH must keep the shared editor open and preserve the draft for retry')
-    await editDialog.getByRole('button', { name: 'Lưu thay đổi' }).click()
-    await editDialog.waitFor({ state: 'detached' })
-    assert(lastFeedEdited?.content?.includes('📍 Hồ Tây')
-      && lastFeedEdited.content.includes('👥 Cùng với @minhanh')
-      && lastFeedEdited.content.includes('🥰 Đang cảm thấy hạnh phúc')
-      && lastFeedEdited.content.endsWith('Ngày mới đã chỉnh sửa')
-      && lastFeedEdited.background === 'violet' && lastFeedEdited.visibility === 'public',
-      'Editing must PATCH the same post with all saved choices: ' + JSON.stringify(lastFeedEdited))
-    const editedCard = feed.locator('.feed-post-card').filter({ hasText: 'Ngày mới đã chỉnh sửa' }).first()
-    await editedCard.waitFor({ state: 'visible' })
-    assert(await editedCard.locator('.feed-post-extras').getByRole('link', { name: 'Xem địa điểm Hồ Tây trên bản đồ' }).count() === 1
-      && await editedCard.locator('.feed-post-extras').getByRole('button', { name: 'Xem cảm xúc hạnh phúc' }).count() === 1,
-      'Saved edits must refresh interactive extras on the existing card')
-    const cancelDialog = await postMenu(editedCard)
-    await cancelDialog.getByRole('textbox', { name: 'Nội dung bài viết' }).fill('Không lưu bản này')
-    await cancelDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    await cancelDialog.waitFor({ state: 'detached' })
-    assert(await editedCard.isVisible() && lastFeedEdited.content.endsWith('Ngày mới đã chỉnh sửa'),
-      'Canceling edit must keep the previously published content unchanged')
-    await launcher.locator('.social-feed-launcher-prompt').click()
-    const unsentDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    await unsentDialog.getByRole('textbox', { name: 'Nội dung bài viết' }).fill('Bản nháp chưa đăng')
-    await unsentDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    const discardEditDialog = await postMenu(editedCard)
-    await discardEditDialog.getByRole('textbox', { name: 'Nội dung bài viết' }).fill('Bản sửa bỏ dở')
-    await discardEditDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    await launcher.locator('.social-feed-launcher-prompt').click()
-    const restoredDraftDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    const restoredDraftInput = restoredDraftDialog.getByRole('textbox', { name: 'Nội dung bài viết' })
-    assert(await restoredDraftInput.inputValue() === 'Bản nháp chưa đăng',
-      'Canceling an edit must restore the earlier, unpublished create-post draft')
-    await restoredDraftInput.fill('')
-    await restoredDraftDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-
-    const detailCard = feed.locator('.feed-post-card').filter({ hasText: 'Ngày mới đã chỉnh sửa' }).first()
-    await detailCard.getByRole('button', { name: 'Mở bài viết' }).click()
-    const detailPage = page.locator('.post-comments-page')
-    await detailPage.waitFor({ state: 'visible' })
-    assert(await detailPage.locator('.feed-post-extras').getByRole('link', { name: 'Xem địa điểm Hồ Tây trên bản đồ' }).count() === 1
-      && await detailPage.locator('.feed-post-extras').getByRole('button', { name: 'Xem hồ sơ @minhanh' }).count() === 1,
-      'Post details page must display the same interactive location/tag metadata')
-    await detailPage.getByRole('button', { name: 'Tùy chọn bài viết' }).click()
-    await page.getByRole('dialog', { name: 'Tùy chọn bài viết' })
-      .getByRole('button', { name: 'Chỉnh sửa bài viết' }).click()
-    const detailEdit = page.getByRole('dialog', { name: 'Chỉnh sửa bài viết' })
-    await detailEdit.waitFor({ state: 'visible' })
-    assert(await detailEdit.getByRole('textbox', { name: 'Nội dung bài viết' }).inputValue() === 'Ngày mới đã chỉnh sửa',
-      'Editing from the details screen must reuse the same full composer')
-    await detailEdit.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    await detailPage.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
-    await detailPage.waitFor({ state: 'detached' })
-
-    await launcher.getByRole('button', { name: 'Ảnh / Video' }).waitFor()
-    await launcher.locator('.social-feed-launcher-prompt').click()
-    const standaloneFeelingDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    const friendsAudienceTrigger = standaloneFeelingDialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
-    await friendsAudienceTrigger.click()
-    await standaloneFeelingDialog.getByRole('menuitemradio', { name: 'Bạn bè' }).click()
-    await standaloneFeelingDialog.getByRole('button', { name: 'Cảm xúc', exact: true }).click()
-    await standaloneFeelingDialog.locator('.smart-feeling-options')
-      .getByRole('button', { name: 'mệt mỏi', exact: true }).click()
-    await standaloneFeelingDialog.getByRole('button', { name: 'Đăng', exact: true }).click()
-    await standaloneFeelingDialog.waitFor({ state: 'detached' })
-    assert(lastFeedCreated?.content === '😴 Đang cảm thấy mệt mỏi' && lastFeedCreated.visibility === 'friends',
-      'Audience choice must persist with the post, including a feeling-only post: ' + JSON.stringify(lastFeedCreated))
-
-    await launcher.locator('input[aria-label="Chọn ảnh hoặc video đăng bài"]').setInputFiles({
-      name: 'composer-test.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWlMAAAAASUVORK5CYII=', 'base64'),
-    })
-    const mediaDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    await mediaDialog.waitFor({ state: 'visible' })
-    assert(await mediaDialog.locator('.smart-feeling-selected').count() === 0,
-      'Successfully published feeling must reset for a new post')
-    await mediaDialog.locator('.feed-pending-media .media-attachments').waitFor({ state: 'visible' })
-    assert(presignedUploads > 0, 'Media launcher must select and upload the chosen file')
-    await mediaDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-
-    // Connection suggestions stay pinned as the main feed scrolls.
-    await page.setViewportSize({ width: 1240, height: 640 })
-    const railMeasurements = await feed.evaluate(root => {
-      const center = root.querySelector('.social-feed-center')
-      const rail = root.querySelector('.social-feed-side')
-      const feedRect = root.getBoundingClientRect()
-      const centerRect = center.getBoundingClientRect()
-      const railRect = rail.getBoundingClientRect()
-      return { position: getComputedStyle(rail).position, overflowY: getComputedStyle(rail).overflowY,
-        railTop: railRect.top, railRight: railRect.right, centerRight: centerRect.right,
-        viewportTop: feedRect.top, railClientHeight: rail.clientHeight,
-        railScrollHeight: rail.scrollHeight, feedScrollTop: root.scrollTop }
-    })
-    assert(railMeasurements.position === 'sticky' && railMeasurements.overflowY === 'auto'
-      && railMeasurements.railScrollHeight <= railMeasurements.railClientHeight + 1
-      && railMeasurements.railClientHeight <= 640 - railMeasurements.viewportTop - 16
-      && railMeasurements.centerRight + 8 < railMeasurements.railRight,
-      'Connection suggestions must fit beside posts on a compact laptop: ' + JSON.stringify(railMeasurements))
-    await feed.evaluate(root => { root.scrollTop = 240 })
-    const stickyMeasurement = await feed.evaluate(root => {
-      const railRect = root.querySelector('.social-feed-side').getBoundingClientRect()
-      return { feedScrollTop: root.scrollTop, railTop: railRect.top, viewportTop: root.getBoundingClientRect().top }
-    })
-    assert(stickyMeasurement.feedScrollTop >= 200
-      && stickyMeasurement.railTop >= stickyMeasurement.viewportTop + 10
-      && stickyMeasurement.railTop <= railMeasurements.railTop + 2,
-      'Rail should remain visible while feed scrolls: ' + JSON.stringify(stickyMeasurement))
-    await feed.evaluate(root => { root.scrollTop = 0 })
-    await page.setViewportSize({ width: 1586, height: 992 })
-
-    await feed.getByRole('button', { name: 'Tạo Story mới', exact: true }).click()
-    const storyComposer = page.getByRole('dialog', { name: 'Tạo Story' })
-    await storyComposer.getByLabel('Chọn ảnh hoặc video cho Story', { exact: true }).setInputFiles({
-      name: 'story-test.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGMUr9rCQApgIkn1qIZRDUNKAwAUdQFl1VM3GAAAAABJRU5ErkJggg==', 'base64'),
-    })
-    await storyComposer.waitFor({ state: 'visible' })
-    assert(await storyComposer.locator('.smart-story-frame img').isVisible() && !lastStoryCreated,
-      'Selecting Story media must show preview without publishing')
-    await page.setViewportSize({ width: 390, height: 844 })
-    const storyFrame = await storyComposer.locator('.smart-story-frame').boundingBox()
-    assert(storyFrame && storyFrame.width <= 391 && storyFrame.x >= 0,
-      'Mobile Story preview must fit inside the viewport: ' + JSON.stringify(storyFrame))
-    await storyComposer.getByRole('button', { name: 'Đăng Story' }).click()
-    await storyComposer.waitFor({ state: 'detached' })
-    assert(lastStoryCreated?.attachment?.storageRef?.startsWith('story/1/'),
-      'Story must be published only after confirmation')
-    await assertLauncherRow('Mobile 390px')
-    await feed.locator('.social-feed-launcher-prompt').click()
-    const mobilePostDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
-    await mobilePostDialog.waitFor({ state: 'visible' })
-    const mobilePostFrame = await mobilePostDialog.boundingBox()
-    assert(mobilePostFrame && mobilePostFrame.x >= 0 && mobilePostFrame.x + mobilePostFrame.width <= 391,
-      'Mobile composer dialog must fit in the viewport: ' + JSON.stringify(mobilePostFrame))
-    await mobilePostDialog.getByRole('button', { name: 'Thêm ảnh hoặc video' }).waitFor()
-    await mobilePostDialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
-    assert(await mobilePostDialog.locator('.smart-tag-picker').count() === 1,
-      'Mobile tagging panel must open')
-    await mobilePostDialog.getByRole('button', { name: 'Cảm xúc', exact: true }).click()
-    assert(await mobilePostDialog.locator('.smart-tag-picker').count() === 0
-      && await mobilePostDialog.locator('.smart-feeling-picker').count() === 1,
-      'Mobile feeling panel must replace the tagging panel')
-    await mobilePostDialog.getByRole('button', { name: 'Nền chữ' }).click()
-    assert(await mobilePostDialog.locator('.smart-feeling-picker').count() === 0
-      && await mobilePostDialog.locator('.feed-background-palette').count() === 1,
-      'Mobile background options must replace the feeling panel')
-    await mobilePostDialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
-    assert(await mobilePostDialog.locator('.feed-background-palette').count() === 0
-      && await mobilePostDialog.locator('.social-feed-checkin-field').count() === 1,
-      'Mobile check-in must replace the background palette')
-    const fileChooserPromise = page.waitForEvent('filechooser')
-    await mobilePostDialog.getByRole('button', { name: 'Thêm ảnh hoặc video' }).click()
-    const fileChooser = await fileChooserPromise
-    await fileChooser.setFiles([])
-    assert(await mobilePostDialog.isVisible()
-      && await mobilePostDialog.locator('.social-feed-checkin-field').count() === 0
-      && await mobilePostDialog.locator('.smart-feeling-picker').count() === 0,
-      'Mobile media picker cancellation must leave the composer open with tool panels collapsed')
-    const mobileAudienceTrigger = mobilePostDialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
-    await mobileAudienceTrigger.click()
-    const mobileAudienceMenu = mobilePostDialog.getByRole('menu', { name: 'Ai có thể xem bài viết' })
-    const mobileAudienceBounds = await mobileAudienceMenu.boundingBox()
-    assert(mobileAudienceBounds && mobileAudienceBounds.x >= 0
-      && mobileAudienceBounds.x + mobileAudienceBounds.width <= 391,
-      'Audience dropdown must fit completely on mobile 390px: ' + JSON.stringify(mobileAudienceBounds))
-    await mobileAudienceMenu.getByRole('menuitemradio', { name: 'Chỉ mình tôi' }).click()
-    assert((await mobileAudienceTrigger.textContent()).includes('Chỉ mình tôi'),
-      'Mobile audience choice should update without navigating away')
-    const mobileCaption = mobilePostDialog.getByRole('textbox', { name: 'Nội dung bài viết' })
-    await mobileCaption.fill('Bản nháp trên điện thoại')
-    await mobilePostDialog.locator('input[type="file"][aria-label="Chọn ảnh hoặc video cho bài viết"]')
-      .evaluate(input => input.dispatchEvent(new Event('cancel', { bubbles: true })))
-    assert(await mobilePostDialog.isVisible() && await mobileCaption.inputValue() === 'Bản nháp trên điện thoại',
-      'Mobile media picker cancellation must preserve the composer and its draft')
-    await mobilePostDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-    await mobilePostDialog.waitFor({ state: 'detached' })
-
-    await page.setViewportSize({ width: 1586, height: 992 })
-    await page.getByRole('button', { name: 'Mở thông báo' }).first().click()
-    const notificationScreen = page.getByLabel('Màn hình Thông báo')
-    await notificationScreen.waitFor({ state: 'visible' })
-    await notificationScreen.getByRole('tab', { name: 'Nhắc đến' }).click()
-    const taggedAlert = notificationScreen.locator('.np-notification-row').filter({ hasText: 'đã gắn thẻ bạn' })
-    await taggedAlert.waitFor({ state: 'visible' })
-    await taggedAlert.click()
-    await notificationScreen.getByRole('button', { name: 'Mở bài viết được gắn thẻ' }).click()
-    await page.waitForURL(url => url.pathname === '/feed/posts/88')
-    await page.locator('.post-comments-page').waitFor({ state: 'visible' })
-    assert(mentionReadCalls === 1 && incomingMention.readAt,
-      'Mentions must be marked read through the backend and navigate to the exact tagged post')
-
-    assert(errors.length === 0, 'Browser must not throw during Smart Composer: ' + JSON.stringify(errors))
-    console.log('Smart Composer PASS: tooltips unclipped, tagging + feelings + check-in, media upload, Story preview + publish, mobile layout')
-    await browser.close()
-    browser = null
-    server.kill()
-    process.exit(0)
-  }
   if (process.argv.includes('--post-only')) {
     await page.setViewportSize({ width: 390, height: 844 })
     await verifyUncroppedFeedImage()
