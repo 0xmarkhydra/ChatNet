@@ -200,6 +200,15 @@ void main() {
     expect(formatMoney(142800, 'JPY', locale: 'vi'), '142.800 JPY');
     expect(formatMoney(123450, 'USD', locale: 'en'), '1,234.50 USD');
     expect(formatMoney(-5, 'USD', locale: 'en'), '-0.05 USD');
+    expect(formatMoney(123450, 'USD', locale: 'vi'), '1.234,50 USD');
+    for (final locale in ['zh', 'ja', 'ko']) {
+      expect(formatMoney(123450, 'USD', locale: locale), '1,234.50 USD');
+    }
+    expect(formatMoney(123456, 'EUR', locale: 'de'), '1.234,56 EUR');
+    expect(
+      formatMoney(99999999999999, 'KWD', locale: 'en'),
+      '99,999,999,999.999 KWD',
+    );
     for (final (minor, currency) in [
       (5, 'USD'),
       (123450, 'USD'),

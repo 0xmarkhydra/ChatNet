@@ -8,6 +8,7 @@ import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
+import '../../../core/utils/locale_number.dart';
 import '../../profile/profile.dart';
 import '../data/trip_money.dart';
 import '../data/trip_records.dart';
@@ -700,7 +701,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
               ),
               const SizedBox(height: SocoTokens.space3),
               Text(
-                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${converted.toStringAsFixed(2)} $_toCurrency'}',
+                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${localeDecimal(context, converted, digits: 2)} $_toCurrency'}',
                 style: TextStyle(
                   fontSize: SocoTokens.page,
                   fontWeight: FontWeight.w700,
