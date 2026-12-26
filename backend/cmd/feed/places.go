@@ -226,6 +226,33 @@ var placePostCategories = map[string][]string{
 	"": {}, "experience": {"travel", "guides", "life", "culture"}, "food": {"food"}, "stay": {"stay"}, "scenery": {"nature", "creative"}, "qa": {"qa"},
 }
 
+const placeProvincePostsSQL = `
+ SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
+ FROM posts p JOIN users u ON u.id=p.user_id JOIN places tag ON tag.id=p.place_id
+ WHERE (tag.id=$1 OR 'vn-'||tag.province_code=$1)
+ AND p.visibility='public' AND p.community_id IS NULL AND ($3::bigint=0 OR p.id<$3)
+ AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
+ WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
+ AND ` + placeAllowedSQL + ` AND ` + feedAccessSQL + ` ORDER BY p.id DESC LIMIT 16`
+
+// Page through the exact place index before projecting the response.
+// Bound the block array; large graphs use indexed membership checks.
+const placeExactPostsSQL = `WITH viewer_blocks AS MATERIALIZED (
+ SELECT ARRAY(SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2 LIMIT 129) AS ids
+), page AS MATERIALIZED (
+ SELECT p.id FROM posts p WHERE p.place_id=$1
+ AND p.visibility='public' AND p.community_id IS NULL AND p.id<=CASE WHEN $3::bigint=0 THEN 9223372036854775807 ELSE $3-1 END
+ AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
+ WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
+ AND ` + placeAllowedSQL + ` AND ` + directPostStatusSQL + ` AND CASE WHEN cardinality((SELECT ids FROM viewer_blocks))<=128
+ THEN p.user_id<>ALL((SELECT ids FROM viewer_blocks)::bigint[])
+ ELSE NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=p.user_id)
+ AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocked_id=$2 AND b.blocker_id=p.user_id) END AND ` + directPostVisibilitySQL + feedRepostAccessSQL + ` ORDER BY p.id DESC LIMIT 16)
+ SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
+ FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
+ JOIN places tag ON tag.id=p.place_id ORDER BY p.id DESC`
+
 // Narrow projection deliberately omits publication coordinates, even for public posts.
 func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -245,14 +272,12 @@ func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid place query")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `
- SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
- FROM posts p JOIN users u ON u.id=p.user_id JOIN places tag ON tag.id=p.place_id
- WHERE (tag.id=$1 OR 'vn-'||tag.province_code=$1)
- AND p.visibility='public' AND p.community_id IS NULL AND ($3::bigint=0 OR p.id<$3)
- AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
- WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
- AND `+placeAllowedSQL+` AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT 16`, id, claims.UserID, before, categories)
+	query := placeProvincePostsSQL
+	// Only vn- keys can match a province as well as an exact place.
+	if !strings.HasPrefix(id, "vn-") {
+		query = placeExactPostsSQL
+	}
+	rows, err := s.db.Query(r.Context(), query, id, claims.UserID, before, categories)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load place posts")
 		return
