@@ -1,0 +1,692 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"chatnet/internal/objectstore"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+type standardTravelScenario struct {
+	Version                   int
+	Actors, Accepted, Pending []string
+	Blocks                    [][2]string
+	Trips                     []struct {
+		Key string
+		travelTrip
+	}
+	Stages  []struct{ Key, Day, Note, EditedNote, PlaceID string }
+	Packing []struct {
+		Key, Actor, Name string
+		Packed           bool
+	}
+	Journal []struct {
+		Key, Note string
+		Shared    bool
+		VisibleTo []string
+	}
+	Documents []struct {
+		Key, Actor, Name, Kind string
+		Shared, File           bool
+		VisibleTo              []string
+	}
+	Expenses []struct {
+		Key, Name, Currency, PaidBy, SplitMethod string
+		AmountMinor                              int64
+		Participants                             []string
+		Shares                                   map[string]int64
+	}
+	Balances   map[string]map[string]int64
+	Settlement struct {
+		From, To, Currency string
+		AmountMinor        int64
+		ConfirmedBalances  map[string]int64
+	}
+	ExpenseEdit struct {
+		Key              string
+		AmountMinor      int64
+		Shares, Balances map[string]int64
+	}
+}
+
+// A small real-service fixture makes the relationship between itinerary,
+// packing, documents, cost sharing and offline replay explicit.
+func TestStandardTravelScenarioIntegration(t *testing.T) {
+	raw, e := os.ReadFile("testdata/standard-travel-v1/scenario.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	var data standardTravelScenario
+	if e = json.Unmarshal(raw, &data); e != nil {
+		t.Fatal(e)
+	}
+	if data.Version != 1 || len(data.Actors) != 6 || len(data.Trips) != 2 || len(data.Stages) != 2 || len(data.Packing) != 4 || len(data.Documents) != 3 || len(data.Expenses) != 3 || len(data.Journal) != 2 {
+		t.Fatal("incomplete scenario")
+	}
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	cfg, e := pgxpool.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	if e = database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if e = rdb.Ping(ctx).Err(); e != nil {
+		t.Fatal(e)
+	}
+	actors := map[string]int64{}
+	names, tokens := map[string]string{}, map[string]string{}
+	trips := map[string]string{}
+	const secret = "standard-travel-fixture"
+	marker := "qa_travel_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stop()
+		for _, uid := range actors {
+			if _, e := db.Exec(cleanup, "DELETE FROM users WHERE id=$1", uid); e != nil {
+				t.Errorf("cleanup actor: %v", e)
+			}
+		}
+		for _, uid := range actors {
+			if _, e := db.Exec(cleanup, "DELETE FROM travel_document_file_cleanup WHERE creator_id=$1", uid); e != nil {
+				t.Errorf("cleanup fixture document outbox: %v", e)
+			}
+		}
+	}()
+	for _, a := range data.Actors {
+		name := marker + "_" + a
+		var uid int64
+		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$3) RETURNING id", name+"@example.invalid", name, a).Scan(&uid); e != nil {
+			t.Fatal(e)
+		}
+		actors[a] = uid
+		names[a] = name
+		sid := uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+interval '1 hour',$3::uuid)", marker+"-"+a, uid, sid)
+		tokens[a], e = authx.Sign(secret, uid, name, a, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, p := range data.Blocks {
+		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", actors[p[0]], actors[p[1]])
+	}
+
+	// Only fake local object storage receives the generated synthetic ticket.
+	// The actual upload/download handler transfers its full bytes.
+	pdf := []byte("%PDF-1.7\nQA synthetic ticket; no personal data\n")
+	var mu sync.Mutex
+	objects := map[string][]byte{}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case "PUT":
+			b, e := io.ReadAll(io.LimitReader(r.Body, 4096))
+			if e != nil || !bytes.Equal(b, pdf) {
+				t.Error("unexpected document bytes")
+				w.WriteHeader(400)
+				return
+			}
+			objects[r.URL.Path] = b
+			w.WriteHeader(200)
+		case "GET":
+			b, ok := objects[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/pdf")
+			http.ServeContent(w, r, "fixture.pdf", time.Time{}, bytes.NewReader(b))
+		case "DELETE":
+			delete(objects, r.URL.Path)
+			w.WriteHeader(204)
+		default:
+			t.Error("unexpected storage method")
+			w.WriteHeader(405)
+		}
+	}))
+	defer provider.Close()
+	for k, v := range map[string]string{"S3_ENDPOINT": provider.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
+		t.Setenv(k, v)
+	}
+	store := objectstore.NewFromEnv()
+	s := &server{db: db, redis: rdb, jwtSecret: secret, storage: store}
+	mux := http.NewServeMux()
+	s.mountTravelPassport(mux)
+	request := func(actor, method, path, typ, etag string, body io.Reader, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, body).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		if typ != "" {
+			r.Header.Set("Content-Type", typ)
+		}
+		if etag != "" {
+			r.Header.Set("If-None-Match", etag)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s %s got %d want %d: %s", actor, method, path, w.Code, want, w.Body.String())
+		}
+		return w
+	}
+	call := func(actor, method, path string, body any, want int) []byte {
+		t.Helper()
+		b, e := json.Marshal(body)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var reader io.Reader
+		if body != nil {
+			reader = bytes.NewReader(b)
+		}
+		return request(actor, method, path, "application/json", "", reader, want).Body.Bytes()
+	}
+	decode := func(b []byte, out any) {
+		t.Helper()
+		if e := json.Unmarshal(b, out); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, tr := range data.Trips {
+		tr.ID = uuid.NewString()
+		trips[tr.Key] = tr.ID
+		p := "/api/feed/travel/me/trips/" + tr.ID
+		var got travelTrip
+		decode(call("owner", "PUT", p, tr.travelTrip, 200), &got)
+		if got.ID != tr.ID || got.Title != tr.Title || got.Shared != tr.Shared {
+			t.Fatal("trip mismatch", got)
+		}
+		call("owner", "PUT", p, tr.travelTrip, 200)
+	}
+	own := "/api/feed/travel/me/trips/" + trips["shared"]
+	shared := "/api/feed/travel/shared/" + names["owner"] + "/" + trips["shared"]
+	private := "/api/feed/travel/shared/" + names["owner"] + "/" + trips["private"]
+	invite := "/api/feed/travel/me/invitations/" + names["owner"] + "/" + trips["shared"]
+	base := func(a string) string {
+		if a == "owner" {
+			return own
+		}
+		return shared
+	}
+	for _, a := range append(slices.Clone(data.Accepted), data.Pending...) {
+		call("owner", "PUT", own+"/members/"+names[a], map[string]any{}, 204)
+		call("owner", "PUT", own+"/members/"+names[a], map[string]any{}, 204)
+		call(a, "GET", shared+"/stages", nil, 404)
+		if slices.Contains(data.Accepted, a) {
+			call(a, "PUT", invite, map[string]any{}, 204)
+		}
+	}
+	for _, a := range []string{"blocked", "reverse"} {
+		call("owner", "PUT", own+"/members/"+names[a], map[string]any{}, 404)
+	}
+	stageIDs := map[string]string{}
+	for _, v := range data.Stages {
+		stageIDs[v.Key] = uuid.NewString()
+		body := map[string]any{"day": v.Day, "note": v.Note, "placeId": v.PlaceID}
+		call("owner", "PUT", own+"/stages/"+stageIDs[v.Key], body, 204)
+		call("owner", "PUT", own+"/stages/"+stageIDs[v.Key], body, 204)
+	}
+	stages := func(actor, path string) []travelStage {
+		var out struct{ Stages []travelStage }
+		decode(call(actor, "GET", path+"/stages", nil, 200), &out)
+		return out.Stages
+	}
+	initialETag := request("friend", "GET", shared+"/offline-package", "", "", nil, 200).Header().Get("ETag")
+	if initialETag == "" {
+		t.Fatal("missing initial offline ETag")
+	}
+	initial := stages("friend", shared)
+	if len(initial) != 2 {
+		t.Fatal("stages missing", initial)
+	}
+	var original travelStage
+	for _, v := range initial {
+		if v.ID == stageIDs["first"] {
+			original = v
+		}
+	}
+	if original.ID == "" || original.Version < 1 {
+		t.Fatal("missing revision")
+	}
+	edit := map[string]any{"day": data.Stages[0].Day, "note": data.Stages[0].EditedNote, "placeId": data.Stages[0].PlaceID, "version": original.Version}
+	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 403)
+	call("owner", "PUT", own+"/members/"+names["friend"]+"/editor", map[string]bool{"canEdit": true}, 200)
+	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 204)
+	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 409)
+	call("owner", "PUT", own+"/stages/"+original.ID, edit, 409)
+	// Keep a place in the owner's private saved-stops section, distinct from stages.
+	call("owner", "PUT", own+"/places/vn-08", nil, 204)
+
+	packIDs := map[string]string{}
+	for _, v := range data.Packing {
+		packIDs[v.Key] = uuid.NewString()
+		body := map[string]any{"name": v.Name, "packed": v.Packed}
+		p := base(v.Actor) + "/packing/" + packIDs[v.Key]
+		call(v.Actor, "PUT", p, body, 200)
+		call(v.Actor, "PUT", p, body, 200)
+	}
+	call("owner", "PUT", own+"/packing/order", map[string]any{"itemIds": []string{packIDs["owner2"], packIDs["owner1"]}}, 200)
+	call("owner", "PUT", own+"/packing/order", map[string]any{"itemIds": []string{packIDs["owner1"], packIDs["owner1"]}}, 400)
+
+	journalIDs := map[string]string{}
+	for _, j := range data.Journal {
+		journalIDs[j.Key] = uuid.NewString()
+		body := map[string]any{"day": data.Stages[0].Day, "note": j.Note, "shared": j.Shared, "tripId": trips["shared"]}
+		call("owner", "PUT", "/api/feed/travel/me/journal/"+journalIDs[j.Key], body, 204)
+		call("owner", "PUT", "/api/feed/travel/me/journal/"+journalIDs[j.Key], body, 204)
+	}
+	docIDs := map[string]string{}
+	for _, d := range data.Documents {
+		body := map[string]any{"kind": d.Kind, "name": d.Name, "shared": d.Shared}
+		var raw []byte
+		p := base(d.Actor) + "/documents"
+		if d.File {
+			meta, e := json.Marshal(body)
+			if e != nil {
+				t.Fatal(e)
+			}
+			b, typ := documentTestMultipart(t, documentTestPart{"metadata", "", meta}, documentTestPart{"file", "fixture.pdf", pdf})
+			raw = request(d.Actor, "POST", p, typ, "", bytes.NewReader(b), 201).Body.Bytes()
+		} else {
+			raw = call(d.Actor, "POST", p, body, 201)
+		}
+		var got travelDocument
+		decode(raw, &got)
+		docIDs[d.Key] = got.ID
+		if got.ID == "" || got.Name != d.Name || got.Shared != d.Shared || strings.Contains(string(raw), "s3://") || strings.Contains(string(raw), "X-Amz-") {
+			t.Fatal("document mismatch", d.Key)
+		}
+		if d.File {
+			if got.Attachment == nil || got.Attachment.SizeBytes != int64(len(pdf)) {
+				t.Fatal("missing ticket file")
+			}
+			if b := request(d.Actor, "GET", got.Attachment.DownloadURL, "", "", nil, 200).Body.Bytes(); !bytes.Equal(b, pdf) {
+				t.Fatal("incorrect file bytes")
+			}
+		}
+	}
+
+	expenseIDs := map[string]string{}
+	expenseBodies := map[string]map[string]any{}
+	checkShares := func(got travelExpense, want map[string]int64, amount int64) {
+		t.Helper()
+		if got.AmountMinor != amount || len(got.Participants) != len(want) {
+			t.Fatal("expense projection mismatch", got)
+		}
+		sum := int64(0)
+		seen := map[int64]bool{}
+		for _, part := range got.Participants {
+			found := false
+			for a, v := range want {
+				if actors[a] == part.UserID && v == part.AmountMinor {
+					found = true
+				}
+			}
+			if !found || seen[part.UserID] {
+				t.Fatal("expense share mismatch", part)
+			}
+			seen[part.UserID] = true
+			sum += part.AmountMinor
+		}
+		if sum != amount {
+			t.Fatal("expense shares do not conserve amount")
+		}
+	}
+	for _, ex := range data.Expenses {
+		id := uuid.NewString()
+		expenseIDs[ex.Key] = id
+		parts := []map[string]any{}
+		for _, a := range ex.Participants {
+			p := map[string]any{"userId": actors[a]}
+			if ex.SplitMethod == "amount" {
+				p["amountMinor"] = ex.Shares[a]
+			}
+			parts = append(parts, p)
+		}
+		body := map[string]any{"id": id, "name": ex.Name, "amountMinor": ex.AmountMinor, "currency": ex.Currency, "paidBy": actors[ex.PaidBy], "day": data.Stages[0].Day, "splitMethod": ex.SplitMethod, "participants": parts, "version": 0}
+		expenseBodies[ex.Key] = body
+		var got travelExpense
+		decode(call("owner", "POST", own+"/expenses", body, 201), &got)
+		if got.ID != id || got.Version != 1 || got.Currency != ex.Currency {
+			t.Fatal("expense mismatch", got)
+		}
+		checkShares(got, ex.Shares, ex.AmountMinor)
+		decode(call("owner", "POST", own+"/expenses", body, 200), &got)
+		checkShares(got, ex.Shares, ex.AmountMinor)
+	}
+	call("owner", "PUT", own+"/budgets/VND", map[string]any{"amountMinor": 500000, "version": 0}, 200)
+	call("friend", "PUT", shared+"/budgets/VND", map[string]any{"amountMinor": 600000, "version": 1}, 403)
+	call("owner", "PUT", own+"/budgets/VND", map[string]any{"amountMinor": 600000, "version": 0}, 409)
+	checkBalances := func(actor string, want map[string]map[string]int64) {
+		t.Helper()
+		var v struct{ Currencies []currencyBalances }
+		decode(call(actor, "GET", base(actor)+"/balances", nil, 200), &v)
+		if len(v.Currencies) != len(want) {
+			t.Fatal("currency count mismatch", v)
+		}
+		for _, c := range v.Currencies {
+			expected, ok := want[c.Currency]
+			if !ok {
+				t.Fatal("unknown currency", c.Currency)
+			}
+			seen := map[int64]bool{}
+			sum := int64(0)
+			for _, b := range c.Balances {
+				found := false
+				for a, x := range expected {
+					if actors[a] == b.UserID && x == b.AmountMinor {
+						found = true
+					}
+				}
+				if !found || seen[b.UserID] {
+					t.Fatal("unexpected balance", c.Currency, b)
+				}
+				sum += b.AmountMinor
+				seen[b.UserID] = true
+			}
+			for a, x := range expected {
+				if x != 0 && !seen[actors[a]] {
+					t.Fatal("missing balance", c.Currency, a)
+				}
+			}
+			if sum != 0 {
+				t.Fatal("nonzero balance sum")
+			}
+		}
+	}
+	checkBalances("owner", data.Balances)
+	checkBalances("friend", data.Balances)
+	checkBalances("member", data.Balances)
+	st := data.Settlement
+	sid := uuid.NewString()
+	settle := map[string]any{"id": sid, "toUserId": actors[st.To], "currency": st.Currency, "amountMinor": st.AmountMinor}
+	p := shared + "/settlements/" + sid
+	call(st.From, "POST", shared+"/settlements", settle, 201)
+	call(st.From, "POST", shared+"/settlements", settle, 200)
+	checkBalances("owner", data.Balances)
+	call(st.From, "POST", p+"/confirm", nil, 403)
+	call("stranger", "POST", p+"/confirm", nil, 404)
+	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200)
+	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200)
+	old := data.Balances[st.Currency]
+	data.Balances[st.Currency] = st.ConfirmedBalances
+	checkBalances("owner", data.Balances)
+	call(st.From, "POST", p+"/cancel", nil, 200)
+	call(st.From, "POST", p+"/cancel", nil, 200)
+	data.Balances[st.Currency] = old
+	checkBalances("owner", data.Balances)
+	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 409)
+	eb := expenseBodies[data.ExpenseEdit.Key]
+	ep := own + "/expenses/" + expenseIDs[data.ExpenseEdit.Key]
+	eb["amountMinor"] = data.ExpenseEdit.AmountMinor
+	eb["version"] = 1
+	var edited travelExpense
+	decode(call("owner", "PUT", ep, eb, 200), &edited)
+	checkShares(edited, data.ExpenseEdit.Shares, data.ExpenseEdit.AmountMinor)
+	call("owner", "PUT", ep, eb, 409)
+	data.Balances["JPY"] = data.ExpenseEdit.Balances
+	// Reopen the service after replaying migrations, then compare cross-resource
+	// visibility and persisted projections to the independent manifest.
+	reopened, e := pgxpool.NewWithConfig(ctx, cfg.Copy())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reopened.Close()
+	if e = database.Migrate(ctx, reopened); e != nil {
+		t.Fatal(e)
+	}
+	s = &server{db: reopened, redis: rdb, jwtSecret: secret, storage: store}
+	mux = http.NewServeMux()
+	s.mountTravelPassport(mux)
+	checkBalances("owner", data.Balances)
+	checkBalances("friend", data.Balances)
+	checkBalances("member", data.Balances)
+	var ownTrips struct{ Trips []travelTrip }
+	decode(call("owner", "GET", "/api/feed/travel/passports/"+names["owner"]+"/trips", nil, 200), &ownTrips)
+	if len(ownTrips.Trips) != 2 {
+		t.Fatal("own trips missing", ownTrips)
+	}
+	for _, tr := range ownTrips.Trips {
+		if tr.ID != trips["private"] && tr.ID != trips["shared"] {
+			t.Fatal("unexpected owned trip")
+		}
+	}
+	var privatePackage travelOfflinePackage
+	decode(call("owner", "GET", "/api/feed/travel/me/trips/"+trips["private"]+"/offline-package", nil, 200), &privatePackage)
+	if privatePackage.Trip["id"] != trips["private"] || len(privatePackage.Stages) != 0 || len(privatePackage.Expenses) != 0 || len(privatePackage.Documents) != 0 || privatePackage.Packing.TotalCount != 0 {
+		t.Fatal("private trip mixed with shared data")
+	}
+	changedOffline := request("friend", "GET", shared+"/offline-package", "", initialETag, nil, 200)
+	if changedOffline.Header().Get("ETag") == initialETag {
+		t.Fatal("stale offline package after edit")
+	}
+	for _, a := range data.Actors {
+		visible := a == "owner" || slices.Contains(data.Accepted, a)
+		if !visible {
+			for _, suffix := range []string{"/stages", "/packing", "/documents", "/expenses", "/balances", "/offline-package"} {
+				call(a, "GET", shared+suffix, nil, 404)
+			}
+		}
+		if a != "owner" {
+			call(a, "GET", private+"/offline-package", nil, 404)
+		}
+		var notes struct{ Notes []travelNote }
+		decode(call(a, "GET", "/api/feed/travel/passports/"+names["owner"]+"/journal", nil, 200), &notes)
+		expected := map[string]string{}
+		for _, j := range data.Journal {
+			if slices.Contains(j.VisibleTo, a) {
+				expected[journalIDs[j.Key]] = j.Note
+			}
+		}
+		if len(notes.Notes) != len(expected) {
+			t.Fatal("journal visibility", a, notes)
+		}
+		for _, n := range notes.Notes {
+			if expected[n.ID] != n.Note {
+				t.Fatal("journal mismatch", a, n)
+			}
+			delete(expected, n.ID)
+		}
+		if !visible {
+			continue
+		}
+		var pkg travelOfflinePackage
+		w := request(a, "GET", base(a)+"/offline-package", "", "", nil, 200)
+		decode(w.Body.Bytes(), &pkg)
+		if pkg.ViewerID != actors[a] || pkg.OwnerID != actors["owner"] || pkg.Trip["id"] != trips["shared"] || len(pkg.Stages) != 2 || len(pkg.Expenses) != 3 || len(pkg.Budgets) != 1 || pkg.Budgets[0].AmountMinor != 500000 || pkg.CanEdit != (a == "owner" || a == "friend") {
+			t.Fatal("offline projection mismatch", a)
+		}
+		if (a == "owner") != (pkg.Trip["destination"] != nil) {
+			t.Fatal("offline destination scope", a)
+		}
+		expectedPlaces := 2
+		if a == "owner" {
+			expectedPlaces = 3
+		}
+		if len(pkg.Places) != expectedPlaces {
+			t.Fatal("offline place scope", a, pkg.Places)
+		}
+		seenStages := map[string]bool{}
+		for _, v := range pkg.Stages {
+			if seenStages[v.ID] {
+				t.Fatal("duplicate stage", v.ID)
+			}
+			seenStages[v.ID] = true
+			if v.ID == stageIDs["second"] && v.Note != data.Stages[1].Note {
+				t.Fatal("second stage lost")
+			}
+			if v.ID == stageIDs["first"] && (v.Note != data.Stages[0].EditedNote || v.Version != original.Version+1) {
+				t.Fatal("stage lost after migration", v)
+			}
+			if v.ID != stageIDs["first"] && v.ID != stageIDs["second"] {
+				t.Fatal("unexpected stage", v.ID)
+			}
+		}
+		expectedPack := map[string]string{}
+		expectedPacked := map[string]bool{}
+		packedCount := 0
+		for _, v := range data.Packing {
+			if v.Actor == a {
+				expectedPack[packIDs[v.Key]] = v.Name
+				expectedPacked[packIDs[v.Key]] = v.Packed
+				if v.Packed {
+					packedCount++
+				}
+			}
+		}
+		if pkg.Packing.TotalCount != len(expectedPack) || len(pkg.Packing.Items) != len(expectedPack) || pkg.Packing.PackedCount != packedCount {
+			t.Fatal("packing visibility", a)
+		}
+		for _, v := range pkg.Packing.Items {
+			if expectedPack[v.ID] != v.Name || expectedPacked[v.ID] != v.Packed {
+				t.Fatal("packing mismatch", a, v)
+			}
+			delete(expectedPack, v.ID)
+		}
+		if a == "owner" && (pkg.Packing.Items[0].ID != packIDs["owner2"] || pkg.Packing.Items[1].ID != packIDs["owner1"]) {
+			t.Fatal("packing order lost")
+		}
+		seenExpenses := map[string]bool{}
+		for _, v := range pkg.Expenses {
+			found := false
+			for _, ex := range data.Expenses {
+				if expenseIDs[ex.Key] == v.ID && ex.Name == v.Name && ex.Currency == v.Currency {
+					found = true
+					amount, shares := ex.AmountMinor, ex.Shares
+					if ex.Key == data.ExpenseEdit.Key {
+						amount, shares = data.ExpenseEdit.AmountMinor, data.ExpenseEdit.Shares
+					}
+					checkShares(v, shares, amount)
+				}
+			}
+			if !found || seenExpenses[v.ID] {
+				t.Fatal("offline expense mismatch", v.ID)
+			}
+			seenExpenses[v.ID] = true
+		}
+		expectedDocs := map[string]string{}
+		for _, d := range data.Documents {
+			if slices.Contains(d.VisibleTo, a) {
+				expectedDocs[docIDs[d.Key]] = d.Name
+			}
+		}
+		if len(pkg.Documents) != len(expectedDocs) {
+			t.Fatal("offline document visibility", a)
+		}
+		for _, d := range pkg.Documents {
+			if expectedDocs[d.ID] != d.Name {
+				t.Fatal("offline doc mismatch", a, d.ID)
+			}
+			delete(expectedDocs, d.ID)
+		}
+		if a == "owner" {
+			if len(pkg.Files) != 1 || pkg.Files[0].SizeBytes != int64(len(pdf)) {
+				t.Fatal("owner file manifest")
+			}
+		} else if len(pkg.Files) != 0 {
+			t.Fatal("private file leaked", a)
+		}
+		etag := w.Header().Get("ETag")
+		if etag == "" {
+			t.Fatal("missing etag")
+		}
+		if request(a, "GET", base(a)+"/offline-package", "", etag, nil, 304).Body.Len() != 0 {
+			t.Fatal("304 body")
+		}
+	}
+
+	// Public passport details may expose the shared trip, never the private one.
+	call("owner", "PUT", "/api/feed/travel/me/settings", map[string]string{"visibility": "details"}, 200)
+	for _, a := range []string{"friend", "stranger", "member"} {
+		var visible struct{ Trips []travelTrip }
+		decode(call(a, "GET", "/api/feed/travel/passports/"+names["owner"]+"/trips", nil, 200), &visible)
+		if len(visible.Trips) != 1 || visible.Trips[0].ID != trips["shared"] {
+			t.Fatal("passport exposed private trip", a, visible)
+		}
+	}
+	for _, a := range []string{"blocked", "reverse"} {
+		call(a, "GET", "/api/feed/travel/passports/"+names["owner"]+"/trips", nil, 404)
+	}
+	var history struct{ Items []travelSettlement }
+	decode(call("owner", "GET", own+"/settlements", nil, 200), &history)
+	if len(history.Items) != 1 || history.Items[0].ID != sid || history.Items[0].Status != "cancelled" || history.Items[0].ConfirmedAt == nil || history.Items[0].CancelledAt == nil {
+		t.Fatal("settlement history lost", history)
+	}
+	// Old capability must fail after membership revocation. First share the
+	// synthetic document, obtain a collaborator link, then revoke the member.
+	call("owner", "PUT", own+"/documents/"+docIDs["private"], map[string]any{"kind": "ticket", "name": data.Documents[0].Name, "shared": true}, 200)
+	var doc travelDocument
+	decode(call("friend", "GET", shared+"/documents/"+docIDs["private"], nil, 200), &doc)
+	if doc.Attachment == nil || !bytes.Equal(request("friend", "GET", doc.Attachment.DownloadURL, "", "", nil, 200).Body.Bytes(), pdf) {
+		t.Fatal("shared file mismatch")
+	}
+	call("owner", "DELETE", own+"/members/"+names["friend"], nil, 204)
+	request("friend", "GET", doc.Attachment.DownloadURL, "", "", nil, 404)
+	for _, suffix := range []string{"/stages", "/packing", "/documents", "/expenses", "/balances", "/offline-package"} {
+		call("friend", "GET", shared+suffix, nil, 404)
+	}
+	checkBalances("owner", data.Balances) // removing access cannot erase debt
+	var count int
+	for _, c := range []struct {
+		query string
+		want  int
+	}{
+		{"SELECT count(*) FROM travel_trips WHERE user_id=$1", 2},
+		{"SELECT count(*) FROM travel_trip_stages WHERE user_id=$1", 2},
+		{"SELECT count(*) FROM travel_packing_items WHERE trip_owner_id=$1", 4},
+		{"SELECT count(*) FROM travel_journal_notes WHERE user_id=$1", 2},
+		{"SELECT count(*) FROM travel_documents WHERE user_id=$1", 3},
+		{"SELECT count(*) FROM travel_expenses WHERE user_id=$1", 3},
+		{"SELECT count(*) FROM travel_expense_shares WHERE user_id=$1", 8},
+		{"SELECT count(*) FROM travel_expense_settlements WHERE user_id=$1", 1},
+	} {
+		if e = db.QueryRow(ctx, c.query, actors["owner"]).Scan(&count); e != nil || count != c.want {
+			t.Fatalf("durable rows %s=%d expected %d err=%v", c.query, count, c.want, e)
+		}
+	}
+	call("owner", "DELETE", own+"/documents/"+docIDs["private"], nil, 200)
+	mu.Lock()
+	remaining := len(objects)
+	mu.Unlock()
+	if remaining != 0 {
+		t.Fatal("fake stored object not removed")
+	}
+}

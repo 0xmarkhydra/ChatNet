@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "actors": ["owner", "friend", "stranger", "blocked", "reverse", "member"],
+  "accepted": ["friend", "member"],
+  "pending": ["stranger"],
+  "blocks": [["owner","blocked"],["reverse","owner"]],
+  "trips": [
+    {"key":"private","title":"QA · Nhật ký riêng","destination":"QA · Điểm riêng","startDate":"2026-12-24","endDate":"2026-12-25","shared":false},
+    {"key":"shared","title":"QA · Hành trình Đông Bắc","destination":"QA · Điểm đến riêng trong offline","startDate":"2026-12-24","endDate":"2026-12-27","shared":true}
+  ],
+  "stages": [
+    {"key":"first","day":"2026-12-24","note":"QA · Khởi hành","editedNote":"QA · Khởi hành 08:30","placeId":"vn-01"},
+    {"key":"second","day":"2026-12-25","note":"QA · Tham quan","placeId":"vn-04"}
+  ],
+  "packing": [
+    {"key":"owner1","actor":"owner","name":"QA · Áo mưa","packed":true},
+    {"key":"owner2","actor":"owner","name":"QA · Sạc dự phòng","packed":false},
+    {"key":"friend1","actor":"friend","name":"QA · Thuốc cá nhân","packed":false},
+    {"key":"member1","actor":"member","name":"QA · Túi hành lý","packed":true}
+  ],
+  "journal": [
+    {"key":"private","note":"QA · Nhật ký riêng tư 旅","shared":false,"visibleTo":["owner"]},
+    {"key":"shared","note":"QA · Nhật ký cả nhóm 🌿","shared":true,"visibleTo":["owner","friend","member"]}
+  ],
+  "documents": [
+    {"key":"private","actor":"owner","name":"QA · Vé cá nhân","kind":"ticket","shared":false,"file":true,"visibleTo":["owner"]},
+    {"key":"shared","actor":"owner","name":"QA · Vé nhóm","kind":"ticket","shared":true,"visibleTo":["owner","friend","member"]},
+    {"key":"friend","actor":"friend","name":"QA · Đặt phòng riêng","kind":"hotel","shared":false,"visibleTo":["friend"]}
+  ],
+  "expenses": [
+    {"key":"meal","name":"QA · Bữa ăn","currency":"JPY","amountMinor":100,"paidBy":"owner","splitMethod":"equal","participants":["owner","friend","member"],"shares":{"owner":34,"friend":33,"member":33}},
+    {"key":"taxi","name":"QA · Taxi","currency":"VND","amountMinor":300001,"paidBy":"owner","splitMethod":"equal","participants":["owner","friend","member"],"shares":{"owner":100001,"friend":100000,"member":100000}},
+    {"key":"booking","name":"QA · Đặt chỗ","currency":"USD","amountMinor":250,"paidBy":"owner","splitMethod":"amount","participants":["owner","friend"],"shares":{"owner":100,"friend":150}}
+  ],
+  "balances":{"JPY":{"owner":66,"friend":-33,"member":-33},"VND":{"owner":200000,"friend":-100000,"member":-100000},"USD":{"owner":150,"friend":-150,"member":0}},
+  "settlement":{"from":"friend","to":"owner","currency":"JPY","amountMinor":33,"confirmedBalances":{"owner":33,"friend":0,"member":-33}},
+  "expenseEdit":{"key":"meal","amountMinor":103,"shares":{"owner":35,"friend":34,"member":34},"balances":{"owner":68,"friend":-34,"member":-34}}
+}
