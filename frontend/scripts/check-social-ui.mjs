@@ -184,7 +184,10 @@ try {
       }], nextBefore: null,
     })
     if ((mediaOnly || postPreviewOnly) && /\/api\/conversations\/\d+\/pins$/.test(path)) return json([])
-    if (path === '/api/conversations') return json(conversations)
+    if (path === '/api/conversations') {
+      const id = new URL(req.url()).searchParams.get('id')
+      return json(id ? conversations.filter(item => String(item.id) === id) : conversations)
+    }
     if (path === '/api/stories/highlights') return json([])
     if (path === '/api/conversation-categories') return json([])
     if (path.endsWith('/messages')) return json([])
@@ -1905,7 +1908,66 @@ try {
     await viewer.waitFor({ state: 'detached' })
     assert(await sharedDialog.isVisible(), 'Closing media viewer must preserve the shared content dialog')
     assert(popups.length === 0, 'Feed, chat and shared media must not open external browser tabs')
-    await page.setViewportSize({ width: 390, height: 844 })
+    const details = page.locator('.social-chat-details')
+    const openShared = async () => {
+      if (!await details.isVisible()) await page.locator('.chat-head button[aria-label="Thông tin hội thoại"]:visible').click()
+      await details.getByRole('button', { name: 'File phương tiện, liên kết' }).click()
+      await sharedDialog.waitFor({ state: 'visible' })
+    }
+    const closeShared = async () => {
+      await sharedDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
+      await sharedDialog.waitFor({ state: 'detached' })
+      assert(await page.evaluate(() => document.activeElement?.getAttribute('aria-controls')) === 'conversation-details-panel',
+        'Closing shared content must return focus to the conversation header')
+    }
+    await closeShared()
+    await page.setViewportSize({ width: 1100, height: 820 })
+    await openShared()
+    await closeShared()
+    assert(await details.isVisible(), 'Shared content must keep the details panel open on desktop')
+    for (const width of [700, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(origin + '/chat/1')
+      await page.locator('.chat-head').waitFor({ state: 'visible' })
+      assert(await page.getByText('Hội thoại không tồn tại hoặc bạn không có quyền truy cập.').count() === 0,
+        'A direct link must open an existing conversation')
+      await openShared()
+      assert(!await details.isVisible(), width + 'px: the details drawer must not cover shared content')
+      await sharedDialog.locator('.shared-media-card').first().click()
+      await viewer.waitFor({ state: 'visible' })
+      await page.keyboard.press('Escape')
+      await viewer.waitFor({ state: 'detached' })
+      await closeShared()
+      assert(await page.locator('.chat-head').isVisible(), width + 'px: closing shared content must return to the chat')
+    }
+    // Every other dialog opened from the drawer must sit above it on phones.
+    for (const name of ['Đổi hình nền hội thoại', 'Đặt tên gợi nhớ', 'Nhóm chung']) {
+      if (!await details.isVisible()) await page.locator('.chat-head button[aria-label="Thông tin hội thoại"]:visible').click()
+      await details.getByRole('button', { name, exact: true }).click()
+      const dialog = page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible').last()
+      await dialog.waitFor({ state: 'visible' })
+      await page.waitForTimeout(250)
+      const covered = await dialog.evaluate(node => [...node.querySelectorAll('button, input')].filter(control => {
+        const { x, y, width, height } = control.getBoundingClientRect()
+        if (!width || !height || y < 0 || y + height > innerHeight) return false
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+        return !!hit?.closest('.social-chat-details') && !node.contains(hit)
+      }).length)
+      assert(covered === 0, name + ': the details drawer covers this dialog')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+    // Destructive rows ask through the browser's own confirmation, which nothing can cover.
+    for (const name of ['Chặn tin nhắn và cuộc gọi', 'Xóa lịch sử trò chuyện']) {
+      const confirmation = page.waitForEvent('dialog').then(async dialog => {
+        const type = dialog.type()
+        await dialog.dismiss()
+        return type
+      })
+      await details.getByRole('button', { name, exact: true }).click()
+      assert(await confirmation === 'confirm', name + ' must ask for confirmation')
+    }
+    await openShared()
     await sharedDialog.locator('.shared-media-card').first().click()
     await viewer.waitFor({ state: 'visible' })
     assertUncroppedPreview(await measurePreview(), 'Mobile landscape preview')
