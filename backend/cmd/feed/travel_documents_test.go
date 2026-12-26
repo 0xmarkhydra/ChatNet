@@ -197,6 +197,20 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		t.Errorf("rejected upload wrote storage: %d", puts)
 	}
 	mu.Unlock()
+	oversizedBody, oversizedType := documentTestMultipart(t,
+		documentTestPart{"metadata", "", []byte(meta)},
+		documentTestPart{"file", "fixture.pdf", pdf})
+	excess := maxTravelDocumentBytes + 32*1024 + 1 - len(oversizedBody)
+	request(1, "POST", member, oversizedType, io.MultiReader(bytes.NewReader(oversizedBody), strings.NewReader(strings.Repeat(" ", excess))), 400)
+	mu.Lock()
+	if puts != 1 || len(objects) != 1 {
+		t.Errorf("rejected aggregate body touched storage: puts=%d objects=%d", puts, len(objects))
+	}
+	mu.Unlock()
+	var rejectedRows int
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM travel_documents WHERE user_id=$1 AND trip_id=$2::uuid", ids[0], trip).Scan(&rejectedRows); err != nil || rejectedRows != 1 {
+		t.Fatalf("rejected aggregate body changed documents: count=%d err=%v", rejectedRows, err)
+	}
 	sharedMeta := `{"kind":"ticket","name":"Fixture ticket","bookingCode":"SYNTHETIC-BOOKING","shared":true}`
 	decode(jsonCall(0, "PUT", owner+"/"+d.ID, sharedMeta, 200))
 	m := decode(jsonCall(1, "GET", member+"/"+d.ID, "", 200))

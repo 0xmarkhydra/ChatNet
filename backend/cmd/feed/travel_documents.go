@@ -86,6 +86,12 @@ func readTravelDocumentInput(w http.ResponseWriter, r *http.Request) (travelDocu
 		for {
 			p, e := reader.NextPart()
 			if errors.Is(e, io.EOF) {
+				// The closing boundary can precede a MIME epilogue. Count the
+				// remaining body against MaxBytesReader before accepting.
+				if _, e = io.Copy(io.Discard, r.Body); e != nil {
+					httpx.Error(w, 400, "invalid document upload")
+					return in, nil, false
+				}
 				break
 			}
 			if e != nil {
