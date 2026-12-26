@@ -66,6 +66,8 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 	}()
 	isolated := cfg.Copy()
 	isolated.ConnConfig.RuntimeParams["search_path"] = schema
+	// Separate holder, archive writer, snapshot reader, and lock observer.
+	isolated.MaxConns = max(isolated.MaxConns, 4)
 	db, err := pgxpool.NewWithConfig(ctx, isolated)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +151,7 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 		}
 		return state
 	}
-	verify := func(state archiveState, uid int64, bio string, wantPosts int) {
+	verify := func(state archiveState, uid int64, bio string, wantPosts []string) {
 		t.Helper()
 		if state.status != "ready" || state.attempts != 0 {
 			t.Fatal("archive not ready")
@@ -186,15 +188,15 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 				}
 			} else {
 				var v []struct{ Content string }
-				if err := json.Unmarshal(raw, &v); err != nil || len(v) != wantPosts {
+				if err := json.Unmarshal(raw, &v); err != nil || len(v) != len(wantPosts) {
 					t.Fatal("post export count mismatch", len(v), err)
 				}
-				if wantPosts > 0 {
+				if len(wantPosts) > 0 {
 					got := map[string]bool{}
 					for _, p := range v {
 						got[p.Content] = true
 					}
-					for _, p := range posts {
+					for _, p := range wantPosts {
 						if !got[p] {
 							t.Fatal("missing synthetic post")
 						}
@@ -210,8 +212,8 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 	process()
 	process()
 	before, other := read(old), read(control)
-	verify(before, a, "old-profile-0", len(posts))
-	verify(other, b, "old-profile-1", 0)
+	verify(before, a, "old-profile-0", posts)
+	verify(other, b, "old-profile-1", nil)
 	if before.chunks < 3 {
 		t.Fatal("scale fixture did not span three chunks")
 	}
@@ -251,7 +253,7 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 	exec("UPDATE account_data_exports SET available_at=NOW() WHERE id=$1", replacement)
 	process()
 	final := read(replacement)
-	verify(final, a, "new-profile-0", len(posts))
+	verify(final, a, "new-profile-0", posts)
 	if final.chunks < 3 || bytes.Equal(final.contents, before.contents) {
 		t.Fatal("replacement archive missing or unchanged")
 	}
@@ -266,4 +268,96 @@ func TestDataExportLeaseReplacementIntegration(t *testing.T) {
 	if worked, err := s.processOneDataExport(ctx, nil); err != nil || worked {
 		t.Fatal("duplicate queue claim", worked, err)
 	}
+	// Hold only the owned posts table until the export has read the profile
+	// and demonstrably reached the blocked posts query. Commit both edits
+	// together; a read-committed export would mix the two data versions.
+	snapshotID := queue(a)
+	hold, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerCtx, stopWorker := context.WithTimeout(ctx, 15*time.Second)
+	type outcome struct {
+		worked bool
+		err    error
+	}
+	workerDone := make(chan outcome, 1)
+	started, finished := false, false
+	defer func() {
+		_ = hold.Rollback(context.Background())
+		stopWorker()
+		if started && !finished {
+			select {
+			case <-workerDone:
+			case <-time.After(3 * time.Second):
+				t.Error("export worker did not stop after cancellation")
+			}
+		}
+	}()
+	var holderPID int32
+	if err = hold.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hold.Exec(ctx, "LOCK TABLE posts IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	started = true
+	go func() { worked, err := s.processOneDataExport(workerCtx, nil); workerDone <- outcome{worked, err} }()
+	observe, stopObserve := context.WithTimeout(ctx, 10*time.Second)
+	defer stopObserve()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var blocked bool
+		if err = db.QueryRow(observe, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%FROM posts WHERE user_id%')", holderPID).Scan(&blocked); err != nil {
+			t.Fatal("observe blocked export", err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case result := <-workerDone:
+			finished = true
+			t.Fatal("worker finished before snapshot reached locked posts", result.err)
+		case <-observe.Done():
+			t.Fatal("export never reached the locked posts query")
+		case <-tick.C:
+		}
+	}
+	const concurrentPost = "post-created-together-with-new-profile"
+	if _, err = hold.Exec(ctx, "UPDATE users SET bio='concurrent-profile-0' WHERE id=$1", a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hold.Exec(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'private')", a, concurrentPost); err != nil {
+		t.Fatal(err)
+	}
+	if err = hold.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-workerDone:
+		finished = true
+		if result.err != nil || !result.worked {
+			t.Fatal("snapshot export", result.worked, result.err)
+		}
+	case <-workerCtx.Done():
+		t.Fatal("snapshot worker did not finish")
+	}
+	verify(read(snapshotID), a, "new-profile-0", posts)
+	latestID := queue(a)
+	process()
+	verify(read(latestID), a, "concurrent-profile-0", append(append([]string(nil), posts...), concurrentPost))
+	for _, id := range []int64{replacement, snapshotID} {
+		if state := read(id); state.status != "expired" || state.chunks != 0 || state.size != 0 {
+			t.Fatal("prior archive not retired")
+		}
+	}
+	if state := read(control); state.status != "ready" || !bytes.Equal(state.contents, other.contents) {
+		t.Fatal("unrelated archive changed during snapshot")
+	}
+	if worked, err := s.processOneDataExport(ctx, nil); err != nil || worked {
+		t.Fatal("unexpected remaining work", worked, err)
+	}
+	t.Log("observed blocked posts query; earlier and subsequent snapshots each coherent")
+
 }
