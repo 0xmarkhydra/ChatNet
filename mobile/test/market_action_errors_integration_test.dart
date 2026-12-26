@@ -19,6 +19,11 @@ class _TransactionBrowseFixture extends Api {
     return switch ((method, path)) {
       ('GET', '/api/marketplace/products') => {'products': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ) =>
+        {'orders': const []},
       ('GET', '/api/marketplace/cart') => {
         'items': [
           {

@@ -11,6 +11,7 @@ import '../../../widgets.dart';
 import 'market_order_tracking_screen.dart';
 import 'market_product_pages.dart';
 import 'widgets/market_product_card.dart';
+import 'widgets/market_seller_order_card.dart';
 import '../../../core/theme/sovo_hues.dart';
 
 export 'market_product_pages.dart';
@@ -57,6 +58,7 @@ class _MarketScreenState extends State<MarketScreen> {
   List<Json> myProducts = [];
   List<Json> cart = [];
   List<Json> orders = [];
+  List<Json> sellerOrders = [];
 
   bool loading = true;
   bool busy = false;
@@ -106,6 +108,10 @@ class _MarketScreenState extends State<MarketScreen> {
         widget.api.request('GET', '/api/marketplace/cart'),
         widget.api.request('GET', '/api/marketplace/orders'),
         widget.api.request('GET', '/api/marketplace/products/mine'),
+        widget.api.request(
+          'GET',
+          '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+        ),
       ]);
       if (!mounted) return;
       setState(() {
@@ -113,6 +119,9 @@ class _MarketScreenState extends State<MarketScreen> {
         cart = objects(object(results[1])['items']);
         orders = objects(object(results[2])['orders']);
         myProducts = objects(object(results[3])['products']);
+        sellerOrders = objects(
+          object(results[4])['orders'],
+        ).where((order) => order['status'] == 'pending_confirmation').toList();
         loading = false;
       });
     } catch (_) {
@@ -270,8 +279,27 @@ class _MarketScreenState extends State<MarketScreen> {
     }
   }
 
-  Future<void> _openChatWithSeller(Json productOrOrder) async {
-    final username = productOrOrder['sellerUsername']?.toString() ?? '';
+  Future<void> _confirmSellerOrder(Json order) async {
+    final id = (order['id'] as num?)?.toInt();
+    if (id == null || busy) return;
+    setState(() => busy = true);
+    try {
+      await widget.api.request('PUT', '/api/marketplace/orders/$id/status', {
+        'status': 'confirmed',
+      });
+      if (!mounted) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderConfirmed');
+    } catch (_) {
+      if (!mounted) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderConfirmFailed');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _openChatWith(String username) async {
     if (username.isEmpty || widget.onOpenConversation == null) {
       _toastLocalized('market.actionChatFailed');
       return;
@@ -420,7 +448,8 @@ class _MarketScreenState extends State<MarketScreen> {
           Navigator.of(route).pop();
           setState(() => section = MarketSection.cart);
         },
-        onChatSeller: () => _openChatWithSeller(item),
+        onChatSeller: () =>
+            _openChatWith(item['sellerUsername']?.toString() ?? ''),
       ),
     ),
   );
@@ -565,7 +594,9 @@ class _MarketScreenState extends State<MarketScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () => _openChatWithSeller(lines.first),
+                              onPressed: () => _openChatWith(
+                                lines.first['sellerUsername']?.toString() ?? '',
+                              ),
                               child: Text(tr(context, 'market.messageShop')),
                             ),
                           ],
@@ -756,7 +787,9 @@ class _MarketScreenState extends State<MarketScreen> {
                         MaterialPageRoute(
                           builder: (_) => MarketOrderTrackingScreen(
                             order: order,
-                            onChatSeller: () => _openChatWithSeller(order),
+                            onChatSeller: () => _openChatWith(
+                              order['sellerUsername']?.toString() ?? '',
+                            ),
                           ),
                         ),
                       ),
@@ -765,7 +798,9 @@ class _MarketScreenState extends State<MarketScreen> {
                   ),
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => _openChatWithSeller(order),
+                    onPressed: () => _openChatWith(
+                      order['sellerUsername']?.toString() ?? '',
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: sovo.accent,
                     ),
@@ -791,6 +826,36 @@ class _MarketScreenState extends State<MarketScreen> {
             children: [for (final item in myProducts) _myProduct(item)],
           ),
         ),
+      ],
+      if (sellerOrders.isNotEmpty) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: SovoSectionTitle(tr(context, 'market.sellerOrders')),
+            ),
+            Text(
+              '${sellerOrders.length}',
+              key: const ValueKey('seller-order-count'),
+              style: TextStyle(
+                fontSize: SocoTokens.label,
+                fontWeight: FontWeight.w600,
+                color: context.sovo.accent,
+              ),
+            ),
+          ],
+        ),
+        for (final order in sellerOrders)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+            child: MarketSellerOrderCard(
+              order: order,
+              onConfirm: busy ? null : () => _confirmSellerOrder(order),
+              onMessage: () =>
+                  _openChatWith(order['buyerUsername']?.toString() ?? ''),
+            ),
+          ),
       ],
       SovoSectionTitle(tr(context, 'market.newListing')),
       if (widget.api.isDemo)

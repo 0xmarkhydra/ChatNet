@@ -35,6 +35,11 @@ class _MarketBrowseFixture extends Api {
       ('GET', '/api/marketplace/cart') => {'items': const []},
       ('GET', '/api/marketplace/orders') => {'orders': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ) =>
+        {'orders': const []},
       _ => throw StateError('Fixture must browse without writing'),
     };
   }
@@ -81,6 +86,10 @@ void main() {
       ('GET', '/api/marketplace/cart'),
       ('GET', '/api/marketplace/orders'),
       ('GET', '/api/marketplace/products/mine'),
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ),
     ]);
     expect(tester.takeException(), isNull);
   });
@@ -114,5 +123,4 @@ void main() {
     expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
     expect(tester.takeException(), isNull);
   });
-
 }

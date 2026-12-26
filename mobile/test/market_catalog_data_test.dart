@@ -37,6 +37,11 @@ class _MarketBrowseFixture extends Api {
       ('GET', '/api/marketplace/cart') => {'items': const []},
       ('GET', '/api/marketplace/orders') => {'orders': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ) =>
+        {'orders': const []},
       _ => throw StateError('Fixture must browse without writing'),
     };
   }
@@ -270,6 +275,10 @@ void main() {
       ('GET', '/api/marketplace/cart'),
       ('GET', '/api/marketplace/orders'),
       ('GET', '/api/marketplace/products/mine'),
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ),
     ]);
     expect(tester.takeException(), isNull);
   });
@@ -330,7 +339,7 @@ void main() {
       }
       expect(find.text('Sổ tay'), findsOneWidget);
       expect(find.byKey(const ValueKey('market-card-cart-81')), findsOneWidget);
-      expect(api.calls.length, 4);
+      expect(api.calls.length, 5);
       expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
       expect(tester.takeException(), isNull);
     });
@@ -477,7 +486,7 @@ void main() {
       await tester.enterText(title, 'Bản nháp thử');
       await tester.pumpAndSettle();
       expect(find.text('Bản nháp thử'), findsOneWidget);
-      expect(api.calls.length, 4);
+      expect(api.calls.length, 5);
       expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
     });
   }

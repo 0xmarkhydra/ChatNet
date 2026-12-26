@@ -4,6 +4,12 @@ import 'travel_community_messages.dart';
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'market.sellerOrders': 'Đơn cần xử lý',
+    'market.sellerConfirm': 'Xác nhận đơn',
+    'market.messageBuyer': 'Nhắn người mua',
+    'market.sellerOrderConfirmed': 'Đã xác nhận đơn hàng.',
+    'market.sellerOrderConfirmFailed':
+        'Không thể xác nhận đơn hàng. Vui lòng thử lại.',
     ...travelCommunityVi,
     'chatx.reportLimit':
         'Bạn đã gửi quá nhiều báo cáo hôm nay. Hãy thử lại vào ngày mai.',
@@ -1717,6 +1723,12 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Bỏ khỏi bộ sưu tập',
   },
   'en': {
+    'market.sellerOrders': 'Orders to handle',
+    'market.sellerConfirm': 'Confirm order',
+    'market.messageBuyer': 'Message buyer',
+    'market.sellerOrderConfirmed': 'Order confirmed.',
+    'market.sellerOrderConfirmFailed':
+        'Unable to confirm the order. Please try again.',
     ...travelCommunityEn,
     'chatx.reportLimit':
         'You have sent too many reports today. Try again tomorrow.',
@@ -3431,6 +3443,11 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Remove from collection',
   },
   'zh': {
+    'market.sellerOrders': '待处理订单',
+    'market.sellerConfirm': '确认订单',
+    'market.messageBuyer': '联系买家',
+    'market.sellerOrderConfirmed': '订单已确认。',
+    'market.sellerOrderConfirmFailed': '无法确认订单，请重试。',
     ...travelCommunityZh,
     'chatx.reportLimit': '今天的举报次数已达上限，请明天再试。',
     'chatx.report': '举报',
@@ -4944,6 +4961,11 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '第 {i} 页，共 {n} 页',
   },
   'ja': {
+    'market.sellerOrders': '対応待ちの注文',
+    'market.sellerConfirm': '注文を確認',
+    'market.messageBuyer': '購入者にメッセージ',
+    'market.sellerOrderConfirmed': '注文を確認しました。',
+    'market.sellerOrderConfirmFailed': '注文を確認できませんでした。もう一度お試しください。',
     ...travelCommunityJa,
     'chatx.reportLimit': '本日の報告回数の上限に達しました。明日もう一度お試しください。',
     'chatx.report': '報告',
@@ -6467,6 +6489,11 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '{n} 枚中 {i} 枚目',
   },
   'ko': {
+    'market.sellerOrders': '처리할 주문',
+    'market.sellerConfirm': '주문 확인',
+    'market.messageBuyer': '구매자에게 메시지',
+    'market.sellerOrderConfirmed': '주문을 확인했습니다.',
+    'market.sellerOrderConfirmFailed': '주문을 확인할 수 없습니다. 다시 시도해 주세요.',
     ...travelCommunityKo,
     'chatx.reportLimit': '오늘 신고 횟수를 초과했습니다. 내일 다시 시도하세요.',
     'chatx.report': '신고',
