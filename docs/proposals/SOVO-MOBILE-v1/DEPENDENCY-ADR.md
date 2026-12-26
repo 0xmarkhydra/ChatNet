@@ -29,6 +29,8 @@ Trạng thái DRAFT, SOCCO-253 (ARC-003/009/022). Source `8fd4c40916d707ccbd097b
 
 Baseline iOS `mobile/ios/Podfile` đặt platform 14.0; Android lấy minSdk/targetSdk từ Flutter trong `mobile/android/app/build.gradle.kts`. Có platform trên pub.dev chưa chứng minh tương thích với phiên bản cụ thể của toolchain dự án.
 
+Ngày 2026-12-27, SHA `97b1067671808263c22faaa02c330c91392c03d6`, Flutter 3.50.0 và Dart 3.14.0: `flutter build apk --release --analyze-size --target-platform=android-arm64 --no-pub` thành công. APK có 60.642.331 byte, dùng khóa debug theo cấu hình hiện tại. Đây là số đo toàn ứng dụng trên Android, chưa đo delta từng package. iOS chưa chạy vì môi trường Windows.
+
 | Package | Android delta release | iOS delta release | Cách đo và điều kiện |
 | --- | --- | --- | --- |
 | flutter_riverpod | NOT RUN | NOT RUN | Đã nằm trong baseline; đo đóng góp bằng size-analysis, giữ version nếu chưa có lợi ích nâng cấp |
@@ -40,4 +42,4 @@ Baseline iOS `mobile/ios/Podfile` đặt platform 14.0; Android lấy minSdk/tar
 
 Sau khi có phép spike, dùng cùng SHA, Flutter/Dart, build mode, target ABI, assets và min SDK. Đo artifact byte và delta so với baseline bằng `flutter build apk --release --analyze-size --target-platform=android-arm64` và trên macOS `flutter build ios --release --no-codesign --analyze-size`. Ghi SHA, lockfile, output, cấu hình và mã lỗi. Không ký bằng khóa release/đẩy store để đo package. Đo tải trên thiết bị đại diện riêng, kiểm min OS và permission. Chốt budget sau SOCCO-268. Kiểm tra license toàn dependency tree và vulnerability theo runner security trước duyệt.
 
-Không có số đo kích thước đáng tin cậy trong đợt này. Package candidate chưa được thêm vào pubspec.yaml hoặc lockfile. Mỗi quyết định cần người duyệt có tên và ngày trong approval register trước khi thêm package vào dự án.
+Chưa có số đo delta từng package hoặc số đo iOS. Package candidate chưa được thêm vào pubspec.yaml hoặc lockfile. Mỗi quyết định cần người duyệt có tên và ngày trong approval register trước khi thêm package vào dự án.
