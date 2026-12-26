@@ -522,10 +522,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       );
       if (!mounted) return;
       setState(() {
-        for (final friend in friends) {
-          if (friend['id'] == id) {
-            friend['blockedByMe'] = !wasBlocked;
-            if (!wasBlocked) friend['online'] = false;
+        // A block ends the friendship on the server; the old chat stays.
+        if (!wasBlocked) {
+          friends.removeWhere((friend) => friend['id'] == id);
+        } else {
+          for (final friend in friends) {
+            if (friend['id'] == id) friend['blockedByMe'] = false;
           }
         }
       });
