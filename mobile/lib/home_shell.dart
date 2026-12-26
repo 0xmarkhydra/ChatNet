@@ -18,6 +18,7 @@ import 'presentation/mobile_scroll_chrome.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'presentation/soco_bottom_navigation.dart';
+import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
@@ -561,8 +562,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
-            sectionRequest: _marketSection,
-            sectionRequestId: _marketRequest,
+            headerBuilder: compact ? _marketHeader : null,
+            onBack: () => _handleShellBack(compact),
           ),
         ),
         _cachedScreen(
@@ -641,29 +642,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  MarketSection _marketSection = MarketSection.products;
-  int _marketRequest = 0;
-
-  void _openMarketSection(MarketSection value) => setState(() {
-    _marketSection = value;
-    _marketRequest++;
-  });
-
-  // PWA: one shared toolbar on all five primary tabs.
-  bool get _showsHeader => true;
-
   // Keep existing values for both the light UI and legacy filtered routes.
   Color _shellColor(Color light, Color dark) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
 
-  Widget _header(bool compact) {
-    if (compact) {
-      return MobilePageHeader(
-        title: tr(context, 'explore.marketTitle'),
-        expandedSearch: _mobileSearchOpen ? _expandedHeaderSearch() : null,
-        actions: _marketHeaderActions(),
-      );
-    }
+  Widget _marketHeader(SkyAppBar header) =>
+      _headerSlot(height: header.preferredSize.height, child: header);
+
+  Widget _wideHeader() {
     return Container(
       key: const ValueKey('web-appbar'),
       height: 76,
@@ -916,22 +902,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
       ],
     ),
   );
-
-  List<Widget> _marketHeaderActions() => [
-    IconButton(
-      key: const ValueKey('market-header-cart'),
-      tooltip: tr(context, 'market.cart'),
-      onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
-    ),
-    IconButton(
-      key: const ValueKey('market-header-sell'),
-      tooltip: tr(context, 'market.sell'),
-      style: MobilePageHeader.actionStyle(context, primary: true),
-      onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
-    ),
-  ];
 
   List<Widget> _headerActions() {
     final style = IconButton.styleFrom(
@@ -1188,12 +1158,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
                       children: [
                         Column(
                           children: [
-                            if (_showsHeader &&
-                                (!compact || tab == SocoTab.market))
+                            if (!compact)
                               _headerSlot(
                                 height: headerHeight,
                                 compact: compact,
-                                child: _header(compact),
+                                child: _wideHeader(),
                               ),
                             Expanded(
                               child: NotificationListener<ScrollNotification>(
