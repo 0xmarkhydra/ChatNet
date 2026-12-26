@@ -561,7 +561,7 @@ const screenMessages = <String, Map<String, String>>{
     'ui.blockThisUser': 'Chặn người dùng?',
     'ui.unblock2': 'Bỏ chặn @{name}?',
     'ui.whileBlockedYouCannotMessageCall':
-        'Hai bạn sẽ không thể nhắn tin, gọi điện hoặc kết bạn khi bị chặn.',
+        'Hai bạn sẽ không thể nhắn tin, gọi điện hoặc kết bạn khi bị chặn, và sẽ không còn là bạn bè. Chat riêng cũ vẫn xem được.',
     'ui.unblocked': 'Đã bỏ chặn.',
     'ui.userBlocked': 'Đã chặn người dùng.',
     'ui.couldNotChangeTheBlockStatus': 'Không thay đổi được trạng thái chặn',
@@ -2277,7 +2277,7 @@ const screenMessages = <String, Map<String, String>>{
     'ui.blockThisUser': 'Block this user?',
     'ui.unblock2': 'Unblock @{name}?',
     'ui.whileBlockedYouCannotMessageCall':
-        'While blocked, you cannot message, call or add each other.',
+        'While blocked, you cannot message, call or add each other, and you will no longer be friends. Your old private chat stays readable.',
     'ui.unblocked': 'Unblocked.',
     'ui.userBlocked': 'User blocked.',
     'ui.couldNotChangeTheBlockStatus': 'Could not change the block status',
@@ -3939,7 +3939,8 @@ const screenMessages = <String, Map<String, String>>{
     'ui.unblock': '取消屏蔽？',
     'ui.blockThisUser': '屏蔽该用户？',
     'ui.unblock2': '取消屏蔽 @{name}？',
-    'ui.whileBlockedYouCannotMessageCall': '屏蔽后，双方无法发消息、通话或加好友。',
+    'ui.whileBlockedYouCannotMessageCall':
+        '屏蔽后，双方无法发消息、通话或加好友，并会解除好友关系。之前的私聊记录仍可查看。',
     'ui.unblocked': '已取消屏蔽。',
     'ui.userBlocked': '已屏蔽该用户。',
     'ui.couldNotChangeTheBlockStatus': '无法更改屏蔽状态',
@@ -5458,7 +5459,8 @@ const screenMessages = <String, Map<String, String>>{
     'ui.unblock': 'ブロックを解除しますか？',
     'ui.blockThisUser': 'このユーザーをブロックしますか？',
     'ui.unblock2': '@{name} のブロックを解除しますか？',
-    'ui.whileBlockedYouCannotMessageCall': 'ブロック中は、互いにメッセージ、通話、友だち追加ができません。',
+    'ui.whileBlockedYouCannotMessageCall':
+        'ブロック中は、互いにメッセージ、通話、友だち追加ができず、友だち関係も解除されます。これまでの個別チャットは引き続き読めます。',
     'ui.unblocked': 'ブロックを解除しました。',
     'ui.userBlocked': 'ユーザーをブロックしました。',
     'ui.couldNotChangeTheBlockStatus': 'ブロック状態を変更できませんでした',
@@ -6980,7 +6982,8 @@ const screenMessages = <String, Map<String, String>>{
     'ui.unblock': '차단을 해제할까요?',
     'ui.blockThisUser': '사용자를 차단할까요?',
     'ui.unblock2': '@{name}님의 차단을 해제할까요?',
-    'ui.whileBlockedYouCannotMessageCall': '차단하면 서로 메시지, 통화, 친구 추가를 할 수 없습니다.',
+    'ui.whileBlockedYouCannotMessageCall':
+        '차단하면 서로 메시지, 통화, 친구 추가를 할 수 없고 친구 관계도 해제됩니다. 이전 개인 대화는 계속 볼 수 있습니다.',
     'ui.unblocked': '차단을 해제했습니다.',
     'ui.userBlocked': '사용자를 차단했습니다.',
     'ui.couldNotChangeTheBlockStatus': '차단 상태를 변경하지 못했습니다',
