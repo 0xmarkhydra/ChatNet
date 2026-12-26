@@ -469,6 +469,15 @@ func (s *server) joinGroupInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var groupID, linkID int64
+	// Serialize joins through different links and use the same group-first
+	// lock order as settings, revocation and approval writes.
+	err = tx.QueryRow(r.Context(), `SELECT c.id FROM group_invite_links l
+ JOIN conversations c ON c.id=l.conversation_id AND c.type='group'
+ WHERE l.token_hash=$1 FOR UPDATE OF c`, hash).Scan(&groupID)
+	if err != nil {
+		httpx.Error(w, 410, "invitation expired or unavailable")
+		return
+	}
 	var expires time.Time
 	var max *int
 	var uses int
@@ -478,7 +487,7 @@ func (s *server) joinGroupInvite(w http.ResponseWriter, r *http.Request) {
  COALESCE(gs.require_approval,FALSE) FROM group_invite_links l
  JOIN conversations c ON c.id=l.conversation_id AND c.type='group'
  LEFT JOIN group_settings gs ON gs.conversation_id=c.id
- WHERE l.token_hash=$1 FOR UPDATE OF l`, hash).Scan(&linkID, &groupID, &expires, &max, &uses, &revoked, &approval)
+ WHERE l.token_hash=$1 AND l.conversation_id=$2 FOR UPDATE OF l`, hash, groupID).Scan(&linkID, &groupID, &expires, &max, &uses, &revoked, &approval)
 	if err != nil || revoked != nil || !time.Now().Before(expires) || (max != nil && uses >= *max) {
 		httpx.Error(w, 410, "invitation expired or unavailable")
 		return
