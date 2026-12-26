@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/features/discover/data/travel_community_repository.dart';
+import 'package:soco/features/discover/presentation/travel_community_detail.dart';
 import 'package:soco/features/discover/presentation/travel_community_screen.dart';
 import 'package:soco/features/discover/presentation/travel_community_editor.dart';
+import 'package:soco/localization.dart';
 
 const place = {'id': 'vn-01', 'name': 'Hanoi'};
 const topic = {'key': 'trekking', 'name': 'Trekking'};
@@ -99,6 +103,113 @@ void main() {
     expect(api.writes.length, 2);
     expect(api.writes[0], api.writes[1]);
   });
+  for (final (locale, format) in <(String, String Function(int, int, int))>[
+    ('vi', (y, m, d) => '$d/$m/$y'),
+    ('en', (y, m, d) => '$m/$d/$y'),
+    ('zh', (y, m, d) => '$y/$m/$d'),
+    ('ja', (y, m, d) => '$y/$m/$d'),
+    ('ko', (y, m, d) => '$y. $m. $d.'),
+  ]) {
+    Widget app(Widget home) => UiTranslations(
+      locale: locale,
+      messages: const {},
+      child: MaterialApp(
+        locale: Locale(locale),
+        supportedLocales: [Locale(locale)],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: home,
+      ),
+    );
+
+    testWidgets('dates follow $locale in the detail', (tester) async {
+      await tester.pumpWidget(
+        app(
+          TravelCommunityDetail(
+            repository: TravelCommunityRepository(_Api()),
+            entry: const {
+              'id': 1,
+              'kind': 'event',
+              'title': 'Walk',
+              'body': 'Along the river',
+              'startDate': '2026-12-26',
+              'endDate': '2027-01-05',
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('${format(2026, 12, 26)} – ${format(2027, 1, 5)}'),
+        findsOneWidget,
+      );
+    });
+
+    Future<void> pick(WidgetTester tester, String key) async {
+      final button = find.textContaining('${screenMessages[locale]![key]!}:');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(DatePickerDialog),
+              matching: find.byType(TextButton),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a picked date follows $locale, the server gets ISO', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final now = DateTime.now();
+      final shown = format(now.year, now.month, now.day);
+      final api = _Api();
+      await tester.pumpWidget(
+        app(
+          TravelCommunityEditor(
+            repository: TravelCommunityRepository(api),
+            options: const HubOptions([place], [topic], []),
+            kind: 'event',
+            place: 'vn-01',
+            topic: 'trekking',
+          ),
+        ),
+      );
+      await pick(tester, 'discover.hubFrom');
+      expect(find.textContaining(shown), findsNWidgets(2));
+      await tester.enterText(find.byType(TextFormField).at(0), 'Walk');
+      await tester.enterText(find.byType(TextFormField).at(1), 'River');
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(
+        api.writes.first['body'],
+        containsPair('startDate', now.toIso8601String().substring(0, 10)),
+      );
+    });
+
+    testWidgets('the list filter shows the date in $locale', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final now = DateTime.now();
+      final shown = format(now.year, now.month, now.day);
+      await tester.pumpWidget(app(TravelCommunityScreen(api: _Api())));
+      await tester.pumpAndSettle();
+      final tab = find.text(screenMessages[locale]!['discover.hubEvents']!);
+      await tester.ensureVisible(tab.first);
+      await tester.tap(tab.first);
+      await tester.pumpAndSettle();
+      await pick(tester, 'discover.hubFrom');
+      expect(find.textContaining(shown), findsOneWidget);
+    });
+  }
+
   testWidgets('locals require a destination and consent can be revoked', (
     tester,
   ) async {

@@ -66,12 +66,12 @@ class _TripCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final locale = UiTranslations.localeOf(context);
+    final dates = MaterialLocalizations.of(context);
     final status = trip.status();
     final details = [
       trip.destination,
       if (trip.days > 0) ...[
-        '${_date(trip.start!, locale)} – ${_date(trip.end!, locale)}',
+        '${dates.formatCompactDate(trip.start!)} – ${dates.formatCompactDate(trip.end!)}',
         tr(
           context,
           trip.days == 1 ? 'feed.tripDays.one' : 'feed.tripDays',
@@ -154,16 +154,6 @@ class _TripCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _date(DateTime date, String locale) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    return switch (locale) {
-      'zh' || 'ja' => '${date.year}/$month/$day',
-      'ko' => '${date.year}.$month.$day',
-      _ => '$day/$month/${date.year}',
-    };
   }
 }
 
