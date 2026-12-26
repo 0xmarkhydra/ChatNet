@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "actors": ["owner","friend","stranger","blocked","reverse","member"],
+  "groupMembers": ["owner","friend","member","blocked","reverse"],
+  "blocks": [["owner","blocked"],["reverse","owner"]],
+  "events": [
+    {"key":"public","title":"QA · Đi bộ khám phá 旅","startHours":48,"visibility":"public","visibleTo":["owner","friend","stranger","member"],"upcoming":true},
+    {"key":"tie","title":"QA · Cafe cùng bạn","startHours":48,"visibility":"public","visibleTo":["owner","friend","stranger","member"],"upcoming":true},
+    {"key":"group","title":"QA · Lịch nhóm riêng","startHours":50,"visibility":"private","group":true,"visibleTo":["owner","friend","member"],"upcoming":true},
+    {"key":"invite","title":"QA · Vé mời riêng","startHours":51,"visibility":"private","invitees":["stranger"],"visibleTo":["owner","stranger"],"upcoming":true},
+    {"key":"mixed","title":"QA · Chuyến đi nhóm và khách mời","startHours":52,"visibility":"private","group":true,"invitees":["stranger"],"visibleTo":["owner","friend","stranger","member"],"upcoming":true},
+    {"key":"past","title":"QA · Hành trình đã qua","startHours":-48,"visibility":"public","visibleTo":["owner","friend","stranger","member"],"upcoming":false},
+    {"key":"cancelled","title":"QA · Chuyến đi bị hủy","startHours":54,"visibility":"public","cancel":true,"visibleTo":["owner","friend","stranger","member"],"upcoming":false}
+  ],
+  "rsvps": [
+    {"event":"public","actor":"friend","status":"going"},
+    {"event":"public","actor":"stranger","status":"interested"},
+    {"event":"public","actor":"member","status":"declined"},
+    {"event":"public","actor":"blocked","status":"going"},
+    {"event":"public","actor":"reverse","status":"interested"},
+    {"event":"mixed","actor":"friend","status":"going"},
+    {"event":"mixed","actor":"stranger","status":"going"},
+    {"event":"mixed","actor":"member","status":"interested"},
+    {"event":"cancelled","actor":"friend","status":"going"},
+    {"event":"cancelled","actor":"stranger","status":"interested"},
+    {"event":"cancelled","actor":"member","status":"declined"},
+    {"event":"cancelled","actor":"blocked","status":"going"},
+    {"event":"cancelled","actor":"reverse","status":"declined"}
+  ],
+  "counts":{"public":[2,1],"tie":[1,0],"group":[1,0],"invite":[1,0],"mixed":[3,1],"past":[1,0],"cancelled":[2,1]},
+  "notifications":{"public":["friend","stranger"],"mixed":["friend","stranger","member"],"cancelled":["friend","stranger"]},
+  "revoked":{"groupMember":"member","invitee":"stranger","event":"mixed","visibleTo":["owner","friend"],"counts":[2,0],"notificationRecipients":["friend"]}
+}
