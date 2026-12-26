@@ -54,6 +54,14 @@ type marketOrder struct {
 	CreatedAt         string `json:"createdAt"`
 }
 
+// marketSellerOrder adds what the seller needs to handle an order.
+type marketSellerOrder struct {
+	marketOrder
+	BuyerName     string            `json:"buyerName"`
+	BuyerUsername string            `json:"buyerUsername"`
+	Items         []marketOrderItem `json:"items"`
+}
+
 func (s *server) mountMarketplace(mux *http.ServeMux) {
 	add := func(method, path string, h http.HandlerFunc) {
 		mux.Handle(method+" "+path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
@@ -368,12 +376,6 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) marketOrders(w http.ResponseWriter, r *http.Request) {
-	s.marketListOrders(w, r, false)
-}
-func (s *server) marketSellerOrders(w http.ResponseWriter, r *http.Request) {
-	s.marketListOrders(w, r, true)
-}
-func (s *server) marketListOrders(w http.ResponseWriter, r *http.Request, seller bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	before, limit, ok := marketPage(r)
 	if !ok {
@@ -381,7 +383,7 @@ func (s *server) marketListOrders(w http.ResponseWriter, r *http.Request, seller
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved
- FROM market_orders WHERE (($4 AND seller_id=$1) OR (NOT $4 AND buyer_id=$1)) AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit, seller)
+ FROM market_orders WHERE buyer_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit)
 	if err != nil {
 		httpx.Error(w, 503, "unable to load orders")
 		return
@@ -391,6 +393,41 @@ func (s *server) marketListOrders(w http.ResponseWriter, r *http.Request, seller
 	for rows.Next() {
 		var o marketOrder
 		if err = rows.Scan(&o.ID, &o.BuyerID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt, &o.TrackingCode, &o.InventoryReserved); err != nil {
+			httpx.Error(w, 503, "unable to load orders")
+			return
+		}
+		orders = append(orders, o)
+	}
+	if rows.Err() != nil {
+		httpx.Error(w, 503, "unable to load orders")
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"orders": orders})
+}
+
+// marketSellerOrders lists the viewer's own sales; ?status= keeps one state.
+func (s *server) marketSellerOrders(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	before, limit, ok := marketPage(r)
+	status := r.URL.Query().Get("status")
+	if !ok || (status != "" && status != marketOrderPending && !validOrderAction(status)) {
+		httpx.Error(w, 400, "invalid pagination or status")
+		return
+	}
+	rows, err := s.db.Query(r.Context(), `SELECT o.id,o.buyer_id,o.seller_id,o.amount_total,o.price_unit,o.status,o.created_at::text,o.tracking_code,o.inventory_reserved,
+ u.display_name,u.username,
+ (SELECT COALESCE(jsonb_agg(jsonb_build_object('productId',i.product_id,'title',i.title,'unitPrice',i.unit_price,'quantity',i.quantity) ORDER BY i.product_id),'[]') FROM market_order_items i WHERE i.order_id=o.id)
+ FROM market_orders o JOIN users u ON u.id=o.buyer_id
+ WHERE o.seller_id=$1 AND o.id<$2 AND ($4='' OR o.status=$4) ORDER BY o.id DESC LIMIT $3`, marketUser(r), before, limit, status)
+	if err != nil {
+		httpx.Error(w, 503, "unable to load orders")
+		return
+	}
+	defer rows.Close()
+	orders := []marketSellerOrder{}
+	for rows.Next() {
+		var o marketSellerOrder
+		if err = rows.Scan(&o.ID, &o.BuyerID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt, &o.TrackingCode, &o.InventoryReserved, &o.BuyerName, &o.BuyerUsername, &o.Items); err != nil {
 			httpx.Error(w, 503, "unable to load orders")
 			return
 		}

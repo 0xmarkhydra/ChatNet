@@ -2769,6 +2769,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _pickAttachment({bool mediaOnly = false}) async {
+    final api = widget.api;
+    final epoch = api.generation;
     final roomId = active?['id'];
     final channelId = selectedChannelId;
     if (roomId == null || uploading) return;
@@ -2782,17 +2784,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (files.isEmpty ||
         !mounted ||
+        !identical(api, widget.api) ||
+        api.generation != epoch ||
         active?['id'] != roomId ||
         selectedChannelId != channelId) {
       return;
     }
     setState(() => uploading = true);
+    final staged = <Json>[];
     try {
-      final staged = <Json>[];
       for (final file in files.take(remaining)) {
         final bytes = await file.readAsBytes();
+        if (!identical(api, widget.api) || api.generation != epoch) return;
         staged.add(
-          await widget.api.upload(
+          await api.upload(
             'chat',
             file.name,
             lookupMimeType(file.name, headerBytes: bytes) ??
@@ -2802,14 +2807,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       }
       if (mounted &&
+          identical(api, widget.api) &&
+          api.generation == epoch &&
           active?['id'] == roomId &&
           selectedChannelId == channelId) {
         setState(() => pendingAttachments.addAll(staged));
+        staged.clear();
         _saveDraftSoon();
       }
     } catch (value) {
-      _show(value.toString());
+      if (api.generation == epoch) _show(value.toString());
     } finally {
+      unawaited(
+        api.discardChatMedia(staged.map((a) => '${a['storageRef']}'), epoch),
+      );
       if (mounted) setState(() => uploading = false);
     }
   }
@@ -8580,7 +8591,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   ) async {
     final roomId = active?['id'];
     final channel = selectedChannelId;
-    final epoch = widget.api.generation;
+    final api = widget.api;
+    final epoch = api.generation;
     if (roomId == null ||
         uploading ||
         conversationBlocked ||
@@ -8591,17 +8603,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         mounted &&
         active?['id'] == roomId &&
         selectedChannelId == channel &&
-        widget.api.generation == epoch;
+        identical(api, widget.api) &&
+        api.generation == epoch;
     var ownUpload = false;
     try {
       final data = await choose();
       if (data == null || !current()) return;
       ownUpload = true;
       setState(() => uploading = true);
-      final attachment = await widget.api.upload('chat', name, mime, data);
+      final attachment = await api.upload('chat', name, mime, data);
       if (current()) {
         setState(() => pendingAttachments.add(attachment));
         _saveDraftSoon();
+      } else {
+        unawaited(api.discardChatMedia(['${attachment['storageRef']}'], epoch));
       }
     } catch (e) {
       if (current()) _show(e.toString());
@@ -8953,6 +8968,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     () => pendingAttachments.removeAt(index),
                                   );
                                   _saveDraftSoon();
+                                  final ref = attachment['storageRef'];
+                                  if (localReady && ref is String) {
+                                    unawaited(
+                                      localChat.discardRemovedMedia(ref),
+                                    );
+                                  }
                                 },
                         ),
                       );

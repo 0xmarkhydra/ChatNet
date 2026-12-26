@@ -39,10 +39,11 @@ String activityLabel(String kind) => switch (kind) {
   'reminder' => 'Nhắc hẹn nhóm',
   _ => 'Hoạt động nhóm',
 };
-String chatDateTime(DateTime value) {
+String chatDateTime(BuildContext context, DateTime value) {
   final t = value.toLocal();
   String pad(int n) => n.toString().padLeft(2, '0');
-  return '${pad(t.day)}/${pad(t.month)}/${t.year} · ${pad(t.hour)}:${pad(t.minute)}';
+  final day = MaterialLocalizations.of(context).formatCompactDate(t);
+  return '$day · ${pad(t.hour)}:${pad(t.minute)}';
 }
 
 bool validScheduleTime(DateTime value, DateTime now) =>
@@ -256,7 +257,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
         ),
         if (instant != null)
           Text(
-            chatDateTime(instant),
+            chatDateTime(context, instant),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -377,7 +378,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                         }
                       },
                 icon: const AppIcon(LucideIcons.calendarClock),
-                label: Text(chatDateTime(sendAt)),
+                label: Text(chatDateTime(context, sendAt)),
               ),
               const SizedBox(height: SocoTokens.space2),
               FilledButton(
@@ -626,7 +627,7 @@ class _ActivitiesState extends ConsumerState<_Activities> {
               ),
             if (date != null)
               Text(
-                chatDateTime(date),
+                chatDateTime(context, date),
                 style: TextStyle(color: context.sovo.text2),
               ),
             if (kind == 'poll') ...[
@@ -868,7 +869,7 @@ class _ActivitiesState extends ConsumerState<_Activities> {
                 if (current && value != null) setState(() => remindAt = value);
               },
         icon: const AppIcon(LucideIcons.calendarClock, size: SocoTokens.iconSm),
-        label: Text(chatDateTime(remindAt)),
+        label: Text(chatDateTime(context, remindAt)),
       ),
     const SizedBox(height: SocoTokens.space3),
     SovoCard(

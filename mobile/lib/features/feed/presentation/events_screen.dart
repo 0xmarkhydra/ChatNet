@@ -8,12 +8,19 @@ import '../../../localization.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
+import '../data/social_events.dart';
+import 'screens/event_detail_screen.dart';
 
 /// FD-09: Social events & RSVP synced with `/api/feed/events`.
 class SocialEventsScreen extends StatefulWidget {
-  const SocialEventsScreen({super.key, required this.api});
+  const SocialEventsScreen({
+    super.key,
+    required this.api,
+    this.onOpenConversation,
+  });
 
   final Api api;
+  final ValueChanged<Json>? onOpenConversation;
 
   @override
   State<SocialEventsScreen> createState() => _SocialEventsScreenState();
@@ -75,43 +82,32 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
   Future<void> _rsvp(Json event, String status) async {
     final id = (event['id'] as num?)?.toInt();
     if (id == null) return;
-    final prev = event['myRsvp']?.toString() ?? '';
-    setState(() {
-      if (prev == 'going') {
-        event['goingCount'] = ((event['goingCount'] as num?)?.toInt() ?? 1) - 1;
-      } else if (prev == 'interested') {
-        event['interestedCount'] =
-            ((event['interestedCount'] as num?)?.toInt() ?? 1) - 1;
-      }
-      if (status == 'going') {
-        event['goingCount'] = ((event['goingCount'] as num?)?.toInt() ?? 0) + 1;
-      } else if (status == 'interested') {
-        event['interestedCount'] =
-            ((event['interestedCount'] as num?)?.toInt() ?? 0) + 1;
-      }
-      event['myRsvp'] = status;
-    });
+    setState(() => applyEventRsvp(event, status));
     if (!widget.api.isDemo) {
       try {
-        await widget.api.request('POST', '/api/feed/events/$id/rsvp', {
-          'status': status,
-        });
+        await SocialEvents(widget.api).rsvp(id, status);
       } catch (error) {
         if (!mounted) return;
-        final started =
-            error is ApiError &&
-            error.status == 409 &&
-            error.message == 'event already started';
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              tr(context, started ? 'events.rsvpStarted' : 'events.rsvpFailed'),
-            ),
-          ),
+          SnackBar(content: Text(tr(context, eventRsvpErrorKey(error)))),
         );
         await _load();
       }
     }
+  }
+
+  Future<void> _openEvent(Json event) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => EventDetailScreen(
+          api: widget.api,
+          eventId: (event['id'] as num).toInt(),
+          event: event,
+          onOpenConversation: widget.onOpenConversation,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _createEvent() async {
@@ -289,160 +285,178 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                         final interested =
                             (ev['interestedCount'] as num?)?.toInt() ?? 0;
                         final schedule = _formatEventSchedule(context, ev);
-                        return Container(
-                          key: ValueKey('social-event-${ev['id']}'),
-                          padding: const EdgeInsets.all(SocoTokens.space4),
-                          decoration: BoxDecoration(
-                            color: sovo.surface,
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusLg,
-                            ),
-                            border: Border.all(color: sovo.line),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                ev['title']?.toString() ?? '',
-                                style: TextStyle(
-                                  fontSize: SocoTokens.subtitle,
-                                  fontWeight: FontWeight.w700,
-                                  color: sovo.text,
-                                ),
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _openEvent(ev),
+                          child: Container(
+                            key: ValueKey('social-event-${ev['id']}'),
+                            padding: const EdgeInsets.all(SocoTokens.space4),
+                            decoration: BoxDecoration(
+                              color: sovo.surface,
+                              borderRadius: BorderRadius.circular(
+                                SocoTokens.radiusLg,
                               ),
-                              if (schedule != null) ...[
-                                const SizedBox(height: SocoTokens.space1),
-                                Row(
-                                  children: [
-                                    AppIcon(
-                                      LucideIcons.calendar,
-                                      size: SocoTokens.iconSm,
-                                      color: sovo.accent,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        schedule,
-                                        key: ValueKey('event-time-${ev['id']}'),
-                                        style: TextStyle(
-                                          fontSize: SocoTokens.caption,
-                                          fontWeight: FontWeight.w600,
-                                          color: sovo.text2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              if ((ev['location']?.toString() ?? '')
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: SocoTokens.space1),
-                                Row(
-                                  children: [
-                                    AppIcon(
-                                      LucideIcons.mapPin,
-                                      size: SocoTokens.iconSm,
-                                      color: sovo.accent,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        ev['location'].toString(),
-                                        style: TextStyle(
-                                          fontSize: SocoTokens.caption,
-                                          color: sovo.text2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              if ((ev['description']?.toString() ?? '')
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: 6),
+                              border: Border.all(color: sovo.line),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                                 Text(
-                                  ev['description'].toString(),
+                                  ev['title']?.toString() ?? '',
                                   style: TextStyle(
-                                    fontSize: SocoTokens.body,
+                                    fontSize: SocoTokens.subtitle,
+                                    fontWeight: FontWeight.w700,
                                     color: sovo.text,
                                   ),
                                 ),
-                              ],
-                              const SizedBox(height: SocoTokens.space2),
-                              Text(
-                                tr(context, 'events.counts')
-                                    .replaceAll('{going}', '$going')
-                                    .replaceAll('{interested}', '$interested'),
-                                style: TextStyle(
-                                  fontSize: SocoTokens.caption,
-                                  fontWeight: FontWeight.w600,
-                                  color: sovo.text2,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  for (final st in const [
-                                    'going',
-                                    'interested',
-                                    'declined',
-                                  ]) ...[
-                                    if (st != 'going') const SizedBox(width: 6),
-                                    Expanded(
-                                      child: myRsvp == st
-                                          ? FilledButton(
-                                              key: ValueKey(
-                                                'event-rsvp-${ev['id']}-$st',
-                                              ),
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: sovo.primary,
-                                                foregroundColor: Colors.white,
-                                                minimumSize:
-                                                    const Size.fromHeight(
-                                                      SocoTokens.touch,
-                                                    ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 4,
-                                                    ),
-                                              ),
-                                              onPressed: () => _rsvp(ev, st),
-                                              child: Text(
-                                                tr(context, 'events.rsvp.$st'),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            )
-                                          : OutlinedButton(
-                                              key: ValueKey(
-                                                'event-rsvp-${ev['id']}-$st',
-                                              ),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor: sovo.text,
-                                                side: BorderSide(
-                                                  color: sovo.line,
-                                                ),
-                                                minimumSize:
-                                                    const Size.fromHeight(
-                                                      SocoTokens.touch,
-                                                    ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 4,
-                                                    ),
-                                              ),
-                                              onPressed: () => _rsvp(ev, st),
-                                              child: Text(
-                                                tr(context, 'events.rsvp.$st'),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                    ),
-                                  ],
+                                if (schedule != null) ...[
+                                  const SizedBox(height: SocoTokens.space1),
+                                  Row(
+                                    children: [
+                                      AppIcon(
+                                        LucideIcons.calendar,
+                                        size: SocoTokens.iconSm,
+                                        color: sovo.accent,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          schedule,
+                                          key: ValueKey(
+                                            'event-time-${ev['id']}',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: SocoTokens.caption,
+                                            fontWeight: FontWeight.w600,
+                                            color: sovo.text2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ],
-                              ),
-                            ],
+                                if ((ev['location']?.toString() ?? '')
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: SocoTokens.space1),
+                                  Row(
+                                    children: [
+                                      AppIcon(
+                                        LucideIcons.mapPin,
+                                        size: SocoTokens.iconSm,
+                                        color: sovo.accent,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          ev['location'].toString(),
+                                          style: TextStyle(
+                                            fontSize: SocoTokens.caption,
+                                            color: sovo.text2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                if ((ev['description']?.toString() ?? '')
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    ev['description'].toString(),
+                                    style: TextStyle(
+                                      fontSize: SocoTokens.body,
+                                      color: sovo.text,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: SocoTokens.space2),
+                                Text(
+                                  tr(context, 'events.counts')
+                                      .replaceAll('{going}', '$going')
+                                      .replaceAll(
+                                        '{interested}',
+                                        '$interested',
+                                      ),
+                                  style: TextStyle(
+                                    fontSize: SocoTokens.caption,
+                                    fontWeight: FontWeight.w600,
+                                    color: sovo.text2,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    for (final st in const [
+                                      'going',
+                                      'interested',
+                                      'declined',
+                                    ]) ...[
+                                      if (st != 'going')
+                                        const SizedBox(width: 6),
+                                      Expanded(
+                                        child: myRsvp == st
+                                            ? FilledButton(
+                                                key: ValueKey(
+                                                  'event-rsvp-${ev['id']}-$st',
+                                                ),
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor: sovo.primary,
+                                                  foregroundColor: Colors.white,
+                                                  minimumSize:
+                                                      const Size.fromHeight(
+                                                        SocoTokens.touch,
+                                                      ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                      ),
+                                                ),
+                                                onPressed: () => _rsvp(ev, st),
+                                                child: Text(
+                                                  tr(
+                                                    context,
+                                                    'events.rsvp.$st',
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              )
+                                            : OutlinedButton(
+                                                key: ValueKey(
+                                                  'event-rsvp-${ev['id']}-$st',
+                                                ),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor: sovo.text,
+                                                  side: BorderSide(
+                                                    color: sovo.line,
+                                                  ),
+                                                  minimumSize:
+                                                      const Size.fromHeight(
+                                                        SocoTokens.touch,
+                                                      ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                      ),
+                                                ),
+                                                onPressed: () => _rsvp(ev, st),
+                                                child: Text(
+                                                  tr(
+                                                    context,
+                                                    'events.rsvp.$st',
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },

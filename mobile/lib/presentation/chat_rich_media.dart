@@ -33,6 +33,27 @@ String conversationMessagePreview(String text, {bool reply = false}) {
   return reply ? '[Sticker]' : 'Đã gửi một sticker';
 }
 
+/// The latest message of a room in the app language. The server sends fixed
+/// text for cards and for attachments without a caption.
+String roomMessagePreview(BuildContext context, String text) {
+  final value = text.trim();
+  final key = switch (value) {
+    '[Ảnh]' => 'chat.composerMenu.media',
+    '[Video]' => 'chat.info.video',
+    '[Âm thanh]' => 'chat.voiceRecord.title',
+    '[Tệp]' => 'chat.composerMenu.file',
+    'Trip card' => 'chatx.tripCard',
+    'Location' => 'chatx.currentLocation',
+    'Live location' => 'chatx.liveLocation',
+    'Contact card' => 'chat.composerMenu.contact',
+    _ when contactCardUsername(value) != null => 'chat.composerMenu.contact',
+    _ when !RegExp(r'\s').hasMatch(value) && isGiphyMedia(value) =>
+      'chat.composerMenu.sticker',
+    _ => null,
+  };
+  return key == null ? text : tr(context, key);
+}
+
 // Matches frontend/src/features/chat/utils/chatEmojiCatalog.ts.
 const chatStickerLabels = <String, String>{
   '😀': 'Cười',

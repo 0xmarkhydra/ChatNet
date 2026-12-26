@@ -4,8 +4,95 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
 import 'package:soco/data/chat_local_state.dart';
 
+class _MediaApi extends Api {
+  final discarded = <String>[];
+
+  /// What the device had saved when the discard request left.
+  String? savedAtDiscard;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    expect('$method $path', 'POST /api/media/discard');
+    savedAtDiscard = await storage.read(key: chatStateStorageKey!);
+    discarded.addAll(List<String>.from(body!['storageRefs'] as List));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  group('removed composer file', () {
+    const file = {'storageRef': 'removed'};
+    late _MediaApi api;
+    late ChatLocalState state;
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      api = _MediaApi()
+        ..session = {
+          'token':
+              'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'removed-file', 'uid': 1})))}.sig',
+          'user': {'id': 1},
+        };
+      state = ChatLocalState(api);
+    });
+    tearDown(() => api.dispose());
+
+    test('is discarded only after the saved draft dropped it', () async {
+      state.drafts['2:0'] = {
+        'text': 'draft',
+        'attachments': [
+          file,
+          {'storageRef': 'kept'},
+        ],
+      };
+      await state.persist();
+      state.drafts['2:0'] = {
+        'text': 'draft',
+        'attachments': [
+          {'storageRef': 'kept'},
+        ],
+      };
+      await state.discardRemovedMedia('removed');
+      expect(api.discarded, ['removed']);
+      expect(api.savedAtDiscard, contains('kept'));
+      expect(api.savedAtDiscard, isNot(contains('removed"')));
+    });
+
+    test('stays while another draft uses it', () async {
+      state.drafts['3:0'] = {
+        'text': '',
+        'attachments': [file],
+      };
+      await state.discardRemovedMedia('removed');
+      expect(api.discarded, isEmpty);
+    });
+
+    for (final status in ['saving', 'queued', 'sending', 'failed']) {
+      test('stays while a $status message uses it', () async {
+        state.outbox.add({
+          'clientId': 'a',
+          'status': status,
+          'body': {
+            'attachments': [file],
+          },
+        });
+        await state.discardRemovedMedia('removed');
+        expect(api.discarded, isEmpty);
+      });
+    }
+
+    test('stays when the draft cannot be saved', () async {
+      api.session = {'token': 'unreadable'};
+      await ChatLocalState(api).discardRemovedMedia('removed');
+      expect(api.discarded, isEmpty);
+    });
+
+    test('stays after the account changed', () async {
+      final done = state.discardRemovedMedia('removed');
+      api.generation++;
+      await done;
+      expect(api.discarded, isEmpty);
+    });
+  });
   test('Story reply drafts stay in session memory only', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final api = Api();

@@ -8,9 +8,10 @@ import 'package:soco/app.dart';
 import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/features/feed/presentation/events_screen.dart';
+import 'package:soco/features/feed/presentation/screens/event_detail_screen.dart';
 import 'package:soco/features/market/market.dart';
 import 'package:soco/features/profile/profile.dart';
+import 'package:soco/features/settings/presentation/security_sessions_screen.dart';
 import 'package:soco/feed_visitor_profile.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/notification_sheet.dart';
@@ -176,9 +177,10 @@ void main() {
   });
 
   for (final (fields, page) in <(Json, Type)>[
-    ({'kind': 'event_changed', 'eventId': 7}, SocialEventsScreen),
+    ({'kind': 'event_changed', 'eventId': 7}, EventDetailScreen),
     ({'kind': 'travel_invite', 'tripId': 't'}, TravelScreen),
     ({'kind': 'follow'}, FeedVisitorProfile),
+    ({'kind': 'security.login'}, SecuritySessionsScreen),
     (
       {'kind': 'order_status', 'orderStatus': 'shipping', 'orderId': 2041},
       MarketScreen,
@@ -267,12 +269,12 @@ void main() {
         {'type': 'travel_invite', 'tripId': 't', 'tripOwnerId': 2},
         {'type': 'order_status', 'orderId': 2041, 'orderStatus': 'shipping'},
         {'type': 'safety.alert', 'safetyAlertId': 4},
+        {'type': 'security.login'},
       ]) {
         expect(await target(data), isNotNull, reason: '$data');
       }
       for (final data in <Json>[
         {'type': 'order_status', 'orderId': 9, 'orderStatus': 'confirmed'},
-        {'type': 'security.login'},
         {'type': 'push.test'},
         <String, dynamic>{},
       ]) {

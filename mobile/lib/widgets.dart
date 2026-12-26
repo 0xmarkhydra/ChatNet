@@ -771,10 +771,11 @@ String displayTime(dynamic value) {
   return '$hour:$minute';
 }
 
-String displayDateTime(dynamic value) {
+String displayDateTime(BuildContext context, dynamic value) {
   final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
   if (date == null) return '';
   final hour = date.hour.toString().padLeft(2, '0');
   final minute = date.minute.toString().padLeft(2, '0');
-  return '$hour:$minute · ${date.day}/${date.month}/${date.year}';
+  final day = MaterialLocalizations.of(context).formatCompactDate(date);
+  return '$hour:$minute · $day';
 }

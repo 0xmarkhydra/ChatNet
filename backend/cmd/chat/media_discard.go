@@ -86,12 +86,15 @@ func (s *server) discardMedia(w http.ResponseWriter, r *http.Request) {
 
 // Only messages accept chat uploads, and a report keeps its own copy of the
 // references as evidence. Names are random, so a match on the name counts as a
-// use even when an older row spells the path differently.
+// use even when an older row spells the path differently. Marked refs are left
+// alone: the worker may hold their row while it waits for the file lock.
 const discardUnusedMediaSQL = `WITH files AS (SELECT DISTINCT ref,name FROM unnest($1::text[],$2::text[]) f(ref,name)),
  used(name) AS (
  SELECT f.name FROM message_attachments a JOIN files f ON split_part(rtrim(a.storage_ref,'/.'),'/',-1)=f.name
  UNION SELECT f.name FROM message_reports r JOIN files f ON strpos(r.snapshot_attachments::text,f.name)>0)
  INSERT INTO expired_message_media(storage_ref,owner_id)
  SELECT ref,$3::bigint FROM files WHERE name NOT IN (SELECT name FROM used)
+ AND NOT EXISTS (SELECT 1 FROM expired_message_media e WHERE e.storage_ref=ref AND e.state<>'shared')
+ ORDER BY ref
  ON CONFLICT(storage_ref) DO UPDATE SET state='pending',owner_id=EXCLUDED.owner_id
  WHERE expired_message_media.state='shared'`

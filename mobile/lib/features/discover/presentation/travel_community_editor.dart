@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
+import 'widgets/hub_day.dart';
 
 class TravelCommunityEditor extends StatefulWidget {
   const TravelCommunityEditor({
@@ -285,13 +286,17 @@ class _TravelCommunityEditorState extends State<TravelCommunityEditor> {
                     onPressed: locked || trip.isNotEmpty
                         ? null
                         : () => date(true),
-                    child: Text('${t('discover.hubFrom')}: $start'),
+                    child: Text(
+                      '${t('discover.hubFrom')}: ${hubDay(context, start)}',
+                    ),
                   ),
                   OutlinedButton(
                     onPressed: locked || trip.isNotEmpty
                         ? null
                         : () => date(false),
-                    child: Text('${t('discover.hubTo')}: $end'),
+                    child: Text(
+                      '${t('discover.hubTo')}: ${hubDay(context, end)}',
+                    ),
                   ),
                   field(
                     capacity,

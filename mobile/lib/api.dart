@@ -746,12 +746,29 @@ class Api {
     }
   }
 
+  /// Tells the server that finished chat uploads will never be sent. Call it
+  /// only after the upload request ended; [epoch] is the account's generation.
+  Future<void> discardChatMedia(Iterable<String> refs, int epoch) async {
+    try {
+      final unique = refs.where((ref) => ref.isNotEmpty).toSet().toList();
+      for (var i = 0; i < unique.length; i += 10) {
+        if (generation != epoch || session == null) return;
+        await request('POST', '/api/media/discard', {
+          'storageRefs': unique.skip(i).take(10).toList(),
+        });
+      }
+    } catch (_) {
+      // Cleanup is best effort and must not replace the upload error.
+    }
+  }
+
   Future<Json> upload(
     String scope,
     String name,
     String contentType,
     Uint8List bytes,
   ) async {
+    final epoch = generation;
     final kind = contentType.split('/').first;
     final maxMb = switch (kind) {
       'image' => 20,
@@ -773,55 +790,65 @@ class Api {
         'contentType': contentType,
       }),
     );
-    final url = Uri.tryParse(data['uploadUrl']?.toString() ?? '');
-    if (url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) {
-      throw const ApiError('Địa chỉ tải tệp không an toàn.');
-    }
-    Response<void> response;
     try {
-      response = await dio.putUri<void>(
-        url,
-        data: bytes,
-        options: Options(
-          contentType: contentType,
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
-          sendTimeout: const Duration(seconds: 120),
-          receiveTimeout: const Duration(seconds: 120),
-          // Presigned upload requests must not inherit the session token.
-          headers: {'Content-Type': contentType},
-        ),
-      );
-    } on DioException catch (error) {
-      // Browsers block the direct S3 PUT when bucket CORS lacks this origin;
-      // the backend relay streams the same bytes to S3 with a scoped token.
-      final relayToken = data['relayToken']?.toString() ?? '';
-      if (error.type != DioExceptionType.connectionError ||
-          relayToken.isEmpty) {
-        rethrow;
+      final url = Uri.tryParse(data['uploadUrl']?.toString() ?? '');
+      if (url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) {
+        throw const ApiError('Địa chỉ tải tệp không an toàn.');
       }
-      response = await dio.putUri<void>(
-        Uri.parse(baseUrl).replace(
-          path: '/api/media/relay',
-          queryParameters: {'ref': data['storageRef'].toString()},
-        ),
-        data: bytes,
-        options: Options(
-          contentType: contentType,
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
-          sendTimeout: const Duration(seconds: 120),
-          receiveTimeout: const Duration(seconds: 120),
-          headers: {
-            'Content-Type': contentType,
-            'Authorization': 'Bearer ${session!['token']}',
-            'X-ChatNet-Relay-Token': relayToken,
-          },
-        ),
-      );
-    }
-    if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300) {
-      throw const ApiError('Tải tệp thất bại. Chưa gửi nội dung.');
+      Response<void> response;
+      try {
+        response = await dio.putUri<void>(
+          url,
+          data: bytes,
+          options: Options(
+            contentType: contentType,
+            responseType: ResponseType.plain,
+            validateStatus: (_) => true,
+            sendTimeout: const Duration(seconds: 120),
+            receiveTimeout: const Duration(seconds: 120),
+            // Presigned upload requests must not inherit the session token.
+            headers: {'Content-Type': contentType},
+          ),
+        );
+      } on DioException catch (error) {
+        // Browsers block the direct S3 PUT when bucket CORS lacks this origin;
+        // the backend relay streams the same bytes to S3 with a scoped token.
+        final relayToken = data['relayToken']?.toString() ?? '';
+        if (error.type != DioExceptionType.connectionError ||
+            relayToken.isEmpty) {
+          rethrow;
+        }
+        response = await dio.putUri<void>(
+          Uri.parse(baseUrl).replace(
+            path: '/api/media/relay',
+            queryParameters: {'ref': data['storageRef'].toString()},
+          ),
+          data: bytes,
+          options: Options(
+            contentType: contentType,
+            responseType: ResponseType.plain,
+            validateStatus: (_) => true,
+            sendTimeout: const Duration(seconds: 120),
+            receiveTimeout: const Duration(seconds: 120),
+            headers: {
+              'Content-Type': contentType,
+              'Authorization': 'Bearer ${session!['token']}',
+              'X-ChatNet-Relay-Token': relayToken,
+            },
+          ),
+        );
+      }
+      if ((response.statusCode ?? 0) < 200 ||
+          (response.statusCode ?? 0) >= 300) {
+        throw const ApiError('Tải tệp thất bại. Chưa gửi nội dung.');
+      }
+    } catch (_) {
+      if (scope == 'chat') {
+        unawaited(
+          discardChatMedia([data['storageRef']?.toString() ?? ''], epoch),
+        );
+      }
+      rethrow;
     }
     return {
       'storageRef': data['storageRef'],
