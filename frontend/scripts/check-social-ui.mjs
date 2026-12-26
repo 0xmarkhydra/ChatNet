@@ -52,6 +52,9 @@ let followingRequests = 0
 let savedRequests = 0
 let savedDelay = 0
 let lastFeedCreated = null
+const socialEvents = [{ id: 800, creatorId: 2, title: 'Buổi gặp mặt cộng đồng du lịch miền Trung cuối tuần này', description: '',
+  location: 'Trung tâm hội nghị thành phố Đà Nẵng, đường Trần Phú', startsAt: '2026-10-05T00:00:00Z',
+  goingCount: 12, interestedCount: 34, createdAt: '2026-10-02T00:00:00Z' }]
 let composerCreateAttempts = 0
 let composerCreateDelay = 0
 let composerRejectNextCreate = false
@@ -98,6 +101,8 @@ try {
   }
   // This suite uses Vietnamese accessible names. The auto preference must resolve consistently across hosts.
   const page = await browser.newPage({ viewport: { width: 1586, height: 992 }, locale: 'vi-VN' })
+  // A cold Vite cache compiles for longer than the 30 s default on slow machines.
+  page.setDefaultNavigationTimeout(120_000)
   if (process.argv.includes('--smart-composer-only')) {
     await page.context().grantPermissions(['geolocation'], { origin })
     await page.context().setGeolocation({ latitude: 21.03, longitude: 105.85, accuracy: 5 })
@@ -182,7 +187,18 @@ try {
       }], nextBefore: null,
     })
     if ((mediaOnly || postPreviewOnly) && /\/api\/conversations\/\d+\/pins$/.test(path)) return json([])
-    if (path === '/api/conversations') return json(conversations)
+    if (path === '/api/feed/events') {
+      if (req.method() !== 'POST') return json(socialEvents)
+      const created = { id: 800 + socialEvents.length, creatorId: 1, description: '', goingCount: 0, interestedCount: 0,
+        createdAt: '2026-10-02T00:00:00Z', ...req.postDataJSON() }
+      socialEvents.unshift(created)
+      return json(created)
+    }
+    if (path === '/api/conversations') {
+      const id = new URL(req.url()).searchParams.get('id')
+      return json(id ? conversations.filter(item => String(item.id) === id) : conversations)
+    }
+    if (path === '/api/stories/highlights') return json([])
     if (path === '/api/conversation-categories') return json([])
     if (path.endsWith('/messages')) return json([])
     if (path.endsWith('/members')) return json([{ id: 1, username: 'soco_user', displayName: 'Sovo Tester', role: 'owner', online: true }])
@@ -295,6 +311,7 @@ try {
           createdAt: new Date().toISOString() }
         return json(createdFeedPost)
       }
+      if (params.get('ranked') === '1') return json({ posts: feedPosts })
       if (params.get('scope') === 'following') { followingRequests++; return json(feedPosts) }
       if (params.get('scope') === 'saved') {
         savedRequests++
@@ -452,16 +469,19 @@ try {
   }
   if (repostOnly) {
     await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded', timeout: 90000 })
-    const toolbar = page.locator('.feed-post-card .feed-post-toolbar').first()
-    await toolbar.getByRole('button', { name: 'Chia sẻ bài viết' }).click()
-    await page.getByRole('button', { name: 'Đăng lại ngay' }).click()
-    const sourceLink = page.getByRole('button', { name: 'Mở bài viết gốc của Minh Anh' })
-    await sourceLink.waitFor()
-    assert(await page.locator('.feed-post-card').count() === 1, 'Quick repost must not duplicate its original in the feed')
-    await sourceLink.click()
-    const details = page.getByRole('dialog', { name: 'Bài viết của Minh Anh' })
-    await details.getByRole('button', { name: 'Chia sẻ bài viết' }).click()
-    await page.getByRole('button', { name: 'Bỏ đăng lại', exact: true }).click()
+    const cards = page.locator('.social-feed-center article[data-layout="thread"]')
+    const card = cards.first()
+    const repostButton = card.getByRole('button', { name: 'Đăng lại ngay' })
+    await repostButton.click()
+    await page.getByRole('menuitem', { name: 'Đăng lại ngay' }).click()
+    await page.getByText('Sovo Tester đã đăng lại', { exact: true }).waitFor()
+    assert(await cards.count() === 1, 'Quick repost must not duplicate its original in the feed')
+    await card.getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
+    const details = page.locator('[data-slot="post-detail-scroll"]')
+    await details.getByRole('article', { name: 'Nội dung bài viết' }).getByText(fixturePost.content, { exact: true }).waitFor()
+    await details.getByRole('button', { name: 'Đăng lại ngay' }).click()
+    await page.getByRole('menuitem', { name: 'Bỏ đăng lại' }).click()
+    await page.getByText('Đã bỏ đăng lại.', { exact: true }).waitFor()
     await details.getByRole('button', { name: 'Chia sẻ bài viết' }).click()
     await page.getByRole('button', { name: 'Gửi qua chat' }).click()
     const receiver = page.getByRole('dialog', { name: 'Gửi bài viết qua chat' })
@@ -470,18 +490,18 @@ try {
     await receiver.getByRole('button', { name: 'Gửi', exact: true }).click()
     await receiver.waitFor({ state: 'detached' })
     assert(postShareMessages[0]?.path === '/api/conversations/1/messages' &&
-      postShareMessages[0]?.text === origin + '/feed/posts/88?ref=share' &&
+      postShareMessages[0]?.text === origin + '/minhanh/post/88?ref=share' &&
       postShareMessages[0]?.attachments?.length === 0, 'Direct chat receives only the original link')
-    await details.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
+    await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
     await page.setViewportSize({ width: 390, height: 720 })
-    await toolbar.getByRole('button', { name: 'Chia sẻ bài viết' }).click()
-    await page.getByRole('button', { name: 'Đăng lại kèm lời', exact: true }).click()
+    await repostButton.click()
+    await page.getByRole('menuitem', { name: 'Đăng lại kèm lời' }).click()
     const quote = page.getByRole('dialog', { name: 'Đăng lại kèm lời' })
     const bounds = await quote.boundingBox()
     assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390, 'Quote composer must fit mobile viewport')
     await quote.getByLabel('Ý kiến của bạn').fill('Góc nhìn của tôi về bài viết')
     await quote.getByRole('button', { name: 'Đăng bài trích dẫn' }).click()
-    const quoteCard = page.locator('.feed-post-card').filter({ hasText: 'Góc nhìn của tôi về bài viết' })
+    const quoteCard = cards.filter({ hasText: 'Góc nhìn của tôi về bài viết' })
     await quoteCard.getByRole('button', { name: 'Mở bài viết gốc của Minh Anh' }).waitFor()
     await quoteCard.getByRole('button', { name: 'Chia sẻ bài viết' }).click()
     await page.getByRole('button', { name: 'Gửi qua chat' }).click()
@@ -491,7 +511,7 @@ try {
     await receiver.getByRole('button', { name: 'Gửi', exact: true }).click()
     await receiver.waitFor({ state: 'detached' })
     assert(postShareMessages[1]?.path === '/api/conversations/3/messages' &&
-      postShareMessages[1]?.text === origin + '/feed/posts/90?ref=share', 'Group chat receives the quote permalink')
+      postShareMessages[1]?.text === origin + '/soco_user/post/90?ref=share', 'Group chat receives the quote permalink')
     assert(errors.length === 0, 'Unexpected browser errors: ' + errors.join(', '))
     console.log('PASS: unified share menu, desktop repost and undo, mobile quotes, and direct/group chat link delivery')
     await browser.close()
@@ -1052,8 +1072,10 @@ try {
       assert(await unavailable.locator('img').count() === 0 && genericPreviewRequests === 0,
         'Unreadable posts must not reveal media or request a generic banner')
       await cards.first().click()
-      await page.waitForURL(origin + '/feed/posts/88')
-      await page.getByRole('dialog', { name: 'Bài viết của Minh Anh' }).waitFor()
+      const detail = page.locator('[data-slot="post-detail-scroll"]')
+      await detail.getByRole('article', { name: 'Nội dung bài viết' }).getByText(fixturePost.content, { exact: true }).waitFor()
+      const { pathname } = new URL(page.url())
+      assert(['/feed/posts/88', '/minhanh/post/88'].includes(pathname), 'A shared card must open its post: ' + pathname)
     }
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('PASS: legacy/canonical post cards, attachment, unavailable post and same-tab opening on desktop and mobile')
@@ -1541,7 +1563,7 @@ try {
   }
   const feed = page.locator('.social-feed')
   await feed.waitFor({ state: 'visible' })
-  const feedCards = feed.locator(commentsOnly ? '.social-feed-center article[data-layout="thread"]' : '.social-feed-center .feed-post-card')
+  const feedCards = feed.locator('.social-feed-center article[data-layout="thread"]')
   await feedCards.first().waitFor({ state: 'visible' })
   if (commentsOnly) {
     await feedCards.first().getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
@@ -1572,13 +1594,17 @@ try {
       const { outlineStyle, borderWidth, boxShadow } = getComputedStyle(node)
       return { outlineStyle, borderWidth, boxShadow }
     })
-    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px' && focusStyle.boxShadow === 'none',
+    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px'
+      // Tailwind serializes an empty shadow as fully transparent zero-size layers.
+      && focusStyle.boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px', 'none').split(', ').every(layer => layer === 'none'),
       'The focused reply field must remain borderless: ' + JSON.stringify(focusStyle))
     const photoBox = await uploadedPhoto.boundingBox()
     const textboxBox = await dialogText.boundingBox()
     const sendButton = replyDialog.locator('footer button')
     const sendBox = await sendButton.boundingBox()
     assert(await sendButton.isEnabled(), 'An uploaded photo makes the reply ready to send')
+    // A trial click fails when Send is hidden or covered, without submitting the reply.
+    await sendButton.click({ trial: true, timeout: 5000 })
     assert(photoBox && textboxBox && photoBox.y - textboxBox.y - textboxBox.height <= 16,
       'The uploaded photo must sit directly below the reply field')
     const dialogBox = await replyDialog.boundingBox()
@@ -1639,52 +1665,36 @@ try {
   }
   if (!postHeaderOnly) {
   const socialGeometry = await page.evaluate(() => {
-    const keys = ['[data-slot="story-tray"]', '.social-feed-launcher', '.social-feed-filter-bar',
-      '.social-feed-center .feed-post-card', '.social-feed-suggestions']
+    const keys = ['[data-slot="story-tray"]', '[data-slot="threads-feed"]',
+      '.social-feed-center article[data-layout="thread"]', '.social-feed-side', '.social-feed-suggestions']
     return Object.fromEntries(keys.map(key => {
       const rect = document.querySelector(key)?.getBoundingClientRect()
       return [key, rect ? {x:rect.x,y:rect.y,width:rect.width,height:rect.height} : null]
     }))
   })
-  const approx = (actual, expected, tolerance=8) => Math.abs(actual - expected) <= tolerance
-  for (const [selector, y] of [
-    ['[data-slot="story-tray"]', 107],
-    ['.social-feed-launcher', 286],
-    ['.social-feed-suggestions', 107],
-  ]) {
-    const rect = socialGeometry[selector]
-    assert(rect && approx(rect.y, y),
-      'Social feed vertical alignment mismatch ' + selector + ': ' + JSON.stringify(socialGeometry))
-  }
-  const launcherRect = socialGeometry['.social-feed-launcher']
-  const filterRect = socialGeometry['.social-feed-filter-bar']
-  const firstPostRect = socialGeometry['.social-feed-center .feed-post-card']
-  assert(launcherRect && launcherRect.height <= 85 && filterRect && firstPostRect
-    && filterRect.y >= launcherRect.y + launcherRect.height + 8
-    && filterRect.y <= launcherRect.y + launcherRect.height + 24
-    && firstPostRect.y >= filterRect.y + filterRect.height + 8
-    && firstPostRect.y <= filterRect.y + filterRect.height + 24,
-    'Compact single-row composer must retain spacing without overlapping feed: '
-      + JSON.stringify(socialGeometry))
-  const centerRect = socialGeometry['[data-slot="story-tray"]']
-  const sideRect = socialGeometry['.social-feed-suggestions']
-  const centerWidth = centerRect.width
-  const sideWidth = sideRect.width
-  assert(centerWidth >= 540 && centerWidth <= 640 && sideWidth >= 260 && sideWidth <= 330
-    && sideRect.x >= centerRect.x + centerWidth + 14
-    && ['.social-feed-launcher', '.social-feed-filter-bar', '.social-feed-center .feed-post-card']
-      .every(selector => approx(socialGeometry[selector].x, centerRect.x, 2)
-        && approx(socialGeometry[selector].width, centerWidth, 2)),
-    'Feed cards, composer and stories must share a compact central column next to a narrower rail: '
+  const approx = (actual, expected, tolerance=2) => Math.abs(actual - expected) <= tolerance
+  const [trayRect, threadsRect, firstPostRect, sideRect, suggestionsRect] = Object.values(socialGeometry)
+  assert(trayRect && threadsRect && firstPostRect && sideRect && suggestionsRect && approx(trayRect.y, sideRect.y),
+    'Stories and the right rail must start on the same line: ' + JSON.stringify(socialGeometry))
+  const promptRect = await feed.getByRole('button', { name: 'Có gì mới?' }).boundingBox()
+  assert(threadsRect.y >= trayRect.y + trayRect.height + 8 && threadsRect.y <= trayRect.y + trayRect.height + 24
+    && promptRect && promptRect.y >= threadsRect.y && firstPostRect.y >= promptRect.y + promptRect.height
+    && firstPostRect.y - threadsRect.y <= 85,
+    'The compact composer row must sit above the first post without overlapping: '
+      + JSON.stringify({ promptRect, ...socialGeometry }))
+  assert(trayRect.width >= 540 && trayRect.width <= 640 && suggestionsRect.width >= 260 && suggestionsRect.width <= 330
+    && suggestionsRect.x >= trayRect.x + trayRect.width + 14
+    && [threadsRect, firstPostRect].every(rect => approx(rect.x, trayRect.x) && approx(rect.width, trayRect.width)),
+    'Posts, composer and stories must share a compact central column next to a narrower rail: '
       + JSON.stringify(socialGeometry))
   }
   const postCard = feedCards.first()
   for (const width of [1586, 375, 320]) {
     await page.setViewportSize({ width, height: 992 })
     const headerGeometry = await postCard.evaluate(card => {
-      const header = card.querySelector('.feed-post-header')
-      const avatar = header?.querySelector('.avatar')
-      const author = header?.querySelector('.feed-post-author')
+      const header = card.querySelector('header')
+      const avatar = card.querySelector('.feed-post-thread-avatar')
+      const author = header?.querySelector('[data-slot="post-author-line"]')
       const name = author?.querySelector('strong')
       if (!header || !avatar || !author || !name) return null
       return Object.fromEntries([['card', card], ['header', header], ['avatar', avatar],
@@ -1737,13 +1747,13 @@ try {
       && focusRing.railLeft !== undefined && focusRing.railRight !== undefined
       && focusRing.fieldLeft >= focusRing.railLeft && focusRing.fieldRight <= focusRing.railRight,
       'Search focus outline must remain fully visible inside the scrolling right rail: ' + JSON.stringify(focusRing))
-    const feedBeforeTyping = await feed.locator('.feed-post-card').allTextContents()
+    const feedBeforeTyping = await feedCards.allTextContents()
     await searchInput.fill('   ')
     await searchInput.press('Enter')
     assert(!new URL(page.url()).pathname.startsWith('/search'), 'Blank query must not navigate')
     await searchInput.fill('xin chào & bạn')
     await page.waitForTimeout(350)
-    assert(JSON.stringify(await feed.locator('.feed-post-card').allTextContents()) === JSON.stringify(feedBeforeTyping), 'Typing in global search must not filter feed posts')
+    assert(JSON.stringify(await feedCards.allTextContents()) === JSON.stringify(feedBeforeTyping), 'Typing in global search must not filter feed posts')
     await searchInput.press('Enter')
     await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('q') === 'xin chào & bạn')
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
@@ -1752,42 +1762,40 @@ try {
     server.kill('SIGTERM')
     process.exit(0)
   }
-  const postActions = postCard.locator('.feed-post-toolbar > button')
-  assert(await postActions.count() === 4,
-    'Post must show exactly four equal actions: Like, Comment, Share, Save')
-  assert(await postCard.locator('.feed-reaction-control, .feed-reaction-picker').count() === 0,
-    'Post must use a single heart reaction without a multi-reaction menu')
-  const heartButton = postCard.getByRole('button', { name: 'Thích bài viết' })
-  assert(await heartButton.locator('svg.lucide-heart').count() === 1,
-    'Post Like button must use a heart icon')
+  const postActions = postCard.locator('[data-slot="post-compact-actions"]')
+  const actionNames = ['Thích bài viết', 'Mở bài viết để bình luận', 'Đăng lại ngay', 'Chia sẻ bài viết', 'Lưu bài viết']
+  const actionBoxes = await postActions.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+    const { left, right, y, height } = button.getBoundingClientRect()
+    return { name: button.getAttribute('aria-label'), left, right, y, height }
+  }))
+  assert(JSON.stringify(actionBoxes.map(box => box.name)) === JSON.stringify(actionNames)
+    && actionBoxes.every((box, index) => Math.abs(box.y - actionBoxes[0].y) <= 2 && box.height >= 40
+      && (index === 0 || box.left >= actionBoxes[index - 1].right)),
+    'Like, Comment, Repost, Share and Save must share one row without overlapping: ' + JSON.stringify(actionBoxes))
+  const heartButton = postCard.getByRole('button', { name: 'Thích bài viết', exact: true })
+  assert(await heartButton.locator('svg.lucide-heart').getAttribute('fill') === 'none'
+    && await heartButton.innerText() === '12',
+    'An unselected Like must use an outlined heart next to the like count')
   await heartButton.hover()
-  assert(await postCard.locator('.feed-reaction-picker').count() === 0,
+  assert(await page.getByRole('group', { name: 'Bày tỏ cảm xúc' }).count() === 0,
     'Hovering Like must not open a reaction picker')
-  const postGeometry = await postCard.evaluate(card => {
-    const buttons = [...card.querySelectorAll('.feed-post-toolbar > button')]
-    const boxes = buttons.map(button => button.getBoundingClientRect())
-    const toolbar = card.querySelector('.feed-post-toolbar')
-    return {
-      columns: getComputedStyle(toolbar).gridTemplateColumns,
-      buttonWidths: boxes.map(box => box.width),
-      reactionSummary: Boolean(card.querySelector('.feed-post-likes svg.lucide-heart')),
-      mediaWidth: card.querySelector('.feed-media-preview img')?.getBoundingClientRect().width,
-      cardWidth: card.getBoundingClientRect().width,
-      mediaBoxes: ['.feed-media-preview', '.media-attachments', '.media-item', '.media-image-button', '.media-item img']
-        .map(selector => {
-          const elem = card.querySelector(selector)
-          const rect = elem?.getBoundingClientRect()
-          return { selector, width: rect?.width, left: rect?.left, maxWidth: elem ? getComputedStyle(elem).maxWidth : null, display: elem ? getComputedStyle(elem).display : null }
-        }),
-    }
-  })
-  assert(postGeometry.reactionSummary
-    && postGeometry.buttonWidths.length === 4
-    && postGeometry.buttonWidths.every(width => Math.abs(width - postGeometry.buttonWidths[0]) <= 2)
-    && postGeometry.mediaWidth >= postGeometry.cardWidth - 70,
-    'Post card should align four action columns and show full-width media: ' + JSON.stringify(postGeometry))
-  const feedImage = postCard.locator('.feed-media-preview .media-count-1 .media-item img').first()
+  await heartButton.click()
+  const unlikeButton = postCard.getByRole('button', { name: 'Bỏ thích bài viết' })
+  await unlikeButton.waitFor()
+  assert(await unlikeButton.locator('svg.lucide-heart').getAttribute('fill') === 'currentColor'
+    && await unlikeButton.getAttribute('aria-pressed') === 'true' && await unlikeButton.innerText() === '13',
+    'Liking must fill the heart and update the count')
+  await unlikeButton.click()
+  await heartButton.waitFor()
+  assert(await heartButton.innerText() === '12', 'Removing the like must restore the count')
+  const feedImage = postCard.getByRole('img', { name: 'Đà Lạt' })
   await feedImage.evaluate(image => image.decode())
+  const postGeometry = await postCard.evaluate(card => {
+    const rect = selector => card.querySelector(selector).getBoundingClientRect()
+    return { mediaWidth: rect('img[alt="Đà Lạt"]').width, contentWidth: rect('[data-slot="post-compact-actions"]').width }
+  })
+  assert(Math.abs(postGeometry.mediaWidth - postGeometry.contentWidth) <= 2,
+    'A single photo must fill the post content column: ' + JSON.stringify(postGeometry))
   async function verifyUncroppedFeedImage() {
     const image = await feedImage.evaluate(element => {
       const rect = element.getBoundingClientRect()
@@ -1815,9 +1823,11 @@ try {
     const viewer = page.getByRole('dialog', { name: 'Xem ảnh và video' })
 
     await postCard.getByRole('button', { name: 'Xem bài viết có ảnh Đà Lạt' }).click()
-    const postComments = page.locator('.post-comments-page')
-    await postComments.waitFor({ state: 'visible' })
-    assert(await viewer.count() === 0, 'Feed image should open post comments, not the image viewer')
+    const postSlide = page.locator('[data-slot="media-slide"]:visible')
+    await postSlide.waitFor({ state: 'visible' })
+    assert(new URL(page.url()).pathname === '/minhanh/post/88/media', 'Feed image should open the fullscreen post media')
+    await page.keyboard.press('Escape')
+    await postSlide.waitFor({ state: 'hidden' })
     assert(popups.length === 0, 'Clicking feed image must not open S3')
     // Start the chat portion without the post=... deep-link that keeps Feed active.
     await page.goto(origin)
@@ -1897,7 +1907,7 @@ try {
     await viewer.waitFor({ state: 'detached' })
 
     await page.locator('.chat-head button[aria-label="Thông tin hội thoại"]:visible').first().click()
-    await page.locator('.social-chat-details').getByRole('button', { name: 'Ảnh & video' }).click()
+    await page.locator('.social-chat-details').getByRole('button', { name: 'File phương tiện, liên kết' }).click()
     const sharedDialog = page.getByRole('dialog', { name: 'Nội dung đã chia sẻ' })
     await sharedDialog.waitFor({ state: 'visible' })
     await sharedDialog.locator('.shared-media-card').first().click()
@@ -1908,7 +1918,66 @@ try {
     await viewer.waitFor({ state: 'detached' })
     assert(await sharedDialog.isVisible(), 'Closing media viewer must preserve the shared content dialog')
     assert(popups.length === 0, 'Feed, chat and shared media must not open external browser tabs')
-    await page.setViewportSize({ width: 390, height: 844 })
+    const details = page.locator('.social-chat-details')
+    const openShared = async () => {
+      if (!await details.isVisible()) await page.locator('.chat-head button[aria-label="Thông tin hội thoại"]:visible').click()
+      await details.getByRole('button', { name: 'File phương tiện, liên kết' }).click()
+      await sharedDialog.waitFor({ state: 'visible' })
+    }
+    const closeShared = async () => {
+      await sharedDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
+      await sharedDialog.waitFor({ state: 'detached' })
+      assert(await page.evaluate(() => document.activeElement?.getAttribute('aria-controls')) === 'conversation-details-panel',
+        'Closing shared content must return focus to the conversation header')
+    }
+    await closeShared()
+    await page.setViewportSize({ width: 1100, height: 820 })
+    await openShared()
+    await closeShared()
+    assert(await details.isVisible(), 'Shared content must keep the details panel open on desktop')
+    for (const width of [700, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(origin + '/chat/1')
+      await page.locator('.chat-head').waitFor({ state: 'visible' })
+      assert(await page.getByText('Hội thoại không tồn tại hoặc bạn không có quyền truy cập.').count() === 0,
+        'A direct link must open an existing conversation')
+      await openShared()
+      assert(!await details.isVisible(), width + 'px: the details drawer must not cover shared content')
+      await sharedDialog.locator('.shared-media-card').first().click()
+      await viewer.waitFor({ state: 'visible' })
+      await page.keyboard.press('Escape')
+      await viewer.waitFor({ state: 'detached' })
+      await closeShared()
+      assert(await page.locator('.chat-head').isVisible(), width + 'px: closing shared content must return to the chat')
+    }
+    // Every other dialog opened from the drawer must sit above it on phones.
+    for (const name of ['Đổi hình nền hội thoại', 'Đặt tên gợi nhớ', 'Nhóm chung']) {
+      if (!await details.isVisible()) await page.locator('.chat-head button[aria-label="Thông tin hội thoại"]:visible').click()
+      await details.getByRole('button', { name, exact: true }).click()
+      const dialog = page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible').last()
+      await dialog.waitFor({ state: 'visible' })
+      await page.waitForTimeout(250)
+      const covered = await dialog.evaluate(node => [...node.querySelectorAll('button, input')].filter(control => {
+        const { x, y, width, height } = control.getBoundingClientRect()
+        if (!width || !height || y < 0 || y + height > innerHeight) return false
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+        return !!hit?.closest('.social-chat-details') && !node.contains(hit)
+      }).length)
+      assert(covered === 0, name + ': the details drawer covers this dialog')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+    // Destructive rows ask through the browser's own confirmation, which nothing can cover.
+    for (const name of ['Chặn tin nhắn và cuộc gọi', 'Xóa lịch sử trò chuyện']) {
+      const confirmation = page.waitForEvent('dialog').then(async dialog => {
+        const type = dialog.type()
+        await dialog.dismiss()
+        return type
+      })
+      await details.getByRole('button', { name, exact: true }).click()
+      assert(await confirmation === 'confirm', name + ' must ask for confirmation')
+    }
+    await openShared()
     await sharedDialog.locator('.shared-media-card').first().click()
     await viewer.waitFor({ state: 'visible' })
     assertUncroppedPreview(await measurePreview(), 'Mobile landscape preview')
@@ -1928,75 +1997,40 @@ try {
     server.kill()
     process.exit(0)
   }
-  const likeLayout = await postCard.evaluate(card => {
-    const row = card.querySelector('.feed-post-engagement')
-    const likes = card.querySelector('.feed-post-likes')
-    const comments = card.querySelector('.feed-post-conversation-stats')
-    const rowBox = row.getBoundingClientRect(), likesBox = likes.getBoundingClientRect(), commentsBox = comments.getBoundingClientRect()
-    return {
-      rowLeft: rowBox.left, rowRight: rowBox.right,
-      likesLeft: likesBox.left, likesRight: likesBox.right,
-      commentsLeft: commentsBox.left, commentsRight: commentsBox.right,
-      likesCentered: Math.abs(likesBox.y - commentsBox.y) <= 4,
-    }
-  })
-  assert(likeLayout.likesLeft - likeLayout.rowLeft < 20
-    && likeLayout.rowRight - likeLayout.commentsRight < 20
-    && likeLayout.commentsLeft > likeLayout.likesRight
-    && likeLayout.likesCentered,
-    'Post engagement count must align left and comments right in one row: ' + JSON.stringify(likeLayout))
   if (process.argv.includes('--likes-only')) {
-    const summaryHeart = postCard.locator('.feed-post-likes svg.lucide-heart')
-    assert(await summaryHeart.getAttribute('fill') === 'currentColor',
-      'The likes total uses a filled heart before the viewer likes the post')
-    assert(await postCard.locator('.feed-like-button svg').getAttribute('fill') === 'none',
-      'The unselected like action remains outlined')
-    const firstLike = postCard.getByRole('button', { name: 'Thích bài viết' })
-    await firstLike.click()
-    await postCard.getByRole('button', { name: 'Bỏ thích bài viết' }).waitFor()
-    assert(await postCard.locator('.feed-post-likes').innerText() === '13 lượt thích', 'Like count must update after React')
-    await postCard.locator('.visitor-name-link').click()
-    const visitor = page.getByRole('dialog', { name: 'Trang cá nhân người dùng' })
-    await visitor.locator('.post').first().waitFor({ state: 'visible' })
-    const visitorAlignment = await visitor.locator('.post').first().evaluate(card => {
-      const row = card.querySelector('.feed-post-engagement').getBoundingClientRect()
-      const likes = card.querySelector('.feed-post-likes').getBoundingClientRect()
-      const comments = card.querySelector('.feed-post-conversation-stats').getBoundingClientRect()
-      return { rowLeft: row.left, rowRight: row.right, likesLeft: likes.left, likesRight: likes.right, commentsLeft: comments.left, commentsRight: comments.right }
-    })
-    assert(visitorAlignment.likesLeft - visitorAlignment.rowLeft < 20
-      && visitorAlignment.rowRight - visitorAlignment.commentsRight < 20
-      && visitorAlignment.commentsLeft > visitorAlignment.likesRight,
-      'Profile timeline like summary must align left, comments right: ' + JSON.stringify(visitorAlignment))
-    assert(await visitor.locator('.post').first().getByRole('button', { name: 'Bỏ thích bài viết' }).locator('svg.lucide-heart').count() === 1,
-      'Profile timeline must share the heart button')
-    await visitor.getByRole('button', { name: 'Quay lại', exact: true }).click()
-    await visitor.waitFor({ state: 'detached' })
-    await postCard.getByRole('button', { name: 'Mở bài viết', exact: true }).click()
-    const detail = page.locator('.post-comments-page')
+    await heartButton.click()
+    await unlikeButton.waitFor()
+    await postCard.getByRole('button', { name: 'Minh Anh', exact: true }).last().click()
+    const visitorPost = page.locator('.visitor-profile article[data-post-id="88"]')
+    await page.locator('#visitor-profile-tab-posts').click()
+    await visitorPost.waitFor({ state: 'visible' })
+    const visitorLike = visitorPost.getByRole('button', { name: 'Bỏ thích bài viết' })
+    assert(await visitorLike.locator('svg.lucide-heart').getAttribute('fill') === 'currentColor'
+      && await visitorLike.innerText() === '13',
+      'Profile timeline must share the heart button and like count')
+    await page.goBack()
+    await feedCards.first().waitFor({ state: 'visible' })
+    const feedFrame = await page.locator('.modern-frame').boundingBox()
+    await postCard.getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
+    const detail = page.locator('[data-slot="post-detail-scroll"]')
     await detail.waitFor({ state: 'visible' })
     await page.mouse.move(500, 250)
     await page.waitForTimeout(180)
+    assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2, 'Post detail must not force the sidebar open')
     const detailFrame = await page.locator('.modern-frame').boundingBox()
-    assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2,
-      'Post detail must not force the sidebar open')
-    assert(detailFrame && Math.abs(detailFrame.x - mainBeforeHover.x) < 1,
-      'Post detail must not shift main content to accommodate a permanently expanded sidebar')
-    assert(await detail.evaluate(node => node.matches(':modal')),
-      'Opening a post should keep underlying navigation in place but inactive until dismissed')
-    const detailLike = detail.getByRole('button', { name: 'Bỏ thích bài viết' })
-    assert(await detailLike.locator('svg.lucide-heart').count() === 1
-      && await detail.locator('.post-comments-stats .lucide-heart').getAttribute('fill') === 'currentColor',
-      'Post detail must use the same heart for controls and stats')
-    assert(await detail.locator('.feed-reaction-control,.feed-reaction-picker').count() === 0,
-      'Post detail must not show legacy multi-reaction picker')
-    const detailActions = detail.locator('.post-comments-post-actions > button')
-    const widths = await detailActions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width))
-    assert(widths.length === 3 && widths.every(width => Math.abs(width - widths[0]) < 2),
-      'Post detail controls must have equal widths: ' + JSON.stringify(widths))
-    await detailLike.click()
-    await detail.getByRole('button', { name: 'Thích bài viết' }).waitFor()
-    console.log('Like consistency PASS: summary alignment, heart icon in feed/detail, toggle/untoggle, equal action widths')
+    assert(detailFrame && Math.abs(detailFrame.x - feedFrame.x) < 1, 'Post detail must not shift main content')
+    const detailUnlike = detail.getByRole('button', { name: 'Bỏ thích bài viết' })
+    assert(await detailUnlike.innerText() === '13', 'Post detail must share the like state')
+    await detailUnlike.click()
+    const detailLike = detail.getByRole('button', { name: 'Thích bài viết', exact: true })
+    await detailLike.waitFor()
+    assert(await detailLike.innerText() === '12' && await detailLike.locator('svg.lucide-heart').getAttribute('fill') === 'none',
+      'Removing the like on the post page must restore the outlined heart and count')
+    await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
+    await feedCards.first().waitFor({ state: 'visible' })
+    assert(await heartButton.innerText() === '12', 'The feed must show the like removed on the post page')
+    assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
+    console.log('Likes PASS: heart and count stay in step across feed, profile and post page')
     await browser.close()
     browser = null
     server.kill()
@@ -2004,8 +2038,8 @@ try {
   }
   mkdirSync('output/playwright/layout', { recursive: true })
   await page.screenshot({ path: 'output/playwright/layout/feed-post-single-heart.png' })
-  // The post editor should start short, expand with text, and shrink back without its own scrollbar.
-  await feed.locator('.social-feed-launcher-prompt').click()
+  // The post editor keeps one height and scrolls long text inside itself.
+  await feed.getByRole('button', { name: 'Có gì mới?' }).click()
   const createDialog = page.getByRole('dialog', { name: 'Tạo bài viết' })
   await createDialog.waitFor({ state: 'visible' })
   const postInput = createDialog.getByRole('textbox', { name: 'Nội dung bài viết' })
@@ -2017,18 +2051,15 @@ try {
     resize: getComputedStyle(field).resize,
   }))
   const shortComposer = await measureComposer()
-  assert(shortComposer.height <= 85 && shortComposer.overflowY === 'hidden'
+  assert(shortComposer.height <= 160 && shortComposer.contentHeight <= shortComposer.height
     && shortComposer.resize === 'none',
-    'Short post text must not create a large editor or an internal scrollbar: ' + JSON.stringify(shortComposer))
-  await postInput.fill(Array(30).fill('Hôm nay mình muốn chia sẻ một câu chuyện').join(' '))
+    'Short post text must fit the editor without scrolling: ' + JSON.stringify(shortComposer))
+  await postInput.fill(Array(60).fill('Hôm nay mình muốn chia sẻ một câu chuyện').join(' '))
   const longComposer = await measureComposer()
-  assert(longComposer.height > shortComposer.height + 80
-    && longComposer.height >= longComposer.contentHeight - 2,
-    'Post editor should grow as the caption wraps: ' + JSON.stringify(longComposer))
+  assert(Math.abs(longComposer.height - shortComposer.height) < 3
+    && longComposer.contentHeight > longComposer.height && longComposer.overflowY === 'auto',
+    'Long post text must scroll inside the editor: ' + JSON.stringify(longComposer))
   await postInput.fill('xinh quá nhé')
-  const shrunkComposer = await measureComposer()
-  assert(Math.abs(shrunkComposer.height - shortComposer.height) < 3,
-    'Post editor must shrink again when text is removed: ' + JSON.stringify(shrunkComposer))
   // Native file-input cancel events bubble to the surrounding <dialog>. Canceling
   // a picker must not be interpreted as a request to close the post composer.
   const composerMediaInput = createDialog.locator('input[type="file"][aria-label="Chọn ảnh hoặc video cho bài viết"]')
@@ -2437,29 +2468,23 @@ try {
   if (process.argv.includes('--post-only')) {
     await page.setViewportSize({ width: 390, height: 844 })
     await verifyUncroppedFeedImage()
-    console.log('Post card PASS: uncropped image on desktop/mobile, single heart, 4 equal actions', JSON.stringify(postGeometry))
+    console.log('Post card PASS: uncropped image on desktop/mobile, single heart, five actions in one row', JSON.stringify(postGeometry))
     await browser.close()
     browser = null
     server.kill()
     process.exit(0)
   }
   await feed.getByRole('button', { name: 'Tạo Story mới' }).waitFor()
-  await feed.getByRole('button', { name: 'Xem Story của Minh Anh' }).waitFor()
-  await feed.getByRole('button', { name: 'Xem Story của Minh Anh' }).click()
+  const openStory = feed.getByRole('button', { name: /^Xem Story của Minh Anh/ })
+  await openStory.click()
   const storyDialog = page.getByRole('dialog', { name: 'Khoảnh khắc của Minh Anh' })
   await storyDialog.waitFor({ state: 'visible' })
-  assert(await storyDialog.locator('.story-screen-people').isVisible(), 'S09 story list must be visible on desktop')
-  assert(await storyDialog.locator('.story-screen-stage img').isVisible(), 'S09 story media must be visible')
-  assert(await storyDialog.locator('.story-screen-insights').isVisible(), 'S09 story action panel must be visible')
-  assert(await storyDialog.getByRole('button', { name: 'Xem hồ sơ' }).isVisible(), 'S09 profile action missing')
-  const avatarStyle = await storyDialog.locator('.story-screen-person-avatar').first().evaluate(node => ({
-    clip: getComputedStyle(node).overflow,
-    shape: getComputedStyle(node).borderRadius,
-    initials: getComputedStyle(node.querySelector('.avatar-initials')).position,
-  }))
-  assert(avatarStyle.clip === 'hidden' && avatarStyle.initials === 'absolute',
-    'S09 avatar initials must be clipped behind the photo: ' + JSON.stringify(avatarStyle))
-  const progress = storyDialog.locator('.story-screen-progress-track > span').first()
+  assert(await storyDialog.getByRole('img', { name: 'Tin mới' }).isVisible(), 'S09 story media must be visible')
+  await storyDialog.getByRole('button', { name: /^Minh Anh/ }).waitFor({ state: 'visible' })
+  assert(await storyDialog.getByRole('group', { name: 'Bày tỏ cảm xúc' }).isVisible()
+    && await storyDialog.getByRole('textbox', { name: 'Trả lời Story của Minh Anh' }).isVisible(),
+    'S09 story reactions and reply must be visible')
+  const progress = storyDialog.locator('[role="progressbar"] span[style]').first()
   const progressWidth = () => progress.evaluate(node => parseFloat(node.style.width || '0'))
   const firstProgress = await progressWidth()
   await page.waitForTimeout(450)
@@ -2477,13 +2502,13 @@ try {
   await storyDialog.waitFor({ state: 'hidden' })
   if (process.argv.includes('--story-only')) {
     await page.setViewportSize({ width: 390, height: 844 })
-    await feed.getByRole('button', { name: 'Xem Story của Minh Anh' }).evaluate(button => button.click())
+    await openStory.evaluate(button => button.click())
     await storyDialog.waitFor({ state: 'visible' })
-    assert(await storyDialog.locator('.story-screen-stage img').isVisible(), 'S09 mobile media must be visible')
-    assert(!(await storyDialog.locator('.story-screen-people').isVisible()), 'S09 mobile people panel must collapse')
-    assert(!(await storyDialog.locator('.story-screen-insights').isVisible()), 'S09 mobile insights panel must collapse')
+    assert(await storyDialog.getByRole('img', { name: 'Tin mới' }).isVisible(), 'S09 mobile media must be visible')
+    const storyBox = await storyDialog.boundingBox()
+    assert(storyBox && storyBox.x >= 0 && storyBox.x + storyBox.width <= 391, 'S09 mobile viewer must fit the viewport')
     await storyDialog.waitFor({ state: 'hidden', timeout: 9000 })
-    console.log('S09 Story viewer PASS: desktop/mobile, avatar clipping, ticking/pause/resume progress, auto-close after 7s')
+    console.log('S09 Story viewer PASS: desktop/mobile, ticking/pause/resume progress, auto-close after 7s')
     await browser.close()
     browser = null
     server.kill()
@@ -2497,156 +2522,120 @@ try {
   await feedCards.first().getByRole('button', { name: 'Bỏ lưu bài viết' }).waitFor()
   assert(fixturePost.saved, 'Save button must call post save API and update state')
 
-  // Post comments open as a dedicated desktop page, not the legacy modal.
+  // Post comments open on their own page and return to the same feed.
   const feedBeforeDetail = page.url()
-  const inlineComments = feedCards.first().locator('.feed-inline-comments')
-  const inlineComposer = inlineComments.getByRole('textbox', { name: 'Viết bình luận' })
-  assert(await inlineComposer.isVisible() && await inlineComments.locator('.feed-comment-threads').count() === 0,
-    'Feed cards must show the direct composer without expanding the comment thread')
-  await feedCards.first().getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
+  await postCard.getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
   await reactionTestStyle.evaluate(style => style.remove())
-  const commentsPage = page.locator('.post-comments-page')
+  const commentsPage = page.locator('[data-slot="post-detail-scroll"]')
   await commentsPage.waitFor({ state: 'visible' })
-  await commentsPage.locator('.post-comments-thread-heading h2').waitFor({ state: 'visible' })
-  assert(await commentsPage.getByRole('heading', { name: 'Bài viết của Minh Anh' }).isVisible(),
-    'Post dialog should identify the author')
-  assert(page.url() === feedBeforeDetail && await commentsPage.evaluate(node => node.matches(':modal')),
-    'Opening a post from the feed must not navigate away')
-  const commentsActions = commentsPage.locator('.post-comments-post-actions')
-  assert(await commentsActions.locator('.feed-like-button').count() === 1
-    && await commentsActions.getByRole('button', { name: 'Bình luận' }).count() === 1
-    && await commentsActions.getByRole('button', { name: 'Chia sẻ bài viết' }).count() === 1,
-    'Post comments must reuse the feed like, comment and share actions')
-  const commentsActionGeometry = await commentsActions.evaluate(node => {
-    const buttons = [...node.querySelectorAll(':scope > button')]
-    const bounds = node.getBoundingClientRect()
-    return { display: getComputedStyle(node).display, width: bounds.width,
-      buttons: buttons.map(button => button.getBoundingClientRect().width) }
-  })
-  assert(commentsActionGeometry.display === 'grid'
-    && commentsActionGeometry.buttons.length === 3
-    && commentsActionGeometry.buttons.every(width => width > 0 && width <= commentsActionGeometry.width / 3 + 3),
-    'Post comments actions should fit within their grid: ' + JSON.stringify(commentsActionGeometry))
-  const likeAction = commentsActions.locator('.feed-like-button')
-  assert(await likeAction.getAttribute('aria-pressed') === 'false'
-    && await likeAction.isEnabled(),
-    'Post comments like action must expose an interactive pressed state')
+  assert(new URL(page.url()).pathname === '/minhanh/post/88', 'The post page must use its permalink: ' + page.url())
+  const originalPost = commentsPage.getByRole('article', { name: 'Nội dung bài viết' })
+  assert(await originalPost.getByText(fixturePost.content, { exact: true }).isVisible()
+    && await originalPost.getByRole('img', { name: 'Minh Anh' }).isVisible()
+    && await originalPost.getByRole('img', { name: 'Đà Lạt' }).isVisible(),
+    'The post page must show the author avatar, caption and media from real post data')
+  const commentsActions = commentsPage.locator('.post-comments-post-footer [data-slot="post-compact-actions"]')
+  assert(JSON.stringify(await commentsActions.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
+    === JSON.stringify(['Thích bài viết', 'Mở bài viết để bình luận', 'Đăng lại ngay', 'Chia sẻ bài viết', 'Bỏ lưu bài viết']),
+    'The post page must share the feed actions and saved state')
   await page.screenshot({ path: 'output/playwright/layout/post-comments-actions.png' })
-  await commentsActions.getByRole('button', { name: 'Bình luận' }).click()
-  assert(await commentsPage.getByRole('textbox', { name: 'Viết bình luận' }).evaluate(node => node === document.activeElement),
-    'Post comments action must focus the existing composer')
-  assert((await commentsPage.locator('.post-comments-stats').innerText()).includes('Chia sẻ'),
-    'Post comments engagement summary must include the share section without inventing counts')
-  assert(await commentsPage.locator('.post-comments-author-avatar').isVisible() &&
-    await commentsPage.locator('.post-comments-media img').first().isVisible(),
-    'post comments must display post author avatar and media from real post data')
-  const detailSpacing = await commentsPage.evaluate(node => {
-    const measure = selector => node.querySelector(selector).getBoundingClientRect()
-    const media = measure('.post-comments-media img')
-    const footer = measure('.post-comments-post-footer')
-    const form = measure('.feed-comment-form')
-    const composer = measure('.post-comments-composer')
-    return { afterMedia: footer.top - media.bottom, afterForm: composer.bottom - form.bottom }
+  const commentInput = commentsPage.getByRole('textbox', { name: 'Viết bình luận' })
+  await commentsActions.getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
+  assert(await commentInput.evaluate(node => node === document.activeElement),
+    'The comment action must focus the comment field')
+  const commentsSpacing = await commentsPage.evaluate(node => {
+    const rect = selector => node.querySelector(selector).getBoundingClientRect()
+    return { afterMedia: rect('.post-comments-post-footer').top - rect('img[alt="Đà Lạt"]').bottom }
   })
-  assert(detailSpacing.afterMedia >= 0 && detailSpacing.afterMedia < 48
-    && detailSpacing.afterForm >= 0 && detailSpacing.afterForm < 30,
-    'Details should not insert blank space before actions or below the composer: ' + JSON.stringify(detailSpacing))
-  assert(await commentsPage.locator('.feed-comment-composer-avatar').isVisible() &&
-    await commentsPage.getByRole('button', { name: 'Gửi bình luận' }).isVisible(),
-    'post comments must display composer avatar and send icon')
-  assert(await commentsPage.getByRole('button', { name: 'Tùy chọn bài viết' }).isVisible(),
-    'Post comments post options menu icon missing')
-  const commentsSort = commentsPage.getByRole('combobox', { name: 'Sắp xếp bình luận' })
-  assert(await commentsSort.isVisible() && await commentsSort.inputValue() === 'newest',
-    'Post comments newest comments control missing')
-  await commentsSort.selectOption('oldest')
-  assert(await commentsSort.inputValue() === 'oldest', 'post comments comment sort should be interactive')
-  await commentsSort.selectOption('newest')
-  await commentsPage.getByRole('button', { name: 'Tùy chọn bài viết' }).click()
+  assert(commentsSpacing.afterMedia >= 0 && commentsSpacing.afterMedia < 48,
+    'The actions must sit directly below the media: ' + JSON.stringify(commentsSpacing))
+  await originalPost.getByRole('button', { name: 'Tùy chọn bài viết' }).click()
   await page.getByRole('dialog', { name: 'Tùy chọn bài viết' }).waitFor({ state: 'visible' })
   await page.getByRole('button', { name: 'Đóng', exact: true }).first().click()
   await page.getByRole('dialog', { name: 'Tùy chọn bài viết' }).waitFor({ state: 'hidden' })
-  assert(await commentsPage.locator('.post-comments-original').isVisible() &&
-    await commentsPage.locator('.post-comments-thread').isVisible(),
-    'post comments must show original post and comment thread')
-  const originalOverflow = await commentsPage.locator('.post-comments-original').evaluate(node => getComputedStyle(node).overflow)
-  assert(originalOverflow === 'clip', 'Original post content must not create its own scroll area: ' + originalOverflow)
-  await commentsPage.getByRole('textbox', { name: 'Viết bình luận' }).fill('Bình luận kiểm thử trang bài viết')
+  await commentInput.fill('Bình luận kiểm thử trang bài viết')
   await commentsPage.getByRole('button', { name: 'Gửi bình luận' }).click()
-  await commentsPage.locator('.feed-comment-threads .feed-comment-bubble').getByText('Bình luận kiểm thử trang bài viết').waitFor()
+  const commentRow = commentsPage.locator('[data-comment-id="501"]')
+  await commentRow.getByText('Bình luận kiểm thử trang bài viết', { exact: true }).waitFor()
   assert(commentRequests === 1 && lastCommentPayload?.content === 'Bình luận kiểm thử trang bài viết',
-    'post comments comments must be posted through the existing backend API')
-  assert(await commentsPage.locator('.feed-comment-row .feed-comment-actions > button').count() >= 2 &&
-    await commentsPage.locator('.feed-comment-menu > button').first().isVisible(),
-    'post comments comment rows must expose Like, Reply and the three-dot menu')
-  await commentsPage.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
-  await commentsPage.getByRole('textbox', { name: 'Phản hồi Sovo Tester' }).fill('Phản hồi bình luận bài viết')
-  await commentsPage.getByRole('button', { name: 'Gửi bình luận' }).click()
-  await commentsPage.locator('.feed-comment-threads .feed-comment-bubble').getByText('Phản hồi bình luận bài viết').waitFor()
-  assert(commentRequests === 2 && lastCommentPayload?.parentId === 501,
-    'Replies from post comments must preserve the parent comment ID')
+    'Comments must be posted through the existing backend API')
+  const commentsSort = commentsPage.getByRole('button', { name: 'Sắp xếp bình luận' })
+  for (const order of ['Cũ nhất', 'Mới nhất']) {
+    await commentsSort.click()
+    await page.getByRole('menuitemradio', { name: order }).click()
+    await page.getByRole('menu').waitFor({ state: 'hidden' })
+    assert(await commentsSort.innerText() === order, 'Comment sorting must be interactive: ' + order)
+  }
+  await commentRow.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
+  await page.waitForURL(origin + '/soco_user/post/c88-501')
+  const replyComposer = commentsPage.locator('[data-slot="reply-composer"]')
+  await replyComposer.getByRole('textbox').fill('Phản hồi bình luận bài viết')
+  await replyComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
+  await commentsPage.locator('[data-comment-id="502"]').getByText('Phản hồi bình luận bài viết', { exact: true }).waitFor()
+  assert(commentRequests === 2 && lastCommentPayload?.parentId === 501, 'Replies must keep the parent comment ID')
   await page.screenshot({ path: 'output/playwright/layout/social-post-comments-desktop-1586.png' })
   await page.setViewportSize({ width: 768, height: 820 })
-  const commentsCompact = await page.evaluate(() => {
-    const post = document.querySelector('.post-comments-original')?.getBoundingClientRect()
-    const thread = document.querySelector('.post-comments-thread')?.getBoundingClientRect()
-    return { overflow: document.documentElement.scrollWidth - innerWidth,
-      postBottom: post?.bottom, threadTop: thread?.top }
-  })
+  const commentsCompact = await commentsPage.evaluate(node => ({
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    postBottom: node.querySelector('article').getBoundingClientRect().bottom,
+    threadTop: node.querySelector('.post-comments-thread').getBoundingClientRect().top,
+  }))
   assert(commentsCompact.overflow <= 2 && commentsCompact.threadTop >= commentsCompact.postBottom,
-    'Compact post comments must stack comments below the post without overflow: ' + JSON.stringify(commentsCompact))
+    'Comments must stack below the post without horizontal overflow: ' + JSON.stringify(commentsCompact))
   await page.setViewportSize({ width: 1586, height: 992 })
-  if (commentsOnly) {
-    console.log('Post comments UI PASS: shared like action, compact actions, composer and responsive layout')
-    await browser.close()
-    browser = null
-    server.kill()
-    process.exit(0)
-  }
-  await commentsPage.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
+  await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
+  await page.waitForURL(origin + '/minhanh/post/88')
+  await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
   await commentsPage.waitFor({ state: 'hidden' })
   await feed.waitFor({ state: 'visible' })
   assert(page.url() === feedBeforeDetail, 'Dismissal must leave the user on the same feed')
-  await feed.getByRole('button', { name: 'Đang theo dõi' }).click()
-  await feedCards.first().waitFor({ state: 'visible' })
-  await page.waitForFunction(() => document.querySelector('.social-feed-filter-options [aria-pressed="true"]')?.textContent?.includes('Đang theo dõi'))
+
+  const feedTabs = page.getByRole('tablist', { name: 'Lọc bảng tin' })
+  for (const [label, filter] of [['Đang theo dõi', 'following'], ['Dành cho bạn', 'all']]) {
+    await feedTabs.getByRole('tab', { name: label }).click()
+    await page.waitForURL(url => url.searchParams.get('feed') === filter)
+    await feedTabs.getByRole('tab', { name: label, selected: true }).waitFor()
+    await feedCards.first().waitFor({ state: 'visible' })
+  }
   assert(followingRequests > 0, 'Following tab must request backend scope=following')
-  await feed.getByRole('button', { name: 'Mới nhất', exact: true }).click()
-  await feed.getByRole('button', { name: 'Dành cho bạn' }).click()
-  // After sidebar navigation, the hover flyout can intercept a pointer gesture.
-  // The normal pointer flow is exercised by check:smart-composer; trigger the
-  // existing React click handler here to test the composer after deep navigation.
-  await feed.locator('.social-feed-launcher-prompt').evaluate(button => button.click())
+
+  // Public posts attach the device location. The caption typed earlier is kept as a draft.
+  await page.context().setGeolocation({ latitude: 21.0285, longitude: 105.8542, accuracy: 20 })
+  await page.context().grantPermissions(['geolocation'], { origin })
+  await feed.getByRole('button', { name: 'Tiếp tục bài viết của bạn...' }).click()
   const composer = page.getByRole('dialog', { name: 'Tạo bài viết' })
   await composer.waitFor({ state: 'visible' })
   await composer.getByRole('textbox', { name: 'Nội dung bài viết' }).fill('Bài đăng thử kiểm tra Social V4')
   await composer.getByRole('button', { name: 'Đăng', exact: true }).click()
   await composer.waitFor({ state: 'hidden' })
   assert(lastFeedCreated?.content === 'Bài đăng thử kiểm tra Social V4',
-    'Compose must publish through existing API: ' + JSON.stringify(lastFeedCreated))
-  // Media shortcut opens a file picker; the composer appears after a file is chosen.
-  await feed.locator('.social-feed-launcher-shortcuts input[type="file"]').setInputFiles({
-    name: 'feed-test.png', mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWlMAAAAASUVORK5CYII=', 'base64'),
-  })
-  await composer.waitFor({ state: 'visible' })
-  await composer.getByRole('button', { name: 'Thêm ảnh hoặc video' }).waitFor()
-  await page.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
-  await composer.waitFor({ state: 'hidden' })
-  await feed.locator('.social-feed-launcher-shortcuts').getByRole('button', { name: 'Check-in' }).click()
-  await composer.waitFor({ state: 'visible' })
-  await composer.getByRole('textbox', { name: 'Địa điểm check-in' }).fill('Đà Lạt, Việt Nam')
-  await composer.getByRole('button', { name: 'Đăng', exact: true }).click()
-  await composer.waitFor({ state: 'hidden' })
-  assert(lastFeedCreated?.content === '📍 Đà Lạt, Việt Nam',
-    'Check-in should save a real location label in the published post content: ' + JSON.stringify(lastFeedCreated))
+    'The composer must publish through the posts API')
+
+  // The events card lays out by its own width, not the viewport width.
+  const eventsCard = feed.getByRole('region', { name: 'Sự kiện' })
+  for (const width of [1000, 1280, 1586]) {
+    await page.setViewportSize({ width, height: 992 })
+    await eventsCard.getByRole('button', { name: 'Tham gia' }).first().scrollIntoViewIfNeeded()
+    const outside = await eventsCard.evaluate(card => {
+      const box = card.getBoundingClientRect()
+      return [...card.querySelectorAll('input, button, p')].filter(node => {
+        const { left, right } = node.getBoundingClientRect()
+        return left < box.left || right > box.right || node.scrollWidth > node.clientWidth + 1 && node.tagName !== 'INPUT'
+      }).map(node => node.textContent || node.placeholder)
+    })
+    assert(outside.length === 0, width + 'px: event controls must stay inside their card: ' + JSON.stringify(outside))
+    await eventsCard.getByRole('textbox').first().fill('Đi bộ sáng chủ nhật ' + width)
+    await eventsCard.getByRole('button', { name: 'Tạo', exact: true }).click()
+    await eventsCard.getByText('Đi bộ sáng chủ nhật ' + width, { exact: true }).waitFor()
+  }
+
   await feed.locator('.social-feed-suggestion-row').first().getByRole('button', { name: 'Kết bạn' }).click()
-  await page.waitForFunction(() => Array.from(document.querySelectorAll('.social-feed-suggestion-row')).length === 0)
+  await page.waitForFunction(() => document.querySelectorAll('.social-feed-suggestion-row').length === 0)
   assert(friendRequestsSent > 0, 'Connection recommendation must use friend request API')
   await sidebar.getByRole('button', { name: 'Tin nhắn', exact: true }).click()
   await page.locator('.modern-messenger').waitFor({ state: 'visible' })
 
-  // Social V4 at compact desktop and original mobile breakpoint.
+  // The feed at compact desktop and mobile widths.
   await sidebar.getByRole('button', { name: 'Bảng tin' }).click()
   await feed.waitFor({ state: 'visible' })
   await page.setViewportSize({ width: 1000, height: 820 })
@@ -2657,20 +2646,19 @@ try {
     return { overflow: document.documentElement.scrollWidth - innerWidth, centerBottom: center?.bottom, railTop: rail?.top }
   })
   assert(compactFeed.overflow <= 2 && compactFeed.railTop > compactFeed.centerBottom,
-    'Compact Social V4 rail should stack without overflow: ' + JSON.stringify(compactFeed))
+    'The rail must move below the feed at compact width: ' + JSON.stringify(compactFeed))
   await page.setViewportSize({ width: 390, height: 844 })
-  await feed.locator('.stories-row .story-card').first().waitFor({ state: 'visible' })
-  await feed.locator('.social-feed-launcher-prompt').waitFor({ state: 'visible' })
-  await feed.locator('.feed.zalo-feed .post.zalo-post').first().getByRole('button', { name: 'Mở bài viết', exact: true }).click()
-  await page.getByRole('dialog', { name: /Bài viết của/ }).waitFor({ state: 'visible' })
+  await openStory.waitFor({ state: 'visible' })
+  await feed.getByRole('button', { name: 'Có gì mới?' }).waitFor({ state: 'visible' })
+  await feed.locator('article[data-post-id="88"]').getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
+  await commentsPage.waitFor({ state: 'visible' })
   await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
-  await page.getByRole('dialog', { name: /Bài viết của/ }).waitFor({ state: 'hidden' })
+  await commentsPage.waitFor({ state: 'hidden' })
   assert(await feed.locator('.social-feed-side').isHidden(), 'Mobile must not display Social V4 discovery rail')
   const mobileFeedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   assert(mobileFeedOverflow <= 2, 'Social V4 mobile layout must not overflow: ' + mobileFeedOverflow)
   await page.setViewportSize({ width: 1586, height: 992 })
   await feed.waitFor({ state: 'visible' })
-
   // Sidebar navigation was simplified: group and call workflows are now covered
   // by the dedicated group/chat/call checks, not the retired hub menu.
   await sidebar.getByRole('button', { name: 'Tin nhắn' }).click()
@@ -2682,35 +2670,40 @@ try {
   await sidebar.getByRole('button', { name: 'Cá nhân' }).click()
   const profile = page.locator('.profile-page')
   await profile.waitFor({ state: 'visible' })
-  await page.locator('.profile-page-post-feed .post').first().waitFor({ state: 'visible' })
+  const profilePost = profile.locator('article[data-post-id="91"]')
+  await profilePost.waitFor({ state: 'visible' })
   mkdirSync('output/playwright/layout', { recursive: true })
   await page.screenshot({ path: 'output/playwright/layout/profile-page-1586.png' })
   const geometry = await page.evaluate(() => {
-    const keys = ['.profile-page-hero', '.profile-page-main', '.profile-page-about', '.profile-page-recent']
+    const keys = ['.profile-page', '.profile-page-hero', '.profile-page-tabbar', '.profile-page-main', '.profile-page-about']
     return Object.fromEntries(keys.map(key => {
       const rect = document.querySelector(key)?.getBoundingClientRect()
       return [key, rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null]
     }))
   })
-  assert(Math.abs(geometry['.profile-page-hero'].x - 107) < 5 &&
-    Math.abs(geometry['.profile-page-hero'].y - 108) < 5,
-    'Profile hero must match social UI placement: ' + JSON.stringify(geometry))
-  assert(Math.abs(geometry['.profile-page-main'].y - 424) < 8 &&
-    geometry['.profile-page-about'].x > geometry['.profile-page-main'].x + 400,
-    'Profile main/about two-column layout mismatch: ' + JSON.stringify(geometry))
-  assert(await profile.getByRole('tab').count() === 4, 'Profile requires 4 Desktop tabs')
-  await page.locator('.profile-page-post-feed .post').first().waitFor({ state: 'visible' })
+  const [pageRect, heroRect, tabbarRect, mainRect, aboutRect] = Object.values(geometry)
+  assert(heroRect.x >= pageRect.x && tabbarRect.y >= heroRect.y + heroRect.height - 2
+    && mainRect.y >= tabbarRect.y + tabbarRect.height,
+    'Profile hero, tabs and content must stack without overlapping: ' + JSON.stringify(geometry))
+  assert(mainRect.x >= aboutRect.x + aboutRect.width && Math.abs(mainRect.y - aboutRect.y) <= 2
+    && mainRect.width > aboutRect.width,
+    'Profile must show details beside a wider post column: ' + JSON.stringify(geometry))
+  assert(JSON.stringify(await profile.getByRole('tab').allInnerTexts())
+    === JSON.stringify(['Bài viết', 'Hành trình', 'Ảnh', 'Video', 'Giới thiệu', 'Bạn bè']),
+    'Profile must keep its six desktop tabs')
   await profile.getByRole('tab', { name: 'Giới thiệu' }).click()
   assert(await profile.getByText('@soco_user').count() > 0, 'Profile intro should show actual username')
   await profile.getByRole('tab', { name: 'Bạn bè' }).click()
-  await profile.getByRole('tab', { name: 'Ảnh & video' }).click()
+  await profile.getByRole('tab', { name: 'Ảnh', exact: true }).click()
+  await page.locator('.profile-page-media-item').first().waitFor()
   assert(await page.locator('.profile-page-media-item').count() === 1, 'Profile media tab must use actual loaded post attachments')
   await page.locator('.profile-page-media-item').first().click()
   await page.getByRole('dialog', { name: /Bài viết của/ }).waitFor()
   await page.getByRole('button', { name: 'Đóng chi tiết bài viết' }).click()
   await profile.getByRole('tab', { name: 'Bài viết' }).click()
+  await profilePost.waitFor({ state: 'visible' })
   // The desktop profile editor opens as a full page, not a drawer.
-  await profile.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
+  await profile.getByRole('button', { name: 'Chỉnh sửa trang cá nhân' }).click()
   const editor = page.locator('.profile-editor-page')
   await editor.waitFor({ state: 'visible' })
   assert(await page.getByRole('dialog', { name: 'Chỉnh sửa hồ sơ' }).count() === 0, 'Profile editor must replace the former modal')
@@ -2721,11 +2714,10 @@ try {
       return [key, rect ? {x:rect.x,y:rect.y,width:rect.width,height:rect.height} : null]
     }))
   })
-  assert(Math.abs(editGeometry['.profile-editor-form-card'].x - 108) < 5 &&
-    Math.abs(editGeometry['.profile-editor-form-card'].y - 111) < 5 &&
-    Math.abs(editGeometry['.profile-editor-preview-card'].x - 1105) < 8 &&
-    Math.abs(editGeometry['.profile-editor-privacy-card'].y - 563) < 6,
-    'Profile editor card positions should match Desktop frame: ' + JSON.stringify(editGeometry))
+  const [formRect, previewRect, privacyRect] = Object.values(editGeometry)
+  assert(previewRect.x >= formRect.x + formRect.width && Math.abs(previewRect.x - privacyRect.x) <= 2
+    && privacyRect.y >= previewRect.y + previewRect.height && formRect.width > previewRect.width,
+    'Profile editor must show a wide form beside stacked preview and privacy cards: ' + JSON.stringify(editGeometry))
   mkdirSync('output/playwright/layout', { recursive: true })
   await page.screenshot({ path: 'output/playwright/layout/profile-editor-desktop.png' })
   await editor.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Bản nháp cần hủy')
@@ -2735,7 +2727,7 @@ try {
   await editor.getByRole('button', { name: 'Hủy thay đổi' }).click()
   await profile.waitFor({ state: 'visible' })
   assert(profileUpdatePayload === null, 'Discard must not save unsaved identity fields')
-  await profile.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
+  await profile.getByRole('button', { name: 'Chỉnh sửa trang cá nhân' }).click()
   await editor.waitFor({ state: 'visible' })
   assert(await editor.getByRole('textbox', { name: 'Tên hiển thị' }).inputValue() === 'Sovo Tester', 'Cancel must restore saved display name')
   assert(await editor.getByRole('textbox', { name: 'Tiểu sử' }).inputValue() === '', 'Cancel must reset unsaved bio')
@@ -2814,10 +2806,13 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.profile-view').waitFor({ state: 'visible' })
   assert(await page.locator('.profile-page').count() === 0, 'Mobile must keep existing profile layout')
-  await page.getByRole('button', { name: 'Mở trang cá nhân' }).click()
-  await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Chỉnh sửa hồ sơ' }).waitFor({ state: 'visible' })
-  await page.getByRole('button', { name: 'Đóng chỉnh sửa hồ sơ' }).click()
+  await page.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
+  await page.getByRole('heading', { name: 'Chỉnh sửa trang cá nhân' }).waitFor({ state: 'visible' })
+  assert(await page.getByRole('textbox', { name: 'Tên hiển thị' }).inputValue() === 'Sovo Test Mới'
+    && await page.getByRole('button', { name: /^Lưu/ }).count() === 1,
+    'The mobile profile editor must show the saved name and one save button')
+  await page.getByRole('button', { name: 'Quay lại' }).click()
+  await page.getByRole('heading', { name: 'Chỉnh sửa trang cá nhân' }).waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1586, height: 992 })
   await profile.waitFor({ state: 'visible' })
   assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join('; '))

@@ -5259,6 +5259,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (!mounted || active?['id'] != roomId) return;
     const create = -1;
+    final search = TextEditingController();
     final picked = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -5271,7 +5272,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           currentUserId: (widget.api.user['id'] as num?)?.toInt(),
           channels: channels,
           generalChannel: generalChannel ?? const {'id': 0},
-          searchController: TextEditingController(),
+          searchController: search,
           loading: false,
           selectedId: selectedChannelId,
           onSearchChanged: () {},
@@ -5281,6 +5282,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       ),
     );
+    search.dispose();
     if (picked == null || !mounted || active?['id'] != roomId) return;
     if (picked == create) {
       await _createGroupChannel(room);
