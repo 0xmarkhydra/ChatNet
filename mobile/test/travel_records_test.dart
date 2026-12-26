@@ -14,6 +14,7 @@ import 'package:soco/features/travel/presentation/travel_expenses_screen.dart';
 import 'package:soco/features/travel/presentation/travel_itinerary_screen.dart';
 import 'package:soco/features/travel/presentation/travel_safety_screen.dart';
 import 'package:soco/features/travel/presentation/trusted_contacts_screen.dart';
+import 'package:soco/language_picker.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/presentation/notification_presenter.dart';
 
@@ -186,6 +187,46 @@ Finder _dialogButton(String text) => find.descendant(
 );
 
 void main() {
+  test('money shows at the limits of the server', () {
+    const most = 9007199254740991;
+    for (final (minor, currency, vi, en) in [
+      (0, 'VND', '0 VND', '0 VND'),
+      (0, 'USD', '0 USD', '0 USD'),
+      (0, 'KWD', '0 KWD', '0 KWD'),
+      (5, 'KWD', '0,005 KWD', '0.005 KWD'),
+      (100, 'USD', '1 USD', '1 USD'),
+      (1005, 'USD', '10,05 USD', '10.05 USD'),
+      (most, 'VND', '9.007.199.254.740.991 VND', '9,007,199,254,740,991 VND'),
+      (most, 'USD', '90.071.992.547.409,91 USD', '90,071,992,547,409.91 USD'),
+      (most, 'KWD', '9.007.199.254.740,991 KWD', '9,007,199,254,740.991 KWD'),
+      (
+        -most,
+        'USD',
+        '-90.071.992.547.409,91 USD',
+        '-90,071,992,547,409.91 USD',
+      ),
+      (most, '', '90.071.992.547.409,91 ', '90,071,992,547,409.91 '),
+    ]) {
+      expect(formatMoney(minor, currency, locale: 'vi'), vi);
+      expect(formatMoney(minor, currency, locale: 'en'), en);
+    }
+    for (final locale in languageCatalog.keys) {
+      for (final currency in ['VND', 'USD', 'KWD']) {
+        for (final minor in [0, 1, most, -most]) {
+          expect(
+            formatMoney(minor, currency, locale: locale),
+            endsWith(' $currency'),
+            reason: '$locale $minor',
+          );
+        }
+      }
+    }
+    // Typed amounts: empty is refused, leading zeros are not a value.
+    expect(parseMoney('', 'VND'), isNull);
+    expect(parseMoney('000', 'VND'), 0);
+    expect(parseMoney('0005400', 'VND'), 5400);
+  });
+
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   test('money keeps minor units and refuses unclear input', () {
@@ -200,6 +241,15 @@ void main() {
     expect(formatMoney(142800, 'JPY', locale: 'vi'), '142.800 JPY');
     expect(formatMoney(123450, 'USD', locale: 'en'), '1,234.50 USD');
     expect(formatMoney(-5, 'USD', locale: 'en'), '-0.05 USD');
+    expect(formatMoney(123450, 'USD', locale: 'vi'), '1.234,50 USD');
+    for (final locale in ['zh', 'ja', 'ko']) {
+      expect(formatMoney(123450, 'USD', locale: locale), '1,234.50 USD');
+    }
+    expect(formatMoney(123456, 'EUR', locale: 'de'), '1.234,56 EUR');
+    expect(
+      formatMoney(99999999999999, 'KWD', locale: 'en'),
+      '99,999,999,999.999 KWD',
+    );
     for (final (minor, currency) in [
       (5, 'USD'),
       (123450, 'USD'),

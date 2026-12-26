@@ -167,8 +167,10 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
         : MaterialLocalizations.of(context).formatShortMonthDay(date);
   }
 
-  String _dayLabel(String day) =>
-      '${tr(context, 'travelHub.day')} ${_days.indexOf(day) + 1}';
+  String _dayLabel(String day) => tr(
+    context,
+    'profile.travelDayN',
+  ).replaceAll('{n}', '${_days.indexOf(day) + 1}');
 
   @override
   Widget build(BuildContext context) {
@@ -303,9 +305,14 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
         children: [
           if (timed)
             SizedBox(
-              width: 46,
+              width:
+                  46 *
+                  MediaQuery.textScalerOf(context).scale(SocoTokens.label) /
+                  SocoTokens.label,
               child: Text(
                 stop.time,
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(
                   fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w600,

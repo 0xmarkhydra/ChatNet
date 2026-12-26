@@ -7,6 +7,7 @@ import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../../../core/utils/locale_number.dart';
 import '../data/app_permissions.dart';
 
 /// Storage, account data and the permissions the phone gives the app.
@@ -157,7 +158,7 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+              '${localeDecimal(context, bytes / (1024 * 1024))} MB',
               key: const ValueKey('storage-image-size'),
               style: TextStyle(
                 fontSize: SocoTokens.display,

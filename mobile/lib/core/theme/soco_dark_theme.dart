@@ -97,7 +97,12 @@ ThemeData buildSocoDarkTheme({
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(textStyle: socoButtonLabel),
+      style: OutlinedButton.styleFrom(
+        textStyle: socoButtonLabel,
+        foregroundColor: accent.accentTextDark,
+        side: const BorderSide(color: SocoDarkColors.line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(

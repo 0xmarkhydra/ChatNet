@@ -68,7 +68,7 @@ void main() {
       await tester.pumpWidget(_wrap(const StorageAndAccountScreen()));
       await tester.pumpAndSettle();
       final size = find.byKey(const ValueKey('storage-image-size'));
-      expect(tester.widget<Text>(size).data, '1.0 MB');
+      expect(tester.widget<Text>(size).data, '1,0 MB');
       final clear = find.byKey(const ValueKey('storage-clear'));
       await tester.tap(clear);
       await tester.pumpAndSettle();
@@ -81,7 +81,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('storage-clear-confirm')));
       await tester.pumpAndSettle();
       expect(cache.currentSizeBytes, 0);
-      expect(tester.widget<Text>(size).data, '0.0 MB');
+      expect(tester.widget<Text>(size).data, '0,0 MB');
       expect(tester.widget<FilledButton>(clear).enabled, isFalse);
     },
   );
@@ -147,7 +147,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('storage-clear-confirm')));
       await tester.pumpAndSettle();
     }
-    expect(find.text('0.0 MB'), findsOneWidget);
+    expect(find.text('0,0 MB'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('settings07-tab-1')));

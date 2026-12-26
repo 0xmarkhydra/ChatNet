@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
+import 'package:soco/core/theme/soco_accent_palette.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 import 'package:soco/presentation/soco_bottom_navigation.dart';
@@ -52,6 +53,28 @@ void main() {
       ),
       greaterThanOrEqualTo(4.5),
     );
+  });
+
+  test('dark outlined buttons are readable and match the light shape', () {
+    for (final accent in SocoAccentPalette.values) {
+      final theme = buildSocoDarkTheme(accent: accent);
+      final style = theme.outlinedButtonTheme.style!;
+      for (final surface in [
+        theme.scaffoldBackgroundColor,
+        theme.colorScheme.surface,
+      ]) {
+        expect(
+          contrast(style.foregroundColor!.resolve({})!, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '$accent',
+        );
+      }
+      expect(style.side!.resolve({})!.color, SocoDarkColors.line);
+      expect(
+        style.shape!.resolve({}),
+        buildSocoTheme().outlinedButtonTheme.style!.shape!.resolve({}),
+      );
+    }
   });
 
   testWidgets('DS-007 Material accepts the dark ThemeData without a filter', (

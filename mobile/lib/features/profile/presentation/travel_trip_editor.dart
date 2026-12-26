@@ -489,67 +489,64 @@ extension _StageEditorView on _TravelEditorState {
     return LayoutBuilder(
       builder: (context, box) {
         const gap = 8.0;
-        final width = (box.maxWidth - gap * 4) / 5;
+        final scale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
+        final width = min((box.maxWidth - gap * 4) / 5 * scale, box.maxWidth);
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
             for (final day in days)
-              SizedBox(
-                width: width,
-                child: Semantics(
-                  selected: day == selectedDay,
-                  button: true,
-                  child: Material(
-                    color: day == selectedDay ? s.primary : s.surface2,
+              Semantics(
+                selected: day == selectedDay,
+                button: true,
+                child: Material(
+                  color: day == selectedDay ? s.primary : s.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    key: ValueKey('stage-day-$day'),
                     borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      key: ValueKey('stage-day-$day'),
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: busy ? null : () => change('day', day),
-                      child: SizedBox(
-                        height: 54,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              day == today
-                                  ? tr(context, 'profile.travelTripToday')
-                                  : range.contains(day)
-                                  ? tr(
-                                      context,
-                                      'profile.travelDayN',
-                                    ).replaceAll(
-                                      '{n}',
-                                      '${range.indexOf(day) + 1}',
-                                    )
-                                  : '•',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _tripText(
-                                context,
-                                11,
-                                FontWeight.w600,
-                                color: day == selectedDay
-                                    ? Colors.white
-                                    : s.text2,
-                              ),
+                    onTap: busy ? null : () => change('day', day),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: width,
+                        minHeight: 54 * scale,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            day == today
+                                ? tr(context, 'profile.travelTripToday')
+                                : range.contains(day)
+                                ? tr(context, 'profile.travelDayN').replaceAll(
+                                    '{n}',
+                                    '${range.indexOf(day) + 1}',
+                                  )
+                                : '•',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _tripText(
+                              context,
+                              11,
+                              FontWeight.w600,
+                              color: day == selectedDay
+                                  ? Colors.white
+                                  : s.text2,
                             ),
-                            Text(
-                              _tripDateLabel(context, day),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _tripText(
-                                context,
-                                12.5,
-                                FontWeight.w700,
-                                color: day == selectedDay
-                                    ? Colors.white
-                                    : s.text,
-                              ),
+                          ),
+                          Text(
+                            _tripDateLabel(context, day),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _tripText(
+                              context,
+                              12.5,
+                              FontWeight.w700,
+                              color: day == selectedDay ? Colors.white : s.text,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -68,4 +68,31 @@ void main() {
     expect((image.image as NetworkImage).url, profileAssetUrl('ab', 'avatar'));
     expect(find.text('DN'), findsOneWidget);
   });
+
+  testWidgets('initials stay readable while the photo is missing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: UserAvatar(name: 'Minh Anh', username: 'minh'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ink = tester.widget<Text>(find.text('MA')).style!.color!;
+    final box = tester.widget<DecoratedBox>(
+      find
+          .descendant(
+            of: find.byType(UserAvatar),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final gradient = (box.decoration as BoxDecoration).gradient!;
+    for (final ground in gradient.colors) {
+      expect(
+        (ground.computeLuminance() + .05) / (ink.computeLuminance() + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
 }

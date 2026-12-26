@@ -2,6 +2,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 
 import '../../localization.dart';
+import '../utils/locale_number.dart';
 import '../../theme.dart';
 
 /// Pen's trust/shop pills. Unknown identity status is not a verification claim.
@@ -98,7 +99,7 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 2),
                                 Text(
-                                  rating!.toStringAsFixed(1),
+                                  localeDecimal(context, rating!),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,

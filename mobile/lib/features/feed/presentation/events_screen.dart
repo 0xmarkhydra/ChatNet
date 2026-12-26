@@ -384,76 +384,82 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    for (final st in const [
-                                      'going',
-                                      'interested',
-                                      'declined',
-                                    ]) ...[
-                                      if (st != 'going')
-                                        const SizedBox(width: 6),
-                                      Expanded(
-                                        child: myRsvp == st
-                                            ? FilledButton(
-                                                key: ValueKey(
-                                                  'event-rsvp-${ev['id']}-$st',
-                                                ),
-                                                style: FilledButton.styleFrom(
-                                                  backgroundColor: sovo.primary,
-                                                  foregroundColor: Colors.white,
-                                                  minimumSize:
-                                                      const Size.fromHeight(
-                                                        SocoTokens.touch,
-                                                      ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 4,
-                                                      ),
-                                                ),
-                                                onPressed: () => _rsvp(ev, st),
-                                                child: Text(
-                                                  tr(
-                                                    context,
-                                                    'events.rsvp.$st',
+                                LayoutBuilder(
+                                  builder: (context, box) {
+                                    // A third of the row each; a longer label
+                                    // moves the button to the next line.
+                                    const gap = 6.0;
+                                    final buttonSize = Size(
+                                      (box.maxWidth - gap * 2) / 3,
+                                      SocoTokens.touch,
+                                    );
+                                    return Wrap(
+                                      spacing: gap,
+                                      runSpacing: gap,
+                                      children: [
+                                        for (final st in const [
+                                          'going',
+                                          'interested',
+                                          'declined',
+                                        ])
+                                          myRsvp == st
+                                              ? FilledButton(
+                                                  key: ValueKey(
+                                                    'event-rsvp-${ev['id']}-$st',
                                                   ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              )
-                                            : OutlinedButton(
-                                                key: ValueKey(
-                                                  'event-rsvp-${ev['id']}-$st',
-                                                ),
-                                                style: OutlinedButton.styleFrom(
-                                                  foregroundColor: sovo.text,
-                                                  side: BorderSide(
-                                                    color: sovo.line,
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor:
+                                                        sovo.primary,
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    minimumSize: buttonSize,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 4,
+                                                        ),
                                                   ),
-                                                  minimumSize:
-                                                      const Size.fromHeight(
-                                                        SocoTokens.touch,
-                                                      ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 4,
-                                                      ),
-                                                ),
-                                                onPressed: () => _rsvp(ev, st),
-                                                child: Text(
-                                                  tr(
-                                                    context,
-                                                    'events.rsvp.$st',
+                                                  onPressed: () =>
+                                                      _rsvp(ev, st),
+                                                  child: Text(
+                                                    tr(
+                                                      context,
+                                                      'events.rsvp.$st',
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                                )
+                                              : OutlinedButton(
+                                                  key: ValueKey(
+                                                    'event-rsvp-${ev['id']}-$st',
+                                                  ),
+                                                  style: OutlinedButton.styleFrom(
+                                                    foregroundColor: sovo.text,
+                                                    side: BorderSide(
+                                                      color: sovo.line,
+                                                    ),
+                                                    minimumSize: buttonSize,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 4,
+                                                        ),
+                                                  ),
+                                                  onPressed: () =>
+                                                      _rsvp(ev, st),
+                                                  child: Text(
+                                                    tr(
+                                                      context,
+                                                      'events.rsvp.$st',
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                              ),
-                                      ),
-                                    ],
-                                  ],
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                             ),
