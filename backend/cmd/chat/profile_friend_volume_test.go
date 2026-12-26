@@ -6,14 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
-	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -29,28 +26,9 @@ type profileFriendVolumeFixture struct {
 
 func newProfileFriendVolumeFixture(t testing.TB, n, unrelated int) *profileFriendVolumeFixture {
 	t.Helper()
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL required")
-	}
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
-		t.Fatal("requires disposable test database")
-	}
 	trace := &conversationQueryTrace{}
-	cfg.ConnConfig.Tracer = trace
 	ctx := context.Background()
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatVolumeFixturePool(t, trace)
 	f := &profileFriendVolumeFixture{db: db, s: &server{db: db}, trace: trace}
 	prefix := fmt.Sprintf("pfv_%d_", time.Now().UnixNano())
 	rows, err := db.Query(ctx, `INSERT INTO users(email,username,password_hash,display_name)
@@ -84,17 +62,7 @@ func newProfileFriendVolumeFixture(t testing.TB, n, unrelated int) *profileFrien
 		}
 		return 0
 	})
-	ids := make([]int64, len(users))
-	for i, u := range users {
-		ids[i] = u.id
-	}
-	t.Cleanup(func() {
-		for part := range slices.Chunk(ids, 250) {
-			if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", part); e != nil {
-				t.Error(e)
-			}
-		}
-	})
+
 	owner := users[n/2+1]
 	reader := users[0]
 	f.owner, f.reader, f.name = owner.id, reader.id, owner.name
