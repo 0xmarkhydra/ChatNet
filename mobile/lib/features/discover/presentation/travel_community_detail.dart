@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
+import 'widgets/hub_day.dart';
 
 Future<bool> hubConfirm(BuildContext context, String key) async =>
     await showDialog<bool>(
@@ -355,7 +356,9 @@ class _TravelCommunityDetailState extends State<TravelCommunityDetail> {
             const SizedBox(height: 8),
             Text(entry['body'].toString()),
             if (!question) ...[
-              Text('${entry['startDate']} – ${entry['endDate']}'),
+              Text(
+                '${hubDay(context, entry['startDate'])} – ${hubDay(context, entry['endDate'])}',
+              ),
               Text(
                 '${t('discover.hubCapacity')}: ${entry['count']}/${entry['capacity']}',
               ),
