@@ -89,6 +89,19 @@ afterEach(() => {
 });
 
 describe("app route tree", () => {
+  it("opens installation links without mounting the session shell", () => {
+    const { container, onMount } = renderAt("/cai-app");
+    expect(onMount).not.toHaveBeenCalled();
+    expect(Array.from(container.querySelectorAll("main a"), a => a.getAttribute("href"))).toEqual([
+      "/",
+      "https://apps.apple.com/app/testflight/id899247664",
+      "https://testflight.apple.com/join/2uXGBB7n",
+    ]);
+    const android = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Android");
+    act(() => android!.click());
+    expect(container.querySelector("main a")?.getAttribute("href")).toBe("/");
+  });
+
   it("provides a working index route for every registered app tab and workspace", () => {
     for (const path of [...Object.values(TAB_PATH), ...Object.values(ROUTE)]) {
       const app = renderAt(path);
