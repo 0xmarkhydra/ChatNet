@@ -15,7 +15,7 @@ String formatMarketPrice(BuildContext context, int amount, String unit) {
     onFailure: (_) => 'en',
   );
   final number = NumberFormat.decimalPattern(locale).format(amount);
-  return unit.toUpperCase() == 'VND' ? '${number}đ' : '$number $unit';
+  return unit.toUpperCase() == 'VND' ? '$numberđ' : '$number $unit';
 }
 
 /// Price of a product, cart line or order, read from [field].
