@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "actors": ["host", "contact", "member", "late-member", "blocker", "blocked"],
+  "conversations": [
+    {"key":"direct","kind":"direct","members":["host","contact"]},
+    {"key":"group","kind":"group","members":["host","contact","member","blocker","blocked"]},
+    {"key":"incoming-block","kind":"direct","members":["host","blocker"]},
+    {"key":"outgoing-block","kind":"direct","members":["host","blocked"]}
+  ],
+  "calls": [
+    {"key":"answered","room":"direct","media":"audio","final":"ended"},
+    {"key":"declined","room":"direct","media":"video","final":"cancelled"},
+    {"key":"missed","room":"direct","media":"audio","final":"ended"},
+    {"key":"group","room":"group","media":"video","final":"ended"}
+  ],
+  "reminderMinutes": 15
+}
