@@ -52,6 +52,9 @@ let followingRequests = 0
 let savedRequests = 0
 let savedDelay = 0
 let lastFeedCreated = null
+const socialEvents = [{ id: 800, creatorId: 2, title: 'Buổi gặp mặt cộng đồng du lịch miền Trung cuối tuần này', description: '',
+  location: 'Trung tâm hội nghị thành phố Đà Nẵng, đường Trần Phú', startsAt: '2026-10-05T00:00:00Z',
+  goingCount: 12, interestedCount: 34, createdAt: '2026-10-02T00:00:00Z' }]
 let composerCreateAttempts = 0
 let composerCreateDelay = 0
 let composerRejectNextCreate = false
@@ -184,6 +187,13 @@ try {
       }], nextBefore: null,
     })
     if ((mediaOnly || postPreviewOnly) && /\/api\/conversations\/\d+\/pins$/.test(path)) return json([])
+    if (path === '/api/feed/events') {
+      if (req.method() !== 'POST') return json(socialEvents)
+      const created = { id: 800 + socialEvents.length, creatorId: 1, description: '', goingCount: 0, interestedCount: 0,
+        createdAt: '2026-10-02T00:00:00Z', ...req.postDataJSON() }
+      socialEvents.unshift(created)
+      return json(created)
+    }
     if (path === '/api/conversations') {
       const id = new URL(req.url()).searchParams.get('id')
       return json(id ? conversations.filter(item => String(item.id) === id) : conversations)
@@ -2600,6 +2610,24 @@ try {
   await composer.waitFor({ state: 'hidden' })
   assert(lastFeedCreated?.content === 'Bài đăng thử kiểm tra Social V4',
     'The composer must publish through the posts API')
+
+  // The events card lays out by its own width, not the viewport width.
+  const eventsCard = feed.getByRole('region', { name: 'Sự kiện' })
+  for (const width of [1000, 1280, 1586]) {
+    await page.setViewportSize({ width, height: 992 })
+    await eventsCard.getByRole('button', { name: 'Tham gia' }).first().scrollIntoViewIfNeeded()
+    const outside = await eventsCard.evaluate(card => {
+      const box = card.getBoundingClientRect()
+      return [...card.querySelectorAll('input, button, p')].filter(node => {
+        const { left, right } = node.getBoundingClientRect()
+        return left < box.left || right > box.right || node.scrollWidth > node.clientWidth + 1 && node.tagName !== 'INPUT'
+      }).map(node => node.textContent || node.placeholder)
+    })
+    assert(outside.length === 0, width + 'px: event controls must stay inside their card: ' + JSON.stringify(outside))
+    await eventsCard.getByRole('textbox').first().fill('Đi bộ sáng chủ nhật ' + width)
+    await eventsCard.getByRole('button', { name: 'Tạo', exact: true }).click()
+    await eventsCard.getByText('Đi bộ sáng chủ nhật ' + width, { exact: true }).waitFor()
+  }
 
   await feed.locator('.social-feed-suggestion-row').first().getByRole('button', { name: 'Kết bạn' }).click()
   await page.waitForFunction(() => document.querySelectorAll('.social-feed-suggestion-row').length === 0)
