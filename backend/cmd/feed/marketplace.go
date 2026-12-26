@@ -336,7 +336,10 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	for _, l := range lines {
+	// The quote already locks every product in ascending ID order. Apply
+	// the same validated quantities and prices without per-line round trips.
+	if len(lines) == 1 {
+		l := lines[0]
 		tag, err := tx.Exec(ctx, "UPDATE market_products SET stock=stock-$2,updated_at=NOW() WHERE id=$1 AND stock >= $2", l.ID, l.Quantity)
 		if err != nil {
 			httpx.Error(w, 503, "checkout unavailable")
@@ -347,6 +350,38 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) VALUES($1,$2,$3,$4,$5)`, id, l.ID, l.Title, l.Price, l.Quantity); err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+	} else {
+		productIDs := make([]int64, len(lines))
+		titles := make([]string, len(lines))
+		prices := make([]int64, len(lines))
+		quantities := make([]int32, len(lines))
+		for i, l := range lines {
+			productIDs[i], titles[i], prices[i], quantities[i] = l.ID, l.Title, l.Price, int32(l.Quantity)
+		}
+		var reservedCount, itemCount int64
+		err = tx.QueryRow(ctx, `WITH cart AS MATERIALIZED (
+ SELECT x.id,x.title,x.price,x.quantity FROM unnest($2::bigint[],$3::text[],$4::bigint[],$5::integer[]) AS x(id,title,price,quantity)
+ ), reserved AS (
+ UPDATE market_products p SET stock=p.stock-x.quantity,updated_at=NOW() FROM cart x
+ WHERE p.id=x.id AND p.stock>=x.quantity RETURNING p.id
+ ), items AS (
+ INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity)
+ SELECT $1,x.id,x.title,x.price,x.quantity FROM cart x JOIN reserved r ON r.id=x.id
+ WHERE (SELECT count(*) FROM reserved)=(SELECT count(*) FROM cart) RETURNING 1
+ )
+ SELECT (SELECT count(*) FROM reserved),(SELECT count(*) FROM items)`, id, productIDs, titles, prices, quantities).Scan(&reservedCount, &itemCount)
+		if err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+		if reservedCount != int64(len(lines)) {
+			httpx.Error(w, 409, "product unavailable")
+			return
+		}
+		if itemCount != int64(len(lines)) {
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
