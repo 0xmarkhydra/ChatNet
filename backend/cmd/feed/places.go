@@ -74,6 +74,21 @@ func postPlace(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string, pub
 	return &p, true
 }
 
+const savedPlaceSelectSQL = `SELECT l.id,l.name,l.kind,l.province_code,region.name,l.latitude,l.longitude,l.source,true
+ FROM saved_places sp JOIN places l ON l.id=sp.place_id JOIN places region ON region.id='vn-'||l.province_code
+ WHERE sp.user_id=$2 AND ($3='' OR l.province_code=$3) AND `
+const savedPlaceTailSQL = ` WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $4 OFFSET $5`
+const savedPlaceListSQL = savedPlaceSelectSQL + `$1::text='' ORDER BY CASE` + savedPlaceTailSQL
+
+// Small saved lists avoid building a regex; the bounded check never changes eligibility.
+var savedPlaceSearchSQL = "WITH " + searchx.LiteralFoldPatternCTEs("$1") + `, small_saved AS MATERIALIZED (
+ SELECT NOT EXISTS(SELECT 1 FROM saved_places WHERE user_id=$2 OFFSET 64 LIMIT 1) AS yes
+ ) ` + savedPlaceSelectSQL + `CASE WHEN (SELECT yes FROM small_saved) THEN strpos(` +
+	searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases") + `,(SELECT folded FROM search_term))>0
+ ELSE (lower(l.name||' '||l.aliases||' '||region.name||' '||region.aliases) COLLATE "C") ~ (SELECT pattern FROM search_pattern) END
+ ORDER BY CASE WHEN ` + searchx.FoldSQL("l.name") + `=(SELECT folded FROM search_term) THEN 0
+ WHEN strpos(` + searchx.FoldSQL("l.name||' '||l.aliases") + `,(SELECT folded FROM search_term))>0 THEN 1` + savedPlaceTailSQL
+
 func (s *server) places(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -106,7 +121,16 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
 		s.discoverPlaces(w, r, claims.UserID, limit, offset, q)
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `
+	var rows pgx.Rows
+	// A separate saved-only statement avoids the optional-filter plan scanning unrelated places.
+	if args.Get("saved") == "1" {
+		query := savedPlaceListSQL
+		if q != "" {
+			query = savedPlaceSearchSQL
+		}
+		rows, err = s.db.Query(r.Context(), query, q, claims.UserID, region, limit, offset)
+	} else {
+		rows, err = s.db.Query(r.Context(), `
  SELECT l.id,l.name,l.kind,l.province_code,region.name,l.latitude,l.longitude,l.source,sp.user_id IS NOT NULL
  FROM places l JOIN places region ON region.id='vn-'||l.province_code
  LEFT JOIN saved_places sp ON sp.place_id=l.id AND sp.user_id=$2
@@ -115,6 +139,7 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
  ORDER BY CASE WHEN $1<>'' AND `+searchx.FoldSQL("l.name")+`=`+searchx.FoldSQL("$1")+` THEN 0
  WHEN $1<>'' AND strpos(`+searchx.FoldSQL("l.name||' '||l.aliases")+`,`+searchx.FoldSQL("$1")+`)>0 THEN 1
  WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5 OFFSET $6`, q, claims.UserID, region, args.Get("saved") == "1", limit, offset)
+	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot load places")
 		return
