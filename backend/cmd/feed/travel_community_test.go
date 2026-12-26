@@ -214,6 +214,39 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if !strings.Contains(got, c.Title) || strings.Contains(got, trip) || strings.Contains(got, "Private itinerary title") {
 		t.Fatal("companion projection", got)
 	}
+	companion := func(actor int) *hubEntry {
+		t.Helper()
+		var page struct{ Items []hubEntry }
+		if err := json.Unmarshal([]byte(request(actor, "GET", list+"?kind=companion", nil, 200)), &page); err != nil {
+			t.Fatal(err)
+		}
+		for i := range page.Items {
+			if page.Items[i].ID == cid {
+				return &page.Items[i]
+			}
+		}
+		return nil
+	}
+	if e := companion(1); e == nil || e.Username != names[0] || e.DisplayName != names[0] || e.AvatarURL != "" {
+		t.Fatalf("companion owner without a photo: %+v", e)
+	}
+	if _, err = db.Exec(ctx, "UPDATE users SET display_name='Linh Nguyễn',avatar_ref='avatars/fixture' WHERE id=$1", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if e := companion(1); e == nil || e.DisplayName != "Linh Nguyễn" || !strings.HasSuffix(e.AvatarURL, "/api/users/"+names[0]+"/avatar") {
+		t.Fatalf("companion owner: %+v", e)
+	}
+	for _, pair := range [][2]int64{{ids[0], ids[1]}, {ids[1], ids[0]}} {
+		if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+		if got := request(1, "GET", list, nil, 200); strings.Contains(got, names[0]) || strings.Contains(got, "Linh Nguyễn") {
+			t.Fatal("blocked owner leaked", got)
+		}
+		if _, err = db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	request(1, "PUT", path(cid)+"/join", nil, 204)
 	request(2, "PUT", path(cid)+"/join", nil, 204)
 	request(0, "PUT", fmt.Sprintf("%s/members/%d", path(cid), ids[1]), nil, 204)
