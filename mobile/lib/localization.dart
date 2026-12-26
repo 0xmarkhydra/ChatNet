@@ -2512,13 +2512,13 @@ const _localControlMessages = <String, Map<String, String>>{
     'feed.postCompose.confirm': '投稿を共有しますか？',
     'feed.postCompose.back': '戻る',
     'feed.postCompose.publish': '投稿する',
-    'feed.postCompose.friends': '友達',
+    'feed.postCompose.friends': '友だち',
     'feed.postCompose.private': '自分のみ',
     'feed.postCompose.public': '公開',
     'feed.postCompose.locationDetails': '位置情報について',
     'feed.postCompose.locationAcknowledged': 'わかりました',
     'feed.publicLocationNotice':
-        '公開で投稿すると、GPS またはネットワークから取得できた最も精度の高い位置情報が共有されます。位置の精度が 10 m に達していない場合は、地域名が正確でない可能性があります。推定誤差は位置情報と一緒に保存されます。地域名を取得するため、座標は BigDataCloud に送信されます。位置情報を共有したくない場合は「友達」または「自分のみ」を選んでください。',
+        '公開で投稿すると、GPS またはネットワークから取得できた最も精度の高い位置情報が共有されます。位置の精度が 10 m に達していない場合は、地域名が正確でない可能性があります。推定誤差は位置情報と一緒に保存されます。地域名を取得するため、座標は BigDataCloud に送信されます。位置情報を共有したくない場合は「友だち」または「自分のみ」を選んでください。',
     'chat.actions.reply': '返信',
     'chat.actions.copy': 'コピー',
     'chat.actions.copied': 'メッセージをコピーしました。',
@@ -2692,9 +2692,9 @@ const _localControlMessages = <String, Map<String, String>>{
     'story.reactionSad': '悲しい',
     'story.reactionAngry': '怒り',
     'feed.publicEditLocationDenied':
-        '位置情報の利用が許可されていません。変更内容は残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに保存できます。',
+        '位置情報の利用が許可されていません。変更内容は残っています。「友だち」または「自分のみ」を選ぶと、位置情報を共有せずに保存できます。',
     'feed.publicLocationDenied':
-        '位置情報の利用が許可されていません。下書きは残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに投稿できます。',
+        '位置情報の利用が許可されていません。下書きは残っています。「友だち」または「自分のみ」を選ぶと、位置情報を共有せずに投稿できます。',
     'feed.publicLocationDeniedTopic':
         '位置情報の利用が許可されていません。トピックへの投稿には位置情報の許可が必要です。下書きは残っています。',
     'qr.cameraDenied': 'カメラへのアクセスが許可されていません。',
@@ -3834,8 +3834,8 @@ const _securityFallback = <String, Map<String, String>>{
     'security.privacy': 'プライバシー',
     'security.showOnline': 'オンライン状態を表示',
     'security.showOnlineHint': 'オンライン中であることを他の人に表示します。',
-    'security.allowRequests': '友達リクエストを許可',
-    'security.allowRequestsHint': '他の人からの友達リクエストを受け付けます。',
+    'security.allowRequests': '友だちリクエストを許可',
+    'security.allowRequestsHint': '他の人からの友だちリクエストを受け付けます。',
     'security.blocked': 'ブロック済みアカウント',
     'security.blockedHint': 'ブロックしたアカウントを表示・管理します。',
     'security.translate': '翻訳',

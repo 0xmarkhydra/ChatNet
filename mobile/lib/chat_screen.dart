@@ -2312,17 +2312,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted) setState(() => _selectedMessageIds.clear());
   }
 
-  /// Cards have a fixed English text on the server.
-  String? _cardLabel(String? text) => switch (text) {
-    'Contact card' => _t('chat.composerMenu.contact'),
-    'Trip card' => _t('chatx.tripCard'),
-    'Location' => _t('chatx.currentLocation'),
-    'Live location' => _t('chatx.liveLocation'),
-    _ => null,
-  };
-
-  String _messagePreview(String text) =>
-      _cardLabel(text) ?? conversationMessagePreview(text);
+  String _messagePreview(String text) => roomMessagePreview(context, text);
 
   Future<void> _roomActions(Json room) async {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
@@ -6565,9 +6555,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   label: Text(
                     searchDates == null
                         ? tr(context, 'chat.find.period')
-                        : '${searchDates!.start.day}/${searchDates!.start.month}'
-                              ' – ${searchDates!.end.day}/${searchDates!.end.month}',
-                    maxLines: 1,
+                        : '${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.start)}'
+                              ' – ${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.end)}',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
                   ),
@@ -7209,7 +7199,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       )) {
         return _t('ui.yesterday');
       }
-      return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+      return MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
     final lastRead = <Object, Object>{};
@@ -7726,7 +7716,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     switch (message['replyToText']?.toString()) {
                       null => _t('ui.messageRecalled'),
                       '' => tr(context, 'chat.pins.attachment'),
-                      final text => _cardLabel(text) ?? text,
+                      final text => _messagePreview(text),
                     },
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
