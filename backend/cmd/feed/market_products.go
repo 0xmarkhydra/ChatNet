@@ -148,8 +148,8 @@ func (s *server) marketImageInput(w http.ResponseWriter, r *http.Request, b mark
 func scanMarketProduct(row interface{ Scan(...any) error }, extra ...any) (marketProduct, error) {
 	var p marketProduct
 	var avatar bool
-	args := []any{&p.ID, &p.SellerID, &p.Title, &p.Description, &p.PriceAmount, &p.PriceUnit, &p.Stock, &p.Status, &p.Category, &p.Condition, &p.City, &p.District, &p.Images, &p.CreatedAt, &p.SellerUsername, &p.SellerName, &avatar}
-	e := row.Scan(append(args, extra...)...)
+	args := [...]any{&p.ID, &p.SellerID, &p.Title, &p.Description, &p.PriceAmount, &p.PriceUnit, &p.Stock, &p.Status, &p.Category, &p.Condition, &p.City, &p.District, &p.Images, &p.CreatedAt, &p.SellerUsername, &p.SellerName, &avatar, nil}
+	e := row.Scan(append(args[:len(args)-1], extra...)...)
 	if e == nil && avatar {
 		p.SellerAvatarURL = strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/") + "/api/users/" + url.PathEscape(p.SellerUsername) + "/avatar"
 	}

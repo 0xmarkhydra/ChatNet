@@ -170,32 +170,39 @@ func (s *server) marketStorePage(w http.ResponseWriter, r *http.Request, reviews
 		httpx.JSON(w, 200, map[string]any{"reviews": items, "nextBefore": next})
 		return
 	}
-	tx, e := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if e != nil {
-		marketStoreError(w, e)
-		return
-	}
-	defer tx.Rollback(ctx)
-	if e = marketSellerVisible(ctx, tx, seller, viewer); e != nil {
-		marketStoreError(w, e)
-		return
-	}
-	var next *int64
-	rows, e := tx.Query(ctx, marketProductSelect+` WHERE p.seller_id=$1 AND p.status='published' AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` AND p.id<$3 ORDER BY p.id DESC LIMIT $4`, seller, viewer, before, limit+1)
+	// Select the seller and its visible products in the same snapshot.
+	// Only an authorized seller with no products emits the sentinel.
+	rows, e := s.db.Query(ctx, `WITH allowed AS MATERIALIZED (
+ SELECT id,username,display_name,avatar_ref FROM users WHERE id=$1 AND `+marketSellerAccess+`
+ ), page AS MATERIALIZED (
+ SELECT p.* FROM market_products p WHERE p.seller_id BETWEEN $1 AND $1 AND p.status='published'
+ AND p.moderation_removed_at IS NULL AND p.id<$3 AND EXISTS(SELECT 1 FROM allowed)
+ ORDER BY p.seller_id,p.id DESC LIMIT $4
+ )
+ SELECT `+marketProductColumns+`,TRUE FROM page p JOIN allowed u ON u.id=p.seller_id
+ UNION ALL
+ SELECT 0::bigint,0::bigint,'','',0::bigint,'',0::integer,'','','','','','[]'::jsonb,'','','',FALSE,FALSE
+ FROM allowed WHERE NOT EXISTS(SELECT 1 FROM page)
+ ORDER BY 1 DESC`, seller, viewer, before, limit+1)
 	if e != nil {
 		marketStoreError(w, e)
 		return
 	}
 	items := []marketProduct{}
+	authorized := false
+	var present bool
 	for rows.Next() {
-		v, e := scanMarketProduct(rows)
+		v, e := scanMarketProduct(rows, &present)
 		if e != nil {
 			rows.Close()
 			marketStoreError(w, e)
 			return
 		}
-		s.marketProductMedia(&v, false)
-		items = append(items, v)
+		authorized = true
+		if present {
+			s.marketProductMedia(&v, false)
+			items = append(items, v)
+		}
 	}
 	e = rows.Err()
 	rows.Close()
@@ -203,16 +210,18 @@ func (s *server) marketStorePage(w http.ResponseWriter, r *http.Request, reviews
 		marketStoreError(w, e)
 		return
 	}
+	if !authorized {
+		marketStoreError(w, pgx.ErrNoRows)
+		return
+	}
+	var next *int64
 	if len(items) > limit {
 		items = items[:limit]
 		next = &items[len(items)-1].ID
 	}
-	if e = tx.Commit(ctx); e != nil {
-		marketStoreError(w, e)
-		return
-	}
 	httpx.JSON(w, 200, map[string]any{"products": items, "nextBefore": next})
 }
+
 func (s *server) marketWriteReview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	id, ok := marketID(r)
