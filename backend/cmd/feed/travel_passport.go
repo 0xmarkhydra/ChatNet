@@ -54,8 +54,9 @@ type travelPassport struct {
 	Badges           []string           `json:"badges"`
 	BadgeLevels      []travelBadgeLevel `json:"badgeLevels"`
 	BadgeProgress    []travelBadge      `json:"badgeProgress,omitempty"`
-	Level            *travelLevel       `json:"level,omitempty"`
-	PinnedBadge      string             `json:"pinnedBadge,omitempty"`
+	Level            *travelLevel        `json:"level,omitempty"`
+	PinnedBadge      string              `json:"pinnedBadge,omitempty"`
+	Appearance       *passportAppearance `json:"appearance,omitempty"`
 }
 
 func travelInt(n int) *int { return &n }
@@ -132,11 +133,12 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	var userID int64
 	var visibility string
 	var pinned *string
+	var appearanceRaw []byte
 	err = tx.QueryRow(ctx, `
- SELECT u.id,COALESCE(t.visibility,'counts'),t.pinned_badge FROM users u
+ SELECT u.id,COALESCE(t.visibility,'counts'),t.pinned_badge,t.appearance_json FROM users u
  LEFT JOIN travel_passport_settings t ON t.user_id=u.id
  WHERE u.username=$1 AND NOT EXISTS (SELECT 1 FROM user_blocks b
- WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility, &pinned)
+ WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility, &pinned, &appearanceRaw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "profile not found")
 		return
@@ -151,6 +153,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, 200, out)
 		return
 	}
+	out.Appearance = decodePassportAppearance(appearanceRaw)
 	details := owner || visibility == "details"
 	if details {
 		out.ProvincesTotal = travelInt(len(travelProvinces))

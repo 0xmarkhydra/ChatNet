@@ -107,4 +107,10 @@ Nguyên tắc bắt buộc:
   - `04b3fb5e`: Bộ 24 sticker/meme Sovi gốc + DB migration `103` + Web & Mobile.
   - `c38de065`: Mở rộng 48 sticker/meme Zalo/TikTok + DB migration `104` + `StickerSuggestionBar`.
   - `84d1b76f`: Bộ 30 meme mèo thực hiệu ứng Stitch (`real-cats`) + DB migration `105` (tổng 6 pack / 78 mục).
-- **Đợt 1 (đã push lên `nguyentoanA`):** Bước **9**, **10**, **16**, **17**, **18** (Meme Studio 1 chạm, xem trước sticker phóng to, Empty States dùng linh vật Sovi; còn **45/50 bước** ở các Track A–H).
+- **Đợt 1 (đã push lên `nguyentoanA`):** `0155f19b` — Bước **9**, **10**, **16**, **17**, **18** (Meme Studio 1 chạm, xem trước sticker phóng to, Empty States dùng linh vật Sovi).
+- **Đợt 2 (Digital Passport Studio & Sticker Customizer):**
+  - DB migration `106_passport_customization.sql` (`travel_passport_settings.appearance_json`) + API `PUT /api/feed/travel/me/appearance` & trả `appearance` cho cả khách xem trên `GET /api/feed/travel/passports/{username}`.
+  - Thiết kế lại trang hộ chiếu (`TravelPassportBanner`, `PassportCover` 4 màu nhũ ép kim + khẩu hiệu, `IdentityPage` sạch & sắc nét hơn, lớp `PassportStickerLayer` dán sticker tuỳ chỉnh lên bìa & trang thông tin).
+  - Studio chỉnh sửa 3 tab (`PassportDesignPicker` + `PassportStickerEditor`): Bìa/Chất liệu, Nhũ/Khẩu hiệu, Sticker (tối đa 8 sticker từ kho 78 Sovi/Cat Meme, chạm để di chuyển, chỉnh cỡ/xoay/xóa).
+  - Model thuần Dart đồng bộ trên Mobile (`passport_appearance.dart`).
+  - Còn **45/50 bước** theo Track A–H.

@@ -10,3 +10,11 @@ export { createGroupConversation } from './api/conversations'
 export { joinPublicGroup, updateCommunity, loadCommunityBoard, listCommunityBoards } from './api/community'
 export { removeGroupMember } from './api/groups'
 export type { CommunityMetadata } from './hooks/useCommunityDiscovery'
+export {
+  defaultStickerPacks,
+  resolvePackName,
+  resolveStickerImage,
+  resolveStickerLabel,
+  type CatalogSticker,
+  type StickerPack,
+} from './utils/soviStickers'

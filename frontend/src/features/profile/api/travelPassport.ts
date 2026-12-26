@@ -1,5 +1,6 @@
 import type { ProfileRequest } from './profile'
 import { TravelRequestError } from '@/shared/api/travelCollections'
+import { parsePassportAppearance, type PassportAppearance } from '../utils/passportAppearance'
 export { TravelRequestError } from '@/shared/api/travelCollections'
 
 export type TravelVisibility = 'private' | 'counts' | 'details'
@@ -19,6 +20,7 @@ export type TravelPassport = {
   provinces: TravelVisit[] | null; countries: TravelVisit[] | null
   trips: TravelTrip[] | null; currentTrip: TravelTrip | null; badges: string[] | null
   badgeLevels?: TravelBadgeLevel[] | null
+  appearance?: PassportAppearance | null
 }
 export type TravelCatalog = { version: string; provincesTotal: number; provinces: { code: string; name: string }[] }
 
@@ -62,6 +64,7 @@ export function parseTravelPassport(raw: unknown, owner: boolean): TravelPasspor
     currentTrip: details && trip(raw.currentTrip) && (owner || raw.currentTrip.shared) ? raw.currentTrip : null,
     badges: details ? array(raw.badges, (value): value is string => typeof value === 'string') : null,
     badgeLevels: details && resolved ? array(raw.badgeLevels, badgeLevel) : null,
+    appearance: visible ? parsePassportAppearance(raw.appearance) ?? null : null,
   }
 }
 
@@ -126,6 +129,15 @@ export async function saveTravelVisibility(request: ProfileRequest, visibility: 
   const raw: unknown = await response.json()
   if (!isRecord(raw) || raw.visibility !== visibility) throw new Error('Invalid visibility response')
   return visibility
+}
+
+export async function savePassportAppearance(request: ProfileRequest, appearance: PassportAppearance, signal: AbortSignal) {
+  const response = await requireSuccess(await request('/api/feed/travel/me/appearance', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(appearance), signal,
+  }))
+  const parsed = parsePassportAppearance(await response.json())
+  if (!parsed) throw new Error('Invalid passport appearance response')
+  return parsed
 }
 
 export async function setTripStop(request: ProfileRequest, tripId: string, placeId: string, add: boolean, signal: AbortSignal) {
