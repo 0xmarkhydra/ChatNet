@@ -624,6 +624,38 @@ func (s *server) reviewGroupJoinRequest(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, 200, map[string]any{"ok": true, "status": status, "userId": targetID})
 }
 
+// Read the common case from a small newest-row window. If private entries
+// leave the page short, compute visible channels once for the older remainder.
+// The viewer role is checked in the same snapshot as the audit records.
+const groupAuditPageSQL = `WITH viewer AS MATERIALIZED (
+ SELECT cm.role FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
+ WHERE cm.conversation_id=$1 AND cm.user_id=$3 AND cm.role IN ('owner','admin')
+), raw_head AS MATERIALIZED (
+ SELECT a.* FROM group_admin_audit a CROSS JOIN viewer v
+ WHERE a.conversation_id=$1 AND a.id<$2 ORDER BY a.id DESC LIMIT 64
+), head AS MATERIALIZED (
+ SELECT a.* FROM raw_head a CROSS JOIN viewer v
+ WHERE (NOT(a.details ? 'channelId') OR (COALESCE((a.details->>'channelId')::bigint,0)=0 OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=(a.details->>'channelId')::bigint AND gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR EXISTS(SELECT 1 FROM group_channel_members chosen WHERE chosen.channel_id=gc.id AND chosen.user_id=$3)))))
+ AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint AND (COALESCE(m.channel_id,0)=0 OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR EXISTS(SELECT 1 FROM group_channel_members chosen WHERE chosen.channel_id=gc.id AND chosen.user_id=$3))))))
+ ORDER BY a.id DESC LIMIT 50
+), visible_channels AS MATERIALIZED (
+ SELECT gc.id FROM group_channels gc CROSS JOIN viewer v
+ LEFT JOIN group_channel_members chosen ON chosen.channel_id=gc.id AND chosen.user_id=$3
+ WHERE gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR chosen.user_id IS NOT NULL)
+), rest AS (
+ SELECT a.* FROM group_admin_audit a CROSS JOIN viewer v
+ WHERE a.conversation_id=$1 AND a.id<(SELECT min(id) FROM raw_head)
+ AND (NOT(a.details ? 'channelId') OR COALESCE((a.details->>'channelId')::bigint,0)=0 OR (a.details->>'channelId')::bigint IN (SELECT id FROM visible_channels))
+ AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint
+  AND (COALESCE(m.channel_id,0)=0 OR m.channel_id IN (SELECT id FROM visible_channels))))
+ ORDER BY a.id DESC LIMIT (SELECT 50-count(*) FROM head)
+), page AS (
+ SELECT * FROM head UNION ALL SELECT * FROM rest
+)
+SELECT a.id,a.actor_id,COALESCE(u.username,''),a.action,a.target_user_id,a.details,a.created_at
+ FROM page a LEFT JOIN users u ON u.id=a.actor_id
+ORDER BY a.id DESC LIMIT 50`
+
 func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -643,12 +675,7 @@ func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.actor_id,COALESCE(u.username,''),a.action,a.target_user_id,a.details,a.created_at
- FROM group_admin_audit a LEFT JOIN users u ON u.id=a.actor_id
- WHERE a.conversation_id=$1 AND a.id<$2
- AND (NOT(a.details ? 'channelId') OR chat_channel_visible($1,(a.details->>'channelId')::bigint,$3,TRUE))
- AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint AND chat_channel_visible($1,m.channel_id,$3,TRUE)))
- ORDER BY a.id DESC LIMIT 50`, id, before, claims.UserID)
+	rows, err := s.db.Query(r.Context(), groupAuditPageSQL, id, before, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load audit")
 		return
@@ -670,6 +697,16 @@ func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 	if rows.Err() != nil {
 		httpx.Error(w, 500, "cannot load audit")
 		return
+	}
+	// An empty, authorization-scoped page may mean the role changed after
+	// the initial check. Confirm permission before returning an empty result.
+	if len(items) == 0 {
+		rows.Close()
+		role, v, err := s.groupGovernance(r.Context(), id, claims.UserID)
+		if err != nil || !groupPermission(role, v, "audit") {
+			httpx.Error(w, 403, "group admin permission required")
+			return
+		}
 	}
 	httpx.JSON(w, 200, items)
 }
