@@ -38,9 +38,6 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal("repeat migration", err)
-	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
 	if err = rdb.Ping(ctx).Err(); err != nil {

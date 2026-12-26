@@ -51,9 +51,6 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal("migration replay", err)
-	}
 	names := []string{fmt.Sprintf("collection_%d_a", time.Now().UnixNano()), fmt.Sprintf("collection_%d_b", time.Now().UnixNano())}
 	ids := make([]int64, 2)
 	for i, name := range names {

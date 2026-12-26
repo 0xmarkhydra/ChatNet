@@ -33,9 +33,6 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	if e = database.Migrate(ctx, db); e != nil {
 		t.Fatal(e)
 	}
-	if e = database.Migrate(ctx, db); e != nil {
-		t.Fatal(e)
-	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
 	if e = rdb.Ping(ctx).Err(); e != nil {

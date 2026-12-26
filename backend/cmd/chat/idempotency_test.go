@@ -203,6 +203,20 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 	if listResult.Code != http.StatusForbidden {
 		t.Fatalf("user C accessed private conversation: HTTP %d", listResult.Code)
 	}
+	// A service restart and migration must preserve the durable receipt.
+	// Replays now go through a different server instance and connection pools.
+	reopenedDB, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopenedDB.Close()
+	if err := database.Migrate(ctx, reopenedDB); err != nil {
+		t.Fatal(err)
+	}
+	reopenedRedis := redis.NewClient(&redis.Options{Addr: redisAddr})
+	defer reopenedRedis.Close()
+	restarted := &server{db: reopenedDB, redis: reopenedRedis, push: onesignalx.New("", "")}
+	handler = authx.Middleware("test", http.HandlerFunc(restarted.createMessage))
 	if status, replay := send(clientID, "hello"); status != http.StatusOK || replay.ID != original.ID {
 		t.Fatalf("lost ACK replay: status=%d message=%+v", status, replay)
 	}
@@ -262,6 +276,33 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatalf("retry against healthy Redis must reuse receipt: status=%d message=%+v", status, receipt)
 		}
 		expectNoPeerFanout(t, "failed-publish-end-"+clientID, created.ID)
+		// The peer missed the live event. A reconnect from the last seen
+		// cursor must recover exactly the committed message once.
+		peerToken, err := authx.Sign("test", users[1], "peer", "Peer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		load := func(after int64) []message {
+			t.Helper()
+			r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages?after=%d", conversationID, after), nil)
+			r.SetPathValue("id", fmt.Sprint(conversationID))
+			r.Header.Set("Authorization", "Bearer "+peerToken)
+			w := httptest.NewRecorder()
+			authx.Middleware("test", http.HandlerFunc(restarted.listMessages)).ServeHTTP(w, r)
+			var items []message
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &items) != nil {
+				t.Fatalf("reconnect history HTTP %d", w.Code)
+			}
+			return items
+		}
+		items := load(original.ID)
+		if len(items) != 1 || items[0].ID != created.ID || items[0].Text != text || items[0].ClientID != failedClientID {
+			t.Fatal("reconnect lost or duplicated the durable message")
+		}
+		if items := load(created.ID); len(items) != 0 {
+			t.Fatal("reconnect repeated the acknowledged message")
+		}
+
 	})
 
 	// Lost HTTP ACK can arrive after the original has been edited/recalled.
