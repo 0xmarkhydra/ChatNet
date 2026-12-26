@@ -1263,7 +1263,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   String _personSubtitle(String name, Json user) {
     final sharedGroups = user['mutualGroups'];
-    final mutualFriends = user['mutualFriends'];
+    final mutualFriends = user['mutualFriendsCount'];
     if (sharedGroups is int && sharedGroups > 0) {
       final count = tr(
         context,

@@ -40,6 +40,7 @@ class JourneyPage extends StatefulWidget {
     this.onCheckIn,
     this.onOpenTrip,
     this.onCreateTrip,
+    this.showInvitations = false,
   });
   final Api api;
   final Widget Function(String) section;
@@ -49,6 +50,9 @@ class JourneyPage extends StatefulWidget {
   final VoidCallback? onCheckIn;
   final Future<void> Function(BuildContext, Json, Object?)? onOpenTrip;
   final Future<bool> Function(BuildContext)? onCreateTrip;
+
+  /// Starts on the trip invitations instead of the overview.
+  final bool showInvitations;
   @override
   State<JourneyPage> createState() => _JourneyPageState();
 }
@@ -58,7 +62,7 @@ class _JourneyPageState extends State<JourneyPage> {
   final search = TextEditingController();
   static const primary = [0, 2, 1, 4];
   final keys = List.generate(_tabs.length, (_) => GlobalKey());
-  int index = 0;
+  late int index = widget.showInvitations ? 8 : 0;
   int tripRevision = 0;
   bool loading = false, saving = false, searching = false;
   String query = '';

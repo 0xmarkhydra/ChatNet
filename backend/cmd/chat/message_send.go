@@ -210,6 +210,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	var attachments []mediax.Attachment
 	var err error
 	if !fromSource {
+		// Another spelling of a path would take a different lock than its cleanup.
+		for _, a := range body.Attachments {
+			if !canonicalProfileAssetRef(strings.TrimSpace(a.StorageRef)) {
+				httpx.Error(w, 400, "invalid attachment reference")
+				return
+			}
+		}
 		attachments, err = mediax.ValidateAttachments(r.Context(), s.storage, "chat", claims.UserID, body.Attachments, mediax.MaxChatAttachments)
 		if err != nil {
 			httpx.Error(w, 400, err.Error())

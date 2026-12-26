@@ -1,10 +1,14 @@
+import 'notification_messages.dart';
 import 'travel_community_messages.dart';
 
 /// Copy for screens added in the Sovo redesign. Kept local (like the media
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    ...notificationVi,
     ...travelCommunityVi,
+    'events.rsvpStarted': 'Sự kiện đã bắt đầu nên không đổi được phản hồi.',
+    'events.rsvpFailed': 'Chưa lưu được phản hồi. Hãy thử lại.',
     'chatx.reportLimit':
         'Bạn đã gửi quá nhiều báo cáo hôm nay. Hãy thử lại vào ngày mai.',
     'chatx.report': 'Báo cáo',
@@ -1748,7 +1752,11 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': 'Rời khỏi nhóm',
   },
   'en': {
+    ...notificationEn,
     ...travelCommunityEn,
+    'events.rsvpStarted':
+        'This event has already started, so you cannot change your response.',
+    'events.rsvpFailed': 'Could not save your response. Please try again.',
     'chatx.reportLimit':
         'You have sent too many reports today. Try again tomorrow.',
     'chatx.report': 'Report',
@@ -3494,7 +3502,10 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': 'Leave group',
   },
   'zh': {
+    ...notificationZh,
     ...travelCommunityZh,
+    'events.rsvpStarted': '活动已开始，无法更改您的回复。',
+    'events.rsvpFailed': '无法保存您的回复，请重试。',
     'chatx.reportLimit': '今天的举报次数已达上限，请明天再试。',
     'chatx.report': '举报',
     'chatx.reportMessage': '举报消息',
@@ -5043,7 +5054,10 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': '退出群组',
   },
   'ja': {
+    ...notificationJa,
     ...travelCommunityJa,
+    'events.rsvpStarted': 'イベントはすでに始まっているため、回答を変更できません。',
+    'events.rsvpFailed': '回答を保存できませんでした。もう一度お試しください。',
     'chatx.reportLimit': '本日の報告回数の上限に達しました。明日もう一度お試しください。',
     'chatx.report': '報告',
     'chatx.reportMessage': 'メッセージを報告',
@@ -6602,7 +6616,10 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': 'グループを退出',
   },
   'ko': {
+    ...notificationKo,
     ...travelCommunityKo,
+    'events.rsvpStarted': '이벤트가 이미 시작되어 응답을 변경할 수 없습니다.',
+    'events.rsvpFailed': '응답을 저장하지 못했습니다. 다시 시도해 주세요.',
     'chatx.reportLimit': '오늘 신고 횟수를 초과했습니다. 내일 다시 시도하세요.',
     'chatx.report': '신고',
     'chatx.reportMessage': '메시지 신고',
