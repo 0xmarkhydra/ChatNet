@@ -484,7 +484,7 @@ class UserAvatar extends StatelessWidget {
                                   child: Text(
                                     initials,
                                     style: TextStyle(
-                                      color: SovoHues.blue600,
+                                      color: SovoHues.blue700,
                                       fontSize: size * .32,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -494,7 +494,7 @@ class UserAvatar extends StatelessWidget {
                             child: Text(
                               initials,
                               style: TextStyle(
-                                color: SovoHues.blue600,
+                                color: SovoHues.blue700,
                                 fontSize: size * .32,
                                 fontWeight: FontWeight.w700,
                               ),
