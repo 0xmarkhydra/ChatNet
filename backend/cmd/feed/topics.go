@@ -66,6 +66,62 @@ type topicSummary struct {
 	RecentCount int    `json:"recentCount"`
 }
 
+var topicListSQL = buildTopicListSQL(false)
+var topicListExactSQL = buildTopicListSQL(true)
+
+func buildTopicListSQL(exact bool) string {
+	// Exact lookups retain the indexed canonical-key statement; broad discovery
+	// scopes candidate topics and viewer relationships before aggregating posts.
+	topicFilter := `NOT EXISTS (SELECT 1 FROM topic_aliases a WHERE a.alias_key=c.key)
+ AND (NOT $6::boolean OR c.key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1)) AND ($7='' OR c.category_key=$7)
+ AND ($1='' OR strpos(` + searchx.FoldSQL("c.key") + `,` + searchx.FoldSQL("$1") + `)>0 OR EXISTS (
+  SELECT 1 FROM topic_aliases a WHERE a.topic_key=c.key AND strpos(` + searchx.FoldSQL("a.alias_key") + `,` + searchx.FoldSQL("$1") + `)>0))`
+	scope := ""
+	joins := ""
+	source := "topics"
+	access := feedAccessSQL + " AND t.topic_key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1)"
+	outerFilter := "(c.curated OR v.authors >= $4) AND " + topicFilter
+	if !exact {
+		scope = `viewer_blocks AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id AS id FROM user_blocks WHERE blocked_id=$2
+ ), viewer_friends AS MATERIALIZED (
+ SELECT user_high AS id FROM friend_connections WHERE user_low=$2 AND status='accepted'
+ UNION ALL SELECT user_low AS id FROM friend_connections WHERE user_high=$2 AND status='accepted'
+ ), candidates AS MATERIALIZED ( SELECT c.* FROM topics c WHERE ` + topicFilter + `),`
+		joins = " JOIN candidates ct ON ct.key=t.topic_key LEFT JOIN posts original ON original.id=p.repost_of"
+		source = "candidates"
+		// Public, unarchived, non-community posts already satisfy the direct
+		// visibility predicate. Apply the same block and original-post rules.
+		access = `p.moderation_removed_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM viewer_blocks b WHERE b.id=p.user_id)
+ AND (p.repost_of IS NULL OR (original.id IS NOT NULL AND original.visibility<>'private'
+  AND original.moderation_removed_at IS NULL AND original.archived_at IS NULL
+  AND NOT EXISTS(SELECT 1 FROM viewer_blocks b WHERE b.id=original.user_id)
+  AND (original.user_id=$2 OR original.visibility='public' OR
+   (original.visibility='friends' AND original.user_id IN (SELECT id FROM viewer_friends)))))`
+		outerFilter = "(c.curated OR v.authors >= $4)"
+	}
+	return `
+ WITH ` + scope + ` visible AS (
+ SELECT t.topic_key AS key, (array_agg(n.name ORDER BY p.id))[1] AS name,
+ COUNT(*)::int AS posts, COUNT(DISTINCT p.user_id)::int AS authors,
+ COUNT(*) FILTER (WHERE p.created_at >= now()-interval '7 days')::int AS recent
+ FROM posts p JOIN post_topics t ON t.post_id=p.id` + joins + `
+ CROSS JOIN LATERAL unnest(p.topic_keys,p.topic_names) AS n(key,name)
+ WHERE n.key=t.topic_key AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND ` + access + `
+ GROUP BY t.topic_key
+ )
+ SELECT c.key, CASE WHEN c.curated THEN c.name ELSE v.name END,
+ COALESCE(v.posts,0),COALESCE(v.authors,0),COALESCE(c.category_key,''),c.description,c.curated,
+ COALESCE(pref.preference,''),COALESCE(v.recent,0)
+ FROM ` + source + ` c LEFT JOIN visible v ON v.key=c.key
+ LEFT JOIN topic_preferences pref ON pref.topic_key=c.key AND pref.user_id=$2
+ WHERE ` + outerFilter + `
+ ORDER BY CASE WHEN $1<>'' AND c.key=$1 THEN 0 WHEN $1<>'' AND strpos(` + searchx.FoldSQL("c.key") + `,` + searchx.FoldSQL("$1") + `)=1 THEN 1 ELSE 2 END,
+ COALESCE(v.recent,0) DESC, COALESCE(v.posts,0) DESC, c.key ASC LIMIT $3 OFFSET $5`
+}
+
 func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	q := normalizeTopic(r.URL.Query().Get("q"))
@@ -108,33 +164,11 @@ func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid topic filter")
 		return
 	}
-	// Exact lookups have a separate statement shape so generic plans can use
-	// the post_topics key index before aggregating visible posts.
-	exactTopic := ""
+	query := topicListSQL
 	if exact {
-		exactTopic = " AND t.topic_key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1)"
+		query = topicListExactSQL
 	}
-	rows, err := s.db.Query(r.Context(), `
- WITH visible AS (
- SELECT t.topic_key AS key, (array_agg(n.name ORDER BY p.id))[1] AS name,
- COUNT(*)::int AS posts, COUNT(DISTINCT p.user_id)::int AS authors,
- COUNT(*) FILTER (WHERE p.created_at >= now()-interval '7 days')::int AS recent
- FROM posts p JOIN post_topics t ON t.post_id=p.id
- CROSS JOIN LATERAL unnest(p.topic_keys,p.topic_names) AS n(key,name)
- WHERE n.key=t.topic_key AND p.archived_at IS NULL AND p.visibility='public' AND p.community_id IS NULL AND `+feedAccessSQL+exactTopic+`
- GROUP BY t.topic_key
- )
- SELECT c.key, CASE WHEN c.curated THEN c.name ELSE v.name END,
- COALESCE(v.posts,0),COALESCE(v.authors,0),COALESCE(c.category_key,''),c.description,c.curated,
- COALESCE(pref.preference,''),COALESCE(v.recent,0)
- FROM topics c LEFT JOIN visible v ON v.key=c.key
- LEFT JOIN topic_preferences pref ON pref.topic_key=c.key AND pref.user_id=$2
- WHERE NOT EXISTS (SELECT 1 FROM topic_aliases a WHERE a.alias_key=c.key)
- AND (c.curated OR v.authors >= $4) AND (NOT $6::boolean OR c.key=COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$1),$1)) AND ($7='' OR c.category_key=$7)
- AND ($1='' OR strpos(`+searchx.FoldSQL("c.key")+`,`+searchx.FoldSQL("$1")+`)>0 OR EXISTS (
-  SELECT 1 FROM topic_aliases a WHERE a.topic_key=c.key AND strpos(`+searchx.FoldSQL("a.alias_key")+`,`+searchx.FoldSQL("$1")+`)>0))
- ORDER BY CASE WHEN $1<>'' AND c.key=$1 THEN 0 WHEN $1<>'' AND strpos(`+searchx.FoldSQL("c.key")+`,`+searchx.FoldSQL("$1")+`)=1 THEN 1 ELSE 2 END,
- COALESCE(v.recent,0) DESC, COALESCE(v.posts,0) DESC, c.key ASC LIMIT $3 OFFSET $5`, q, claims.UserID, fetchLimit, minAuthors, offset, exact, category)
+	rows, err := s.db.Query(r.Context(), query, q, claims.UserID, fetchLimit, minAuthors, offset, exact, category)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load topics")
 		return

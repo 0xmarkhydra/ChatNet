@@ -278,6 +278,74 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 			t.Fatalf("curated empty: %+v", got)
 		}
 	})
+
+	t.Run("topic suggestions respect original post access", func(t *testing.T) {
+		topic := fmt.Sprintf("repost scope %d", time.Now().UnixNano())
+		var posts []int64
+		defer func() {
+			db.Exec(context.Background(), "DELETE FROM posts WHERE id=ANY($1)", posts)
+			db.Exec(context.Background(), "DELETE FROM topics WHERE key=$1", topic)
+		}()
+		insert := func(query string, args ...any) int64 {
+			t.Helper()
+			var id int64
+			if err := db.QueryRow(ctx, query, args...).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			posts = append(posts, id)
+			return id
+		}
+		insert("INSERT INTO posts(user_id,content,visibility,topic_keys,topic_names) VALUES($1,'base','public',ARRAY[$2],ARRAY['Base']) RETURNING id", ids[2], topic)
+		original := insert("INSERT INTO posts(user_id,content,visibility) VALUES($1,'original','public') RETURNING id", ids[1])
+		insert("INSERT INTO posts(user_id,content,visibility,topic_keys,topic_names,repost_of,repost_kind) VALUES($1,'quote','public',ARRAY[$2],ARRAY['Quote'],$3,'quote') RETURNING id", ids[0], topic, original)
+		check := func(visible bool) {
+			t.Helper()
+			for _, suggest := range []bool{false, true} {
+				path := "/api/feed/topics?q=" + url.QueryEscape(topic)
+				if suggest {
+					path += "&suggest=1"
+				}
+				var got []topicSummary
+				if err := json.Unmarshal(request(2, "GET", path, "", 200), &got); err != nil {
+					t.Fatal(err)
+				}
+				if !visible && !suggest {
+					if len(got) != 0 {
+						t.Fatalf("hidden repost activated topic: %+v", got)
+					}
+					continue
+				}
+				want := 1
+				if visible {
+					want = 2
+				}
+				if len(got) != 1 || got[0].Key != topic || got[0].Name != "Base" || got[0].PostCount != want || got[0].AuthorCount != want {
+					t.Fatalf("topic counts want %d: %+v", want, got)
+				}
+			}
+		}
+		check(true)
+		exec("UPDATE posts SET visibility='friends' WHERE id=$1", original)
+		check(false)
+		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'pending')", ids[1], ids[2])
+		defer db.Exec(context.Background(), "DELETE FROM friend_connections WHERE user_low=LEAST($1::bigint,$2::bigint) AND user_high=GREATEST($1::bigint,$2::bigint)", ids[1], ids[2])
+		check(false)
+		exec("UPDATE friend_connections SET status='accepted' WHERE user_low=LEAST($1::bigint,$2::bigint) AND user_high=GREATEST($1::bigint,$2::bigint)", ids[1], ids[2])
+		check(true)
+		for _, pair := range [][2]int64{{ids[1], ids[2]}, {ids[2], ids[1]}} {
+			exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
+			check(false)
+			exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
+		}
+		exec("UPDATE posts SET visibility='public',archived_at=now() WHERE id=$1", original)
+		check(false)
+		exec("UPDATE posts SET archived_at=NULL,moderation_removed_at=now() WHERE id=$1", original)
+		check(false)
+		exec("UPDATE posts SET moderation_removed_at=NULL,visibility='private',user_id=$2 WHERE id=$1", original, ids[2])
+		check(false)
+		exec("UPDATE posts SET visibility='friends' WHERE id=$1", original)
+		check(true)
+	})
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2])
 	if got := list(false); len(got) != 0 {
 		t.Fatalf("blocked author counted: %+v", got)
