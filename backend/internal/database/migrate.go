@@ -3,8 +3,11 @@ package database
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -320,10 +323,39 @@ var privateEventsSQL string
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
+// Below deadlock_timeout (1s by default), so the migration usually gives way
+// before PostgreSQL cancels a live request.
+const migrationLockTimeoutSQL = "SET LOCAL lock_timeout = '300ms'"
+
+const migrationAttempts = 100
+
+// retryMigration reruns a whole migration transaction that lost a lock race
+// against a server that is still handling requests.
+func retryMigration(ctx context.Context, run func() error) error {
+	delay := 100 * time.Millisecond
+	for attempt := 1; ; attempt++ {
+		err := run()
+		var pgErr *pgconn.PgError
+		if err == nil || attempt == migrationAttempts || !errors.As(err, &pgErr) || (pgErr.Code != "40P01" && pgErr.Code != "55P03") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, 500*time.Millisecond)
+	}
+}
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
 	}
+	return retryMigration(ctx, func() error { return migrate(ctx, pool) })
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin migration transaction: %w", err)
@@ -333,6 +365,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	// so concurrent containers cannot create the same PostgreSQL type/trigger.
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "chatnet:schema-migrations"); err != nil {
 		return fmt.Errorf("lock migrations: %w", err)
+	}
+	// Only after the advisory lock: services waiting for each other must not time out.
+	if _, err = tx.Exec(ctx, migrationLockTimeoutSQL); err != nil {
+		return fmt.Errorf("set migration lock timeout: %w", err)
 	}
 	if _, err = tx.Exec(ctx, schemaSQL); err != nil {
 		return fmt.Errorf("apply schema: %w", err)
