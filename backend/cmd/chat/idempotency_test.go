@@ -16,6 +16,7 @@ import (
 	"chatnet/internal/database"
 	"chatnet/internal/mediax"
 	"chatnet/internal/onesignalx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -108,7 +109,14 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 	}
 	ctx, stop := context.WithTimeout(context.Background(), 90*time.Second)
 	defer stop()
-	db, err := pgxpool.New(ctx, dbURL)
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatal("invalid disposable database configuration")
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,6 +322,150 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatal("reconnect repeated the acknowledged message")
 		}
 
+	})
+
+	t.Run("commit failure preserves archives and retry", func(t *testing.T) {
+		var actual, schema string
+		if err := db.QueryRow(ctx, "SELECT current_database(), current_schema()").Scan(&actual, &schema); err != nil || actual != cfg.ConnConfig.Database || schema != "public" {
+			t.Fatal("message fault requires public disposable database")
+		}
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, err := db.Exec(ctx, q, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		faultID := "commit-fault-" + clientID
+		const body = "message committed only after successful retry"
+		exec("INSERT INTO conversation_archives(conversation_id,user_id,archived_at) VALUES($1,$2,'2026-12-01T00:00:00Z'),($1,$3,'2026-12-02T00:00:00Z')", conversationID, users[0], users[1])
+		var channels [2]<-chan *redis.Message
+		for i, user := range users[:2] {
+			sub := rdb.Subscribe(ctx, userChannel(user))
+			defer sub.Close()
+			if _, err := sub.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+			channels[i] = sub.Channel()
+		}
+		// The handler publishes synchronously only after commit. Markers bound
+		// both channel observations without relying on an arbitrary sleep.
+		checkEvents := func(t *testing.T, wantID int64, want int) {
+			t.Helper()
+			for i, user := range users[:2] {
+				marker := fmt.Sprintf("commit-fault-end-%d-%d", i, time.Now().UnixNano())
+				deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+				if n, err := rdb.Publish(deadline, userChannel(user), marker).Result(); err != nil || n < 1 {
+					cancel()
+					t.Fatal("marker publish failed", err)
+				}
+				messages, updates := 0, 0
+			read:
+				for {
+					select {
+					case msg, ok := <-channels[i]:
+						if !ok || msg == nil {
+							cancel()
+							t.Fatal("fixture channel closed")
+						}
+						if msg.Payload == marker {
+							break read
+						}
+						var event realtimeEvent
+						if err := json.Unmarshal([]byte(msg.Payload), &event); err != nil {
+							cancel()
+							t.Fatal("invalid realtime event", err)
+						}
+						if event.ConversationID != conversationID {
+							continue
+						}
+						switch event.Type {
+						case "message":
+							if event.Message == nil || event.Message.ID != wantID || event.Message.ClientID != faultID {
+								cancel()
+								t.Fatal("unexpected message event")
+							}
+							messages++
+						case "conversation.updated":
+							updates++
+						}
+					case <-deadline.Done():
+						cancel()
+						t.Fatal("fixture marker timeout")
+					}
+				}
+				cancel()
+				if messages != want || updates != want {
+					t.Fatalf("actor %d events message=%d archive=%d want %d each", i, messages, updates, want)
+				}
+			}
+		}
+		checkState := func(t *testing.T, wantMessage, wantArchives int) {
+			t.Helper()
+			var messages, archives, preserved int
+			if err := db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM messages WHERE user_id=$1 AND client_id=$2),
+ (SELECT count(*) FROM conversation_archives WHERE conversation_id=$3),
+ (SELECT count(*) FROM conversation_archives WHERE conversation_id=$3 AND ((user_id=$1 AND archived_at='2026-12-01T00:00:00Z') OR (user_id=$4 AND archived_at='2026-12-02T00:00:00Z')))`, users[0], faultID, conversationID, users[1]).Scan(&messages, &archives, &preserved); err != nil || messages != wantMessage || archives != wantArchives || preserved != wantArchives {
+				t.Fatalf("message/archive state %d/%d/%d err=%v", messages, archives, preserved, err)
+			}
+		}
+		t.Run("deferred commit fault", func(t *testing.T) {
+			ident := pgx.Identifier{fmt.Sprintf("message_fixture_fault_%d", time.Now().UnixNano())}.Sanitize()
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture message commit fault'; END $$")
+			t.Cleanup(func() {
+				if _, err := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); err != nil {
+					t.Error(err)
+				}
+			})
+			// Client ID and conversation are both synthetic, generated locally.
+			if _, err := db.Exec(ctx, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON messages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.user_id=%d AND NEW.client_id='%s') EXECUTE FUNCTION %s()", ident, conversationID, users[0], faultID, ident)); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON messages"); err != nil {
+					t.Error(err)
+				}
+			})
+			if status, _ := send(faultID, body); status != http.StatusInternalServerError {
+				t.Fatalf("fault status=%d want 500", status)
+			}
+			checkState(t, 0, 2)
+			checkEvents(t, 0, 0)
+		})
+		if t.Failed() {
+			return
+		}
+		status, created := send(faultID, body)
+		if status != http.StatusCreated || created.ID <= 0 || created.ClientID != faultID || created.Text != body {
+			t.Fatalf("retry status=%d", status)
+		}
+		checkState(t, 1, 0)
+		var fingerprint string
+		if err := db.QueryRow(ctx, "SELECT request_fingerprint FROM messages WHERE id=$1", created.ID).Scan(&fingerprint); err != nil || fingerprint != messageRequestFingerprint(conversationID, body, nil, nil) {
+			t.Fatal("retry fingerprint mismatch", err)
+		}
+		checkEvents(t, created.ID, 1)
+		if status, replay := send(faultID, body); status != 200 || replay.ID != created.ID {
+			t.Fatalf("replay status=%d", status)
+		}
+		if status, _ := send(faultID, "different body"); status != 409 {
+			t.Fatalf("different body status=%d", status)
+		}
+		checkState(t, 1, 0)
+		checkEvents(t, created.ID, 0)
+		peerToken, err := authx.Sign("test", users[1], "peer", "Peer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages?after=%d", conversationID, created.ID-1), nil).WithContext(ctx)
+		r.SetPathValue("id", fmt.Sprint(conversationID))
+		r.Header.Set("Authorization", "Bearer "+peerToken)
+		w := httptest.NewRecorder()
+		authx.Middleware("test", http.HandlerFunc(restarted.listMessages)).ServeHTTP(w, r)
+		var messages []message
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &messages) != nil || len(messages) != 1 || messages[0].ID != created.ID || messages[0].Text != body {
+			t.Fatal("peer history did not contain exactly one recovered message")
+		}
 	})
 
 	// Lost HTTP ACK can arrive after the original has been edited/recalled.
