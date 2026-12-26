@@ -98,6 +98,8 @@ try {
   }
   // This suite uses Vietnamese accessible names. The auto preference must resolve consistently across hosts.
   const page = await browser.newPage({ viewport: { width: 1586, height: 992 }, locale: 'vi-VN' })
+  // A cold Vite cache compiles for longer than the 30 s default on slow machines.
+  page.setDefaultNavigationTimeout(120_000)
   if (process.argv.includes('--smart-composer-only')) {
     await page.context().grantPermissions(['geolocation'], { origin })
     await page.context().setGeolocation({ latitude: 21.03, longitude: 105.85, accuracy: 5 })
@@ -295,6 +297,7 @@ try {
           createdAt: new Date().toISOString() }
         return json(createdFeedPost)
       }
+      if (params.get('ranked') === '1') return json({ posts: feedPosts })
       if (params.get('scope') === 'following') { followingRequests++; return json(feedPosts) }
       if (params.get('scope') === 'saved') {
         savedRequests++
@@ -1572,7 +1575,9 @@ try {
       const { outlineStyle, borderWidth, boxShadow } = getComputedStyle(node)
       return { outlineStyle, borderWidth, boxShadow }
     })
-    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px' && focusStyle.boxShadow === 'none',
+    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px'
+      // Tailwind serializes an empty shadow as fully transparent zero-size layers.
+      && focusStyle.boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px', 'none').split(', ').every(layer => layer === 'none'),
       'The focused reply field must remain borderless: ' + JSON.stringify(focusStyle))
     const photoBox = await uploadedPhoto.boundingBox()
     const textboxBox = await dialogText.boundingBox()
