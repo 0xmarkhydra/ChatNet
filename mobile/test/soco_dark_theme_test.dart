@@ -70,10 +70,30 @@ void main() {
         );
       }
       expect(style.side!.resolve({})!.color, SocoDarkColors.line);
-      expect(
-        style.shape!.resolve({}),
-        buildSocoTheme().outlinedButtonTheme.style!.shape!.resolve({}),
-      );
+      final light = buildSocoTheme().outlinedButtonTheme.style!;
+      expect(style.shape!.resolve({}), light.shape!.resolve({}));
+      expect(style.minimumSize!.resolve({}), light.minimumSize!.resolve({}));
+    }
+  });
+
+  test('dialogs sit on the card colour with readable text buttons', () {
+    for (final accent in SocoAccentPalette.values) {
+      for (final (theme, colors) in [
+        (buildSocoTheme(accent: accent), SovoColors.light),
+        (buildSocoDarkTheme(accent: accent), SovoColors.dark),
+      ]) {
+        final ground = theme.dialogTheme.backgroundColor!;
+        expect(ground, colors.surface);
+        expect(ground, theme.bottomSheetTheme.backgroundColor);
+        final ink =
+            theme.textButtonTheme.style?.foregroundColor?.resolve({}) ??
+            theme.colorScheme.primary;
+        expect(
+          contrast(ink, ground),
+          greaterThanOrEqualTo(4.5),
+          reason: '$accent',
+        );
+      }
     }
   });
 

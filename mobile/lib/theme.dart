@@ -166,6 +166,7 @@ ThemeData buildSocoTheme({
       backgroundColor: socoNavy,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
+    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
       showDragHandle: true,

@@ -3088,12 +3088,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     ),
   );
 
-  String _compactCount(int count) {
-    if (count < 1000) return '$count';
-    final tenths = (count / 100).round();
-    return '${localeDecimal(context, tenths / 10, digits: tenths % 10 == 0 ? 0 : 1)}K';
-  }
-
   Widget _post(Json post) {
     final theme = Theme.of(context);
     final muted = context.sovo.text2;
@@ -3477,7 +3471,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     : muted,
                               ),
                             ),
-                            label: Text(likes > 0 ? _compactCount(likes) : ''),
+                            label: Text(
+                              likes > 0 ? compactCount(context, likes) : '',
+                            ),
                           ),
                         ),
                       ),
@@ -3489,7 +3485,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           style: engagementStyle,
                           icon: const AppIcon(LucideIcons.messageCircle),
                           label: Text(
-                            commentCount > 0 ? _compactCount(commentCount) : '',
+                            commentCount > 0
+                                ? compactCount(context, commentCount)
+                                : '',
                           ),
                         ),
                       ),
@@ -3503,7 +3501,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         icon: const AppIcon(LucideIcons.repeat2),
                         label: Text(
                           ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
-                              ? _compactCount(
+                              ? compactCount(
+                                  context,
                                   (post['repostCount'] as num).toInt(),
                                 )
                               : '',

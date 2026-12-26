@@ -6,8 +6,10 @@ import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/features/discover/data/travel_community_repository.dart';
 import 'package:soco/features/discover/presentation/travel_community_detail.dart';
 import 'package:soco/features/discover/presentation/travel_community_screen.dart';
+import 'package:soco/features/discover/presentation/widgets/companion_card.dart';
 import 'package:soco/features/discover/presentation/travel_community_editor.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/widgets.dart';
 
 const place = {'id': 'vn-01', 'name': 'Hanoi'};
 const topic = {'key': 'trekking', 'name': 'Trekking'};
@@ -20,6 +22,7 @@ class _Api extends Fake implements Api {
   final calls = <String>[];
   final writes = <Json>[];
   bool reject = false, enabled = true;
+  List<Json> entries = const [], topics = const [topic];
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     calls.add('$method $path');
@@ -35,7 +38,7 @@ class _Api extends Fake implements Api {
       expect(Uri.parse(path).queryParameters['limit'], '80');
       return [place];
     }
-    if (path.startsWith('/api/feed/topics?')) return [topic];
+    if (path.startsWith('/api/feed/topics?')) return topics;
     if (path.endsWith('/trips')) return [];
     if (path.endsWith('/local-preference')) return {'enabled': enabled};
     if (path.contains('/locals?')) {
@@ -46,7 +49,21 @@ class _Api extends Fake implements Api {
         'hasMore': false,
       };
     }
-    if (path.contains('/entries?')) return {'items': [], 'hasMore': false};
+    if (path.contains('/entries?')) {
+      return {'items': entries, 'hasMore': false};
+    }
+    if (path.startsWith('/api/groups/public?')) {
+      expect(Uri.parse(path).queryParameters['facets'], '1');
+      return {
+        'items': entries,
+        'topics': ['Food', 'Tech'],
+      };
+    }
+    if (path == '/api/conversations?id=1') {
+      return [
+        {'id': 1},
+      ];
+    }
     throw StateError(path);
   }
 }
@@ -232,5 +249,211 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.enabled, false);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('companions open on their own screen with one next step each', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..entries = [
+        for (final (id, joined) in [(1, ''), (2, 'pending'), (3, 'accepted')])
+          {
+            'id': id,
+            'kind': 'companion',
+            'title': 'Trip $id',
+            'placeName': 'Hanoi',
+            'startDate': '2027-01-01',
+            'endDate': '2027-01-05',
+            'owner': false,
+            'username': 'user$id',
+            'published': true,
+            'cancelled': false,
+            'joined': joined,
+          },
+      ];
+    Json? chat;
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TravelCommunityScreen(
+          api: api,
+          initialPlace: 'vn-01',
+          onOpenConversation: (value) => chat = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(screenMessages['vi']!['discover.hubCompanions']!),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hanoi'), findsOneWidget);
+    expect(
+      find.text(screenMessages['vi']!['discover.hubSafety']!),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('companion-action-2')), findsNothing);
+    expect(find.byKey(const ValueKey('companion-details-2')), findsOneWidget);
+
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('companion-action-1')));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains(matches(r'^PUT .*/entry/1/join$')));
+
+    await tester.tap(find.byKey(const ValueKey('companion-action-3')));
+    await tester.pumpAndSettle();
+    expect(api.writes.last['path'], '/api/conversations/direct');
+    expect(chat?['id'], 1);
+  });
+
+  testWidgets('communities open on their own screen with topics and states', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..entries = [
+        for (final (id, membership, approval) in [
+          (1, 'member', false),
+          (2, 'pending', true),
+          (3, '', true),
+          (4, '', false),
+        ])
+          {
+            'id': id,
+            'name': 'Group $id',
+            'description': 'About $id',
+            'topic': 'Food',
+            'memberCount': 24800,
+            'membership': membership,
+            'approval': approval,
+          },
+      ];
+    Json? chat;
+    String vi(String key) => screenMessages['vi']![key]!;
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TravelCommunityScreen(
+          api: api,
+          onOpenConversation: (value) => chat = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(vi('discover.hubGroups')));
+    await tester.pumpAndSettle();
+    expect(find.text(vi('discover.hubSafety')), findsOneWidget);
+    expect(find.textContaining('24,8K'), findsNWidgets(4));
+    for (final key in ['hubMember', 'hubPending', 'hubAsk']) {
+      expect(find.text(vi('discover.$key')), findsOneWidget);
+    }
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Tech'));
+    await tester.pumpAndSettle();
+    expect(
+      Uri.parse(api.calls.last.substring(4)).queryParameters['topic'],
+      'Tech',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('hub-filters')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    final writes = api.writes.length;
+    await tester.tap(
+      find.byKey(const ValueKey('community-action-2')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    expect(api.writes.length, writes);
+    await tester.tap(find.byKey(const ValueKey('community-action-3')));
+    await tester.pumpAndSettle();
+    expect(api.writes.last['path'], '/api/groups/3/join');
+    await tester.tap(find.byKey(const ValueKey('community-action-1')));
+    await tester.pumpAndSettle();
+    expect(chat?['id'], 1);
+  });
+
+  testWidgets(
+    'built-in topics follow the language and others keep their name',
+    (tester) async {
+      for (final (locale, name) in [
+        ('vi', 'Ẩm thực'),
+        ('en', 'Food'),
+        ('zh', '美食'),
+        ('ja', 'グルメ'),
+        ('ko', '맛집'),
+      ]) {
+        final api = _Api()
+          ..topics = [
+            {'key': 'ẩm thực', 'name': 'Ẩm thực'},
+            {'key': 'mèo phố cổ', 'name': 'Mèo Phố Cổ'},
+          ];
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: locale,
+            messages: const {},
+            child: MaterialApp(
+              home: TravelCommunityScreen(
+                key: ValueKey(locale),
+                api: api,
+                only: 'companion',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ChoiceChip, name), findsOneWidget);
+        expect(find.widgetWithText(ChoiceChip, 'Mèo Phố Cổ'), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('a companion card shows the poster name and photo when sent', (
+    tester,
+  ) async {
+    const photo = 'https://media.example.invalid/api/users/linh/avatar';
+    for (final (sent, name, image) in [
+      (
+        {'displayName': 'Linh Nguyễn', 'avatarUrl': photo},
+        'Linh Nguyễn',
+        photo,
+      ),
+      ({'displayName': ' '}, 'linh', null),
+      (<String, String>{}, 'linh', null),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CompanionCard(
+              entry: {
+                'id': 1,
+                'username': 'linh',
+                'title': 'Trek',
+                'placeName': 'Hà Giang',
+                'startDate': '2026-12-27',
+                'endDate': '2026-12-29',
+                'published': true,
+                ...sent,
+              },
+              onDetails: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text(name), findsOneWidget);
+      final avatar = tester.widget<UserAvatar>(find.byType(UserAvatar));
+      expect((avatar.name, avatar.username), (name, 'linh'));
+      expect(avatar.imageUrl, image);
+    }
   });
 }

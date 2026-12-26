@@ -34,6 +34,13 @@ enum SkyScene {
     SovoHues.skyDuskAA6,
     SovoHues.skyTwilightA47,
     SovoHues.skyDuskA38,
+  ]),
+
+  /// Not a tab: the people looking for travel company.
+  companions('kyoto', [
+    SovoHues.skyDuskAD9,
+    SovoHues.skyDuskAA6,
+    SovoHues.skyDuskAB3,
   ]);
 
   const SkyScene(this.photo, this.overlay);
