@@ -1,0 +1,488 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"chatnet/internal/mediax"
+	"chatnet/internal/objectstore"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+type standardChatScenario struct {
+	Version                              int
+	Actors, GroupMembers, PrivateMembers []string
+	Blocks                               [][2]string
+	Messages                             []struct {
+		Key, Room, Channel, Sender, Text, ReplyTo, Media string
+		Silent                                           bool
+		VisibleTo                                        []string
+	}
+}
+
+// Stable scenario keys map to fresh database-generated identities, so the
+// Redis recipient channels never collide with another test's synthetic users.
+func TestStandardChatScenarioIntegration(t *testing.T) {
+	raw, err := os.ReadFile("testdata/standard-chat-v1/scenario.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data standardChatScenario
+	if err = json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Version != 1 || len(data.Actors) != 6 || len(data.Messages) != 12 {
+		t.Fatal("incomplete chat scenario")
+	}
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	actors := map[string]int64{}
+	names, tokens := map[string]string{}, map[string]string{}
+	rooms := map[string]int64{}
+	const secret = "standard-chat-fixture"
+	marker := fmt.Sprintf("qa_chat_%d", time.Now().UnixNano())
+	// Delete only identities and conversations created by this test. No Redis
+	// flush; the unique user and room IDs leave other test keys untouched.
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stop()
+		for _, room := range rooms {
+			if _, e := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", room); e != nil {
+				t.Errorf("cleanup conversation: %v", e)
+			}
+		}
+		for _, uid := range actors {
+			if _, e := db.Exec(cleanup, "DELETE FROM users WHERE id=$1", uid); e != nil {
+				t.Errorf("cleanup actor: %v", e)
+			}
+		}
+	}()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, a := range data.Actors {
+		name := marker + "_" + a
+		var uid int64
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$3) RETURNING id", name+"@example.invalid", name, a).Scan(&uid); err != nil {
+			t.Fatal(err)
+		}
+		actors[a] = uid
+		names[a] = name
+		tokens[a], err = authx.Sign(secret, uid, name, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, a := range data.GroupMembers {
+		if a != "owner" {
+			exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", actors["owner"], actors[a])
+		}
+	}
+	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'pending')", actors["owner"], actors["stranger"])
+	// Reuse the original, small PNG/MP4 pattern assets from the feed fixture.
+	type asset struct {
+		name, mime, kind string
+		body             []byte
+	}
+	assets := map[string]asset{}
+	for _, a := range []asset{{name: "travel-test-pattern.png", mime: "image/png", kind: "image"}, {name: "travel-test-pattern.mp4", mime: "video/mp4", kind: "video"}} {
+		b, e := os.ReadFile("../feed/testdata/standard-scenario-v1/" + a.name)
+		if e != nil {
+			t.Fatal(e)
+		}
+		a.body = b
+		assets[a.kind] = a
+	}
+	objects := map[string]asset{}
+	media := map[string]mediax.AttachmentInput{}
+	for _, m := range data.Messages {
+		if m.Media != "" {
+			a, ok := assets[m.Media]
+			if !ok {
+				t.Fatal("unknown media", m.Media)
+			}
+			key := fmt.Sprintf("chatnet/chat/%d/%s-%s", actors[m.Sender], m.Key, a.name)
+			objects["/fixture/"+key] = a
+			media[m.Key] = mediax.AttachmentInput{StorageRef: "s3://fixture/" + key, Name: a.name, ContentType: a.mime, Kind: a.kind, SizeBytes: int64(len(a.body))}
+		}
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, ok := objects[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			t.Error("unexpected storage call")
+			w.WriteHeader(405)
+			return
+		}
+		w.Header().Set("Content-Type", a.mime)
+		http.ServeContent(w, r, a.name, time.Time{}, bytes.NewReader(a.body))
+	}))
+	defer provider.Close()
+	for k, v := range map[string]string{"S3_ENDPOINT": provider.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true", "MEDIA_PUBLIC_ORIGIN": "https://media.example.invalid"} {
+		t.Setenv(k, v)
+	}
+	store := objectstore.NewFromEnv()
+	makeMux := func(s *server) *http.ServeMux {
+		mux := http.NewServeMux()
+		for route, h := range map[string]http.HandlerFunc{
+			"POST /api/conversations/direct": s.createDirect, "POST /api/conversations/groups": s.createGroup,
+			"GET /api/conversations": s.listConversations, "GET /api/conversations/{id}/messages": s.listMessages, "POST /api/conversations/{id}/messages": s.createMessage,
+			"DELETE /api/conversations/{id}/history": s.clearConversationHistory, "POST /api/conversations/{id}/read": s.markRead,
+			"GET /api/conversations/{id}/channels": s.listGroupChannels, "POST /api/conversations/{id}/channels": s.createGroupChannel,
+			"POST /api/conversations/{id}/channel-read": s.markGroupChannelRead, "GET /api/conversations/{id}/shared": s.listSharedContent,
+			"GET /api/search/quick": s.quickChatSearch,
+		} {
+			mux.Handle(route, authx.Middleware(secret, h))
+		}
+		mux.HandleFunc("GET /api/media/chat/{id}", s.serveChatMedia)
+		mux.Handle("DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}", authx.Middleware(secret, http.HandlerFunc(s.changePrivateChannelMember)))
+		return mux
+	}
+	mux := makeMux(&server{db: db, redis: rdb, jwtSecret: secret, storage: store})
+	call := func(t *testing.T, actor, method, path string, body any, want int) []byte {
+		t.Helper()
+		b, e := json.Marshal(body)
+		if e != nil {
+			t.Fatal(e)
+		}
+		r := httptest.NewRequest(method, path, bytes.NewReader(b)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s %s got %d want %d: %s", actor, method, path, w.Code, want, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	decode := func(t *testing.T, b []byte, out any) {
+		t.Helper()
+		if e := json.Unmarshal(b, out); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var direct, group conversation
+	decode(t, call(t, "owner", "POST", "/api/conversations/direct", map[string]string{"username": names["friend"]}, 201), &direct)
+	rooms["direct"] = direct.ID
+	var members []string
+	for _, a := range data.GroupMembers {
+		if a != "owner" {
+			members = append(members, names[a])
+		}
+	}
+	decode(t, call(t, "owner", "POST", "/api/conversations/groups", map[string]any{"name": "QA · Hành trình Đà Lạt", "usernames": members}, 201), &group)
+	rooms["group"] = group.ID
+	if direct.ID <= 0 || group.ID <= 0 || direct.MemberCount != 2 || group.MemberCount != len(data.GroupMembers) {
+		t.Fatalf("unexpected rooms: %+v %+v", direct, group)
+	}
+	path := func(room string) string { return fmt.Sprintf("/api/conversations/%d", rooms[room]) }
+	channels := map[string]int64{"general": 0}
+	var public, private groupChannel
+	decode(t, call(t, "owner", "POST", path("group")+"/channels", map[string]any{"name": "QA destinations"}, 201), &public)
+	var allowed []int64
+	for _, a := range data.PrivateMembers {
+		if a != "owner" {
+			allowed = append(allowed, actors[a])
+		}
+	}
+	decode(t, call(t, "owner", "POST", path("group")+"/channels", map[string]any{"name": "QA private itinerary", "private": true, "memberIds": allowed, "notifyGroup": false}, 201), &private)
+	if public.ID <= 0 || private.ID <= 0 || public.Private || !private.Private {
+		t.Fatal("invalid channels")
+	}
+	channels["public"], channels["private"] = public.ID, private.ID
+	// Arrange both directions of the block after the legitimate group exists.
+	for _, p := range data.Blocks {
+		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", actors[p[0]], actors[p[1]])
+	}
+	for _, a := range []string{"blocked", "reverse"} {
+		call(t, "owner", "POST", "/api/conversations/direct", map[string]string{"username": names[a]}, 403)
+	}
+	subs := map[string]*redis.PubSub{}
+	for _, a := range data.Actors {
+		sub := rdb.Subscribe(ctx, userChannel(actors[a]))
+		defer sub.Close()
+		deadline, stop := context.WithTimeout(ctx, 3*time.Second)
+		_, e := sub.Receive(deadline)
+		stop()
+		if e != nil {
+			t.Fatal(e)
+		}
+		subs[a] = sub
+	}
+	// A marker sent after the synchronous handler bounds the actual Redis
+	// observation, including absence of unauthorized or duplicate fanout.
+	verifyFanout := func(t *testing.T, m message, want []string) {
+		t.Helper()
+		barrier := fmt.Sprintf("%s-%d-%d", marker, m.ID, time.Now().UnixNano())
+		for _, a := range data.Actors {
+			deadline, stop := context.WithTimeout(ctx, 3*time.Second)
+			if e := rdb.Publish(deadline, userChannel(actors[a]), barrier).Err(); e != nil {
+				stop()
+				t.Fatal(e)
+			}
+			seen := 0
+			for {
+				evt, e := subs[a].ReceiveMessage(deadline)
+				if e != nil {
+					stop()
+					t.Fatal(e)
+				}
+				if evt.Payload == barrier {
+					break
+				}
+				var update realtimeEvent
+				if json.Unmarshal([]byte(evt.Payload), &update) == nil && update.Type == "message" && update.Message != nil && update.Message.ID == m.ID {
+					if update.Message.Text != m.Text || update.ConversationID != m.ConversationID {
+						stop()
+						t.Fatal("wrong message event", a)
+					}
+					seen++
+				}
+			}
+			stop()
+			n := 0
+			if slices.Contains(want, a) {
+				n = 1
+			}
+			if seen != n {
+				t.Fatalf("fanout %s id=%d got %d want %d", a, m.ID, seen, n)
+			}
+		}
+	}
+	saved := map[string]message{}
+	bodies := map[string]map[string]any{}
+	for _, m := range data.Messages {
+		body := map[string]any{"text": m.Text, "clientId": "fixture-" + strings.ReplaceAll(m.Key, "_", "-"), "channelId": channels[m.Channel], "silent": m.Silent}
+		if m.Media != "" {
+			body["attachments"] = []mediax.AttachmentInput{media[m.Key]}
+		}
+		if m.ReplyTo != "" {
+			body["replyToMessageId"] = saved[m.ReplyTo].ID
+		}
+		var got message
+		decode(t, call(t, m.Sender, "POST", path(m.Room)+"/messages", body, 201), &got)
+		if got.ID <= 0 || got.Text != m.Text || got.SenderID != actors[m.Sender] || got.ChannelID != channels[m.Channel] || got.ClientID != body["clientId"] || got.Silent != m.Silent {
+			t.Fatalf("wrong created message %+v", got)
+		}
+		if m.ReplyTo != "" && (got.ReplyToMessageID == nil || *got.ReplyToMessageID != saved[m.ReplyTo].ID) {
+			t.Fatal("wrong reply reference", m.Key)
+		}
+		if m.Media != "" {
+			a := assets[m.Media]
+			if len(got.Attachments) != 1 || got.Attachments[0].Kind != a.kind || got.Attachments[0].ContentType != a.mime || got.Attachments[0].SizeBytes != int64(len(a.body)) {
+				t.Fatal("media metadata mismatch", m.Key)
+			}
+		}
+		saved[m.Key], bodies[m.Key] = got, body
+		verifyFanout(t, got, m.VisibleTo)
+	}
+	// A fresh pool and server simulate reconnect after the ACK is lost.
+	reopened, e := pgxpool.NewWithConfig(ctx, cfg.Copy())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reopened.Close()
+	if e = database.Migrate(ctx, reopened); e != nil {
+		t.Fatal(e)
+	}
+	mux = makeMux(&server{db: reopened, redis: rdb, jwtSecret: secret, storage: store})
+	for _, m := range data.Messages {
+		var replay message
+		decode(t, call(t, m.Sender, "POST", path(m.Room)+"/messages", bodies[m.Key], 200), &replay)
+		if replay.ID != saved[m.Key].ID || replay.Text != m.Text {
+			t.Fatal("replay mismatch", m.Key)
+		}
+		verifyFanout(t, replay, nil)
+	}
+	changed := map[string]any{"clientId": "fixture-direct1", "text": "changed"}
+	call(t, "owner", "POST", path("direct")+"/messages", changed, 409)
+	var count int
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages) {
+		t.Fatalf("message count %d err=%v", count, e)
+	}
+	// Compare complete history against the manifest, with a small cursor page
+	// and exact IDs; outsiders get 403 and excluded private members get 404.
+	for _, a := range data.Actors {
+		for _, rc := range [][2]string{{"direct", "general"}, {"group", "general"}, {"group", "public"}, {"group", "private"}} {
+			r, ch := rc[0], rc[1]
+			base := fmt.Sprintf("%s/messages?channelId=%d&limit=2", path(r), channels[ch])
+			if (r == "direct" && a != "owner" && a != "friend") || (r == "group" && !slices.Contains(data.GroupMembers, a)) {
+				call(t, a, "GET", base, nil, 403)
+				continue
+			}
+			if ch == "private" && !slices.Contains(data.PrivateMembers, a) {
+				call(t, a, "GET", base, nil, 404)
+				continue
+			}
+			want := map[int64]string{}
+			for _, m := range data.Messages {
+				if m.Room == r && m.Channel == ch && slices.Contains(m.VisibleTo, a) {
+					want[saved[m.Key].ID] = m.Text
+				}
+			}
+			before := int64(0)
+			for i := 0; i <= len(data.Messages); i++ {
+				page := base
+				if before > 0 {
+					page += fmt.Sprintf("&before=%d", before)
+				}
+				var rows []message
+				decode(t, call(t, a, "GET", page, nil, 200), &rows)
+				if len(rows) == 0 {
+					break
+				}
+				for _, m := range rows {
+					if v, ok := want[m.ID]; !ok || v != m.Text {
+						t.Fatalf("history mismatch %s %s id=%d", a, ch, m.ID)
+					}
+					delete(want, m.ID)
+				}
+				before = rows[0].ID
+			}
+			if len(want) != 0 {
+				t.Fatal("missing history", a, ch, want)
+			}
+		}
+	}
+	// A visible media capability must return the actual bytes, including a
+	// range request. After revoking a private member, that old link stops working.
+	var privateRows []message
+	decode(t, call(t, "friend", "GET", fmt.Sprintf("%s/messages?channelId=%d", path("group"), private.ID), nil, 200), &privateRows)
+	var capability string
+	for _, m := range privateRows {
+		if m.ID == saved["private1"].ID && len(m.Attachments) == 1 {
+			u, e := url.Parse(m.Attachments[0].URL)
+			if e != nil || u.Host != "media.example.invalid" || u.Path != fmt.Sprintf("/api/media/chat/%d", m.Attachments[0].ID) {
+				t.Fatal("unscoped private media")
+			}
+			capability = u.RequestURI()
+		}
+	}
+	if capability == "" {
+		t.Fatal("missing private media capability")
+	}
+	fetch := func(path, byteRange string, status int) []byte {
+		r := httptest.NewRequest("GET", path, nil).WithContext(ctx)
+		if byteRange != "" {
+			r.Header.Set("Range", byteRange)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("media got %d want %d", w.Code, status)
+		}
+		return w.Body.Bytes()
+	}
+	if !bytes.Equal(fetch(capability, "", 200), assets["video"].body) || !bytes.Equal(fetch(capability, "bytes=0-15", 206), assets["video"].body[:16]) {
+		t.Fatal("media bytes changed")
+	}
+	call(t, "member", "POST", path("group")+"/messages", map[string]any{"text": "denied", "channelId": private.ID}, 404)
+	call(t, "member", "POST", path("group")+"/channel-read", map[string]any{"channelId": private.ID}, 404)
+	for _, a := range []string{"member", "blocked", "reverse"} {
+		for _, q := range []string{fmt.Sprintf("%s/shared?kind=links&channelId=%d", path("group"), private.ID), fmt.Sprintf("%s/messages?channelId=%d", path("group"), private.ID)} {
+			call(t, a, "GET", q, nil, 404)
+		}
+		if b := call(t, a, "GET", "/api/search/quick?q=privateitineraryfixture", nil, 200); bytes.Contains(b, []byte("privateitineraryfixture")) {
+			t.Fatal("private search leak", a)
+		}
+	}
+	// Per-channel unread counts and cursor remain isolated from one another.
+	badges := func() map[int64]int64 {
+		var rows []groupChannel
+		decode(t, call(t, "friend", "GET", path("group")+"/channels", nil, 200), &rows)
+		out := map[int64]int64{}
+		for _, ch := range rows {
+			out[ch.ID] = ch.UnreadCount
+		}
+		return out
+	}
+	initial := badges()
+	if initial[0] != 4 || initial[public.ID] != 2 || initial[private.ID] != 1 {
+		t.Fatal("unexpected initial badges", initial)
+	}
+	var receipt struct{ LastReadMessageID int64 }
+	for i := 0; i < 2; i++ {
+		decode(t, call(t, "friend", "POST", path("group")+"/channel-read", map[string]any{"channelId": private.ID}, 200), &receipt)
+		if receipt.LastReadMessageID != saved["private2"].ID {
+			t.Fatal("private receipt mismatch", receipt)
+		}
+	}
+	after := badges()
+	if after[private.ID] != 0 || after[0] != initial[0] || after[public.ID] != initial[public.ID] {
+		t.Fatal("cross-channel receipt", after)
+	}
+	decode(t, call(t, "friend", "POST", path("direct")+"/read", nil, 200), &receipt)
+	if receipt.LastReadMessageID != saved["direct3"].ID {
+		t.Fatal("direct receipt mismatch", receipt)
+	}
+	call(t, "friend", "POST", path("group")+"/messages", map[string]any{"forwarded": true, "forwardSourceMessageId": saved["private1"].ID}, 404)
+	call(t, "owner", "DELETE", fmt.Sprintf("%s/channels/%d/members/%d", path("group"), private.ID, actors["friend"]), nil, 204)
+	fetch(capability, "", 404)
+	call(t, "friend", "GET", fmt.Sprintf("%s/messages?channelId=%d", path("group"), private.ID), nil, 404)
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != 2 {
+		t.Fatalf("attachment replay count %d err=%v", count, e)
+	}
+	call(t, "stranger", "DELETE", path("direct")+"/history", nil, 403)
+	call(t, "owner", "DELETE", path("direct")+"/history", nil, 200)
+	var rows []message
+	decode(t, call(t, "owner", "GET", path("direct")+"/messages", nil, 200), &rows)
+	if len(rows) != 0 {
+		t.Fatal("clear not local", rows)
+	}
+	decode(t, call(t, "friend", "GET", path("direct")+"/messages", nil, 200), &rows)
+	if len(rows) != 3 {
+		t.Fatal("peer history lost", rows)
+	}
+	var later message
+	decode(t, call(t, "friend", "POST", path("direct")+"/messages", map[string]string{"text": "QA · Sau khi xóa lịch sử", "clientId": "fixture-after-clear"}, 201), &later)
+	verifyFanout(t, later, []string{"owner", "friend"})
+	decode(t, call(t, "owner", "GET", fmt.Sprintf("%s/messages?after=%d", path("direct"), saved["direct3"].ID), nil, 200), &rows)
+	if len(rows) != 1 || rows[0].ID != later.ID {
+		t.Fatal("reconnect missed new message", rows)
+	}
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages)+1 {
+		t.Fatalf("durable rows %d err=%v", count, e)
+	}
+}

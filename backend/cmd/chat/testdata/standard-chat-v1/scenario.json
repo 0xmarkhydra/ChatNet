@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "actors": [
+    "owner",
+    "friend",
+    "stranger",
+    "blocked",
+    "reverse",
+    "member"
+  ],
+  "groupMembers": [
+    "owner",
+    "friend",
+    "blocked",
+    "reverse",
+    "member"
+  ],
+  "privateMembers": [
+    "owner",
+    "friend"
+  ],
+  "blocks": [
+    [
+      "owner",
+      "blocked"
+    ],
+    [
+      "reverse",
+      "owner"
+    ]
+  ],
+  "messages": [
+    {
+      "key": "direct1",
+      "room": "direct",
+      "channel": "general",
+      "sender": "owner",
+      "text": "QA · Xin chào Đà Lạt 旅 🌿",
+      "visibleTo": [
+        "owner",
+        "friend"
+      ],
+      "media": "image"
+    },
+    {
+      "key": "direct2",
+      "room": "direct",
+      "channel": "general",
+      "sender": "friend",
+      "text": "QA · Khởi hành lúc 8h",
+      "replyTo": "direct1",
+      "visibleTo": [
+        "owner",
+        "friend"
+      ]
+    },
+    {
+      "key": "direct3",
+      "room": "direct",
+      "channel": "general",
+      "sender": "owner",
+      "text": "QA · https://example.invalid/itinerary",
+      "silent": true,
+      "visibleTo": [
+        "owner",
+        "friend"
+      ]
+    },
+    {
+      "key": "group_owner",
+      "room": "group",
+      "channel": "general",
+      "sender": "owner",
+      "text": "QA · Lịch trình Đà Lạt",
+      "visibleTo": [
+        "owner",
+        "friend",
+        "member"
+      ]
+    },
+    {
+      "key": "group_friend",
+      "room": "group",
+      "channel": "general",
+      "sender": "friend",
+      "text": "QA · Tập trung ở ga",
+      "visibleTo": [
+        "owner",
+        "friend",
+        "blocked",
+        "reverse",
+        "member"
+      ]
+    },
+    {
+      "key": "group_blocked",
+      "room": "group",
+      "channel": "general",
+      "sender": "blocked",
+      "text": "QA · https://example.invalid/blocked-route",
+      "visibleTo": [
+        "friend",
+        "blocked",
+        "reverse",
+        "member"
+      ]
+    },
+    {
+      "key": "group_reverse",
+      "room": "group",
+      "channel": "general",
+      "sender": "reverse",
+      "text": "QA · https://example.invalid/reverse-route",
+      "visibleTo": [
+        "friend",
+        "blocked",
+        "reverse",
+        "member"
+      ]
+    },
+    {
+      "key": "group_member",
+      "room": "group",
+      "channel": "general",
+      "sender": "member",
+      "text": "QA · Đã đặt vé",
+      "visibleTo": [
+        "owner",
+        "friend",
+        "blocked",
+        "reverse",
+        "member"
+      ]
+    },
+    {
+      "key": "public1",
+      "room": "group",
+      "channel": "public",
+      "sender": "owner",
+      "text": "QA · Điểm đến",
+      "visibleTo": [
+        "owner",
+        "friend",
+        "member"
+      ]
+    },
+    {
+      "key": "public2",
+      "room": "group",
+      "channel": "public",
+      "sender": "member",
+      "text": "QA · Đường đi",
+      "visibleTo": [
+        "owner",
+        "friend",
+        "blocked",
+        "reverse",
+        "member"
+      ]
+    },
+    {
+      "key": "private1",
+      "room": "group",
+      "channel": "private",
+      "sender": "owner",
+      "text": "QA · privateitineraryfixture https://example.invalid/private",
+      "visibleTo": [
+        "owner",
+        "friend"
+      ],
+      "media": "video"
+    },
+    {
+      "key": "private2",
+      "room": "group",
+      "channel": "private",
+      "sender": "friend",
+      "text": "QA · Kế hoạch riêng",
+      "replyTo": "private1",
+      "visibleTo": [
+        "owner",
+        "friend"
+      ]
+    }
+  ]
+}
