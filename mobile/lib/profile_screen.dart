@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_accent_palette.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
@@ -1342,7 +1341,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: _settingsUseOled(context)
-                                    ? SocoDarkColors.reactionLike
+                                    ? SovoHues.rose400
                                     : const Color(0xFFBE123C),
                                 backgroundColor: _settingsSurface(context),
                                 minimumSize: const Size.fromHeight(52),
@@ -1547,7 +1546,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             fontWeight: FontWeight.w700,
             color: _settingsUseOled(context)
                 ? Theme.of(context).colorScheme.secondary
-                : socoBlue,
+                : context.sovo.primary,
           ),
         ),
       ),
@@ -1614,7 +1613,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-travel-passport'),
           icon: LucideIcons.map,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.travelPassport'),
           onTap: _openPassport,
         ),
@@ -1839,7 +1838,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-wallpaper'),
           icon: LucideIcons.image,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'wallpaper.photo.title'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
@@ -1856,7 +1855,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-reduced-motion'),
           icon: LucideIcons.move,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.reduceMotion'),
           trailing: Switch.adaptive(
             value: motion.value,
@@ -2054,7 +2053,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               focusedBorder: styled ? fieldBorder(scheme.primary) : null,
               prefixText: prefix,
               counterText: counter ? null : '',
-              prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
+              prefixIcon: AppIcon(icon, size: 20, color: context.sovo.text2),
               helperText: helper,
               helperStyle: TextStyle(
                 color: _settingsMuted(context),
@@ -2186,7 +2185,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             width: 30,
                             height: 30,
                             decoration: BoxDecoration(
-                              color: socoBlue,
+                              color: context.sovo.primary,
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 2),
                             ),

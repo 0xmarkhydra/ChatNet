@@ -1474,7 +1474,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               Text(
                 '@${member.username}',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
               const SizedBox(height: 14),
               ListTile(
@@ -3459,7 +3459,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         _t('ui.forwardMessage'),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: socoNavy,
+                          color: context.sovo.text,
                           fontSize: 18,
                         ),
                       ),
@@ -3473,7 +3473,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           : _t('chat.pins.attachment'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted),
+                      style: TextStyle(color: context.sovo.text2),
                     ),
                   ),
                   Padding(
@@ -3522,9 +3522,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 ? _t('callHistory.group')
                                 : _t('ui.direct'),
                           ),
-                          trailing: const AppIcon(
+                          trailing: AppIcon(
                             LucideIcons.arrowRight,
-                            color: socoBlue,
+                            color: context.sovo.accent,
                           ),
                           onTap: () => send(room),
                         );
@@ -3903,8 +3903,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: muted && !folderBadge
-          ? (railBadge ? SovoHues.badgeMuted : socoMuted)
-          : socoBlue,
+          ? (railBadge ? SovoHues.badgeMuted : SovoHues.inkMuted)
+          : context.sovo.primary,
       border: railBadge
           ? Border.all(color: SovoHues.badgeRing, width: 1.5)
           : null,
@@ -3920,7 +3920,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : '$unread',
       maxLines: 1,
       style: TextStyle(
-        color: !folderBadge && railBadge && muted ? socoNavy : Colors.white,
+        color: !folderBadge && railBadge && muted
+            ? SovoHues.navy
+            : Colors.white,
         fontSize: compact ? 11 : 13,
         fontWeight: FontWeight.w600,
         height: 1.15,
@@ -4864,7 +4866,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           'poll' => LucideIcons.chartColumn,
                                           'reminder' => LucideIcons.calendar,
                                           _ => LucideIcons.fileText,
-                                        }, color: socoBlue)
+                                        }, color: context.sovo.accent)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
                                           size: 42,
@@ -5106,7 +5108,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               .where((item) => (item['id'] as num?)?.toInt() == channelId)
               .firstOrNull;
     var canManageChannel = false;
-    var canCreateChannel = false;
+    var isOwner = false;
     var canEditPhoto = false;
     final accountGeneration = widget.api.generation;
     if (isGroup && roomId != null) {
@@ -5118,7 +5120,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             .where((member) => member['id'] == widget.api.user['id'])
             .firstOrNull;
         canManageChannel = own?['role'] == 'owner' || own?['role'] == 'admin';
-        canCreateChannel = own?['role'] == 'owner';
+        isOwner = own?['role'] == 'owner';
       } catch (_) {
         // Non-mutating actions must remain usable offline or when
         // membership information is temporarily unavailable.
@@ -5152,7 +5154,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       isDemo: widget.api.isDemo,
       canManageChannel: canManageChannel,
       canEditPhoto: canEditPhoto,
-      canCreateChannel: canCreateChannel,
+      isGroupOwner: isOwner,
+      pinnedCount: _channelPins.length,
     );
     if (!mounted ||
         active?['id'] != room['id'] ||
@@ -5220,8 +5223,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _showConversationExtras(room, board: true);
       case ChatInfoAction.manageGroup:
         await _openGroupSettings(room);
-      case ChatInfoAction.createChannel:
-        if (canCreateChannel) await _createGroupChannel(room);
+      case ChatInfoAction.leaveGroup:
+        await _openGroupSettings(room, leave: true);
+      case ChatInfoAction.pinnedMessages:
+        await _showPinnedMessages();
+      case ChatInfoAction.topics:
+        await _showGroupTopics(room, canCreate: isOwner);
       case ChatInfoAction.clearHistory:
         if (!isGroup) await _clearConversationHistory(room);
       case ChatInfoAction.renameChannel:
@@ -5242,10 +5249,54 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _openGroupSettings(Json room) async {
+  Future<void> _showGroupTopics(Json room, {required bool canCreate}) async {
+    final roomId = (room['id'] as num).toInt();
+    try {
+      await _reloadGroupChannels(roomId);
+    } catch (error) {
+      if (mounted) _show('${_t('ui.couldNotLoadTheChannels')}: $error');
+      return;
+    }
+    if (!mounted || active?['id'] != roomId) return;
+    const create = -1;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .72,
+        child: MobileChannelPicker(
+          group: room,
+          currentUserId: (widget.api.user['id'] as num?)?.toInt(),
+          channels: channels,
+          generalChannel: generalChannel ?? const {'id': 0},
+          searchController: TextEditingController(),
+          loading: false,
+          selectedId: selectedChannelId,
+          onSearchChanged: () {},
+          onSelect: (id) => Navigator.pop(sheet, id),
+          canCreate: canCreate,
+          onCreate: () => Navigator.pop(sheet, create),
+        ),
+      ),
+    );
+    if (picked == null || !mounted || active?['id'] != roomId) return;
+    if (picked == create) {
+      await _createGroupChannel(room);
+    } else if (picked != selectedChannelId) {
+      await _loadMessages(active!, channelId: picked);
+    }
+  }
+
+  Future<void> _openGroupSettings(Json room, {bool leave = false}) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => GroupMembersScreen(api: widget.api, conversation: room),
+        builder: (_) => GroupMembersScreen(
+          api: widget.api,
+          conversation: room,
+          leaveOnOpen: leave,
+        ),
       ),
     );
     if (!mounted) return;
@@ -5435,8 +5486,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final secondaryLabel = theme.colorScheme.onSurfaceVariant;
-    final titleColor = dark ? theme.colorScheme.onSurface : socoText;
-    final mutedColor = dark ? secondaryLabel : socoMuted;
+    final titleColor = context.sovo.text;
+    final mutedColor = context.sovo.text2;
     final compactRail = pickerGroup != null && !railExpandedTarget;
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
@@ -5471,11 +5522,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: dark
-              ? theme.scaffoldBackgroundColor
-              : compactRail
-              ? SovoHues.badgeRing
-              : socoCanvas,
+          color: compactRail && !dark ? SovoHues.badgeRing : context.sovo.bg,
           child: Column(
             children: [
               // Under the channel picker the filters fade but keep their
@@ -5724,11 +5771,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 ? theme
                                                       .colorScheme
                                                       .surfaceContainer
-                                                : socoSoftBlue)
+                                                : context.sovo.primarySoft)
                                           : pinned && !compactRail
                                           ? (dark
                                                 ? SocoDarkColors.surfaceMuted
-                                                : socoSurfaceMuted)
+                                                : SovoHues.surfaceMuted)
                                           : Colors.transparent,
                                     ),
                                     padding: EdgeInsets.symmetric(
@@ -6025,7 +6072,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Widget _conversationList(List<Json> filtered) {
     return ColoredBox(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Column(
         children: [
           SectionHeading(
@@ -6038,13 +6085,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: SovoHues.linkBlue,
-                backgroundColor: const Color(0xFFEDF3FF),
+                foregroundColor: context.sovo.onPrimarySoft,
+                backgroundColor: context.sovo.primarySoft,
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: SovoHues.outlineBlue),
+                  side: BorderSide(color: context.sovo.line),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -6102,16 +6149,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         child: Ink(
                           decoration: BoxDecoration(
                             gradient: selected
-                                ? const LinearGradient(
+                                ? LinearGradient(
                                     colors: [
-                                      SovoHues.accentWash,
-                                      SovoHues.washLilac,
+                                      context.sovo.primarySoft,
+                                      _tone(
+                                        SovoHues.washLilac,
+                                        (c) => c.surface2,
+                                      ),
                                     ],
                                   )
                                 : null,
                             border: selected
-                                ? const Border(
-                                    left: BorderSide(color: socoBlue, width: 3),
+                                ? Border(
+                                    left: BorderSide(
+                                      color: context.sovo.primary,
+                                      width: 3,
+                                    ),
                                   )
                                 : null,
                             borderRadius: BorderRadius.circular(16),
@@ -6134,10 +6187,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Container(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: SovoHues.rowLine,
+                                              color: context.sovo.line,
                                             ),
                                           ),
                                         ),
@@ -6156,8 +6209,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: socoNavy,
+                                                    style: TextStyle(
+                                                      color: context.sovo.text,
                                                       fontWeight:
                                                           FontWeight.w700,
                                                     ),
@@ -6873,7 +6926,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     dense: true,
                     leading: AppIcon(
                       LucideIcons.pin,
-                      color: _tone(socoBlue, (c) => c.accent),
+                      color: context.sovo.accent,
                     ),
                     title: Text(
                       pinnedActivities.first['body']?.toString().isNotEmpty ==
@@ -7374,7 +7427,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       elevation: 3,
                       child: IconButton(
                         tooltip: _t('ui.goToTheLatestMessage'),
-                        color: _tone(socoBlue, (c) => c.accent),
+                        color: context.sovo.accent,
                         onPressed: () => unawaited(_scrollToBottom()),
                         icon: const AppIcon(LucideIcons.arrowDown),
                       ),
@@ -7495,9 +7548,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         color: _tone(Colors.white, (c) => c.surface),
-        border: Border(
-          bottom: BorderSide(color: _tone(socoLine, (c) => c.line)),
-        ),
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Wrap(
         spacing: 8,
@@ -7509,7 +7560,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ? LucideIcons.userCheck
                 : LucideIcons.userPlus,
             size: 17,
-            color: _tone(socoBlue, (c) => c.accent),
+            color: context.sovo.accent,
           ),
           Text(
             status,
@@ -7986,7 +8037,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     style: TextStyle(
                                       color: mine && !deleted
                                           ? Colors.white
-                                          : _tone(socoText, (c) => c.text),
+                                          : context.sovo.text,
                                       fontStyle: deleted
                                           ? FontStyle.italic
                                           : FontStyle.normal,
@@ -8832,7 +8883,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Color _tone(Color light, Color Function(SovoColors colors) dark) =>
       context.sovo.isDark ? dark(context.sovo) : light;
 
-  Color get _mutedText => _tone(socoMuted, (c) => c.text2);
+  Color get _mutedText => context.sovo.text2;
 
   static const _darkWallpapers = <String, Color>{
     'blue': Color(0xFF0E1C33),

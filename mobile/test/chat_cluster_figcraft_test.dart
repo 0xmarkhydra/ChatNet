@@ -61,6 +61,12 @@ Future<void> _close(WidgetTester tester) async {
 void main() {
   const small = Radius.circular(6);
   const large = Radius.circular(18);
+  const loneIncoming = BorderRadius.only(
+    topLeft: large,
+    topRight: large,
+    bottomLeft: small,
+    bottomRight: large,
+  );
 
   testWidgets(
     'CH-02b: five minutes joins but five minutes and a second splits',
@@ -101,7 +107,7 @@ void main() {
           bottomRight: large,
         ),
       );
-      expect(_corners(tester, 204), const BorderRadius.all(large));
+      expect(_corners(tester, 204), loneIncoming);
       for (final pair in [(201, 202), (202, 203)]) {
         expect(
           tester.getTopLeft(_bubble(pair.$2)).dy -
@@ -152,7 +158,7 @@ void main() {
       lessThanOrEqualTo(tester.getTopLeft(_bubble(212)).dy),
     );
     for (final id in [211, 212]) {
-      expect(_corners(tester, id), const BorderRadius.all(large));
+      expect(_corners(tester, id), loneIncoming);
       expect(_avatar(id), findsNothing);
     }
     expect(
@@ -265,7 +271,7 @@ void main() {
           expect(sender(id, name), findsOneWidget);
           expect(_avatar(id), findsOneWidget);
           expect(tester.widget<UserAvatar>(_avatar(id)).name, name);
-          expect(_corners(tester, id), const BorderRadius.all(large));
+          expect(_corners(tester, id), loneIncoming);
         }
         expect(sender(307, 'Minh Anh'), findsNothing);
         expect(_avatar(307), findsNothing);

@@ -21,7 +21,6 @@ import 'presentation/soco_bottom_navigation.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
 import 'localization.dart';
@@ -652,10 +651,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
   // PWA: one shared toolbar on all five primary tabs.
   bool get _showsHeader => true;
 
-  // Keep existing values for both the light UI and legacy filtered routes.
-  Color _shellColor(Color light, Color dark) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
-
   Widget _header(bool compact) {
     if (compact) {
       return MobilePageHeader(
@@ -670,11 +665,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
         color: context.sovo.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: _shellColor(const Color(0xFFE9EDF5), SocoDarkColors.line),
-          ),
-        ),
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Row(
         children: [
@@ -935,9 +926,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
 
   List<Widget> _headerActions() {
     final style = IconButton.styleFrom(
-      foregroundColor: socoBlue,
+      foregroundColor: context.sovo.primary,
       backgroundColor: Colors.transparent,
-      hoverColor: socoSoftBlue,
+      hoverColor: context.sovo.primarySoft,
       minimumSize: const Size.square(44),
       maximumSize: const Size.square(44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
