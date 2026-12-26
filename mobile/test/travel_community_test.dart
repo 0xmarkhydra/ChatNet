@@ -20,7 +20,7 @@ class _Api extends Fake implements Api {
   final calls = <String>[];
   final writes = <Json>[];
   bool reject = false, enabled = true;
-  List<Json> entries = const [];
+  List<Json> entries = const [], topics = const [topic];
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     calls.add('$method $path');
@@ -36,7 +36,7 @@ class _Api extends Fake implements Api {
       expect(Uri.parse(path).queryParameters['limit'], '80');
       return [place];
     }
-    if (path.startsWith('/api/feed/topics?')) return [topic];
+    if (path.startsWith('/api/feed/topics?')) return topics;
     if (path.endsWith('/trips')) return [];
     if (path.endsWith('/local-preference')) return {'enabled': enabled};
     if (path.contains('/locals?')) {
@@ -380,4 +380,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(chat?['id'], 1);
   });
+
+  testWidgets(
+    'built-in topics follow the language and others keep their name',
+    (tester) async {
+      for (final (locale, name) in [
+        ('vi', 'Ẩm thực'),
+        ('en', 'Food'),
+        ('zh', '美食'),
+        ('ja', 'グルメ'),
+        ('ko', '맛집'),
+      ]) {
+        final api = _Api()
+          ..topics = [
+            {'key': 'ẩm thực', 'name': 'Ẩm thực'},
+            {'key': 'mèo phố cổ', 'name': 'Mèo Phố Cổ'},
+          ];
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: locale,
+            messages: const {},
+            child: MaterialApp(
+              home: TravelCommunityScreen(
+                key: ValueKey(locale),
+                api: api,
+                only: 'companion',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ChoiceChip, name), findsOneWidget);
+        expect(find.widgetWithText(ChoiceChip, 'Mèo Phố Cổ'), findsOneWidget);
+      }
+    },
+  );
 }

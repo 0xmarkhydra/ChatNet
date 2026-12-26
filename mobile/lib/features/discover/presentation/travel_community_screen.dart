@@ -13,6 +13,7 @@ import 'travel_community_detail.dart';
 import 'widgets/community_card.dart';
 import 'widgets/companion_card.dart';
 import 'widgets/hub_day.dart';
+import 'widgets/hub_topic.dart';
 
 const _tabs = {
   'groups': 'discover.hubGroups',
@@ -244,7 +245,10 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
         for (final r in data)
           DropdownMenuItem(
             value: r[key].toString(),
-            child: Text(r['name'].toString(), overflow: TextOverflow.ellipsis),
+            child: Text(
+              hubTopicName(context, r['key'], r['name']),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
       ],
       onChanged: mutating
@@ -396,7 +400,7 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
       child: ListTile(
         title: Text(row['title'].toString()),
         subtitle: Text(
-          '${row['placeName']} · #${row['topic']}\n@${row['username']} · ${t(row['cancelled'] == true
+          '${row['placeName']} · #${hubTopicName(context, row['topicKey'], row['topic'])}\n@${row['username']} · ${t(row['cancelled'] == true
               ? 'discover.hubCancelled'
               : row['published'] == true
               ? 'discover.hubPublic'
@@ -514,7 +518,10 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
                   ]
                 : [
                     for (final row in options!.topics)
-                      (row['key'].toString(), row['name'].toString()),
+                      (
+                        row['key'].toString(),
+                        hubTopicName(context, row['key'], row['name']),
+                      ),
                   ])
           ChoiceChip(
             label: Text(name),

@@ -3,6 +3,7 @@ import '../../../api.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
 import 'widgets/hub_day.dart';
+import 'widgets/hub_topic.dart';
 
 Future<bool> hubConfirm(BuildContext context, String key) async =>
     await showDialog<bool>(
@@ -342,7 +343,7 @@ class _TravelCommunityDetailState extends State<TravelCommunityDetail> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             Text(
-              '${entry['placeName']} · #${entry['topic']} · @${entry['username']}',
+              '${entry['placeName']} · #${hubTopicName(context, entry['topicKey'], entry['topic'])} · @${entry['username']}',
             ),
             Text(
               t(
