@@ -29,7 +29,72 @@ Map<String, Set<String>> _privateKeys(String source, String table) {
   return keys;
 }
 
+/// Keys that are in no table on purpose.
+const _withFallback = {
+  // The chat information sheet falls back to the ui.* key next to it.
+  'chat.changeChannelPhoto',
+  'chat.changeGroupPhoto',
+};
+
+/// Arguments of the call whose opening bracket is at [open].
+String _arguments(String source, int open) {
+  var depth = 0;
+  for (var i = open; i < source.length; i++) {
+    if (source[i] == '(') depth++;
+    if (source[i] == ')' && --depth == 0) return source.substring(open, i);
+  }
+  return source.substring(open);
+}
+
+/// Keys written out in translation calls, with the files that use them. Keys
+/// built at run time, or passed through a variable, are not covered.
+Map<String, Set<String>> _calledKeys() {
+  final call = RegExp(r'\b(?:tr|t|_t|copy|label|count|text)\(');
+  final literal = RegExp(r"(==\s*|!=\s*)?'([a-z]\w*(?:\.\w+)+)'");
+  final keys = <String, Set<String>>{};
+  for (final file in Directory('lib').listSync(recursive: true)) {
+    if (file is! File || !file.path.endsWith('.dart')) continue;
+    final source = file.readAsStringSync();
+    for (final match in call.allMatches(source)) {
+      final arguments = _arguments(source, match.end - 1);
+      for (final key in literal.allMatches(arguments)) {
+        if (key[1] == null) (keys[key[2]!] ??= {}).add(file.path);
+      }
+    }
+  }
+  return keys;
+}
+
 void main() {
+  test('every key written in a translation call is in a table', () {
+    final source = File(
+      'lib/localization.dart',
+    ).readAsStringSync().replaceAll('\r\n', '\n');
+    final known = {
+      ...?screenMessages['vi']?.keys,
+      ...?travelBadgeMessages['vi']?.keys,
+      ...?_privateKeys(source, '_localControlMessages')['vi'],
+      ...?_privateKeys(source, '_securityFallback')['vi'],
+      ...uiSourceMessages.keys,
+    };
+    final called = _calledKeys();
+    expect(called.length, greaterThan(1000));
+    final missing = {
+      for (final MapEntry(:key, value: files) in called.entries)
+        if (!known.contains(key)) key: files,
+    };
+    expect(
+      missing.keys.toSet().difference(_withFallback),
+      isEmpty,
+      reason: '$missing',
+    );
+    expect(
+      _withFallback.difference(missing.keys.toSet()),
+      isEmpty,
+      reason: 'No longer needed in _withFallback',
+    );
+  });
+
   testWidgets('every key has all five languages with the same variables', (
     tester,
   ) async {
