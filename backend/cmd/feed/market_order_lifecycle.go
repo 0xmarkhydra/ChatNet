@@ -43,37 +43,38 @@ func adjustOrderStock(ctx context.Context, tx pgx.Tx, order int64, reserve bool)
 	if e != nil {
 		return e
 	}
-	type line struct{ id, stock, qty int64 }
-	lines := []line{}
+	var ids, deltas []int64
+	unavailable := false
 	for rows.Next() {
-		var l line
-		if e = rows.Scan(&l.id, &l.stock, &l.qty); e != nil {
+		var id, stock, qty int64
+		if e = rows.Scan(&id, &stock, &qty); e != nil {
 			rows.Close()
 			return e
 		}
-		lines = append(lines, l)
+		if reserve && stock < qty {
+			unavailable = true
+		}
+		if reserve {
+			qty = -qty
+		}
+		ids = append(ids, id)
+		deltas = append(deltas, qty)
 	}
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
 		return e
 	}
-	if len(lines) == 0 {
+	if len(ids) == 0 || unavailable {
 		return errOrderStock
 	}
-	for _, l := range lines {
-		if reserve && l.stock < l.qty {
-			return errOrderStock
-		}
-		delta := l.qty
-		if reserve {
-			delta = -delta
-		}
-		if _, e = tx.Exec(ctx, "UPDATE market_products SET stock=stock+$2,updated_at=NOW() WHERE id=$1", l.id, delta); e != nil {
-			return e
-		}
+	if len(ids) == 1 {
+		_, e = tx.Exec(ctx, "UPDATE market_products SET stock=stock+$2,updated_at=NOW() WHERE id=$1", ids[0], deltas[0])
+		return e
 	}
-	return nil
+	_, e = tx.Exec(ctx, `UPDATE market_products p SET stock=p.stock+x.delta,updated_at=NOW()
+ FROM unnest($1::bigint[],$2::bigint[]) AS x(id,delta) WHERE p.id=x.id`, ids, deltas)
+	return e
 }
 
 func (s *server) marketOrderDetail(w http.ResponseWriter, r *http.Request) {
