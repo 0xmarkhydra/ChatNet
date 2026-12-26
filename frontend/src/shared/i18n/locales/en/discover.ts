@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "Save not confirmed. Retry the same draft to avoid duplicates.",
   "discover.hubAbandon": "The draft may already be saved. Discard or edit it anyway?",
   "discover.hubEditDraft": "Edit draft",
-  "discover.hubBlockConfirm": "Block this user and revoke registrations between you?",
+  "discover.hubBlockConfirm": "Block this user, revoke registrations between you and end your friendship if you have one?",
   "discover.hubBlock": "Block",
   "discover.hubReport": "Report",
   "discover.hubReason": "Report reason",

@@ -110,6 +110,7 @@ export default {
   "contacts.privacy": "Quyền riêng tư",
   "contacts.cancelSentNamed": "Hủy lời mời đã gửi cho {name}",
   "contacts.blockedHint": "Quản lý những tài khoản không thể nhắn tin hoặc kết bạn với bạn.",
+  "contacts.blockConfirmNamed": "Chặn @{name}? Hai bạn sẽ không thể nhắn tin, gọi điện hoặc kết bạn với nhau, và sẽ không còn là bạn bè. Chat riêng cũ vẫn xem được.",
   "contacts.collapse": "Thu gọn",
   "contacts.viewList": "Xem danh sách",
   "contacts.noBlocked": "Chưa chặn tài khoản nào.",

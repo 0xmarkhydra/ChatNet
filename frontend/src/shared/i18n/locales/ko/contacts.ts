@@ -110,6 +110,7 @@ export default {
   "contacts.privacy": "개인정보 보호",
   "contacts.cancelSentNamed": "{name}님에게 보낸 요청 취소",
   "contacts.blockedHint": "나에게 메시지를 보내거나 친구 요청을 할 수 없는 계정을 관리합니다.",
+  "contacts.blockConfirmNamed": "@{name}님을 차단할까요? 서로 메시지, 통화, 친구 추가를 할 수 없게 되고 친구 관계도 해제됩니다. 이전 개인 대화는 계속 볼 수 있습니다.",
   "contacts.collapse": "접기",
   "contacts.viewList": "목록 보기",
   "contacts.noBlocked": "차단한 계정이 없습니다.",

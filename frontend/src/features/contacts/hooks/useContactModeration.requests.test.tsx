@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { Session } from "../../../shared/types/session";
 import { useContactModeration } from "./useContactModeration";
+import type { FriendConnection } from "../types";
 
 const useActEnvironment = () => {
   const state = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -209,6 +210,47 @@ it("coalesces rapid unblock clicks and unlocks after the mutation resolves", asy
     await act(async () => { void unblock(9); });
     expect(request).toHaveBeenCalledTimes(2);
     await act(async () => finish(Response.json({})));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    confirm.mockRestore();
+    restore();
+  }
+});
+
+it("removes a blocked person from the friend list and says the friendship ends", async () => {
+  const restore = useActEnvironment();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const session = { sessionId: "A" } as Session;
+  const request = vi.fn(async () => Response.json({ ok: true, blocked: true }));
+  let block!: (friend: { id: number; username: string; displayName: string }) => Promise<void>;
+  function Probe() {
+    const [friends, setFriends] = useState<FriendConnection[]>([
+      { id: 9, username: "alice", displayName: "Alice" } as FriendConnection,
+      { id: 10, username: "bob", displayName: "Bob" } as FriendConnection,
+    ]);
+    const actions = useContactModeration({
+      apiFetch: request, session, sessionRef: { current: session }, blockedBusy: false,
+      friendActionRef: { current: new Set<number>() }, friendBusyIds: new Set(), setBlockedBusy: vi.fn(),
+      setBlockedUsers: vi.fn(), setBlockedOpen: vi.fn(), setBlockedError: vi.fn(),
+      setNotice: vi.fn(), refreshConversations: async () => {},
+      refreshFriendConnections: async () => {},
+      setFriendBusyIds: vi.fn(), setFriendMenuId: vi.fn(),
+      setFriendPreview: vi.fn(), setFriendRequests: vi.fn(),
+      setFriendResults: vi.fn(), setFriends, setConversations: vi.fn(),
+    });
+    useLayoutEffect(() => { block = actions.blockContact; });
+    return <span>{friends.map(friend => friend.username).join(",")}</span>;
+  }
+  try {
+    await act(async () => root.render(<Probe />));
+    await act(async () => block({ id: 9, username: "alice", displayName: "Alice" }));
+    expect(confirm.mock.calls[0]?.[0]).toContain("@alice");
+    expect(confirm.mock.calls[0]?.[0]).toContain("không còn là bạn bè");
+    expect(host.textContent).toBe("bob");
   } finally {
     await act(async () => root.unmount());
     host.remove();

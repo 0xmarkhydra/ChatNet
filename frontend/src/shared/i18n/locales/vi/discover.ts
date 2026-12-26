@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "Chưa xác nhận lưu. Thử lại cùng bản nháp để tránh trùng.",
   "discover.hubAbandon": "Có thể bản nháp đã được lưu. Bạn có chắc muốn bỏ hoặc sửa bản nháp này?",
   "discover.hubEditDraft": "Sửa bản nháp",
-  "discover.hubBlockConfirm": "Chặn người này và thu hồi các đăng ký giữa hai bên?",
+  "discover.hubBlockConfirm": "Chặn người này, thu hồi các đăng ký giữa hai bên và hủy kết bạn nếu có?",
   "discover.hubBlock": "Chặn",
   "discover.hubReport": "Báo cáo",
   "discover.hubReason": "Lý do báo cáo",

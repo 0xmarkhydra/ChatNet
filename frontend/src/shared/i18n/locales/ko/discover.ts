@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "저장이 확인되지 않았습니다. 중복 방지를 위해 같은 초안으로 다시 시도하세요.",
   "discover.hubAbandon": "초안이 이미 저장되었을 수 있습니다. 버리거나 수정하시겠습니까?",
   "discover.hubEditDraft": "초안 수정",
-  "discover.hubBlockConfirm": "이 사용자를 차단하고 서로의 신청을 취소할까요?",
+  "discover.hubBlockConfirm": "이 사용자를 차단하고 서로의 신청을 취소하며, 친구라면 친구 관계도 해제할까요?",
   "discover.hubBlock": "차단",
   "discover.hubReport": "신고",
   "discover.hubReason": "신고 사유",

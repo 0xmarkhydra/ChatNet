@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "尚未确认保存。请重试同一草稿以免重复。",
   "discover.hubAbandon": "草稿可能已保存。仍要丢弃或编辑吗？",
   "discover.hubEditDraft": "编辑草稿",
-  "discover.hubBlockConfirm": "屏蔽此用户并撤销双方的报名？",
+  "discover.hubBlockConfirm": "屏蔽此用户、撤销双方的报名，并解除好友关系（如有）？",
   "discover.hubBlock": "屏蔽",
   "discover.hubReport": "举报",
   "discover.hubReason": "举报原因",
