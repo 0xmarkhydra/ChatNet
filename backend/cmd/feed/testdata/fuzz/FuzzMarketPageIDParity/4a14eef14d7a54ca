@@ -1,0 +1,4 @@
+go test fuzz v1
+string("9223772032751195998")
+string("y")
+string("'")

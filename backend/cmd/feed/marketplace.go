@@ -89,7 +89,7 @@ func marketUser(r *http.Request) int64 {
 	return c.UserID
 }
 func marketBody(w http.ResponseWriter, r *http.Request, dst any) bool {
-	d := json.NewDecoder(io.LimitReader(r.Body, 32769))
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024))
 	d.DisallowUnknownFields()
 	if d.Decode(dst) != nil {
 		httpx.Error(w, 400, "invalid JSON")
