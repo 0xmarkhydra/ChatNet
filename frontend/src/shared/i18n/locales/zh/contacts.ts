@@ -110,6 +110,7 @@ export default {
   "contacts.privacy": "隐私",
   "contacts.cancelSentNamed": "取消发给 {name} 的请求",
   "contacts.blockedHint": "管理无法给你发消息或添加你为好友的账户。",
+  "contacts.blockConfirmNamed": "屏蔽 @{name}？你们将无法互发消息、通话或加好友，并会解除好友关系。之前的私聊记录仍可查看。",
   "contacts.collapse": "收起",
   "contacts.viewList": "查看列表",
   "contacts.noBlocked": "暂无已屏蔽账户。",

@@ -5,6 +5,7 @@ import type { UseContactActionsDeps } from "./contactActionTypes";
 import { parseBlockedUsers } from "../utils/blockedUsers";
 import { contactApiError } from "../utils/contactApiError";
 import { parseContactReportReason, parseContactReportDetails } from "../utils/contactReportInput";
+import { useUiTranslation } from "@/shared/i18n/locale";
 
 type UseContactModerationDeps = Pick<UseContactActionsDeps,
   | "apiFetch"
@@ -51,6 +52,7 @@ export function useContactModeration({
   setFriends,
   setNotice,
 }: UseContactModerationDeps) {
+  const trUi = useUiTranslation();
   const blockedLoadFlight = useRef<{ sessionId: string; controller: AbortController; promise: Promise<void> } | null>(null);
   const unblockFlight = useRef(false);
   useEffect(() => () => {
@@ -62,9 +64,7 @@ export function useContactModeration({
     const sid = session?.sessionId;
     if (!sid || friendBusyIds.has(friend.id) || friendActionRef.current.has(friend.id)) return;
     if (
-      !window.confirm(
-        `Chặn @${friend.username}? Hai bạn sẽ không thể nhắn tin, gọi điện hoặc kết bạn với nhau.`,
-      )
+      !window.confirm(trUi("contacts.blockConfirmNamed", { name: friend.username }))
     )
       return;
     friendActionRef.current.add(friend.id);
@@ -80,10 +80,8 @@ export function useContactModeration({
         setNotice(contactApiError(result, "Không thể chặn người dùng."), "error");
         return;
       }
-      // Blocking a contact must not remove an accepted friend from the directory.
-      setFriends((old) => old.map((item) => item.id === friend.id
-        ? { ...item, blockedByMe: true, online: false }
-        : item));
+      // A block ends the friendship on the server; the old direct chat stays.
+      setFriends((old) => old.filter((item) => item.id !== friend.id));
       setFriendRequests((old) => old.filter((item) => item.id !== friend.id));
       setFriendResults((old) => old.filter((item) => item.id !== friend.id));
       setBlockedUsers((old) => [
