@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "purpose": "Synthetic, disposable test dataset. No real users or location history. Logical keys map to database-generated IDs.",
+  "actors": [
+    {"key":"owner","username":"qa_standard_an","displayName":"An · chủ chuyến đi"},
+    {"key":"friend","username":"qa_standard_binh","displayName":"Bình · bạn bè"},
+    {"key":"stranger","username":"qa_standard_chi","displayName":"Chi · người lạ"},
+    {"key":"blocked","username":"qa_standard_dung","displayName":"Dũng · bị chặn"},
+    {"key":"reverse","username":"qa_standard_em","displayName":"Em · chặn chủ bài"},
+    {"key":"member","username":"qa_standard_giao","displayName":"Giao · thành viên"}
+  ],
+  "friendAccepted":[["owner","friend"]],
+  "friendPending":[["owner","stranger"]],
+  "blocks":[["owner","blocked"],["reverse","owner"]],
+  "hiddenStoryViewers":[["owner","member"]],
+  "community":{"key":"dala","title":"QA · Hành trình Đà Lạt","owner":"owner","members":["owner","friend","member"]},
+  "media":[
+    {"key":"image","file":"travel-test-pattern.png","mime":"image/png","kind":"image"},
+    {"key":"video","file":"travel-test-pattern.mp4","mime":"video/mp4","kind":"video"}
+  ],
+  "posts":[
+    {"key":"public_text","author":"owner","visibility":"public","content":"QA · Cà phê và hành trình Đà Lạt","detailTo":["owner","friend","stranger","member"]},
+    {"key":"public_video","author":"owner","visibility":"public","content":"QA · Video hành trình","media":["video"],"detailTo":["owner","friend","stranger","member"]},
+    {"key":"friends_text","author":"owner","visibility":"friends","content":"QA · Chỉ bạn bè","detailTo":["owner","friend"]},
+    {"key":"private_text","author":"owner","visibility":"private","content":"QA · Nhật ký riêng tư","detailTo":["owner"]},
+    {"key":"friend_mixed","author":"friend","visibility":"friends","content":"QA · Ảnh và video","media":["image","video"],"detailTo":["owner","friend"]},
+    {"key":"friend_image","author":"friend","visibility":"public","content":"QA · Ảnh quán cà phê","media":["image"],"detailTo":["owner","friend","stranger","blocked","reverse","member"]},
+    {"key":"stranger_video","author":"stranger","visibility":"public","content":"QA · Video điểm đến công khai","media":["video"],"detailTo":["owner","friend","stranger","blocked","reverse","member"]},
+    {"key":"blocked_video","author":"blocked","visibility":"public","content":"QA · Video từ người bị chặn","media":["video"],"detailTo":["friend","stranger","blocked","reverse","member"]},
+    {"key":"reverse_video","author":"reverse","visibility":"public","content":"QA · Video từ người đã chặn","media":["video"],"detailTo":["friend","stranger","blocked","reverse","member"]},
+    {"key":"archive_source","author":"owner","visibility":"public","content":"QA · Bài được lưu trữ sau repost","state":"archive_after_repost","detailTo":["owner"]},
+    {"key":"moderated","author":"owner","visibility":"public","content":"QA · Bài đã bị gỡ","state":"removed","detailTo":[]},
+    {"key":"community_post","author":"owner","visibility":"public","community":"dala","content":"QA · Bài dành cho cộng đồng","detailTo":["owner","friend","member"]}
+  ],
+  "reposts":[
+    {"key":"quick_video","author":"friend","source":"public_video","kind":"quick","content":"","detailTo":["owner","friend","stranger","member"]},
+    {"key":"quote_video","author":"stranger","source":"public_video","kind":"quote","content":"QA · Chia sẻ video kèm nhận xét","detailTo":["owner","friend","stranger","member"]},
+    {"key":"archived_original_repost","author":"friend","source":"archive_source","kind":"quick","content":"","detailTo":[]}
+  ],
+  "stories":[
+    {"key":"owner_text","author":"owner","kind":"text","text":"QA · Story chữ 24h","visibleTo":["owner","friend","stranger"]},
+    {"key":"owner_video","author":"owner","kind":"video","media":"video","visibleTo":["owner","friend","stranger"]},
+    {"key":"friend_image_story","author":"friend","kind":"image","media":"image","visibleTo":["owner","friend","stranger","blocked","reverse","member"]},
+    {"key":"expired_story","author":"owner","kind":"text","text":"QA · Story hết hạn","state":"expired","visibleTo":[]},
+    {"key":"removed_story","author":"owner","kind":"text","text":"QA · Story đã gỡ","state":"removed","visibleTo":[]}
+  ],
+  "interactions":[
+    {"type":"comment","actor":"friend","post":"public_text","key":"root_comment","text":"QA · Bình luận tiếng Việt & Unicode 旅"},
+    {"type":"reply","actor":"owner","post":"public_text","parent":"root_comment","key":"child_comment","text":"QA · Trả lời"},
+    {"type":"reaction","actor":"friend","post":"public_text","emoji":"❤️"},
+    {"type":"reaction","actor":"stranger","post":"public_text","emoji":"👍"},
+    {"type":"save","actor":"owner","post":"stranger_video"},
+    {"type":"story_view","actor":"friend","story":"owner_video"},
+    {"type":"story_like","actor":"stranger","story":"owner_text"}
+  ],
+  "expectedOwnerVideoFeed":["public_video","friend_mixed","stranger_video","quick_video","quote_video"],
+  "scopeNotes":[
+    "Use actual Feed POST/repost/story endpoints with valid synthetic public location and fake local object storage. Use DB only to arrange actor graph, community membership and transition to expired/archived/moderated states not intended to be created by normal user API.",
+    "Assert exact detail and story audience sets for all 6 actors, pagination and direct denial, missing/invalid media, duplicate idempotency, and no real URLs.",
+    "Next stages: chat direct/group/channel, read cursor and retry, travel trip shared/private/save/place/checklist/expense/settlement, events public/private invitee, marketplace order lifecycle and notification. Reuse the stable actor graph; existing sample-data v1 covers basic trip/order/poll, leave its strict cleanup contract intact."
+  ]
+}
