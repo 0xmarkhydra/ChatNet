@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -9,13 +11,23 @@ import (
 	"chatnet/internal/database"
 	"chatnet/internal/httpx"
 	"chatnet/internal/searchx"
+	"github.com/redis/go-redis/v9"
 )
 
 func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 
+	// Shared-group candidates outrank every fallback; do not scan all users when they fill the page.
 	rows, err := s.db.Query(r.Context(), `
-		WITH my_groups AS (
+		WITH viewer_blocks AS MATERIALIZED (
+			SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$1
+			UNION ALL SELECT blocker_id AS id FROM user_blocks WHERE blocked_id=$1
+		),
+		viewer_friends AS MATERIALIZED (
+			SELECT user_high AS id FROM friend_connections WHERE user_low=$1 AND status='accepted'
+			UNION ALL SELECT user_low AS id FROM friend_connections WHERE user_high=$1 AND status='accepted'
+		),
+		my_groups AS (
 			SELECT cm.conversation_id
 			FROM conversation_members cm
 			JOIN conversations c ON c.id=cm.conversation_id
@@ -36,27 +48,30 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 			JOIN conversation_members other
 				ON other.conversation_id=c.id AND other.user_id<>$1
 			WHERE c.type='direct'
+		),
+		excluded AS MATERIALIZED (
+			SELECT id FROM viewer_blocks
+			UNION ALL SELECT id FROM viewer_friends
+			UNION ALL SELECT user_id FROM direct_contacts
+		),
+		shared_page AS MATERIALIZED (
+			SELECT u.id,u.username,u.display_name,u.show_online_status,sg.mutual_groups,u.created_at
+			FROM shared_groups sg JOIN users u ON u.id=sg.user_id
+			WHERE u.id<>$1 AND (u.searchable_by_username OR u.searchable_by_name)
+			  AND u.id NOT IN (SELECT id FROM excluded)
+			ORDER BY sg.mutual_groups DESC,u.created_at DESC LIMIT 10
+		),
+		fallback AS (
+			SELECT u.id,u.username,u.display_name,u.show_online_status,0 AS mutual_groups,u.created_at
+			FROM users u
+			WHERE u.id<>$1 AND (u.searchable_by_username OR u.searchable_by_name)
+			  AND u.id NOT IN (SELECT id FROM excluded)
+			  AND u.id NOT IN (SELECT id FROM shared_page)
+			ORDER BY u.created_at DESC LIMIT (10-(SELECT count(*) FROM shared_page))
 		)
-		SELECT u.id,u.username,u.display_name,u.show_online_status,COALESCE(sg.mutual_groups,0)
-		FROM users u
-		LEFT JOIN shared_groups sg ON sg.user_id=u.id
-		WHERE u.id<>$1
-		  AND (u.searchable_by_username OR u.searchable_by_name)
-		  AND NOT EXISTS (
-		    SELECT 1 FROM user_blocks b
-		    WHERE (b.blocker_id=$1 AND b.blocked_id=u.id)
-		       OR (b.blocker_id=u.id AND b.blocked_id=$1)
-		  )
-		  AND NOT EXISTS (
-			SELECT 1 FROM direct_contacts dc WHERE dc.user_id=u.id
-		  )
-		  AND NOT EXISTS (
-		    SELECT 1 FROM friend_connections f
-		    WHERE f.user_low=LEAST($1,u.id) AND f.user_high=GREATEST($1,u.id)
-		      AND f.status='accepted'
-		  )
-		ORDER BY COALESCE(sg.mutual_groups,0) DESC, u.created_at DESC
-		LIMIT 10`, claims.UserID)
+		SELECT id,username,display_name,show_online_status,mutual_groups FROM (
+			SELECT * FROM shared_page UNION ALL SELECT * FROM fallback
+		) page ORDER BY mutual_groups DESC,created_at DESC`, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load friend suggestions")
 		return
@@ -64,6 +79,7 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []map[string]any{}
+	var presenceIndices []int
 	for rows.Next() {
 		var id int64
 		var username, displayName string
@@ -80,11 +96,14 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 			reason = fmt.Sprintf("%d nhóm chung", mutualGroups)
 		}
 
+		if showOnline {
+			presenceIndices = append(presenceIndices, len(items))
+		}
 		items = append(items, map[string]any{
 			"id":           id,
 			"username":     username,
 			"displayName":  displayName,
-			"online":       showOnline && s.redis.Exists(r.Context(), presenceKey(id)).Val() > 0,
+			"online":       false,
 			"mutualGroups": mutualGroups,
 			"reason":       reason,
 		})
@@ -94,11 +113,53 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows.Close()
+	s.addDiscoveryOnline(r.Context(), items, presenceIndices)
 	if !s.addMutualFriendCounts(w, r, claims.UserID, items) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, items)
 }
+
+// If the needle contains no fold target, every matching rune is unchanged
+// by folding. Compare byte lengths after deleting targets, not collation equality.
+// Usernames also have a cheap ASCII fast path under UTF8; names use the literal
+// regex directly otherwise. Both paths return the original character position.
+func userSearchPositionSQL(column string, asciiFast bool) string {
+	lower := "lower(" + column + ")"
+	guard := "(SELECT octet_length(translate(folded,'" + searchx.To + "',''))=octet_length(folded) FROM search_term)"
+	if asciiFast {
+		guard += " OR (current_setting('server_encoding')='UTF8' AND octet_length(" + lower + ")=char_length(" + lower + "))"
+	}
+	return "(CASE WHEN " + guard + " THEN strpos(" + lower + ",(SELECT folded FROM search_term)) ELSE regexp_instr(" + lower + " COLLATE \"C\",(SELECT pattern FROM search_pattern)) END)"
+}
+
+var userSearchTermSQL = "WITH " + searchx.LiteralFoldPatternCTEs("$2") + "\n"
+
+var userSearchSQL = userSearchTermSQL + `
+		SELECT id,username,display_name,show_online_status
+		FROM users
+		WHERE id<>$1
+		  AND NOT EXISTS (
+		    SELECT 1 FROM user_blocks b
+		    WHERE (b.blocker_id=$1 AND b.blocked_id=users.id)
+		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
+		  )
+		  AND (
+			(searchable_by_username AND ` + userSearchPositionSQL("username", true) + `>0)
+			OR (searchable_by_email AND lower(email)=$2)
+			OR (searchable_by_name AND ` + userSearchPositionSQL("display_name", false) + `>0)
+		  )
+		ORDER BY
+		  CASE
+			WHEN searchable_by_username AND lower(username)=$2 THEN 0
+			WHEN searchable_by_email AND lower(email)=$2 THEN 1
+			WHEN searchable_by_username AND ` + userSearchPositionSQL("username", true) + `=1 THEN 2
+			WHEN searchable_by_username AND ` + userSearchPositionSQL("username", true) + `>0 THEN 3
+			WHEN searchable_by_name AND ` + userSearchPositionSQL("display_name", false) + `=1 THEN 4
+			ELSE 5
+		  END,
+		  username ASC
+		LIMIT 20`
 
 func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -113,31 +174,7 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := s.db.Query(r.Context(), `
-		SELECT id,username,display_name,show_online_status
-		FROM users
-		WHERE id<>$1
-		  AND NOT EXISTS (
-		    SELECT 1 FROM user_blocks b
-		    WHERE (b.blocker_id=$1 AND b.blocked_id=users.id)
-		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
-		  )
-		  AND (
-			(searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)>0)
-			OR (searchable_by_email AND lower(email)=$2)
-			OR (searchable_by_name AND strpos(`+searchx.FoldSQL("display_name")+`, `+searchx.FoldSQL("$2")+`)>0)
-		  )
-		ORDER BY
-		  CASE
-			WHEN searchable_by_username AND lower(username)=$2 THEN 0
-			WHEN searchable_by_email AND lower(email)=$2 THEN 1
-			WHEN searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)=1 THEN 2
-			WHEN searchable_by_username AND strpos(`+searchx.FoldSQL("username")+`, `+searchx.FoldSQL("$2")+`)>0 THEN 3
-			WHEN searchable_by_name AND strpos(`+searchx.FoldSQL("display_name")+`, `+searchx.FoldSQL("$2")+`)=1 THEN 4
-			ELSE 5
-		  END,
-		  username ASC
-		LIMIT 20`, claims.UserID, q)
+	rows, err := s.db.Query(r.Context(), userSearchSQL, claims.UserID, q)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot search users")
 		return
@@ -145,14 +182,18 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []map[string]any{}
+	var presenceIndices []int
 	for rows.Next() {
 		var id int64
 		var username, displayName string
 		var showOnline bool
 		if rows.Scan(&id, &username, &displayName, &showOnline) == nil {
+			if showOnline {
+				presenceIndices = append(presenceIndices, len(items))
+			}
 			items = append(items, map[string]any{
 				"id": id, "username": username, "displayName": displayName,
-				"online": showOnline && s.redis.Exists(r.Context(), presenceKey(id)).Val() > 0,
+				"online": false,
 			})
 		}
 	}
@@ -161,10 +202,31 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows.Close()
+	s.addDiscoveryOnline(r.Context(), items, presenceIndices)
 	if !s.addMutualFriendCounts(w, r, claims.UserID, items) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, items)
+}
+
+// Only issue presence reads for rows that opted in, after releasing the SQL rows.
+func (s *server) addDiscoveryOnline(ctx context.Context, items []map[string]any, eligible []int) {
+	if len(eligible) == 0 {
+		return
+	}
+	pipe := s.redis.Pipeline()
+	commands := make([]*redis.IntCmd, 0, len(eligible))
+	for _, i := range eligible {
+		commands = append(commands, pipe.Exists(ctx, presenceKey(items[i]["id"].(int64))))
+	}
+	_, err := pipe.Exec(ctx)
+	var replyErr redis.Error
+	if ctx.Err() != nil || (err != nil && !errors.As(err, &replyErr)) {
+		return
+	}
+	for j, cmd := range commands {
+		items[eligible[j]]["online"] = cmd.Err() == nil && cmd.Val() > 0
+	}
 }
 
 // addMutualFriendCounts adds mutualFriendsCount to each listed person, in one

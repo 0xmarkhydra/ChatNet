@@ -97,7 +97,7 @@ func marketUser(r *http.Request) int64 {
 	return c.UserID
 }
 func marketBody(w http.ResponseWriter, r *http.Request, dst any) bool {
-	d := json.NewDecoder(io.LimitReader(r.Body, 32769))
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024))
 	d.DisallowUnknownFields()
 	if d.Decode(dst) != nil {
 		httpx.Error(w, 400, "invalid JSON")
@@ -160,20 +160,48 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 }
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	rows, e := s.db.Query(r.Context(), `SELECT `+marketProductColumns+`,c.quantity FROM market_products p JOIN users u ON u.id=p.seller_id
- JOIN market_cart_items c ON c.product_id=p.id WHERE c.buyer_id=$2 AND p.moderation_removed_at IS NULL AND `+marketNotBlockedSQL+` ORDER BY c.updated_at DESC LIMIT $1`, 200, marketUser(r))
+	// Page the narrow cart keys before projecting product/media data. The
+	// bounded head is sufficient only when it contains a full visible page
+	// or the entire unblocked cart; otherwise search the whole cart.
+	rows, e := s.db.Query(r.Context(), `WITH blocked_sellers AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+ ), head AS MATERIALIZED (
+ SELECT product_id,quantity,updated_at FROM market_cart_items WHERE buyer_id=$2
+ AND NOT EXISTS(SELECT 1 FROM blocked_sellers)
+ ORDER BY updated_at DESC LIMIT $1*2
+ ), visible_head AS MATERIALIZED (
+ SELECT c.product_id,c.quantity,c.updated_at FROM head c JOIN market_products p ON p.id=c.product_id
+ WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC LIMIT $1
+ ), full_scan AS MATERIALIZED (
+ SELECT EXISTS(SELECT 1 FROM blocked_sellers) OR ((SELECT count(*) FROM head)=$1*2 AND (SELECT count(*) FROM visible_head)<$1) AS needed
+ ), page AS MATERIALIZED (
+ SELECT product_id,quantity,updated_at FROM visible_head WHERE NOT (SELECT needed FROM full_scan)
+ UNION ALL
+ SELECT product_id,quantity,updated_at FROM (
+ SELECT c.product_id,c.quantity,c.updated_at FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
+ WHERE (SELECT needed FROM full_scan) AND c.buyer_id=$2 AND p.moderation_removed_at IS NULL
+ AND p.seller_id NOT IN(SELECT id FROM blocked_sellers)
+ ORDER BY c.updated_at DESC LIMIT $1
+ ) fallback
+ )
+ SELECT `+marketProductColumns+`,c.quantity,count(*) OVER () FROM page c JOIN market_products p ON p.id=c.product_id
+ JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC`, 200, marketUser(r))
 	if e != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
 	defer rows.Close()
 	items := []marketCartLine{}
+	var qty, pageSize int
 	for rows.Next() {
-		var qty int
-		p, e := scanMarketProduct(rows, &qty)
+		p, e := scanMarketProduct(rows, &qty, &pageSize)
 		if e != nil {
 			httpx.Error(w, 503, "unable to load cart")
 			return
+		}
+		if len(items) == 0 {
+			items = make([]marketCartLine, 0, pageSize)
 		}
 		s.marketProductMedia(&p, false)
 		items = append(items, marketCartLine{marketProduct: p, Quantity: qty})
@@ -344,7 +372,10 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	for _, l := range lines {
+	// The quote already locks every product in ascending ID order. Apply
+	// the same validated quantities and prices without per-line round trips.
+	if len(lines) == 1 {
+		l := lines[0]
 		tag, err := tx.Exec(ctx, "UPDATE market_products SET stock=stock-$2,updated_at=NOW() WHERE id=$1 AND stock >= $2", l.ID, l.Quantity)
 		if err != nil {
 			httpx.Error(w, 503, "checkout unavailable")
@@ -355,6 +386,38 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) VALUES($1,$2,$3,$4,$5)`, id, l.ID, l.Title, l.Price, l.Quantity); err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+	} else {
+		productIDs := make([]int64, len(lines))
+		titles := make([]string, len(lines))
+		prices := make([]int64, len(lines))
+		quantities := make([]int32, len(lines))
+		for i, l := range lines {
+			productIDs[i], titles[i], prices[i], quantities[i] = l.ID, l.Title, l.Price, int32(l.Quantity)
+		}
+		var reservedCount, itemCount int64
+		err = tx.QueryRow(ctx, `WITH cart AS MATERIALIZED (
+ SELECT x.id,x.title,x.price,x.quantity FROM unnest($2::bigint[],$3::text[],$4::bigint[],$5::integer[]) AS x(id,title,price,quantity)
+ ), reserved AS (
+ UPDATE market_products p SET stock=p.stock-x.quantity,updated_at=NOW() FROM cart x
+ WHERE p.id=x.id AND p.stock>=x.quantity RETURNING p.id
+ ), items AS (
+ INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity)
+ SELECT $1,x.id,x.title,x.price,x.quantity FROM cart x JOIN reserved r ON r.id=x.id
+ WHERE (SELECT count(*) FROM reserved)=(SELECT count(*) FROM cart) RETURNING 1
+ )
+ SELECT (SELECT count(*) FROM reserved),(SELECT count(*) FROM items)`, id, productIDs, titles, prices, quantities).Scan(&reservedCount, &itemCount)
+		if err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
+		if reservedCount != int64(len(lines)) {
+			httpx.Error(w, 409, "product unavailable")
+			return
+		}
+		if itemCount != int64(len(lines)) {
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
@@ -382,8 +445,11 @@ func (s *server) marketOrders(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid pagination")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved
- FROM market_orders WHERE buyer_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3`, marketUser(r), before, limit)
+	// Keep the role key in the ordering and express the equality as a
+	// single-key range so generic plans can use the matching composite index.
+	const columns = `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved FROM market_orders WHERE `
+	query := columns + `buyer_id BETWEEN $1 AND $1 AND id<$2 ORDER BY buyer_id,id DESC LIMIT $3`
+	rows, err := s.db.Query(r.Context(), query, marketUser(r), before, limit)
 	if err != nil {
 		httpx.Error(w, 503, "unable to load orders")
 		return
@@ -418,7 +484,7 @@ func (s *server) marketSellerOrders(w http.ResponseWriter, r *http.Request) {
  u.display_name,u.username,
  (SELECT COALESCE(jsonb_agg(jsonb_build_object('productId',i.product_id,'title',i.title,'unitPrice',i.unit_price,'quantity',i.quantity) ORDER BY i.product_id),'[]') FROM market_order_items i WHERE i.order_id=o.id)
  FROM market_orders o JOIN users u ON u.id=o.buyer_id
- WHERE o.seller_id=$1 AND o.id<$2 AND ($4='' OR o.status=$4) ORDER BY o.id DESC LIMIT $3`, marketUser(r), before, limit, status)
+ WHERE o.seller_id BETWEEN $1 AND $1 AND o.id<$2 AND ($4='' OR o.status=$4) ORDER BY o.seller_id,o.id DESC LIMIT $3`, marketUser(r), before, limit, status)
 	if err != nil {
 		httpx.Error(w, 503, "unable to load orders")
 		return

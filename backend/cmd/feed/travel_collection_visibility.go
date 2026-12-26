@@ -56,9 +56,36 @@ func (s *server) myTravelCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, collectionSelect+` WHERE (c.user_id=$2 OR c.visibility_scope IN ('friends','group')) AND `+collectionAccessSQL+`
+	// The sources are disjoint; each can contribute at most 51 rows to the page.
+	rows, err := s.db.Query(ctx, `WITH blocked AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
+ ), friends AS (
+ SELECT user_high AS id FROM friend_connections WHERE user_low=$2 AND status='accepted'
+ UNION ALL SELECT user_low FROM friend_connections WHERE user_high=$2 AND status='accepted'
+ ), page AS MATERIALIZED (
+ (SELECT c.user_id,c.id FROM travel_collections c WHERE c.user_id=$2
+ AND c.id>=COALESCE($1::uuid,'00000000-0000-0000-0000-000000000000'::uuid)
  AND ($1::uuid IS NULL OR (c.id,c.user_id)>($1::uuid,$3::bigint))
- ORDER BY c.id,c.user_id LIMIT 51`, after, c.UserID, afterOwner)
+ AND c.user_id NOT IN (SELECT id FROM blocked) ORDER BY c.id,c.user_id LIMIT 51)
+ UNION ALL
+ SELECT c.user_id,c.id FROM friends f
+ CROSS JOIN LATERAL (SELECT c.user_id,c.id FROM travel_collections c
+ WHERE c.user_id=f.id AND c.visibility_scope='friends'
+ AND c.id>=COALESCE($1::uuid,'00000000-0000-0000-0000-000000000000'::uuid)
+ AND ($1::uuid IS NULL OR (c.id,c.user_id)>($1::uuid,$3::bigint))
+ ORDER BY c.id,c.user_id LIMIT 51) c
+ WHERE f.id NOT IN (SELECT id FROM blocked)
+ UNION ALL
+ SELECT c.user_id,c.id FROM conversation_members v JOIN conversations g ON g.id=v.conversation_id AND g.type='group'
+ CROSS JOIN LATERAL (SELECT c.user_id,c.id FROM travel_collections c
+ WHERE c.shared_group_id=g.id AND c.visibility_scope='group' AND c.user_id<>$2
+ AND c.user_id NOT IN (SELECT id FROM blocked)
+ AND EXISTS(SELECT 1 FROM conversation_members o WHERE o.conversation_id=g.id AND o.user_id=c.user_id)
+ AND c.id>=COALESCE($1::uuid,'00000000-0000-0000-0000-000000000000'::uuid)
+ AND ($1::uuid IS NULL OR (c.id,c.user_id)>($1::uuid,$3::bigint))
+ ORDER BY c.id,c.user_id LIMIT 51) c WHERE v.user_id=$2
+ ORDER BY id,user_id LIMIT 51) `+collectionSelect+` JOIN page ON page.user_id=c.user_id AND page.id=c.id ORDER BY c.id,c.user_id`, after, c.UserID, afterOwner)
 	if err != nil {
 		travelWriteError(w, err)
 		return

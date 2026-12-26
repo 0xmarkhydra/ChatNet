@@ -43,37 +43,38 @@ func adjustOrderStock(ctx context.Context, tx pgx.Tx, order int64, reserve bool)
 	if e != nil {
 		return e
 	}
-	type line struct{ id, stock, qty int64 }
-	lines := []line{}
+	var ids, deltas []int64
+	unavailable := false
 	for rows.Next() {
-		var l line
-		if e = rows.Scan(&l.id, &l.stock, &l.qty); e != nil {
+		var id, stock, qty int64
+		if e = rows.Scan(&id, &stock, &qty); e != nil {
 			rows.Close()
 			return e
 		}
-		lines = append(lines, l)
+		if reserve && stock < qty {
+			unavailable = true
+		}
+		if reserve {
+			qty = -qty
+		}
+		ids = append(ids, id)
+		deltas = append(deltas, qty)
 	}
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
 		return e
 	}
-	if len(lines) == 0 {
+	if len(ids) == 0 || unavailable {
 		return errOrderStock
 	}
-	for _, l := range lines {
-		if reserve && l.stock < l.qty {
-			return errOrderStock
-		}
-		delta := l.qty
-		if reserve {
-			delta = -delta
-		}
-		if _, e = tx.Exec(ctx, "UPDATE market_products SET stock=stock+$2,updated_at=NOW() WHERE id=$1", l.id, delta); e != nil {
-			return e
-		}
+	if len(ids) == 1 {
+		_, e = tx.Exec(ctx, "UPDATE market_products SET stock=stock+$2,updated_at=NOW() WHERE id=$1", ids[0], deltas[0])
+		return e
 	}
-	return nil
+	_, e = tx.Exec(ctx, `UPDATE market_products p SET stock=p.stock+x.delta,updated_at=NOW()
+ FROM unnest($1::bigint[],$2::bigint[]) AS x(id,delta) WHERE p.id=x.id`, ids, deltas)
+	return e
 }
 
 func (s *server) marketOrderDetail(w http.ResponseWriter, r *http.Request) {
@@ -83,15 +84,25 @@ func (s *server) marketOrderDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid id")
 		return
 	}
-	ctx := r.Context()
-	tx, e := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if e != nil {
-		httpx.Error(w, 503, "order unavailable")
-		return
-	}
-	defer tx.Rollback(ctx)
+	// Both ordered child sets and the participant check share one snapshot.
+	// The unique product and history IDs keep corresponding arrays aligned.
 	var o marketOrder
-	e = tx.QueryRow(ctx, `SELECT id,buyer_id,seller_id,amount_total,price_unit,status,created_at::text,tracking_code,inventory_reserved FROM market_orders WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)`, id, marketUser(r)).Scan(&o.ID, &o.BuyerID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt, &o.TrackingCode, &o.InventoryReserved)
+	var products, prices []int64
+	var titles, statuses, tracking, created []string
+	var quantities []int32
+	var actors []*string
+	e := s.db.QueryRow(r.Context(), `SELECT o.id,o.buyer_id,o.seller_id,o.amount_total,o.price_unit,o.status,o.created_at::text,o.tracking_code,o.inventory_reserved,
+ i.products,i.titles,i.prices,i.quantities,h.statuses,h.actors,h.tracking,h.created
+ FROM market_orders o
+ CROSS JOIN LATERAL (SELECT array_agg(product_id ORDER BY product_id) products,array_agg(title ORDER BY product_id) titles,
+ array_agg(unit_price ORDER BY product_id) prices,array_agg(quantity ORDER BY product_id) quantities
+ FROM market_order_items WHERE order_id=o.id) i
+ CROSS JOIN LATERAL (SELECT array_agg(status ORDER BY id) statuses,array_agg(actor_role ORDER BY id) actors,
+ array_agg(tracking_code ORDER BY id) tracking,array_agg(created_at::text ORDER BY id) created
+ FROM market_order_history WHERE order_id=o.id) h
+ WHERE o.id=$1 AND (o.buyer_id=$2 OR o.seller_id=$2)`, id, marketUser(r)).Scan(
+		&o.ID, &o.BuyerID, &o.SellerID, &o.AmountTotal, &o.PriceUnit, &o.Status, &o.CreatedAt, &o.TrackingCode, &o.InventoryReserved,
+		&products, &titles, &prices, &quantities, &statuses, &actors, &tracking, &created)
 	if errors.Is(e, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "order not found")
 		return
@@ -100,47 +111,13 @@ func (s *server) marketOrderDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "order unavailable")
 		return
 	}
-	items := []marketOrderItem{}
-	rows, e := tx.Query(ctx, "SELECT product_id,title,unit_price,quantity FROM market_order_items WHERE order_id=$1 ORDER BY product_id", id)
-	if e != nil {
-		httpx.Error(w, 503, "order unavailable")
-		return
+	items := make([]marketOrderItem, len(products))
+	for i, product := range products {
+		items[i] = marketOrderItem{ProductID: product, Title: titles[i], UnitPrice: prices[i], Quantity: int(quantities[i])}
 	}
-	for rows.Next() {
-		var x marketOrderItem
-		if e = rows.Scan(&x.ProductID, &x.Title, &x.UnitPrice, &x.Quantity); e != nil {
-			rows.Close()
-			httpx.Error(w, 503, "order unavailable")
-			return
-		}
-		items = append(items, x)
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		httpx.Error(w, 503, "order unavailable")
-		return
-	}
-	history := []marketOrderEvent{}
-	rows, e = tx.Query(ctx, "SELECT status,actor_role,tracking_code,created_at::text FROM market_order_history WHERE order_id=$1 ORDER BY id", id)
-	if e != nil {
-		httpx.Error(w, 503, "order unavailable")
-		return
-	}
-	for rows.Next() {
-		var x marketOrderEvent
-		if e = rows.Scan(&x.Status, &x.ActorRole, &x.TrackingCode, &x.CreatedAt); e != nil {
-			rows.Close()
-			httpx.Error(w, 503, "order unavailable")
-			return
-		}
-		history = append(history, x)
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil || tx.Commit(ctx) != nil {
-		httpx.Error(w, 503, "order unavailable")
-		return
+	history := make([]marketOrderEvent, len(statuses))
+	for i, status := range statuses {
+		history[i] = marketOrderEvent{Status: status, ActorRole: actors[i], TrackingCode: tracking[i], CreatedAt: created[i]}
 	}
 	httpx.JSON(w, 200, struct {
 		marketOrder

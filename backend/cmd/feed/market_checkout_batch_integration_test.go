@@ -1,0 +1,245 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+func TestMarketCheckoutBatchIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") {
+		t.Fatal("disposable test database required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "checkout-batch-fixture"
+	var ids [3]int64
+	var tokens [3]string
+	stamp := time.Now().UnixNano()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(want int, q string, args ...any) {
+		t.Helper()
+		var got int
+		if err := db.QueryRow(ctx, q, args...).Scan(&got); err != nil || got != want {
+			t.Fatalf("count=%d want=%d err=%v", got, want, err)
+		}
+	}
+	for i := range ids {
+		name := fmt.Sprintf("checkout_batch_%d_%d", stamp, i)
+		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		defer func(id int64) { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) }(ids[i])
+		sid := uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
+		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE seller_id=$1", ids[0])
+	const lineCount = 200
+	rejectedTitle := fmt.Sprintf("fixture_checkout_reject_%d", stamp)
+	// Stock equals the requested quantity for each product. Two buyers
+	// competing for all products must not split inventory or oversell.
+	exec(`INSERT INTO market_products(seller_id,title,price_amount,price_unit,stock,status)
+ SELECT $1,CASE WHEN i=$2 THEN $3 ELSE 'Sản phẩm '||i END,100+i,'VND',1+i%5,'published'
+ FROM generate_series(1,$2::int)i`, ids[0], lineCount, rejectedTitle)
+	for _, buyer := range ids[1:] {
+		exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) SELECT $1,id,stock FROM market_products WHERE seller_id=$2", buyer, ids[0])
+	}
+	var total int64
+	if err = db.QueryRow(ctx, "SELECT sum(p.price_amount*c.quantity) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0]).Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{db: db, redis: rdb, jwtSecret: secret}
+	mux := http.NewServeMux()
+	s.mountMarketplace(mux)
+	type result struct {
+		actor  int
+		status int
+		order  marketOrder
+	}
+	call := func(actor int, key string) result {
+		r := httptest.NewRequest("POST", "/api/marketplace/orders", strings.NewReader(fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q}`, ids[0], key))).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var o marketOrder
+		_ = json.Unmarshal(w.Body.Bytes(), &o)
+		return result{actor, w.Code, o}
+	}
+	untouched := func(t *testing.T) {
+		t.Helper()
+		count(lineCount, "SELECT count(*) FROM market_products p JOIN market_cart_items c ON c.product_id=p.id WHERE p.seller_id=$1 AND c.buyer_id=$2 AND p.stock=c.quantity", ids[0], ids[1])
+		count(0, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+		count(0, "SELECT count(*) FROM market_order_notifications n JOIN market_orders o ON o.id=n.order_id WHERE o.seller_id=$1", ids[0])
+	}
+	// Invalid quote paths must not reserve any inventory.
+	exec("UPDATE market_products SET price_unit='USD' WHERE seller_id=$1 AND title=$2", ids[0], rejectedTitle)
+	if r := call(1, "batch-mixed-unit"); r.status != 409 {
+		t.Fatalf("mixed unit status=%d", r.status)
+	}
+	untouched(t)
+	exec("UPDATE market_products SET price_unit='VND' WHERE seller_id=$1 AND title=$2", ids[0], rejectedTitle)
+	exec("UPDATE market_products SET stock=0 WHERE seller_id=$1 AND title=$2", ids[0], rejectedTitle)
+	if r := call(1, "batch-unavailable"); r.status != 409 {
+		t.Fatalf("unavailable status=%d", r.status)
+	}
+	exec("UPDATE market_products p SET stock=c.quantity FROM market_cart_items c WHERE p.id=c.product_id AND p.seller_id=$1 AND c.buyer_id=$2", ids[0], ids[1])
+	untouched(t)
+	// The fixture-only constraint fails the last line after the stock write.
+	// Rollback must leave every product and order/notice row untouched.
+	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[0]))
+	defer sub.Close()
+	if _, err = sub.Receive(ctx); err != nil {
+		t.Fatal(err)
+	}
+	events := sub.Channel()
+	constraint := fmt.Sprintf("fixture_checkout_batch_%d", stamp)
+	exec(fmt.Sprintf("ALTER TABLE market_order_items ADD CONSTRAINT %s CHECK(title <> '%s') NOT VALID", constraint, rejectedTitle))
+	defer db.Exec(context.Background(), "ALTER TABLE market_order_items DROP CONSTRAINT IF EXISTS "+constraint)
+	if r := call(1, "batch-rollback"); r.status != 503 {
+		t.Fatalf("injected line failure status=%d", r.status)
+	}
+	untouched(t)
+	select {
+	case <-events:
+		t.Fatal("notification before rolled-back order commit")
+	case <-time.After(150 * time.Millisecond):
+	}
+	exec("ALTER TABLE market_order_items DROP CONSTRAINT " + constraint)
+	validate := func(o marketOrder) {
+		t.Helper()
+		if o.ID <= 0 || o.AmountTotal != total || o.PriceUnit != "VND" || o.Status != marketOrderPending || !o.InventoryReserved {
+			t.Fatal("invalid checkout result")
+		}
+		count(lineCount, "SELECT count(*) FROM market_order_items WHERE order_id=$1", o.ID)
+		count(lineCount, `SELECT count(*) FROM market_order_items i JOIN market_products p ON p.id=i.product_id
+ JOIN market_cart_items c ON c.product_id=p.id AND c.buyer_id=$2
+ WHERE i.order_id=$1 AND p.seller_id=$3 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=c.quantity AND p.stock=0`, o.ID, ids[1], ids[0])
+		count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", o.ID, marketOrderPending)
+		count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", o.ID, marketOrderPending)
+	}
+	takeEvent := func(t *testing.T) {
+		t.Helper()
+		select {
+		case ev := <-events:
+			if ev == nil || !strings.Contains(ev.Payload, "feed.notification.updated") {
+				t.Fatal("wrong notification event")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing committed notification")
+		}
+		select {
+		case <-events:
+			t.Fatal("duplicate notification")
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	out := make(chan result, 2)
+	go func() { out <- call(1, "batch-concurrent-a") }()
+	go func() { out <- call(2, "batch-concurrent-b") }()
+	var won result
+	var accepted, unavailable int
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-out:
+			if r.status == 201 {
+				accepted++
+				won = r
+			} else if r.status == 409 {
+				unavailable++
+			} else {
+				t.Fatalf("unexpected concurrent status %d", r.status)
+			}
+		case <-ctx.Done():
+			t.Fatal("concurrent checkout timed out")
+		}
+	}
+	if accepted != 1 || unavailable != 1 {
+		t.Fatalf("accepted=%d unavailable=%d", accepted, unavailable)
+	}
+	validate(won.order)
+	key := "batch-concurrent-a"
+	if won.actor == 2 {
+		key = "batch-concurrent-b"
+	}
+	retry := call(won.actor, key)
+	if retry.status != 200 || retry.order.ID != won.order.ID {
+		t.Fatal("retry created a different order")
+	}
+	count(1, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	takeEvent(t)
+	// Same buyer/key in parallel after replenishing all stock: one order, one
+	// use of each item's quantity and one notice, even when both responses succeed.
+	exec("UPDATE market_products p SET stock=c.quantity FROM market_cart_items c WHERE p.id=c.product_id AND p.seller_id=$1 AND c.buyer_id=$2", ids[0], ids[1])
+	go func() { out <- call(1, "batch-same-key-75") }()
+	go func() { out <- call(1, "batch-same-key-75") }()
+	var firstID int64
+	accepted = 0
+	var reused int
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-out:
+			if r.status == 201 {
+				accepted++
+				validate(r.order)
+			} else if r.status == 200 {
+				reused++
+			} else {
+				t.Fatalf("same-key status %d", r.status)
+			}
+			if firstID == 0 {
+				firstID = r.order.ID
+			} else if firstID != r.order.ID {
+				t.Fatal("same key produced different orders")
+			}
+		case <-ctx.Done():
+			t.Fatal("same-key checkout timed out")
+		}
+	}
+	if accepted != 1 || reused != 1 {
+		t.Fatalf("created=%d reused=%d", accepted, reused)
+	}
+	count(2, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	takeEvent(t)
+}

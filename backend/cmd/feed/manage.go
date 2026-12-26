@@ -17,11 +17,13 @@ import (
 )
 
 // A block in either direction overrides post visibility.
-const directPostAccessSQL = `p.moderation_removed_at IS NULL AND (p.archived_at IS NULL OR p.user_id=$2) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
- (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND ((p.community_id IS NOT NULL AND EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=p.community_id AND cm.user_id=$2)) OR (p.community_id IS NULL AND (p.user_id=$2 OR p.visibility='public' OR
+const directPostStatusSQL = `p.moderation_removed_at IS NULL AND (p.archived_at IS NULL OR p.user_id=$2)`
+const directPostVisibilitySQL = `((p.community_id IS NOT NULL AND EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=p.community_id AND cm.user_id=$2)) OR (p.community_id IS NULL AND (p.user_id=$2 OR p.visibility='public' OR
  (p.visibility='friends' AND EXISTS(SELECT 1 FROM friend_connections fc
  WHERE fc.user_low=LEAST(p.user_id,$2) AND fc.user_high=GREATEST(p.user_id,$2)
  AND fc.status='accepted')))))`
+const directPostAccessSQL = directPostStatusSQL + ` AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+ (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND ` + directPostVisibilitySQL
 
 const originalPostAccessSQL = `original.moderation_removed_at IS NULL AND original.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=original.user_id) OR (b.blocker_id=original.user_id AND b.blocked_id=$2)) AND (original.user_id=$2 OR original.visibility='public' OR
@@ -29,8 +31,10 @@ const originalPostAccessSQL = `original.moderation_removed_at IS NULL AND origin
  WHERE fc.user_low=LEAST(original.user_id,$2) AND fc.user_high=GREATEST(original.user_id,$2)
  AND fc.status='accepted')))`
 
-const feedAccessSQL = directPostAccessSQL + ` AND (p.repost_of IS NULL OR EXISTS (
+const feedRepostAccessSQL = ` AND (p.repost_of IS NULL OR EXISTS (
  SELECT 1 FROM posts original WHERE original.id=p.repost_of AND original.visibility<>'private' AND ` + originalPostAccessSQL + `))`
+
+const feedAccessSQL = directPostAccessSQL + feedRepostAccessSQL
 
 func validVisibility(s string) bool { return s == "public" || s == "friends" || s == "private" }
 func validBackground(s string) bool {
