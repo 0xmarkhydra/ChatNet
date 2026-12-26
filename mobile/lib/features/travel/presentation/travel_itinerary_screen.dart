@@ -167,8 +167,10 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
         : MaterialLocalizations.of(context).formatShortMonthDay(date);
   }
 
-  String _dayLabel(String day) =>
-      '${tr(context, 'travelHub.day')} ${_days.indexOf(day) + 1}';
+  String _dayLabel(String day) => tr(
+    context,
+    'profile.travelDayN',
+  ).replaceAll('{n}', '${_days.indexOf(day) + 1}');
 
   @override
   Widget build(BuildContext context) {

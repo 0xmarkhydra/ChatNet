@@ -281,4 +281,29 @@ void main() {
       });
     }
   }
+
+  for (final (locale, label) in [
+    ('vi', 'Ngày 2'),
+    ('en', 'Day 2'),
+    ('zh', '第2天'),
+    ('ja', '2日目'),
+    ('ko', '2일차'),
+  ]) {
+    testWidgets('trip days are named in $locale', (tester) async {
+      await _show(
+        tester,
+        locale,
+        1,
+        (api) => TravelItineraryScreen(api: api, trip: _trip),
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.data?.replaceAll(' ', '') == label.replaceAll(' ', ''),
+        ),
+        findsOneWidget,
+      );
+    });
+  }
 }
