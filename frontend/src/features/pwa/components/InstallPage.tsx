@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react'
+import { UiLocaleContext, useUiTranslation } from '@/shared/i18n/locale'
+import { APP_LOCALES, APP_LOCALE_LABELS, loadAppLocalePreference, normalizeAppLocale } from '@/shared/i18n/supportedLocales'
+import { Button } from '@/shared/ui/button'
+
+export default function InstallPage() {
+  const [locale, setLocale] = useState(loadAppLocalePreference)
+  return <UiLocaleContext.Provider value={{ locale }}>
+    <Guide locale={locale} change={value => setLocale(normalizeAppLocale(value))} />
+  </UiLocaleContext.Provider>
+}
+
+function Guide({ locale, change }: { locale: string; change: (value: string) => void }) {
+  const t = useUiTranslation()
+  const [android, setAndroid] = useState(() => /android/i.test(navigator.userAgent))
+  const qr = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = qr.current
+    if (!canvas) return
+    void import('qrcode').then(({ default: code }) =>
+      code.toCanvas(canvas, new URL('/cai-app', location.origin).href, { width: 216, margin: 4 })
+    ).catch(() => { canvas.hidden = true })
+  }, [])
+
+  const steps = android
+    ? [[t('common.install.chrome'), t('common.install.web'), '/']]
+    : [
+        [t('common.install.first'), t('common.install.get'), 'https://apps.apple.com/app/testflight/id899247664'],
+        [t('common.install.second'), t('common.install.join'), 'https://testflight.apple.com/join/2uXGBB7n'],
+      ]
+  return (
+    <main lang={locale} className="fixed inset-0 overflow-y-auto bg-background text-foreground">
+      <title>{t('common.install.title')}</title>
+      <div className="mx-auto flex min-h-full max-w-4xl items-center justify-center px-4 py-8">
+        <section className="grid w-full max-w-md overflow-hidden rounded-3xl bg-card shadow-xl lg:max-w-4xl lg:grid-cols-5">
+          <aside className="hidden flex-col items-center justify-center gap-5 bg-linear-to-br from-indigo-700 to-violet-700 p-10 text-center text-white lg:col-span-2 lg:flex">
+            <canvas ref={qr} className="rounded-2xl" aria-label={t('common.install.scan')} />
+            <p className="m-0 text-base leading-relaxed">{t('common.install.scan')}</p>
+          </aside>
+          <div className="p-5 sm:p-9 lg:col-span-3">
+            <div className="flex items-center justify-between gap-2">
+              <img src="/soco-mark.svg" alt="" width="48" height="48" />
+              <select aria-label={t('common.language')} value={locale} onChange={e => change(e.target.value)}
+                className="min-h-11 rounded-xl border-0 bg-muted px-3 text-base text-foreground">
+                {APP_LOCALES.map(key => <option key={key} value={key}>{APP_LOCALE_LABELS[key]}</option>)}
+              </select>
+            </div>
+            <h1 className="my-5 text-2xl font-bold tracking-tight">{t('common.install.title')}</h1>
+            <div className="mb-6 flex gap-1 rounded-2xl bg-muted p-1">
+              {['iPhone', 'Android'].map(device => {
+                const selected = android === (device === 'Android')
+                return <Button key={device} size="lg" variant={selected ? 'default' : 'ghost'} className="flex-1 px-2"
+                  aria-pressed={selected} onClick={() => setAndroid(device === 'Android')}>{device}</Button>
+              })}
+            </div>
+            <ol className="m-0 grid list-none gap-6 p-0">
+              {steps.map(([hint, label, href], i) => (
+                <li key={href} className="flex gap-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted font-bold text-primary">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="mt-0 mb-3 text-base leading-relaxed">{hint}</p>
+                    <Button asChild size="lg" variant={i === steps.length - 1 ? 'default' : 'outline'}
+                      className="min-h-12 h-auto w-full whitespace-normal px-2 py-2 text-center no-underline">
+                      <a href={href}>{label}</a>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {!android && <details className="mt-5 text-sm leading-relaxed">
+              <summary className="cursor-pointer py-3 font-semibold text-primary">{t('common.install.code')}</summary>
+              {t('common.install.help')}
+            </details>}
+          </div>
+        </section>
+      </div>
+    </main>
+  )
+}
