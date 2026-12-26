@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../api.dart';
+import '../../../core/theme/soco_tokens.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
 import 'travel_community_editor.dart';
@@ -216,25 +217,28 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
     List<Json> data,
     String key,
     ValueChanged<String> changed,
-  ) => DropdownButtonFormField<String>(
-    key: ValueKey('$label:$value'),
-    initialValue: data.any((r) => r[key] == value) ? value : '',
-    isExpanded: true,
-    decoration: InputDecoration(labelText: t(label)),
-    items: [
-      DropdownMenuItem(value: '', child: Text(t('common.all'))),
-      for (final r in data)
-        DropdownMenuItem(
-          value: r[key].toString(),
-          child: Text(r['name'].toString(), overflow: TextOverflow.ellipsis),
-        ),
-    ],
-    onChanged: mutating
-        ? null
-        : (v) {
-            setState(() => changed(v ?? ''));
-            load();
-          },
+  ) => Padding(
+    padding: const EdgeInsets.only(top: SocoTokens.space3),
+    child: DropdownButtonFormField<String>(
+      key: ValueKey('$label:$value'),
+      initialValue: data.any((r) => r[key] == value) ? value : '',
+      isExpanded: true,
+      decoration: InputDecoration(labelText: t(label)),
+      items: [
+        DropdownMenuItem(value: '', child: Text(t('common.all'))),
+        for (final r in data)
+          DropdownMenuItem(
+            value: r[key].toString(),
+            child: Text(r['name'].toString(), overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: mutating
+          ? null
+          : (v) {
+              setState(() => changed(v ?? ''));
+              load();
+            },
+    ),
   );
   Future<void> groupJoin(Json row) async {
     final id = (row['id'] as num).toInt();
@@ -425,6 +429,7 @@ class _TravelCommunityScreenState extends State<TravelCommunityScreen> {
                 (v) => topic = v,
               ),
             if (kind != 'locals') ...[
+              const SizedBox(height: SocoTokens.space3),
               TextField(
                 controller: search,
                 maxLength: 100,

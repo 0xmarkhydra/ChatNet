@@ -303,9 +303,14 @@ class _TravelItineraryScreenState extends State<TravelItineraryScreen> {
         children: [
           if (timed)
             SizedBox(
-              width: 46,
+              width:
+                  46 *
+                  MediaQuery.textScalerOf(context).scale(SocoTokens.label) /
+                  SocoTokens.label,
               child: Text(
                 stop.time,
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(
                   fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w600,
