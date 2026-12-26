@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/core/theme/soco_tokens.dart';
+import 'package:soco/core/widgets/sovo_card.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/discover/presentation/travel_community_screen.dart';
@@ -266,7 +267,7 @@ void main() {
         );
         final card = find.ancestor(
           of: find.text(screenMessages[locale]!['discover.hubSafety']!),
-          matching: find.byType(Card),
+          matching: find.byType(SovoCard),
         );
         final fields = find.byType(DropdownButtonFormField<String>);
         expect(
