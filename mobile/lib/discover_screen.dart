@@ -1,4 +1,5 @@
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1242,7 +1243,7 @@ class _StreetMapPainter extends CustomPainter {
 String _distanceLabel(BuildContext context, double? value) {
   if (value == null || !value.isFinite) return tr(context, 'explore.unknown');
   if (value < 1) return '${(value * 1000).round()} m';
-  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} km';
+  return '${localeDecimal(context, value, digits: value < 10 ? 1 : 0)} km';
 }
 
 String _placeDetails(Json place) {

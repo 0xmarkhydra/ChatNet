@@ -8,6 +8,7 @@ import '../core/theme/sovo_colors.dart';
 import '../core/widgets/app_icon.dart';
 import '../core/widgets/sovo_card.dart';
 import '../localization.dart';
+import '../core/utils/locale_number.dart';
 import '../core/theme/soco_tokens.dart';
 
 /// PWA ExplorePosts equivalent. Location is requested only by the search button,
@@ -346,7 +347,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                       child: Text(
                         (post['distanceMeters'] as int) < 100
                             ? '< 100 m'
-                            : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
+                            : '${localeDecimal(context, (post['distanceMeters'] as int) / 1000)} km',
                         textAlign: TextAlign.end,
                         style: TextStyle(color: context.sovo.accent),
                       ),

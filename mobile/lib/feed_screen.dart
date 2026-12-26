@@ -39,6 +39,7 @@ import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
 import 'feed_visitor_profile.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
@@ -3089,8 +3090,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   String _compactCount(int count) {
     if (count < 1000) return '$count';
-    final scaled = (count / 1000).toStringAsFixed(1);
-    return '${scaled.endsWith('.0') ? scaled.substring(0, scaled.length - 2) : scaled}K';
+    final tenths = (count / 100).round();
+    return '${localeDecimal(context, tenths / 10, digits: tenths % 10 == 0 ? 0 : 1)}K';
   }
 
   Widget _post(Json post) {

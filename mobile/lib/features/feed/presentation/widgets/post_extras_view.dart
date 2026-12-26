@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
+import '../../../../core/utils/locale_number.dart';
 import '../../../../core/utils/post_extras.dart';
 
 /// Feeling, tagged friends, trip card and experience note of a post.
@@ -165,7 +166,7 @@ class _RatingChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final value = double.parse(rating).toStringAsFixed(1);
+    final value = localeDecimal(context, double.parse(rating));
     return Semantics(
       label: tr(
         context,

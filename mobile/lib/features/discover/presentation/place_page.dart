@@ -13,6 +13,7 @@ import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
+import '../../../core/utils/locale_number.dart';
 import 'place_posts.dart';
 
 Future<Json?> pickPlace(BuildContext context, Api api) =>
@@ -400,7 +401,7 @@ class _PlacePageState extends State<PlacePage> {
                       if (position != null)
                         distances[p]! < 100
                             ? '< 100 m'
-                            : '${(distances[p]! / 1000).toStringAsFixed(1)} km',
+                            : '${localeDecimal(context, distances[p]! / 1000)} km',
                     ].join(' · '),
                     trailing: widget.picker ? null : _saveButton(p),
                     onTap: () => _open(p),
