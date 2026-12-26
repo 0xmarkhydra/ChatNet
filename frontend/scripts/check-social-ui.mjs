@@ -1584,6 +1584,8 @@ try {
     const sendButton = replyDialog.locator('footer button')
     const sendBox = await sendButton.boundingBox()
     assert(await sendButton.isEnabled(), 'An uploaded photo makes the reply ready to send')
+    // A trial click fails when Send is hidden or covered, without submitting the reply.
+    await sendButton.click({ trial: true, timeout: 5000 })
     assert(photoBox && textboxBox && photoBox.y - textboxBox.y - textboxBox.height <= 16,
       'The uploaded photo must sit directly below the reply field')
     const dialogBox = await replyDialog.boundingBox()
