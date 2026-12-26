@@ -322,4 +322,7 @@ export default {
   "chat.stickerTypeAnimated": "움직이는 스티커",
   "chat.stickerFavoriteItem": "{name} 즐겨찾기",
   "chat.stickerSendFailed": "스티커를 보낼 수 없습니다. 다시 시도해 주세요.",
+  "chat.stickerPackAll": "전체 팩",
+  "chat.stickerSuggestTitle": "추천 스티커",
+  "chat.stickerSuggestDismiss": "추천 닫기",
 } as const

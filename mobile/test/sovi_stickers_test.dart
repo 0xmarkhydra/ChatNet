@@ -2,11 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/features/chat/data/sovi_stickers.dart';
 
 void main() {
-  test('soviFallbackPack has 16 stickers and 8 memes with unique slugs', () {
-    final items = soviFallbackPack.stickers;
-    expect(items.where((i) => !i.isMeme).length, 16);
-    expect(items.where((i) => i.isMeme).length, 8);
-    expect(items.map((i) => i.slug).toSet().length, 24);
+  test('defaultStickerPacks has 5 packs and 48 unique stickers/memes', () {
+    final all = defaultStickerPacks.expand((p) => p.stickers).toList();
+    expect(defaultStickerPacks.length, 5);
+    expect(all.length, 48);
+    expect(all.map((i) => i.slug).toSet().length, 48);
+    expect(soviFallbackPack.stickers.where((i) => i.isMeme).length, 8);
   });
 
   test('URL safety and asset mapping', () {
@@ -36,5 +37,15 @@ void main() {
     );
     expect(meme.matches('chuyen van on'), isTrue);
     expect(meme.matches('nonexistent-xyz'), isFalse);
+  });
+
+  test('suggests relevant Zalo/TikTok stickers for Vietnamese drafts', () {
+    final boss = suggestCatalogStickers(defaultStickerPacks, 'dạ sếp em nhận');
+    expect(boss.first.slug, 'work-yes-boss');
+    final hungry = suggestCatalogStickers(defaultStickerPacks, 'tối nay đói bụng quá');
+    expect(hungry.first.slug, 'daily-hungry');
+    final alo = suggestCatalogStickers(defaultStickerPacks, 'ủa alo chuyện gì vậy');
+    expect(alo.first.slug, 'slang-alo');
+    expect(suggestCatalogStickers(defaultStickerPacks, '/help'), isEmpty);
   });
 }

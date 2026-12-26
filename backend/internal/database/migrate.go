@@ -323,6 +323,9 @@ var privateEventsSQL string
 //go:embed migrations/103_sticker_catalog.sql
 var stickerCatalogSQL string
 
+//go:embed migrations/104_sticker_packs_and_suggest.sql
+var stickerPacksSuggestSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -679,6 +682,9 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, stickerCatalogSQL); err != nil {
 		return fmt.Errorf("migration 103 sticker catalog: %w", err)
+	}
+	if _, err = tx.Exec(ctx, stickerPacksSuggestSQL); err != nil {
+		return fmt.Errorf("migration 104 sticker packs and suggest: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)

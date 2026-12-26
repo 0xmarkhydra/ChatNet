@@ -322,4 +322,7 @@ export default {
   "chat.stickerTypeAnimated": "アニメ",
   "chat.stickerFavoriteItem": "{name}をお気に入り",
   "chat.stickerSendFailed": "スタンプを送信できませんでした。もう一度お試しください。",
+  "chat.stickerPackAll": "すべて",
+  "chat.stickerSuggestTitle": "おすすめスタンプ",
+  "chat.stickerSuggestDismiss": "おすすめを閉じる",
 } as const

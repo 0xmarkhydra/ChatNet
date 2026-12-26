@@ -322,4 +322,7 @@ export default {
   "chat.stickerTypeAnimated": "动态贴纸",
   "chat.stickerFavoriteItem": "收藏 {name}",
   "chat.stickerSendFailed": "无法发送贴纸，请重试。",
+  "chat.stickerPackAll": "全部贴纸包",
+  "chat.stickerSuggestTitle": "推荐贴纸",
+  "chat.stickerSuggestDismiss": "隐藏推荐贴纸",
 } as const

@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"golang.org/x/text/unicode/norm"
 )
 
 const maxFavoriteStickers = 200
@@ -15,18 +19,19 @@ const maxFavoriteStickers = 200
 var stickerSlugPattern = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
 type catalogSticker struct {
-	Slug      string            `json:"slug"`
-	PackSlug  string            `json:"packSlug"`
-	Kind      string            `json:"kind"`
-	Group     string            `json:"group"`
-	ImageURL  string            `json:"imageUrl"`
-	MemeViURL *string           `json:"memeViUrl,omitempty"`
-	Labels    map[string]string `json:"labels"`
-	Keywords  string            `json:"keywords"`
-	Width     int               `json:"width"`
-	Height    int               `json:"height"`
-	SortOrder int               `json:"sortOrder"`
-	Favorite  bool              `json:"favorite"`
+	Slug           string            `json:"slug"`
+	PackSlug       string            `json:"packSlug"`
+	Kind           string            `json:"kind"`
+	Group          string            `json:"group"`
+	ImageURL       string            `json:"imageUrl"`
+	MemeViURL      *string           `json:"memeViUrl,omitempty"`
+	Labels         map[string]string `json:"labels"`
+	Keywords       string            `json:"keywords"`
+	SuggestPhrases string            `json:"suggestPhrases,omitempty"`
+	Width          int               `json:"width"`
+	Height         int               `json:"height"`
+	SortOrder      int               `json:"sortOrder"`
+	Favorite       bool              `json:"favorite"`
 }
 
 type stickerPack struct {
@@ -43,6 +48,7 @@ func (s *server) registerStickers(mux *http.ServeMux) {
 		return authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h)
 	}
 	mux.Handle("GET /api/stickers/packs", session(s.listStickerPacks))
+	mux.Handle("GET /api/stickers/suggest", session(s.suggestStickers))
 	mux.Handle("GET /api/stickers/favorites", session(s.listStickerFavorites))
 	mux.Handle("PUT /api/stickers/favorites/{slug}", session(s.setStickerFavorite))
 	mux.Handle("DELETE /api/stickers/favorites/{slug}", session(s.deleteStickerFavorite))
@@ -83,7 +89,7 @@ func (s *server) listStickerPacks(w http.ResponseWriter, r *http.Request) {
 
 	itemRows, err := s.db.Query(r.Context(), `
 		SELECT st.slug, p.slug, st.kind, st.group_key, st.image_url, st.meme_vi_url,
-		       st.labels_json, st.keywords, st.width, st.height, st.sort_order,
+		       st.labels_json, st.keywords, st.suggest_phrases, st.width, st.height, st.sort_order,
 		       (f.user_id IS NOT NULL) AS is_fav
 		FROM stickers st
 		JOIN sticker_packs p ON p.id = st.pack_id AND p.is_active
@@ -103,7 +109,7 @@ func (s *server) listStickerPacks(w http.ResponseWriter, r *http.Request) {
 		var labelsRaw []byte
 		if err := itemRows.Scan(
 			&st.Slug, &st.PackSlug, &st.Kind, &st.Group, &st.ImageURL, &st.MemeViURL,
-			&labelsRaw, &st.Keywords, &st.Width, &st.Height, &st.SortOrder, &st.Favorite,
+			&labelsRaw, &st.Keywords, &st.SuggestPhrases, &st.Width, &st.Height, &st.SortOrder, &st.Favorite,
 		); err != nil {
 			httpx.Error(w, http.StatusServiceUnavailable, "cannot load stickers")
 			return
@@ -126,6 +132,64 @@ func (s *server) listStickerPacks(w http.ResponseWriter, r *http.Request) {
 		"packs":         packs,
 		"favoriteSlugs": favoriteSlugs,
 	})
+}
+
+func (s *server) suggestStickers(w http.ResponseWriter, r *http.Request) {
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(query)) > 120 {
+		query = string([]rune(query)[:120])
+	}
+	limit := 6
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 12 {
+			limit = n
+		}
+	}
+	if normalizeStickerText(query) == "" {
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.JSON(w, http.StatusOK, map[string]any{"items": []catalogSticker{}})
+		return
+	}
+
+	rows, err := s.db.Query(r.Context(), `
+		SELECT st.slug, p.slug, st.kind, st.group_key, st.image_url, st.meme_vi_url,
+		       st.labels_json, st.keywords, st.suggest_phrases, st.width, st.height, st.sort_order,
+		       (f.user_id IS NOT NULL) AS is_fav
+		FROM stickers st
+		JOIN sticker_packs p ON p.id = st.pack_id AND p.is_active
+		LEFT JOIN user_sticker_favorites f ON f.sticker_id = st.id AND f.user_id = $1
+		WHERE st.is_active
+		ORDER BY p.sort_order ASC, st.sort_order ASC, st.id ASC
+		LIMIT 1000`, claims.UserID)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot suggest stickers")
+		return
+	}
+	defer rows.Close()
+
+	all := []catalogSticker{}
+	for rows.Next() {
+		var st catalogSticker
+		var labelsRaw []byte
+		if err := rows.Scan(
+			&st.Slug, &st.PackSlug, &st.Kind, &st.Group, &st.ImageURL, &st.MemeViURL,
+			&labelsRaw, &st.Keywords, &st.SuggestPhrases, &st.Width, &st.Height, &st.SortOrder, &st.Favorite,
+		); err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot suggest stickers")
+			return
+		}
+		st.Labels = decodeLabelMap(labelsRaw)
+		all = append(all, st)
+	}
+	if rows.Err() != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot suggest stickers")
+		return
+	}
+
+	items := rankStickerSuggestions(all, query, limit)
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *server) listStickerFavorites(w http.ResponseWriter, r *http.Request) {
@@ -230,5 +294,93 @@ func (s *server) deleteStickerFavorite(w http.ResponseWriter, r *http.Request) {
 func decodeLabelMap(raw []byte) map[string]string {
 	out := map[string]string{}
 	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+func normalizeStickerText(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return ""
+	}
+	s = strings.ReplaceAll(s, "đ", "d")
+	var b strings.Builder
+	b.Grow(len(s))
+	lastSpace := true
+	for _, r := range norm.NFD.String(s) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '/' {
+			b.WriteRune(r)
+			lastSpace = false
+		} else if !lastSpace {
+			b.WriteByte(' ')
+			lastSpace = true
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func rankStickerSuggestions(items []catalogSticker, rawQuery string, limit int) []catalogSticker {
+	normQ := normalizeStickerText(rawQuery)
+	if normQ == "" || limit <= 0 {
+		return []catalogSticker{}
+	}
+	paddedQ := " " + normQ + " "
+	tokens := strings.Fields(normQ)
+
+	type scored struct {
+		item  catalogSticker
+		score int
+	}
+	hits := []scored{}
+	for _, item := range items {
+		score := 0
+		if item.SuggestPhrases != "" {
+			for _, rawPhrase := range strings.Split(item.SuggestPhrases, ",") {
+				p := normalizeStickerText(rawPhrase)
+				if p == "" {
+					continue
+				}
+				if p == normQ {
+					score += 100
+				} else if strings.Contains(paddedQ, " "+p+" ") {
+					score += 70 + len(strings.Fields(p))*10
+				} else if len(normQ) >= 2 && strings.HasPrefix(p, normQ) {
+					score += 40
+				}
+			}
+		}
+		kwNorm := " " + normalizeStickerText(item.Keywords) + " "
+		for _, tok := range tokens {
+			if len(tok) >= 2 && strings.Contains(kwNorm, " "+tok+" ") {
+				score += 20
+			}
+		}
+		for _, label := range item.Labels {
+			nl := normalizeStickerText(label)
+			if nl == normQ {
+				score += 80
+			} else if len(normQ) >= 2 && strings.Contains(nl, normQ) {
+				score += 25
+			}
+		}
+		if score > 0 {
+			if item.Favorite {
+				score += 15
+			}
+			hits = append(hits, scored{item: item, score: score})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		return hits[i].score > hits[j].score
+	})
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]catalogSticker, len(hits))
+	for i, h := range hits {
+		out[i] = h.item
+	}
 	return out
 }

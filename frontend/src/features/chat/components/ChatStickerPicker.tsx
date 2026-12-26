@@ -5,11 +5,12 @@ import { getGiphyByIds, giphyConfigured, searchGiphyPage, type GiphyItem } from 
 import { fetchStickerPacks, setStickerFavorite } from '../api/stickers'
 import type { ApiRequest } from '@/shared/types/api'
 import {
+  defaultStickerPacks,
   fetchStickerFile,
   matchCatalogSticker,
+  resolvePackName,
   resolveStickerImage,
   resolveStickerLabel,
-  soviFallbackPack,
   type CatalogSticker,
   type StickerPack,
 } from '../utils/soviStickers'
@@ -40,6 +41,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const storageKey = 'soco.stickers.' + (userId ?? 'guest')
   const [library, setLibrary] = useState(() => readLibrary(storageKey))
   const [tab, setTab] = useState<Tab>('sovi')
+  const [selectedPack, setSelectedPack] = useState<string>('all')
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [memeCaptionVi, setMemeCaptionVi] = useState(() => locale.startsWith('vi'))
   const [rendition, setRendition] = useState<'still' | 'animated'>('still')
@@ -48,7 +50,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const [retry, setRetry] = useState(0)
   const [busySlug, setBusySlug] = useState<string | null>(null)
   const [sendError, setSendError] = useState('')
-  const [packs, setPacks] = useState<StickerPack[]>([soviFallbackPack])
+  const [packs, setPacks] = useState<StickerPack[]>(defaultStickerPacks)
   const [remote, setRemote] = useState<{ key: string; items: GiphyItem[]; nextOffset: number | null; error?: string }>()
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -135,12 +137,14 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
 
   const shownCatalog = useMemo(() => {
     const base = tab === 'sovi'
-      ? catalogStickers.filter(item => kindFilter === 'all' || item.kind === kindFilter)
+      ? catalogStickers.filter(item =>
+          (selectedPack === 'all' || item.packSlug === selectedPack) &&
+          (kindFilter === 'all' || item.kind === kindFilter))
       : (tab === 'recent' || tab === 'favorites')
         ? saved.flatMap(id => { const item = catalogBySlug.get(id); return item ? [item] : [] })
         : []
     return base.filter(item => matchCatalogSticker(item, query))
-  }, [tab, catalogStickers, catalogBySlug, kindFilter, saved, query])
+  }, [tab, catalogStickers, catalogBySlug, selectedPack, kindFilter, saved, query])
 
   const online = (current?.items ?? []).flatMap(item => rendition === 'animated' ? [item] : item.stillUrl && item.stillPreview ? [{ ...item, url: item.stillUrl, preview: item.stillPreview }] : [])
   const favoriteButton = (id: string, label: string) => <button type="button" disabled={disabled} aria-label={trUi('chat.stickerFavoriteItem', { name: label })}
@@ -151,7 +155,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const gridClass = 'grid grid-cols-4 content-start gap-ui-2'
   const itemClass = 'flex aspect-square w-full min-h-control-touch cursor-pointer items-center justify-center rounded-ui-md border-0 bg-transparent p-ui-1 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
   const pillClass = 'min-h-control-touch flex-1 rounded-ui-md border-0 bg-transparent px-ui-1 text-ui-label text-foreground aria-pressed:bg-accent aria-pressed:text-primary'
-  const hasMemeInView = (tab === 'sovi' && kindFilter !== 'sticker') || shownCatalog.some(item => item.kind === 'meme')
+  const hasMemeInView = (tab === 'sovi' && kindFilter !== 'sticker' && shownCatalog.some(item => Boolean(item.memeViUrl))) || shownCatalog.some(item => item.kind === 'meme')
 
   return <div className="flex min-h-0 flex-1 flex-col gap-ui-2 p-ui-2">
     <div className="flex shrink-0 flex-wrap gap-ui-1" role="group" aria-label={trUi('chat.selectSticker')}>
@@ -170,6 +174,32 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
     ) : tab === 'personal' ? (
       <PersonalStickerPanel key={userId ?? 'guest'} userId={userId} disabled={disabled} onSelect={onSelect} />
     ) : <>
+      {tab === 'sovi' && <div className="flex shrink-0 gap-ui-1 overflow-x-auto overscroll-contain pb-ui-0.5" role="group" aria-label={trUi('chat.stickerPackSovi')}>
+        <button
+          type="button"
+          aria-pressed={selectedPack === 'all'}
+          onClick={() => setSelectedPack('all')}
+          className="min-h-control-touch shrink-0 rounded-ui-md border border-border bg-card px-ui-2 text-ui-caption font-medium text-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary"
+        >
+          {trUi('chat.stickerPackAll')}
+        </button>
+        {packs.map(pack => {
+          const packName = resolvePackName(pack, locale)
+          return (
+            <button
+              key={pack.slug}
+              type="button"
+              aria-pressed={selectedPack === pack.slug}
+              title={packName}
+              onClick={() => setSelectedPack(pack.slug)}
+              className="flex min-h-control-touch shrink-0 items-center gap-ui-1 rounded-ui-md border border-border bg-card px-ui-2 text-ui-caption font-medium text-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary"
+            >
+              {pack.coverUrl && <img src={pack.coverUrl} alt="" draggable={false} className="size-6 object-contain" />}
+              <span className="max-w-20 truncate">{packName.split('—')[0]?.trim() || packName}</span>
+            </button>
+          )
+        })}
+      </div>}
       {tab === 'sovi' && <div className="flex shrink-0 gap-ui-1" role="group" aria-label={trUi('chat.stickerType')}>
         {([
           ['all', trUi('chat.stickerFilterAll')],

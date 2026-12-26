@@ -3,6 +3,7 @@ import { useQuickReplyVisibility } from "../hooks/useQuickReplyVisibility";
 import QuickReplyPanel from "./QuickReplyPanel";
 import { Images, ThumbsUp, X } from "lucide-react";
 import ChatComposerPlusMenu from "./ChatComposerPlusMenu";
+import StickerSuggestionBar from "./StickerSuggestionBar";
 import ScheduledMessageQueue from "./ScheduledMessageQueue";
 import type { ApiRequest } from "@/shared/types/api";
 import UiIcon from "../../../shared/ui/UiIcon";
@@ -102,6 +103,15 @@ export default function MessageComposer({ activeConversation, activeConversation
                         />
                       </div>
                     )}
+                    <StickerSuggestionBar
+                      request={apiFetch}
+                      text={messageText}
+                      disabled={Boolean(mediaUploading) || messageSending}
+                      onSelect={file => {
+                        setMessageText('')
+                        void sendMessage(null, file)
+                      }}
+                    />
                     <QuickReplyPanel key={`quick-replies:${session.sessionId}:${activeConversation.id}:${selectedChannelId}`} request={apiFetch} query={quickReplies.query} managing={quickReplies.managing} onClose={quickReplies.close} onSelect={text => { if (/^\/[a-z0-9_-]*$/i.test(messageText)) setMessageText(text); else insertEmoji(text); }} />
                     {canSchedule ? <ScheduledMessageQueue
                       key={`schedule:${session.sessionId}`}

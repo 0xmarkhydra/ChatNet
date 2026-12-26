@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
 import 'features/chat/data/sovi_stickers.dart';
+import 'features/chat/presentation/widgets/sticker_suggestion_bar.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
@@ -8623,9 +8624,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final choice = tab == 'sticker'
         ? await showStickerPicker(
             context,
-            loadPacks: () async => parseStickerPacksResponse(
-              await widget.api.request('GET', '/api/stickers/packs'),
-            ),
+            loadPacks: () async {
+              final loaded = parseStickerPacksResponse(
+                await widget.api.request('GET', '/api/stickers/packs'),
+              );
+              if (mounted && loaded.isNotEmpty) _stickerPacks = loaded;
+              return loaded;
+            },
           )
         : await showGiphyPicker(context);
     if (!mounted || choice == null || !current()) return;
@@ -9003,9 +9008,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               fetchProfileImages: !widget.api.isDemo,
               onSelect: _selectMention,
             ),
+          _buildStickerSuggestionBar(),
           _composerInputRow(compact: compact, hasContent: hasMessageContent),
         ],
       ),
+    );
+  }
+
+  String? _dismissedStickerDraft;
+  List<StickerPack> _stickerPacks = defaultStickerPacks;
+
+  Widget _buildStickerSuggestionBar() {
+    final draft = messageController.text.trim();
+    if (draft.isEmpty ||
+        draft == _dismissedStickerDraft ||
+        uploading ||
+        conversationBlocked ||
+        !localReady) {
+      return const SizedBox.shrink();
+    }
+    final items = suggestCatalogStickers(_stickerPacks, draft, limit: 6);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return StickerSuggestionBar(
+      items: items,
+      onDismiss: () => setState(() => _dismissedStickerDraft = draft),
+      onSelect: (selection) async {
+        messageController.clear();
+        setState(() => _dismissedStickerDraft = null);
+        await _addGeneratedMedia(
+          'sticker.webp',
+          'image/webp',
+          () => loadCatalogStickerBytes(selection),
+        );
+      },
     );
   }
 

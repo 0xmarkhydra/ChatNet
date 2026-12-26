@@ -277,9 +277,10 @@ class _StickerPicker extends StatefulWidget {
 
 class _StickerPickerState extends State<_StickerPicker> {
   String query = '';
+  String selectedPack = 'all';
   String kindFilter = 'all';
   bool? memeCaptionVi;
-  List<StickerPack> packs = const [soviFallbackPack];
+  List<StickerPack> packs = defaultStickerPacks;
 
   @override
   void initState() {
@@ -298,6 +299,7 @@ class _StickerPickerState extends State<_StickerPicker> {
     final localeCode = Localizations.localeOf(context).languageCode;
     final useMemeVi = memeCaptionVi ?? localeCode == 'vi';
     final catalogItems = packs
+        .where((pack) => selectedPack == 'all' || pack.slug == selectedPack)
         .expand((pack) => pack.stickers)
         .where(
           (item) =>
@@ -306,17 +308,54 @@ class _StickerPickerState extends State<_StickerPicker> {
         )
         .toList();
     final hasMemes =
-        kindFilter != 'sticker' && catalogItems.any((item) => item.isMeme);
+        kindFilter != 'sticker' && catalogItems.any((item) => item.memeViUrl != null);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: FractionallySizedBox(
-          heightFactor: .76,
+          heightFactor: .78,
           child: Column(
             children: [
               const ComposerPanelTabs(current: 'sticker'),
+              SizedBox(
+                height: SocoTokens.touch,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SocoTokens.space3,
+                  ),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: SocoTokens.space1),
+                      child: ChoiceChip(
+                        label: Text(tr(context, 'chat.sticker.allPacks')),
+                        selected: selectedPack == 'all',
+                        onSelected: (_) =>
+                            setState(() => selectedPack = 'all'),
+                      ),
+                    ),
+                    for (final pack in packs)
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(right: SocoTokens.space1),
+                        child: ChoiceChip(
+                          avatar: stickerAssetPath(pack.coverUrl) != null
+                              ? Image.asset(
+                                  stickerAssetPath(pack.coverUrl)!,
+                                  fit: BoxFit.contain,
+                                )
+                              : null,
+                          label: Text(pack.nameFor(localeCode)),
+                          selected: selectedPack == pack.slug,
+                          onSelected: (_) =>
+                              setState(() => selectedPack = pack.slug),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   SocoTokens.space3,

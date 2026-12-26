@@ -322,4 +322,7 @@ export default {
   "chat.stickerTypeAnimated": "Sticker động",
   "chat.stickerFavoriteItem": "Yêu thích {name}",
   "chat.stickerSendFailed": "Không thể gửi sticker. Vui lòng thử lại.",
+  "chat.stickerPackAll": "Tất cả bộ",
+  "chat.stickerSuggestTitle": "Gợi ý sticker",
+  "chat.stickerSuggestDismiss": "Ẩn gợi ý sticker",
 } as const

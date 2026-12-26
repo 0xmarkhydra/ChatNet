@@ -53,3 +53,23 @@ func TestDecodeLabelMap(t *testing.T) {
 		t.Fatalf("expected empty map on invalid json, got %#v", empty)
 	}
 }
+
+func TestRankStickerSuggestions(t *testing.T) {
+	items := []catalogSticker{
+		{Slug: "sovi-hi", Labels: map[string]string{"vi": "Chào nhé"}, SuggestPhrases: "chao,hello,hi"},
+		{Slug: "daily-hungry", Labels: map[string]string{"vi": "Đói bụng quá"}, SuggestPhrases: "doi,doi bung,an gi"},
+		{Slug: "work-lunch", Labels: map[string]string{"vi": "Cơm trưa nào"}, SuggestPhrases: "com trua,an trua"},
+		{Slug: "work-payday", Labels: map[string]string{"vi": "Lương về rồi!"}, SuggestPhrases: "luong,luong ve,ting ting", Favorite: true},
+	}
+	got := rankStickerSuggestions(items, "tối nay đói bụng quá", 4)
+	if len(got) == 0 || got[0].Slug != "daily-hungry" {
+		t.Fatalf("expected daily-hungry first, got %#v", got)
+	}
+	pay := rankStickerSuggestions(items, "lương về", 4)
+	if len(pay) == 0 || pay[0].Slug != "work-payday" {
+		t.Fatalf("expected work-payday first, got %#v", pay)
+	}
+	if empty := rankStickerSuggestions(items, "   ", 4); len(empty) != 0 {
+		t.Fatalf("expected empty result for blank query, got %#v", empty)
+	}
+}

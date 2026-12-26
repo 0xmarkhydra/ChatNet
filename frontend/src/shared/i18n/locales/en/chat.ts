@@ -322,4 +322,7 @@ export default {
   "chat.stickerTypeAnimated": "Animated",
   "chat.stickerFavoriteItem": "Favorite {name}",
   "chat.stickerSendFailed": "Could not send sticker. Please try again.",
+  "chat.stickerPackAll": "All packs",
+  "chat.stickerSuggestTitle": "Suggested stickers",
+  "chat.stickerSuggestDismiss": "Dismiss sticker suggestions",
 } as const
