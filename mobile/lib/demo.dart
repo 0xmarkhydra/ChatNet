@@ -21,6 +21,7 @@ class DemoApi extends Api {
   bool get isDemo => true;
   int serial = 100;
   bool _draftPublished = false;
+  bool _sellerOrderConfirmed = false;
   final _travelBadges = TravelBadgeDemo();
   late final _chatRecords = ChatRecordsDemo(this);
   final Json preferences = {
@@ -561,6 +562,27 @@ class DemoApi extends Api {
               {...p, 'quantity': _cart[(p['id'] as num).toInt()]},
         ],
       };
+    }
+    if (path ==
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50') {
+      return {
+        'orders': [
+          if (!_sellerOrderConfirmed)
+            {
+              'id': 2048,
+              'buyerName': 'Kenji Sato',
+              'buyerUsername': 'kenjisato',
+              'status': 'pending_confirmation',
+              'items': [
+                {'title': 'MacBook Air M2 16GB', 'quantity': 1},
+              ],
+            },
+        ],
+      };
+    }
+    if (method == 'PUT' && path == '/api/marketplace/orders/2048/status') {
+      _sellerOrderConfirmed = true;
+      return {'status': 'confirmed'};
     }
     if (path == '/api/marketplace/orders') {
       return {

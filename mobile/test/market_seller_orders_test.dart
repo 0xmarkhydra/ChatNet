@@ -1,0 +1,192 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/core/i18n/screen_messages.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
+import 'package:soco/features/market/presentation/market_screen.dart';
+import 'package:soco/localization.dart';
+import 'package:soco/theme.dart';
+
+const sellerPath =
+    '/api/marketplace/orders/seller?status=pending_confirmation&limit=50';
+
+class SellerFixture extends Api {
+  bool pending = true;
+  bool conflict = false;
+  int loads = 0;
+  final writes = <(String, String, Json?)>[];
+  final confirmation = Completer<void>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET') {
+      if (path == sellerPath) {
+        loads++;
+        return {
+          'orders': [
+            if (pending)
+              {
+                'id': 42,
+                'buyerName': 'Fixture Buyer',
+                'buyerUsername': 'buyer42',
+                'status': 'pending_confirmation',
+                'items': [
+                  {'title': 'Notebook', 'quantity': 2},
+                  {'title': 'Pen', 'quantity': 1},
+                ],
+              },
+            {'id': 43, 'status': 'confirmed'},
+          ],
+        };
+      }
+      if (path == '/api/marketplace/cart') return {'items': []};
+      if (path == '/api/marketplace/orders') return {'orders': []};
+      if (path == '/api/marketplace/products' ||
+          path == '/api/marketplace/products/mine') {
+        return {'products': []};
+      }
+    }
+    writes.add((method, path, body));
+    if (method == 'PUT' && path == '/api/marketplace/orders/42/status') {
+      await confirmation.future;
+      pending = false;
+      if (conflict) throw const ApiError('private server diagnostic', 409);
+      return {'status': 'confirmed'};
+    }
+    if (method == 'POST' && path == '/api/conversations/direct') {
+      return {'id': 7};
+    }
+    throw StateError('Unexpected fixture request');
+  }
+}
+
+Future<void> mount(
+  WidgetTester tester,
+  Api api, {
+  String locale = 'vi',
+  bool dark = false,
+  double width = 390,
+  double scale = 1,
+  ValueChanged<Json>? onChat,
+}) async {
+  tester.view.physicalSize = Size(width, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(api.dispose);
+  await tester.pumpWidget(
+    UiTranslations(
+      locale: locale,
+      messages: const {},
+      child: MaterialApp(
+        theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: MarketScreen(
+            api: api,
+            initialSection: MarketSection.sell,
+            onOpenConversation: onChat,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
+    for (final dark in [false, true]) {
+      testWidgets('seller orders $locale dark=$dark narrow', (tester) async {
+        final api = SellerFixture();
+        await mount(
+          tester,
+          api,
+          locale: locale,
+          dark: dark,
+          width: 320,
+          scale: 1.6,
+        );
+        final copy = screenMessages[locale]!;
+        expect(find.text(copy['market.sellerOrders']!), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('seller-order-count')))
+              .data,
+          '1',
+        );
+        expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+        expect(find.text(copy['market.order.pending']!), findsOneWidget);
+        expect(find.text('Notebook × 2, Pen'), findsOneWidget);
+        expect(find.textContaining('SC-43'), findsNothing);
+        for (final key in ['confirm', 'message']) {
+          expect(
+            tester.getSize(find.byKey(ValueKey('seller-order-$key-42'))).height,
+            greaterThanOrEqualTo(44),
+          );
+        }
+        expect(find.text(copy['market.sellerConfirm']!), findsOneWidget);
+        expect(find.text(copy['market.messageBuyer']!), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+  testWidgets('empty pending list hides section', (tester) async {
+    await mount(tester, SellerFixture()..pending = false);
+    expect(find.textContaining('Đơn cần xử lý'), findsNothing);
+    expect(find.textContaining('SC-4'), findsNothing);
+  });
+  for (final conflict in [false, true]) {
+    testWidgets('confirm once and reload conflict=$conflict', (tester) async {
+      final api = SellerFixture()..conflict = conflict;
+      await mount(tester, api);
+      final button = find.widgetWithText(FilledButton, 'Xác nhận đơn');
+      await tester.tap(button);
+      await tester.tap(button);
+      expect(api.writes, hasLength(1));
+      expect(api.writes.single.$1, 'PUT');
+      expect(api.writes.single.$2, '/api/marketplace/orders/42/status');
+      expect(api.writes.single.$3, {'status': 'confirmed'});
+      api.confirmation.complete();
+      await tester.pumpAndSettle();
+      expect(api.loads, 2);
+      expect(find.textContaining('SC-42'), findsNothing);
+      expect(
+        find.text(
+          conflict
+              ? 'Không thể xác nhận đơn hàng. Vui lòng thử lại.'
+              : 'Đã xác nhận đơn hàng.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private server diagnostic'), findsNothing);
+    });
+  }
+  testWidgets('message uses buyer username', (tester) async {
+    final api = SellerFixture();
+    Json? room;
+    await mount(tester, api, onChat: (value) => room = value);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Nhắn người mua'));
+    await tester.pumpAndSettle();
+    expect(api.writes, hasLength(1));
+    expect(api.writes.single.$1, 'POST');
+    expect(api.writes.single.$2, '/api/conversations/direct');
+    expect(api.writes.single.$3, {'username': 'buyer42'});
+    expect(room?['id'], 7);
+  });
+  testWidgets('demo order disappears after confirmation', (tester) async {
+    await mount(tester, DemoApi());
+    expect(find.text('SC-2048 · Kenji Sato'), findsOneWidget);
+    await tester.ensureVisible(find.text('Xác nhận đơn'));
+    await tester.tap(find.text('Xác nhận đơn'));
+    await tester.pumpAndSettle();
+    expect(find.text('SC-2048 · Kenji Sato'), findsNothing);
+  });
+}

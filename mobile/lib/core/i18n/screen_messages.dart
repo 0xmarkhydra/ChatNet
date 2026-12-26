@@ -7,6 +7,12 @@ const screenMessages = <String, Map<String, String>>{
   'vi': {
     'common.all': 'Tất cả',
     'calls.speaking': 'Đang nói',
+    'market.sellerOrders': 'Đơn cần xử lý',
+    'market.sellerConfirm': 'Xác nhận đơn',
+    'market.messageBuyer': 'Nhắn người mua',
+    'market.sellerOrderConfirmed': 'Đã xác nhận đơn hàng.',
+    'market.sellerOrderConfirmFailed':
+        'Không thể xác nhận đơn hàng. Vui lòng thử lại.',
     ...notificationVi,
     ...travelCommunityVi,
     'events.rsvpStarted': 'Sự kiện đã bắt đầu nên không đổi được phản hồi.',
@@ -1774,6 +1780,12 @@ const screenMessages = <String, Map<String, String>>{
   'en': {
     'common.all': 'All',
     'calls.speaking': 'Speaking',
+    'market.sellerOrders': 'Orders to handle',
+    'market.sellerConfirm': 'Confirm order',
+    'market.messageBuyer': 'Message buyer',
+    'market.sellerOrderConfirmed': 'Order confirmed.',
+    'market.sellerOrderConfirmFailed':
+        'Unable to confirm the order. Please try again.',
     ...notificationEn,
     ...travelCommunityEn,
     'events.rsvpStarted':
@@ -3543,6 +3555,11 @@ const screenMessages = <String, Map<String, String>>{
   'zh': {
     'common.all': '全部',
     'calls.speaking': '正在说话',
+    'market.sellerOrders': '待处理订单',
+    'market.sellerConfirm': '确认订单',
+    'market.messageBuyer': '联系买家',
+    'market.sellerOrderConfirmed': '订单已确认。',
+    'market.sellerOrderConfirmFailed': '无法确认订单，请重试。',
     ...notificationZh,
     ...travelCommunityZh,
     'events.rsvpStarted': '活动已开始，无法更改您的回复。',
@@ -5446,6 +5463,11 @@ const screenMessages = <String, Map<String, String>>{
   'ja': {
     'common.all': 'すべて',
     'calls.speaking': '発話中',
+    'market.sellerOrders': '対応待ちの注文',
+    'market.sellerConfirm': '注文を確認',
+    'market.messageBuyer': '購入者にメッセージ',
+    'market.sellerOrderConfirmed': '注文を確認しました。',
+    'market.sellerOrderConfirmFailed': '注文を確認できませんでした。もう一度お試しください。',
     ...notificationJa,
     ...travelCommunityJa,
     'events.rsvpStarted': 'イベントはすでに始まっているため、回答を変更できません。',
@@ -7368,6 +7390,11 @@ const screenMessages = <String, Map<String, String>>{
   'ko': {
     'common.all': '전체',
     'calls.speaking': '말하는 중',
+    'market.sellerOrders': '처리할 주문',
+    'market.sellerConfirm': '주문 확인',
+    'market.messageBuyer': '구매자에게 메시지',
+    'market.sellerOrderConfirmed': '주문을 확인했습니다.',
+    'market.sellerOrderConfirmFailed': '주문을 확인할 수 없습니다. 다시 시도해 주세요.',
     ...notificationKo,
     ...travelCommunityKo,
     'events.rsvpStarted': '이벤트가 이미 시작되어 응답을 변경할 수 없습니다.',
