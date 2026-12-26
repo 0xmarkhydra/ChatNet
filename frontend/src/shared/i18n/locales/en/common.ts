@@ -1,4 +1,10 @@
 export default {
+  "common.install.email": "iCloud email (Apple Account)",
+  "common.install.invite": "Get an email invitation",
+  "common.install.accepted": "Apple accepted your request. Check your inbox and spam folder for a TestFlight invitation.",
+  "common.install.unavailable": "Invitations are unavailable. Try again later or use Install SOVO Beta above.",
+  "common.install.limited": "Too many requests. Try again later.",
+  "common.install.invalid": "Check your email address.",
   "common.install.title": "Install SOVO",
   "common.install.scan": "Scan with your phone camera to open the installation guide.",
   "common.install.get": "Get TestFlight",

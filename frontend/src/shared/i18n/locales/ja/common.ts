@@ -1,4 +1,10 @@
 export default {
+  "common.install.email": "iCloud メール（Apple Account）",
+  "common.install.invite": "メールで招待を受け取る",
+  "common.install.accepted": "Apple がリクエストを受け付けました。受信箱と迷惑メールで TestFlight の招待を確認してください。",
+  "common.install.unavailable": "招待を送信できません。後で再試行するか、上のインストールボタンを使ってください。",
+  "common.install.limited": "リクエストが多すぎます。後で再試行してください。",
+  "common.install.invalid": "メールアドレスを確認してください。",
   "common.install.title": "SOVO をインストール",
   "common.install.scan": "スマートフォンのカメラで読み取り、インストール手順を開きます。",
   "common.install.get": "TestFlight を入手",

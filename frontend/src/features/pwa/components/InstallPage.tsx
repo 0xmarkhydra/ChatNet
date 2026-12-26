@@ -2,6 +2,39 @@ import { useEffect, useRef, useState } from 'react'
 import { UiLocaleContext, useUiTranslation } from '@/shared/i18n/locale'
 import { APP_LOCALES, APP_LOCALE_LABELS, loadAppLocalePreference, normalizeAppLocale } from '@/shared/i18n/supportedLocales'
 import { Button } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/input'
+import { inviteTester } from '../api/testflight'
+
+function InviteForm() {
+  const t = useUiTranslation()
+  const [status, setStatus] = useState<'idle' | 'sending' | Awaited<ReturnType<typeof inviteTester>>>('idle')
+  const pending = status === 'sending'
+  return (
+    <form className="mt-5 grid gap-2 text-sm" onSubmit={async event => {
+      event.preventDefault()
+      if (pending || status === 'accepted') return
+      const email = String(new FormData(event.currentTarget).get('email')).trim()
+      setStatus('sending')
+      try {
+        setStatus(await inviteTester(email))
+      } catch {
+        setStatus('unavailable')
+      }
+    }}>
+      <label htmlFor="beta-email" className="font-semibold">{t('common.install.email')}</label>
+      <Input id="beta-email" name="email" type="email" autoComplete="email" required maxLength={254}
+        className="h-12 text-base" disabled={pending} onChange={() => setStatus('idle')}
+        aria-invalid={status === 'invalid'} aria-describedby="invite-result" />
+      <Button type="submit" size="lg" variant="outline" className="whitespace-normal px-2"
+        disabled={pending || status === 'accepted'}>
+        {pending ? t('common.sending') : t('common.install.invite')}
+      </Button>
+      <span id="invite-result" role="status" className="leading-relaxed">
+        {status !== 'idle' && status !== 'sending' && t(`common.install.${status}`)}
+      </span>
+    </form>
+  )
+}
 
 export default function InstallPage() {
   const [locale, setLocale] = useState(loadAppLocalePreference)
@@ -67,7 +100,8 @@ function Guide({ locale, change }: { locale: string; change: (value: string) => 
                 </li>
               ))}
             </ol>
-            {!android && <details className="mt-5 text-sm leading-relaxed">
+            {!android && <InviteForm />}
+            {!android && <details className="text-sm leading-relaxed">
               <summary className="cursor-pointer py-3 font-semibold text-primary">{t('common.install.code')}</summary>
               {t('common.install.help')}
             </details>}

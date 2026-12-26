@@ -1,4 +1,10 @@
 export default {
+  "common.install.email": "Email iCloud (Tài khoản Apple)",
+  "common.install.invite": "Nhận lời mời qua email",
+  "common.install.accepted": "Apple đã nhận yêu cầu. Kiểm tra thư mời TestFlight trong hộp thư và thư rác.",
+  "common.install.unavailable": "Chưa thể gửi lời mời. Hãy thử lại sau hoặc dùng nút Cài SOVO Beta ở trên.",
+  "common.install.limited": "Quá nhiều yêu cầu. Vui lòng thử lại sau.",
+  "common.install.invalid": "Kiểm tra lại địa chỉ email.",
   "common.install.title": "Cài đặt SOVO",
   "common.install.scan": "Quét mã bằng camera điện thoại để mở hướng dẫn cài đặt.",
   "common.install.get": "Tải TestFlight",
