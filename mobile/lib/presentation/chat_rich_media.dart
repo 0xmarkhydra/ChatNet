@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
 import '../core/widgets/app_icon.dart';
+import '../features/chat/data/sovi_stickers.dart';
 import '../features/chat/models/contact_card_link.dart';
 import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
@@ -257,78 +258,159 @@ class ComposerPanelTabs extends StatelessWidget {
   );
 }
 
-Future<String?> showStickerPicker(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => const _StickerPicker(),
-    );
+Future<String?> showStickerPicker(
+  BuildContext context, {
+  Future<List<StickerPack>> Function()? loadPacks,
+}) => showModalBottomSheet<String>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => _StickerPicker(loadPacks: loadPacks),
+);
 
 class _StickerPicker extends StatefulWidget {
-  const _StickerPicker();
+  const _StickerPicker({this.loadPacks});
+  final Future<List<StickerPack>> Function()? loadPacks;
   @override
   State<_StickerPicker> createState() => _StickerPickerState();
 }
 
 class _StickerPickerState extends State<_StickerPicker> {
   String query = '';
+  String kindFilter = 'all';
+  bool? memeCaptionVi;
+  List<StickerPack> packs = const [soviFallbackPack];
+
+  @override
+  void initState() {
+    super.initState();
+    final loader = widget.loadPacks;
+    if (loader != null) {
+      loader().then((loaded) {
+        if (!mounted || loaded.isEmpty) return;
+        setState(() => packs = loaded);
+      }, onError: (_) {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final results = chatStickerLabels.entries
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final useMemeVi = memeCaptionVi ?? localeCode == 'vi';
+    final catalogItems = packs
+        .expand((pack) => pack.stickers)
         .where(
           (item) =>
-              query.isEmpty ||
-              item.value.toLowerCase().contains(query.toLowerCase()) ||
-              item.key.contains(query),
+              (kindFilter == 'all' || item.kind == kindFilter) &&
+              item.matches(query),
         )
         .toList();
+    final hasMemes =
+        kindFilter != 'sticker' && catalogItems.any((item) => item.isMeme);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: FractionallySizedBox(
-          heightFactor: .72,
+          heightFactor: .76,
           child: Column(
             children: [
               const ComposerPanelTabs(current: 'sticker'),
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  SocoTokens.space3,
+                  SocoTokens.space2,
+                  SocoTokens.space3,
+                  SocoTokens.space1,
+                ),
+                child: Wrap(
+                  spacing: SocoTokens.space2,
+                  runSpacing: SocoTokens.space1,
+                  children: [
+                    for (final option in [
+                      ('all', tr(context, 'chat.sticker.all')),
+                      ('sticker', tr(context, 'chat.sticker.stickers')),
+                      ('meme', tr(context, 'chat.sticker.memes')),
+                    ])
+                      ChoiceChip(
+                        label: Text(option.$2),
+                        selected: kindFilter == option.$1,
+                        onSelected: (_) =>
+                            setState(() => kindFilter = option.$1),
+                      ),
+                    if (hasMemes)
+                      ChoiceChip(
+                        label: Text(
+                          useMemeVi
+                              ? tr(context, 'chat.sticker.captionVi')
+                              : tr(context, 'chat.sticker.clean'),
+                        ),
+                        selected: useMemeVi,
+                        onSelected: (_) =>
+                            setState(() => memeCaptionVi = !useMemeVi),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(SocoTokens.space3),
                 child: TextField(
                   onChanged: (value) => setState(() => query = value.trim()),
-                  decoration: const InputDecoration(
-                    prefixIcon: AppIcon(LucideIcons.search),
-                    hintText: 'Tìm sticker...',
+                  decoration: InputDecoration(
+                    prefixIcon: const AppIcon(LucideIcons.search),
+                    hintText: tr(context, 'chat.sticker.search'),
                   ),
                 ),
               ),
-              if (results.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(10),
-                  child: Text('Không tìm thấy sticker'),
+              if (catalogItems.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(SocoTokens.space3),
+                  child: Text(tr(context, 'chat.sticker.empty')),
                 ),
               Expanded(
-                child: GridView.count(
-                  crossAxisCount: 5,
-                  padding: const EdgeInsets.all(12),
-                  children: [
-                    for (final item in results)
-                      Semantics(
-                        button: true,
-                        label: item.value,
-                        child: InkWell(
-                          key: ValueKey('sticker-${item.key}'),
-                          onTap: () => Navigator.pop(context, item.key),
-                          child: Center(
-                            child: Text(
-                              item.key,
-                              style: const TextStyle(fontSize: 40),
-                            ),
-                          ),
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(SocoTokens.space3),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    mainAxisSpacing: SocoTokens.space2,
+                    crossAxisSpacing: SocoTokens.space2,
+                  ),
+                  itemCount: catalogItems.length,
+                  itemBuilder: (context, index) {
+                    final item = catalogItems[index];
+                    final label = item.labelFor(localeCode);
+                    final url = item.imageFor(memeCaptionVi: useMemeVi);
+                    final asset = stickerAssetPath(url);
+                    final selection = asset != null ? 'asset:$asset' : 'url:$url';
+                    return Semantics(
+                      button: true,
+                      label: label,
+                      child: InkWell(
+                        key: ValueKey('sticker-${item.slug}'),
+                        borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                        onTap: () => Navigator.pop(context, selection),
+                        child: Padding(
+                          padding: const EdgeInsets.all(SocoTokens.space1),
+                          child: asset != null
+                              ? Image.asset(
+                                  asset,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const AppIcon(
+                                    LucideIcons.imageOff,
+                                  ),
+                                )
+                              : Image.network(
+                                  url,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const AppIcon(
+                                    LucideIcons.imageOff,
+                                  ),
+                                ),
                         ),
                       ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ],

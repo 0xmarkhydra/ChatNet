@@ -1,0 +1,698 @@
+{
+  "packId": "sovi",
+  "name": {
+    "vi": "Sovi — Sovo Originals",
+    "en": "Sovi — Sovo Originals",
+    "zh": "Sovi — Sovo 原创",
+    "ja": "Sovi — Sovo オリジナル",
+    "ko": "Sovi — Sovo 오리지널"
+  },
+  "mascot": "Sovi (chat-bubble cloud spirit with curled S hair tuft & Sovo gradient scarf)",
+  "palette": {
+    "blue": "#126DF7",
+    "violet": "#8B5CF6",
+    "magenta": "#EF4DBB",
+    "amber": "#FF9F0E",
+    "rose": "#EE416A",
+    "navyOutline": "#111B33",
+    "bodyCloud": "#F4F7FC"
+  },
+  "stitchProjectId": "4902223606423109869",
+  "stitchUrl": "https://stitch.google.com/projects/4902223606423109869",
+  "outputSize": [
+    512,
+    512
+  ],
+  "counts": {
+    "stickers": 16,
+    "memesClean": 8,
+    "memesVi": 8,
+    "totalFiles": 32
+  },
+  "items": [
+    {
+      "id": "sovi-hi",
+      "kind": "sticker",
+      "group": "core",
+      "file": "clean/sovi-hi.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Chào nhé",
+        "en": "Wave hello",
+        "zh": "你好",
+        "ja": "やあ",
+        "ko": "안녕"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_12834084728796151405",
+        "sourceUri": "images/sovi_stickers_grid.jpg",
+        "sourceFile": "source/sheet-01-core.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-love",
+      "kind": "sticker",
+      "group": "core",
+      "file": "clean/sovi-love.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Thương quá",
+        "en": "Heart hug",
+        "zh": "比心",
+        "ja": "だいすき",
+        "ko": "사랑해"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_12834084728796151405",
+        "sourceUri": "images/sovi_stickers_grid.jpg",
+        "sourceFile": "source/sheet-01-core.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-laugh",
+      "kind": "sticker",
+      "group": "core",
+      "file": "clean/sovi-laugh.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Cười xỉu",
+        "en": "Laughing hard",
+        "zh": "笑哭",
+        "ja": "大爆笑",
+        "ko": "빵터짐"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_12834084728796151405",
+        "sourceUri": "images/sovi_stickers_grid.jpg",
+        "sourceFile": "source/sheet-01-core.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-ok",
+      "kind": "sticker",
+      "group": "core",
+      "file": "clean/sovi-ok.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Ổn áp",
+        "en": "Cool OK",
+        "zh": "没问题",
+        "ja": "オッケー",
+        "ko": "오케이"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_12834084728796151405",
+        "sourceUri": "images/sovi_stickers_grid.jpg",
+        "sourceFile": "source/sheet-01-core.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-shock",
+      "kind": "sticker",
+      "group": "moods",
+      "file": "clean/sovi-shock.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Hả? Sốc!",
+        "en": "Shocked",
+        "zh": "震惊",
+        "ja": "えっ！",
+        "ko": "헉!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17543758834948670998",
+        "sourceUri": "images/sovi_stickers_grid_2.jpg",
+        "sourceFile": "source/sheet-02-moods.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-cry",
+      "kind": "sticker",
+      "group": "moods",
+      "file": "clean/sovi-cry.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Buồn khóc",
+        "en": "Waterfall cry",
+        "zh": "大哭",
+        "ja": "号泣",
+        "ko": "엉엉"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17543758834948670998",
+        "sourceUri": "images/sovi_stickers_grid_2.jpg",
+        "sourceFile": "source/sheet-02-moods.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-sleepy",
+      "kind": "sticker",
+      "group": "moods",
+      "file": "clean/sovi-sleepy.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Buồn ngủ",
+        "en": "Sleepy",
+        "zh": "困了",
+        "ja": "おやすみ",
+        "ko": "졸려"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17543758834948670998",
+        "sourceUri": "images/sovi_stickers_grid_2.jpg",
+        "sourceFile": "source/sheet-02-moods.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-angry",
+      "kind": "sticker",
+      "group": "moods",
+      "file": "clean/sovi-angry.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Dỗi rồi",
+        "en": "Grumpy puff",
+        "zh": "生气了",
+        "ja": "プンプン",
+        "ko": "삐짐"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17543758834948670998",
+        "sourceUri": "images/sovi_stickers_grid_2.jpg",
+        "sourceFile": "source/sheet-02-moods.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-coffee",
+      "kind": "sticker",
+      "group": "lifestyle",
+      "file": "clean/sovi-coffee.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Cà phê tỉnh ngủ",
+        "en": "Iced phin coffee",
+        "zh": "越南冰咖啡",
+        "ja": "ベトナムコーヒー",
+        "ko": "아이스커피"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17255386049818086680",
+        "sourceUri": "images/sovi_stickers_grid_3.jpg",
+        "sourceFile": "source/sheet-03-sovo-life.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-translate",
+      "kind": "sticker",
+      "group": "lifestyle",
+      "file": "clean/sovi-translate.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Đang dịch AI",
+        "en": "AI translating",
+        "zh": "AI翻译中",
+        "ja": "AI翻訳中",
+        "ko": "AI 번역 중"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17255386049818086680",
+        "sourceUri": "images/sovi_stickers_grid_3.jpg",
+        "sourceFile": "source/sheet-03-sovo-life.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-travel",
+      "kind": "sticker",
+      "group": "lifestyle",
+      "file": "clean/sovi-travel.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Đi du lịch thôi",
+        "en": "Let us travel",
+        "zh": "去旅行吧",
+        "ja": "旅に出よう",
+        "ko": "여행 가자"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17255386049818086680",
+        "sourceUri": "images/sovi_stickers_grid_3.jpg",
+        "sourceFile": "source/sheet-03-sovo-life.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-party",
+      "kind": "sticker",
+      "group": "lifestyle",
+      "file": "clean/sovi-party.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Chúc mừng",
+        "en": "Celebrate",
+        "zh": "庆祝",
+        "ja": "おめでとう",
+        "ko": "축하해"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_17255386049818086680",
+        "sourceUri": "images/sovi_stickers_grid_3.jpg",
+        "sourceFile": "source/sheet-03-sovo-life.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-typing",
+      "kind": "sticker",
+      "group": "social",
+      "file": "clean/sovi-typing.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Đang gõ...",
+        "en": "Typing fast",
+        "zh": "正在输入",
+        "ja": "入力中…",
+        "ko": "입력 중…"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_3669463536932426088",
+        "sourceUri": "images/sovi_stickers_grid_4.jpg",
+        "sourceFile": "source/sheet-04-social.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-clap",
+      "kind": "sticker",
+      "group": "social",
+      "file": "clean/sovi-clap.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Quá đỉnh",
+        "en": "Applause",
+        "zh": "太棒了",
+        "ja": "拍手",
+        "ko": "박수"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_3669463536932426088",
+        "sourceUri": "images/sovi_stickers_grid_4.jpg",
+        "sourceFile": "source/sheet-04-social.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sovi-shy",
+      "kind": "sticker",
+      "group": "social",
+      "file": "clean/sovi-shy.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Ngại quá",
+        "en": "Blushing shy",
+        "zh": "害羞",
+        "ja": "照れる",
+        "ko": "부끄러워"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_3669463536932426088",
+        "sourceUri": "images/sovi_stickers_grid_4.jpg",
+        "sourceFile": "source/sheet-04-social.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sovi-cheers",
+      "kind": "sticker",
+      "group": "social",
+      "file": "clean/sovi-cheers.png",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Cạn ly",
+        "en": "Boba cheers",
+        "zh": "干杯",
+        "ja": "乾杯",
+        "ko": "짠!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_3669463536932426088",
+        "sourceUri": "images/sovi_stickers_grid_4.jpg",
+        "sourceFile": "source/sheet-04-social.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "meme-this-is-fine",
+      "kind": "meme",
+      "group": "meme-classic",
+      "file": "clean/meme-this-is-fine.png",
+      "memeViFile": "meme-vi/meme-this-is-fine.png",
+      "captionVi": "MỌI CHUYỆN VẪN ỔN",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Mọi chuyện vẫn ổn",
+        "en": "This is fine",
+        "zh": "一切都还好",
+        "ja": "大丈夫だよ",
+        "ko": "괜찮아"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_5514002489828513442",
+        "sourceUri": "images/sovi_meme_panels.jpg",
+        "sourceFile": "source/sheet-05-memes-1.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "meme-brain-lag",
+      "kind": "meme",
+      "group": "meme-classic",
+      "file": "clean/meme-brain-lag.png",
+      "memeViFile": "meme-vi/meme-brain-lag.png",
+      "captionVi": "NÃO ĐANG LAG...",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Não lag",
+        "en": "Brain loading",
+        "zh": "大脑卡住了",
+        "ja": "脳がフリーズ",
+        "ko": "뇌 정지"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_5514002489828513442",
+        "sourceUri": "images/sovi_meme_panels.jpg",
+        "sourceFile": "source/sheet-05-memes-1.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "meme-dramatic-zoom",
+      "kind": "meme",
+      "group": "meme-classic",
+      "file": "clean/meme-dramatic-zoom.png",
+      "memeViFile": "meme-vi/meme-dramatic-zoom.png",
+      "captionVi": "ỦA... NGHI LẮM NHA",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Nghi ngờ",
+        "en": "Suspicious",
+        "zh": "有点可疑",
+        "ja": "怪しいぞ",
+        "ko": "수상한데"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_5514002489828513442",
+        "sourceUri": "images/sovi_meme_panels.jpg",
+        "sourceFile": "source/sheet-05-memes-1.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "meme-mind-blown",
+      "kind": "meme",
+      "group": "meme-classic",
+      "file": "clean/meme-mind-blown.png",
+      "memeViFile": "meme-vi/meme-mind-blown.png",
+      "captionVi": "ĐÃ GIÁC NGỘ",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Giác ngộ",
+        "en": "Enlightened",
+        "zh": "悟了",
+        "ja": "悟りを開いた",
+        "ko": "깨달음"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_5514002489828513442",
+        "sourceUri": "images/sovi_meme_panels.jpg",
+        "sourceFile": "source/sheet-05-memes-1.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "meme-waiting-forever",
+      "kind": "meme",
+      "group": "meme-viet",
+      "file": "clean/meme-waiting-forever.png",
+      "memeViFile": "meme-vi/meme-waiting-forever.png",
+      "captionVi": "ĐỢI MÒN MỎI / CHƯA THẤY REP",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Đợi mòn mỏi",
+        "en": "Waiting forever",
+        "zh": "等得好苦",
+        "ja": "待ちくたびれた",
+        "ko": "하염없이 대기"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_6796143716799336003",
+        "sourceUri": "images/sovi_meme_panels_2.jpg",
+        "sourceFile": "source/sheet-06-memes-2.jpg",
+        "quadrant": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "meme-take-my-money",
+      "kind": "meme",
+      "group": "meme-viet",
+      "file": "clean/meme-take-my-money.png",
+      "memeViFile": "meme-vi/meme-take-my-money.png",
+      "captionVi": "CHỐT ĐƠN!",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Chốt đơn!",
+        "en": "Take my coins",
+        "zh": "买它！",
+        "ja": "即買い！",
+        "ko": "당장 사!"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_6796143716799336003",
+        "sourceUri": "images/sovi_meme_panels_2.jpg",
+        "sourceFile": "source/sheet-06-memes-2.jpg",
+        "quadrant": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "meme-no-more-work",
+      "kind": "meme",
+      "group": "meme-viet",
+      "file": "clean/meme-no-more-work.png",
+      "memeViFile": "meme-vi/meme-no-more-work.png",
+      "captionVi": "HẾT CỨU...",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Hết cứu",
+        "en": "Melted done",
+        "zh": "没救了",
+        "ja": "もう無理…",
+        "ko": "녹아내림"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_6796143716799336003",
+        "sourceUri": "images/sovi_meme_panels_2.jpg",
+        "sourceFile": "source/sheet-06-memes-2.jpg",
+        "quadrant": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "meme-flex-rich",
+      "kind": "meme",
+      "group": "meme-viet",
+      "file": "clean/meme-flex-rich.png",
+      "memeViFile": "meme-vi/meme-flex-rich.png",
+      "captionVi": "KHÔNG CÓ GÌ ĐỂ LO",
+      "size": [
+        512,
+        512
+      ],
+      "labels": {
+        "vi": "Kính ngầu / Flex",
+        "en": "Deal with it",
+        "zh": "稳得很",
+        "ja": "余裕だね",
+        "ko": "여유만만"
+      },
+      "stitch": {
+        "projectId": "4902223606423109869",
+        "nodeId": "node_6796143716799336003",
+        "sourceUri": "images/sovi_meme_panels_2.jpg",
+        "sourceFile": "source/sheet-06-memes-2.jpg",
+        "quadrant": [
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
