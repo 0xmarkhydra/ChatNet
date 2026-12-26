@@ -374,7 +374,8 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
 
   /// Larger text makes the name and its lines taller than the avatar.
   double _heroHeight(BuildContext context, Json person) {
-    final text = MediaQuery.textScalerOf(context);
+    // SkyBar stops scaling at 1.3.
+    final text = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
     final identity =
         text.scale(SocoTokens.page) * 1.25 +
         _heroLines(context, person).length *
