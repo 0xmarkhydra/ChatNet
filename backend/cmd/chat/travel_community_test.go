@@ -39,6 +39,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'test',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		tokens[i], err = authx.Sign(secret, ids[i], name, name)
 		if err != nil {
 			t.Fatal(err)
@@ -83,13 +84,28 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		}
 		return v.ID
 	}
+	containsID := func(raw string, id int64) bool {
+		t.Helper()
+		var items []struct{ ID int64 }
+		if e := json.Unmarshal([]byte(raw), &items); e != nil {
+			t.Fatal(e)
+		}
+		for _, item := range items {
+			if item.ID == id {
+				return true
+			}
+		}
+		return false
+	}
 	list := "/api/groups/public"
 	join := func(id int64) string { return fmt.Sprintf("/api/groups/%d/join", id) }
 	profile := func(id int64) string { return fmt.Sprintf("/api/conversations/%d/community", id) }
 	create("invalid", "public", "not-a-place", 400)
 	private := create("Private trek", "private", "vn-01", 201)
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", private)
 	public := create("Public trek", "public", "vn-01", 201)
-	if raw := request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200); !strings.Contains(raw, "Public trek") || strings.Contains(raw, "Private trek") {
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", public)
+	if raw := request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200); !containsID(raw, public) || containsID(raw, private) {
 		t.Fatal("wrong public projection", raw)
 	}
 	request(1, "POST", join(private), nil, 404)
@@ -104,10 +120,11 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); !strings.Contains(raw, `"membership":"member"`) {
 		t.Fatal("membership missing", raw)
 	}
-	if raw := request(1, "GET", fmt.Sprintf("%s?before=%d", list, public), nil, 200); strings.Contains(raw, "Public trek") {
+	if raw := request(1, "GET", fmt.Sprintf("%s?before=%d", list, public), nil, 200); containsID(raw, public) {
 		t.Fatal("cursor repeated", raw)
 	}
 	approval := create("Approval trek", "public", "vn-01", 201)
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", approval)
 	if _, err = db.Exec(ctx, "INSERT INTO group_settings(conversation_id,require_approval) VALUES($1,true) ON CONFLICT(conversation_id) DO UPDATE SET require_approval=true", approval); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +135,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2]); err != nil {
 		t.Fatal(err)
 	}
-	if raw := request(2, "GET", list+"?place=vn-01", nil, 200); strings.Contains(raw, "Public trek") || strings.Contains(raw, "Approval trek") {
+	if raw := request(2, "GET", list+"?place=vn-01", nil, 200); containsID(raw, public) || containsID(raw, approval) {
 		t.Fatal("blocked groups leaked", raw)
 	}
 	request(2, "POST", join(public), nil, 403)
@@ -126,7 +143,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if raw := request(0, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
 		t.Fatal("place lost on patch", raw)
 	}
-	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); strings.Contains(raw, "Public trek") {
+	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); containsID(raw, public) {
 		t.Fatal("private group leaked", raw)
 	}
 }

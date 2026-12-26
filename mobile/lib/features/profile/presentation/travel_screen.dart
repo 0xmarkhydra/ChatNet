@@ -71,7 +71,7 @@ class TravelScreen extends StatelessWidget {
         onOpenPost,
         focusStageId: stageId,
       ),
-      onCreateTrip: (context) => _createTrip(context, api),
+      onCreateTrip: (context) => createTravelTrip(context, api),
       tripsSection: (revision, coverTripId, coverUrl) => _TravelList(
         key: ValueKey(('trips', revision)),
         api: api,
@@ -141,7 +141,8 @@ Future<void> _openTravelTrip(
   );
 }
 
-Future<bool> _createTrip(BuildContext context, Api api) async {
+/// Opens the trip form; true when a trip was saved.
+Future<bool> createTravelTrip(BuildContext context, Api api) async {
   final epoch = api.generation;
   final accountKey = api.chatStateStorageKey;
   final name = _enc(api.user['username']);

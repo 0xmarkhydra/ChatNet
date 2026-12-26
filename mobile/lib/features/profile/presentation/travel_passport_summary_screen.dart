@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/theme/sovo_colors.dart';
@@ -9,16 +10,15 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../travel/travel.dart';
+import '../data/my_travel_repository.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/passport_book.dart';
-import '../models/travel_badge_level.dart';
+import '../models/travel_counts.dart';
 import 'screens/travel_badges_screen.dart';
 import 'screens/travel_passport_book_screen.dart';
 import 'journey_data.dart';
 import 'passport_stamps.dart';
 import 'travel_badge_gallery.dart';
-import 'widgets/profile_badge_row.dart';
-import 'widgets/profile_trip_ticket.dart';
 import 'widgets/travel_passport_theme_sheet.dart';
 import '../../../core/theme/sovo_hues.dart';
 
@@ -48,25 +48,25 @@ class _TravelPassportSummaryScreenState
     'global': 'global',
   };
 
-  late Future<_TravelCounts?> _summary;
+  late Future<TravelCounts?> _summary;
   bool _showBadges = false;
 
   @override
   void initState() {
     super.initState();
-    _summary = _loadPassport(widget.api);
+    _summary = loadTravelPassport(widget.api);
     restorePassportTheme(widget.api);
   }
 
   void _retry() {
-    final pending = _loadPassport(widget.api);
+    final pending = loadTravelPassport(widget.api);
     setState(() {
       _summary = pending;
     });
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_TravelCounts?>(
+  Widget build(BuildContext context) => FutureBuilder<TravelCounts?>(
     future: _summary,
     builder: (context, snapshot) {
       final ready = snapshot.connectionState == ConnectionState.done
@@ -113,7 +113,7 @@ class _TravelPassportSummaryScreenState
 
   Widget _body(
     BuildContext context,
-    AsyncSnapshot<_TravelCounts?> snapshot, {
+    AsyncSnapshot<TravelCounts?> snapshot, {
     required bool showHero,
   }) {
     if (snapshot.connectionState != ConnectionState.done) {
@@ -225,7 +225,7 @@ class _TravelPassportSummaryScreenState
     );
   }
 
-  Widget _passportBookletHero(BuildContext context, _TravelCounts summary) {
+  Widget _passportBookletHero(BuildContext context, TravelCounts summary) {
     final displayName =
         widget.api.user['displayName']?.toString().trim().isNotEmpty == true
         ? widget.api.user['displayName'].toString().trim()
@@ -522,7 +522,7 @@ class _TravelPassportSummaryScreenState
     ),
   );
 
-  Widget _heroLink(BuildContext context, _TravelCounts summary) =>
+  Widget _heroLink(BuildContext context, TravelCounts summary) =>
       GestureDetector(
         onTap: () => _openBook(summary.book),
         child: _passportBookletHero(context, summary),
@@ -611,7 +611,7 @@ class _TravelPassportSummaryScreenState
     );
   }
 
-  Widget _statsCard(BuildContext context, _TravelCounts summary) {
+  Widget _statsCard(BuildContext context, TravelCounts summary) {
     final sovo = context.sovo;
     final tileBg = sovo.surface2;
     Widget statTile({
@@ -851,90 +851,13 @@ class _TripStampsState extends State<_TripStamps> {
   );
 }
 
-class _TravelCounts {
-  const _TravelCounts({
-    required this.partial,
-    required this.provinces,
-    required this.total,
-    required this.countries,
-    required this.trips,
-    required this.earned,
-    required this.levels,
-    required this.current,
-    required this.book,
-  });
-
-  factory _TravelCounts.fromResponse(Json response) {
-    int? count(String field) {
-      final value = response[field];
-      return value is int && value >= 0 ? value : null;
-    }
-
-    final status = response['geographyStatus'];
-    final showGeography = status == 'ready' || status == 'partial';
-    final provinces = showGeography ? count('provincesVisited') : null;
-    final total = count('provincesTotal');
-    return _TravelCounts(
-      partial: status == 'partial',
-      provinces: provinces,
-      total: provinces != null && total != null && total >= provinces
-          ? total
-          : null,
-      countries: showGeography ? count('countriesCount') : null,
-      trips: count('tripsCount'),
-      earned: showGeography && response['badges'] is List
-          ? (response['badges'] as List).whereType<String>().toSet()
-          : null,
-      levels: showGeography
-          ? TravelBadgeLevel.parse(response['badgeLevels'])
-          : const [],
-      current: response['currentTrip'] is Json
-          ? response['currentTrip'] as Json
-          : null,
-      book: PassportBook.fromResponse(response),
-    );
-  }
-
-  final bool partial;
-  final int? provinces;
-  final int? total;
-  final int? countries;
-  final int? trips;
-  final Set<String>? earned;
-  final List<TravelBadgeLevel> levels;
-  int? get badges => earned == null
-      ? null
-      : earned!.length + levels.where((badge) => badge.level > 0).length;
-  final Json? current;
-  final PassportBook book;
-
-  bool get hasGeography => provinces != null || countries != null;
-}
-
-Future<_TravelCounts?> _loadPassport(Api api) async {
-  final username = api.user['username']?.toString().trim() ?? '';
-  if (username.isEmpty) return null;
-  if (api.isDemo && api.user['demoPassport'] == null) return null;
-  final result = api.isDemo
-      ? object(api.user['demoPassport'])
-      : object(
-          await api.request(
-            'GET',
-            '/api/feed/travel/passports/${Uri.encodeComponent(username)}',
-          ),
-        );
-  // Do not present a response for a different user as the owner's summary.
-  if (result['isOwner'] != true) return null;
-  return _TravelCounts.fromResponse(result);
-}
-
 class TravelPassportCard extends StatefulWidget {
   const TravelPassportCard({
     super.key,
     required this.api,
     required this.onOpen,
     this.homeCity = '',
-    this.showDetails = false,
+    this.counts,
   });
   final Api api;
   final VoidCallback onOpen;
@@ -942,14 +865,14 @@ class TravelPassportCard extends StatefulWidget {
   /// Start of the route on the card; the country when the user has no city.
   final String homeCity;
 
-  /// Adds the current trip and the earned badges below the card.
-  final bool showDetails;
+  /// Counts the caller already loads; null makes the card load its own.
+  final AsyncValue<TravelCounts?>? counts;
   @override
   State<TravelPassportCard> createState() => _TravelPassportCardState();
 }
 
 class _TravelPassportCardState extends State<TravelPassportCard> {
-  late final _counts = _loadPassport(widget.api);
+  late final _counts = loadTravelPassport(widget.api);
 
   @override
   void initState() {
@@ -981,31 +904,15 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_TravelCounts?>(
-    future: _counts,
-    builder: (context, snapshot) {
-      final counts = snapshot.data;
-      final card = _card(counts);
-      if (!widget.showDetails || counts == null) return card;
-      final trip = counts.current;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          card,
-          if (trip != null) ...[
-            const SizedBox(height: SocoTokens.space3),
-            ProfileTripTicket(trip: trip, onTap: widget.onOpen),
-          ],
-          ProfileBadgeRow(
-            codes: counts.earned ?? const {},
-            onOpen: widget.onOpen,
-          ),
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context) => switch (widget.counts) {
+    final counts? => _card(counts.value),
+    null => FutureBuilder<TravelCounts?>(
+      future: _counts,
+      builder: (context, snapshot) => _card(snapshot.data),
+    ),
+  };
 
-  Widget _card(_TravelCounts? counts) {
+  Widget _card(TravelCounts? counts) {
     final username = (widget.api.user['username']?.toString().trim() ?? 'user')
         .toUpperCase()
         .replaceAll(RegExp(r'[^A-Z0-9]'), '<');
@@ -1084,7 +991,7 @@ class _TravelPassportCardState extends State<TravelPassportCard> {
   }
 
   Widget _content(
-    _TravelCounts? counts,
+    TravelCounts? counts,
     Color accent,
     TravelPassportTheme theme,
     String mrz,

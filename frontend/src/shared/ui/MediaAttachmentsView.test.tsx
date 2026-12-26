@@ -90,3 +90,31 @@ it('keeps removable attachment controls in the same carousel slot for one or mul
   }
   await act(async () => root.unmount())
 })
+
+it.each([[4, 4, null], [5, 4, '+1'], [9, 4, '+5']])('shows %i photos as %i tiles', async (total, tiles, more) => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onImageClick = vi.fn()
+  const items = Array.from({ length: total }, (_, id) => ({
+    storageRef: 'photo-' + id, name: 'photo-' + id, sizeBytes: 1, contentType: 'image/jpeg', kind: 'image' as const, url: '/photo-' + id + '.jpg',
+  }))
+  await act(async () => root.render(<MediaAttachmentsView items={items} maxVisible={4} onImageClick={onImageClick} />))
+  expect(host.querySelectorAll('img')).toHaveLength(tiles)
+  expect(host.querySelector('[data-slot="media-more"]')?.textContent ?? null).toBe(more)
+  await act(async () => host.querySelectorAll('button')[3].click())
+  expect(onImageClick).toHaveBeenCalledWith(3)
+  await act(async () => root.unmount())
+})
+
+it('keeps every attachment when the list contains a file', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const items = Array.from({ length: 6 }, (_, id) => ({
+    storageRef: 'file-' + id, name: 'file-' + id, sizeBytes: 1, contentType: 'application/pdf', kind: 'file' as const, url: '/file-' + id,
+  }))
+  await act(async () => root.render(<MediaAttachmentsView items={items} maxVisible={4} />))
+  expect(host.querySelectorAll('.media-file-card')).toHaveLength(6)
+  await act(async () => root.unmount())
+})

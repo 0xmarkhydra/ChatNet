@@ -248,7 +248,7 @@ function TravelPassportBody({
               items={tabs.filter(v => v.id !== 'passport' && v.id !== 'collections').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, count: counts[id], active: section === id && !query.trim(), action: () => go(id)}))} />
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
-            {!ownHeading && <h2 className={query.trim() || tab === 'places' ? 'm-0 text-ui-display! font-bold' : 'sr-only'}>
+            {!ownHeading && <h2 className={query.trim() || tab === 'places' ? 'm-0 text-ui-display font-bold' : 'sr-only'}>
               {query.trim() ? t('profile.travelSearch') : heading}
             </h2>}
             {tab === 'collections' && !query.trim() && albumTabs}
