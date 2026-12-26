@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -12,6 +14,8 @@ import (
 
 	"chatnet/internal/authx"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
 )
 
 type stageOrderItem struct {
@@ -209,6 +213,118 @@ func TestTravelStageOrderVolumeAtomicIntegration(t *testing.T) {
 	}
 	f.check(t, true)
 	f.countNotices(t, 4)
+}
+
+// A failure while inserting notices, or at commit after all stage and notice
+// writes, must not expose a partially saved itinerary or a false invalidation.
+func TestTravelStageOrderNoticeFailureIntegration(t *testing.T) {
+	f := newStageOrderFixture(t, 6, 3)
+	f.addMember(t)
+	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
+	defer cancel()
+	var dbName, schema string
+	if err := f.db.QueryRow(ctx, "SELECT current_database(), current_schema()").Scan(&dbName, &schema); err != nil || (!strings.HasPrefix(dbName, "test_") && dbName != "chatnet_it") || schema != "public" {
+		t.Fatal("notice failure injection requires public disposable test database")
+	}
+	type subscriber struct {
+		channel string
+		events  <-chan *redis.Message
+	}
+	var subscribers []subscriber
+	for _, id := range []int64{f.user, f.member} {
+		channel := authx.UserChannel(id)
+		sub := f.rdb.Subscribe(ctx, channel)
+		defer sub.Close()
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+		subscribers = append(subscribers, subscriber{channel, sub.Channel()})
+	}
+	// Both publisher calls complete before the handler returns. A marker on
+	// the same Redis channel bounds observation without a speculative sleep.
+	checkEvents := func(t *testing.T, owner, member []string) {
+		t.Helper()
+		for i, sub := range subscribers {
+			marker := "stage-fixture-marker-" + uuid.NewString()
+			if n, err := f.rdb.Publish(ctx, sub.channel, marker).Result(); err != nil || n < 1 {
+				t.Fatal("cannot observe fixture channel", err)
+			}
+			var got []string
+			for {
+				select {
+				case msg, ok := <-sub.events:
+					if !ok {
+						t.Fatal("fixture channel closed")
+					}
+					if msg.Payload == marker {
+						want := owner
+						if i == 1 {
+							want = member
+						}
+						if !slices.Equal(got, want) {
+							t.Fatalf("actor %d events %v want %v", i, got, want)
+						}
+						goto nextSubscriber
+					}
+					var event struct {
+						Type        string
+						TravelScope string
+					}
+					if err := json.Unmarshal([]byte(msg.Payload), &event); err != nil {
+						t.Fatal("invalid fixture event", err)
+					}
+					if event.Type == "travel.updated" && event.TravelScope != travelScopeResources {
+						t.Fatal("wrong travel scope")
+					}
+					got = append(got, event.Type)
+				case <-ctx.Done():
+					t.Fatal("fixture event marker timeout")
+				}
+			}
+		nextSubscriber:
+		}
+	}
+	for _, deferred := range []bool{false, true} {
+		t.Run(fmt.Sprintf("deferred=%v", deferred), func(t *testing.T) {
+			ident := pgx.Identifier{"stage_notice_fault_" + strings.ReplaceAll(uuid.NewString(), "-", "")}.Sanitize()
+			f.exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture notice fault'; END $$")
+			t.Cleanup(func() {
+				if _, err := f.db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); err != nil {
+					t.Error(err)
+				}
+			})
+			when := fmt.Sprintf(" FOR EACH ROW WHEN (NEW.trip_id = '%s'::uuid AND NEW.stage_day = '2026-12-02'::date) EXECUTE FUNCTION %s()", f.trip, ident)
+			trigger := "CREATE TRIGGER " + ident + " BEFORE INSERT ON travel_notifications" + when
+			if deferred {
+				trigger = "CREATE CONSTRAINT TRIGGER " + ident + " AFTER INSERT ON travel_notifications DEFERRABLE INITIALLY DEFERRED" + when
+			}
+			f.exec(t, trigger)
+			t.Cleanup(func() {
+				if _, err := f.db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON travel_notifications"); err != nil {
+					t.Error(err)
+				}
+			})
+			if w := f.order(f.items(true)); w.Code != 503 {
+				t.Fatalf("fault should fail with 503: %d", w.Code)
+			}
+			f.check(t, false)
+			f.countNotices(t, 0)
+			checkEvents(t, nil, nil)
+		})
+	}
+	// Both scoped faults are gone. The exact original versions remain usable.
+	if w := f.order(f.items(true)); w.Code != 204 {
+		t.Fatalf("retry failed: %d", w.Code)
+	}
+	f.check(t, true)
+	f.countNotices(t, 3)
+	checkEvents(t, []string{"travel.updated"}, []string{"travel.updated", "feed.notification.updated"})
+	if w := f.order(f.items(true)); w.Code != 409 {
+		t.Fatalf("stale retry status %d", w.Code)
+	}
+	f.check(t, true)
+	f.countNotices(t, 3)
+	checkEvents(t, nil, nil)
 }
 
 func TestTravelStageOrderVolumeMixedConcurrentIntegration(t *testing.T) {
