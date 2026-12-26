@@ -1041,7 +1041,14 @@ class _MarketScreenState extends State<MarketScreen> {
   Widget _myProduct(Json item) {
     final sovo = context.sovo;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final onSale = item['status'] == 'published';
+    final (label, color) = switch (item['status']) {
+      'published' => (
+        'market.onSale',
+        dark ? SovoHues.green400 : SovoHues.green700,
+      ),
+      'draft' => ('market.draft', dark ? SovoHues.amber400 : SovoHues.amber700),
+      _ => ('market.removed', sovo.text2),
+    };
     final stock = tr(
       context,
       'market.stockLeft',
@@ -1090,18 +1097,16 @@ class _MarketScreenState extends State<MarketScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (onSale || item['status'] == 'draft')
-                Text(
-                  tr(context, onSale ? 'market.onSale' : 'market.draft'),
-                  style: TextStyle(
-                    fontSize: SocoTokens.caption,
-                    fontWeight: FontWeight.w600,
-                    color: onSale
-                        ? (dark ? SovoHues.green400 : SovoHues.green700)
-                        : (dark ? SovoHues.amber400 : SovoHues.amber700),
-                  ),
+              Text(
+                tr(context, label),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  fontWeight: FontWeight.w600,
+                  color: color,
                 ),
-              if (!onSale)
+              ),
+              // The server also refuses to republish what moderation removed.
+              if (item['status'] == 'draft')
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 112),
                   child: TextButton(
