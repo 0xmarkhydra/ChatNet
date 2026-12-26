@@ -111,7 +111,7 @@ class MarketOrderTrackingScreen extends StatelessWidget {
               title: order['title']?.toString() ?? '',
               subtitle:
                   '${tr(context, 'market.quantity')}: ${order['quantity'] ?? 1}',
-              value: marketPriceOf(order, 'amountTotal'),
+              value: marketPriceOf(context, order, 'amountTotal'),
             ),
           ),
         ],

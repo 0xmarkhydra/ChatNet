@@ -659,7 +659,7 @@ class _MarketScreenState extends State<MarketScreen> {
                           _itemSummary(
                             line,
                             line['variant']?.toString() ?? '',
-                            marketPriceOf(line),
+                            marketPriceOf(context, line),
                           ),
                           Row(
                             children: [
@@ -711,7 +711,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     child: Text(
                       [
                         for (final MapEntry(:key, :value) in totals.entries)
-                          formatMarketPrice(value, key),
+                          formatMarketPrice(context, value, key),
                       ].join(' + '),
                       textAlign: TextAlign.end,
                       style: TextStyle(
@@ -827,7 +827,7 @@ class _MarketScreenState extends State<MarketScreen> {
             _itemSummary(
               order,
               '${tr(context, 'market.quantity')}: ${order['quantity'] ?? 1}',
-              marketPriceOf(order, 'amountTotal'),
+              marketPriceOf(context, order, 'amountTotal'),
             ),
             const SizedBox(height: SocoTokens.space3),
             Row(
@@ -1083,7 +1083,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   ),
                 ),
                 Text(
-                  '${marketPriceOf(item)} · $stock',
+                  '${marketPriceOf(context, item)} · $stock',
                   style: TextStyle(
                     fontSize: SocoTokens.caption,
                     fontWeight: FontWeight.w500,

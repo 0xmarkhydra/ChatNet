@@ -121,18 +121,22 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(panel, findsOneWidget);
-      final create = find.descendant(
+      final topics = find.descendant(
         of: panel,
-        matching: find.text('Tạo kênh'),
+        matching: find.text('Chủ đề thảo luận'),
       );
       final options = find.descendant(
         of: panel,
         matching: find.byType(Scrollable),
       );
-      await tester.scrollUntilVisible(create, 200, scrollable: options.first);
-      await Scrollable.ensureVisible(tester.element(create), alignment: .5);
+      await tester.scrollUntilVisible(topics, 200, scrollable: options.first);
+      await Scrollable.ensureVisible(tester.element(topics), alignment: .5);
       await tester.pumpAndSettle();
-      await tester.tap(create.hitTestable());
+      await tester.tap(topics.hitTestable());
+      // The sheet waits for the mocked topic list.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('topic-create-action')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('channel-create-name')),
@@ -962,6 +966,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.profile['bio'], 'Flutter và PWA đồng bộ');
     expect(api.profile['city'], 'Hà Nội');
+    // The overview reloads its data after the demo transport's latency.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('feed story opens fullscreen native viewer and returns to feed', (

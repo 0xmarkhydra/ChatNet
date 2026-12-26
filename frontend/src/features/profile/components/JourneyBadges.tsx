@@ -26,7 +26,7 @@ export default function JourneyBadges({ data, onAction }: { data: TravelPassport
   const [filter, setFilter] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const number = (n: number) => formatUiNumber(n, locale)
-  const title = <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelBadges')}</h2>
+  const title = <h2 className="m-0 text-ui-display font-bold">{t('profile.travelBadges')}</h2>
   if (data.badges == null) return <>{title}<p className="rounded-ui-lg bg-card p-4 text-ui-label text-muted-foreground">{t('profile.badgesUnavailable')}</p></>
   const earned = new Set(data.badges)
   const levels = new Map(travelBadges(data).map((badge) => [badge.code, badge]))

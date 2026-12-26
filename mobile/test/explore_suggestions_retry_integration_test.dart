@@ -43,7 +43,7 @@ class _SuggestionsMetadataApi extends DemoApi {
           'id': 82,
           'username': 'mutual_friends_fixture',
           'displayName': 'Friend Fixture',
-          'mutualFriends': 3,
+          'mutualFriendsCount': 3,
         },
         {
           'id': 83,

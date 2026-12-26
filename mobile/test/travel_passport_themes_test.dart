@@ -52,7 +52,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('VN EDITION · 2026'), findsOneWidget);
+      expect(find.text('Việt Nam · 2026'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('profile-passport-theme-open')),
       );
@@ -121,11 +121,9 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Kyoto'), findsOneWidget);
       expect(find.text('KYO'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('passport-card-province-progress')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('53%'), findsOneWidget);
+      expect(find.text('18/34'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.textContaining('%'), findsNothing);
       final box = tester.widget<Container>(
         find
             .descendant(
@@ -162,10 +160,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('passport-card-province-progress')),
-      findsNothing,
-    );
     expect(find.text('18/34'), findsNothing);
     expect(tester.takeException(), isNull);
   });

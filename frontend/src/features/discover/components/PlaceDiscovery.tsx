@@ -124,7 +124,7 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
   function saveButton(p:Place, full=false) {
     const saved = saves[p.id] ?? p.saved
     const title = t(saved ? 'discover.unsavePlace' : 'discover.savePlace')
-    return <Button variant={full && !saved && !onCheckIn ? 'default' : 'outline'} className={full && !saved ? control + (onCheckIn ? '' : ' text-primary-foreground!') : toggleControl + (full ? '' : ' size-control-touch px-0')} aria-label={title + ' · ' + p.name} title={title}
+    return <Button variant={full && !saved && !onCheckIn ? 'default' : 'outline'} className={full && !saved ? control + (onCheckIn ? '' : ' text-primary-foreground') : toggleControl + (full ? '' : ' size-control-touch px-0')} aria-label={title + ' · ' + p.name} title={title}
       disabled={!!busy} aria-pressed={saved} onClick={() => void toggle(p)}>
       {saved ? <Check size={17} aria-hidden="true"/> : <Bookmark size={17} aria-hidden="true"/>}{full && title}
     </Button>
@@ -166,12 +166,12 @@ export default function PlaceDiscovery({request, placeId, search, username, onCh
           <div className={hasPlacePhoto(p) ? 'h-48 overflow-hidden rounded-ui-md md:h-72' : 'hidden'}><PlacePhoto place={p} priority /></div>
           <PhotoCredit id={p.id} />
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:min-w-0 [&>*]:px-2 sm:[&>*]:px-4">
-            {onCheckIn && <Button className={control + ' text-primary-foreground!'} onClick={() => onCheckIn({id:p.id,name:p.name})}><MapPin size={17}/>{t('feed.checkInShort')}</Button>}
+            {onCheckIn && <Button className={control + ' text-primary-foreground'} onClick={() => onCheckIn({id:p.id,name:p.name})}><MapPin size={17}/>{t('feed.checkInShort')}</Button>}
             {username && <TripStopPicker key={p.id} request={request} username={username} place={p}/>}
             {saveButton(p,true)}{collectionButton(p,true)}
             <Button variant="outline" asChild className={control}>
               <a href={googleMapsDirections(p)} target="_blank" rel="noopener noreferrer"
-                title={t('common.ui.directionsTo',{v1:p.name}) + ' · Google Maps'} className="no-underline text-foreground!">
+                title={t('common.ui.directionsTo',{v1:p.name}) + ' · Google Maps'} className="no-underline text-foreground">
                 <Navigation size={16} aria-hidden="true"/>{t('common.ui.directionsTo',{v1:p.name})}
               </a>
             </Button>

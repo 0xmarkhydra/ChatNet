@@ -547,7 +547,7 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
           ),
           const SizedBox(height: SocoTokens.space2),
           Text(
-            displayDateTime(link['expiresAt']),
+            displayDateTime(context, link['expiresAt']),
             style: TextStyle(
               fontSize: SocoTokens.label,
               fontWeight: FontWeight.w600,

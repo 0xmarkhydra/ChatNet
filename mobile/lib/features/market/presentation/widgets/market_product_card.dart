@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show Intl, NumberFormat;
 
 import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
@@ -7,22 +8,26 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../widgets.dart';
 
-String formatMarketPrice(int amount, String unit) {
-  final digits = amount.toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
-    buf.write(digits[i]);
-  }
-  return unit.toUpperCase() == 'VND' ? '${buf.toString()}đ' : '$buf $unit';
+String formatMarketPrice(BuildContext context, int amount, String unit) {
+  final locale = Intl.verifiedLocale(
+    UiTranslations.localeOf(context),
+    NumberFormat.localeExists,
+    onFailure: (_) => 'en',
+  );
+  final number = NumberFormat.decimalPattern(locale).format(amount);
+  return unit.toUpperCase() == 'VND' ? '${number}đ' : '$number $unit';
 }
 
 /// Price of a product, cart line or order, read from [field].
-String marketPriceOf(Json item, [String field = 'priceAmount']) =>
-    formatMarketPrice(
-      (item[field] as num?)?.toInt() ?? 0,
-      item['priceUnit']?.toString() ?? 'VND',
-    );
+String marketPriceOf(
+  BuildContext context,
+  Json item, [
+  String field = 'priceAmount',
+]) => formatMarketPrice(
+  context,
+  (item[field] as num?)?.toInt() ?? 0,
+  item['priceUnit']?.toString() ?? 'VND',
+);
 
 String marketSellerLabel(BuildContext context, Json product) {
   final name = product['sellerName']?.toString().trim() ?? '';
@@ -123,7 +128,7 @@ class _ProductCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            marketPriceOf(product),
+            marketPriceOf(context, product),
             maxLines: natural ? null : 1,
             overflow: natural ? null : TextOverflow.ellipsis,
             style: TextStyle(

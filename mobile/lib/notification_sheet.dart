@@ -7,7 +7,12 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
+import 'features/feed/presentation/screens/event_detail_screen.dart';
+import 'features/market/market.dart';
+import 'features/profile/profile.dart';
+import 'features/settings/presentation/security_sessions_screen.dart';
 import 'features/travel/travel.dart';
+import 'feed_visitor_profile.dart';
 import 'localization.dart';
 import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
@@ -34,6 +39,117 @@ Future<void> showNotificationSheet(
       ),
     ),
   );
+}
+
+/// Closes every page above the shell, then lets the shell open [next].
+void _leaveTo(NavigatorState navigator, VoidCallback? next) {
+  navigator.popUntil((route) => route.isFirst);
+  WidgetsBinding.instance.addPostFrameCallback((_) => next?.call());
+}
+
+/// How to open what a notice is about; null when the app has no page for it.
+/// Takes a row of the notification list (`kind`) or push data (`type`).
+/// Throws when the page needs data that cannot be loaded.
+Future<VoidCallback?> notificationTarget(
+  BuildContext context,
+  NotificationStore store,
+  Json notice, {
+  ValueChanged<Json>? onOpenConversation,
+  ValueChanged<int>? onOpenPost,
+  VoidCallback? onOpenInvitations,
+}) async {
+  final api = store.api;
+  final navigator = Navigator.of(context);
+  final kind = (notice['kind'] ?? notice['type'])?.toString() ?? '';
+  int id(String key) => (notice[key] as num?)?.toInt() ?? 0;
+  void openRoom(Json room) =>
+      _leaveTo(navigator, () => onOpenConversation?.call(room));
+  void openPost(int post) => _leaveTo(navigator, () => onOpenPost?.call(post));
+  VoidCallback page(WidgetBuilder builder) =>
+      () => unawaited(
+        navigator.push<void>(MaterialPageRoute<void>(builder: builder)),
+      );
+
+  if (id('safetyAlertId') > 0) {
+    return () => unawaited(
+      showSafetyAlert(
+        navigator.context,
+        api,
+        alertId: id('safetyAlertId'),
+        name:
+            (notice['authorDisplayName'] ?? notice['author'])?.toString() ?? '',
+      ),
+    );
+  }
+  if (id('conversationId') > 0) {
+    final room = await store.conversationForNotification(id('conversationId'));
+    if (room == null) throw const ApiError('Conversation unavailable');
+    return () => openRoom(room);
+  }
+  if (kind == 'friend.request') {
+    return () => _leaveTo(navigator, onOpenInvitations);
+  }
+  if (kind == 'security.login') {
+    return page((_) => SecuritySessionsScreen(api: api));
+  }
+  if (kind.startsWith('event_') && id('eventId') > 0) {
+    return page(
+      (_) => EventDetailScreen(
+        api: api,
+        eventId: id('eventId'),
+        onOpenConversation: openRoom,
+      ),
+    );
+  }
+  if (kind.startsWith('travel_')) {
+    return page(
+      (_) => TravelScreen(
+        api: api,
+        onOpenPost: openPost,
+        showInvitations: kind == 'travel_invite',
+      ),
+    );
+  }
+  if (kind == 'follow') {
+    return page(
+      (_) => FeedVisitorProfile(
+        api: api,
+        username: notice['author'].toString(),
+        onOpenConversation: openRoom,
+        onOpenPost: (post) => openPost((post['id'] as num).toInt()),
+      ),
+    );
+  }
+  if (kind == 'order_status') {
+    // The app lists only orders the viewer bought; sellers get no page.
+    final order = id('orderId');
+    final result = object(
+      await api.request(
+        'GET',
+        '/api/marketplace/orders?before=${order + 1}&limit=1',
+      ),
+    );
+    if (!objects(result['orders']).any((row) => row['id'] == order)) {
+      return null;
+    }
+    return page(
+      (context) => Scaffold(
+        backgroundColor: context.sovo.bg,
+        appBar: SkyAppBar(title: tr(context, 'market.orders')),
+        body: MarketScreen(
+          api: api,
+          initialSection: MarketSection.orders,
+          onOpenConversation: openRoom,
+        ),
+      ),
+    );
+  }
+  // A removed post can no longer be read, not even by its author.
+  if (id('postId') > 0 &&
+      (!isModerationNotice(notice) || kind == 'moderation_restored')) {
+    return () => openPost(id('postId'));
+  }
+  return null;
 }
 
 class _NotificationSheet extends StatefulWidget {
@@ -154,38 +270,26 @@ class _NotificationSheetState extends State<_NotificationSheet> {
     if (item.kind == 'mention') {
       if (busyMentionId != null) return;
       final id = (item.data['id'] as num).toInt();
-      final postId = (item.data['postId'] as num).toInt();
-      final conversationId = (item.data['conversationId'] as num?)?.toInt();
-      final alertId = (item.data['safetyAlertId'] as num?)?.toInt() ?? 0;
       setState(() => busyMentionId = id);
       try {
-        if (alertId > 0) {
-          if (!item.serverRead) {
-            unawaited(
-              widget.store.manageNotification(id, 'read').catchError((_) {}),
-            );
+        final open = await notificationTarget(
+          context,
+          widget.store,
+          item.data,
+          onOpenConversation: widget.onOpenConversation,
+          onOpenPost: widget.onOpenPost,
+          onOpenInvitations: widget.onOpenInvitations,
+        );
+        if (!item.serverRead) {
+          final read = widget.store.manageNotification(id, 'read');
+          // A safety alert opens even when it cannot be marked read.
+          if (item.data['safetyAlertId'] is num) {
+            unawaited(read.catchError((_) {}));
+          } else {
+            await read;
           }
-          await showSafetyAlert(
-            context,
-            widget.api,
-            alertId: alertId,
-            name: item.title,
-          );
-          return;
         }
-        final room = conversationId == null
-            ? null
-            : await widget.store.conversationForNotification(conversationId);
-        if (conversationId != null && room == null) {
-          throw const ApiError('Conversation unavailable');
-        }
-        if (!item.serverRead) await widget.store.manageNotification(id, 'read');
-        if (!mounted) return;
-        if (room != null) {
-          _navigate(() => widget.onOpenConversation?.call(room));
-        } else {
-          _navigate(() => widget.onOpenPost?.call(postId));
-        }
+        if (mounted) open?.call();
       } catch (_) {
         if (mounted) {
           setState(() => error = tr(context, 'noti.readFailed'));
@@ -223,10 +327,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
     return first == isoDay ? _sectionLabel(isoDay) : '';
   }
 
-  void _navigate(VoidCallback? next) {
-    Navigator.of(context).pop();
-    WidgetsBinding.instance.addPostFrameCallback((_) => next?.call());
-  }
+  void _navigate(VoidCallback? next) => _leaveTo(Navigator.of(context), next);
 
   @override
   Widget build(BuildContext context) {
@@ -420,6 +521,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                                 username:
                                                     (item.kind == 'friend'
                                                             ? item.data['username']
+                                                            : isModerationNotice(
+                                                                item.data,
+                                                              )
+                                                            ? null
                                                             : item.data['author'])
                                                         ?.toString(),
                                                 size: 42,

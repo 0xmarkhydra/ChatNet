@@ -61,7 +61,7 @@ class MarketProductDetailScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        marketPriceOf(product),
+                        marketPriceOf(context, product),
                         style: TextStyle(
                           color: sovo.accent,
                           fontSize: 24,
