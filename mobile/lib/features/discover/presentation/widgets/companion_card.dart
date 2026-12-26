@@ -104,6 +104,8 @@ class CompanionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final username = entry['username'].toString();
+    final displayName = entry['displayName']?.toString().trim() ?? '';
+    final name = displayName.isEmpty ? username : displayName;
     final joined = entry['joined']?.toString() ?? '';
     final status = entry['cancelled'] == true
         ? 'discover.hubCancelled'
@@ -129,8 +131,9 @@ class CompanionCard extends StatelessWidget {
             spacing: SocoTokens.space3,
             children: [
               UserAvatar(
-                name: username,
+                name: name,
                 username: username,
+                imageUrl: entry['avatarUrl']?.toString(),
                 size: 56,
                 showShadow: false,
               ),
@@ -140,7 +143,7 @@ class CompanionCard extends StatelessWidget {
                   spacing: 2,
                   children: [
                     Text(
-                      username,
+                      name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

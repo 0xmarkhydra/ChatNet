@@ -6,8 +6,10 @@ import 'package:soco/core/i18n/screen_messages.dart';
 import 'package:soco/features/discover/data/travel_community_repository.dart';
 import 'package:soco/features/discover/presentation/travel_community_detail.dart';
 import 'package:soco/features/discover/presentation/travel_community_screen.dart';
+import 'package:soco/features/discover/presentation/widgets/companion_card.dart';
 import 'package:soco/features/discover/presentation/travel_community_editor.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/widgets.dart';
 
 const place = {'id': 'vn-01', 'name': 'Hanoi'};
 const topic = {'key': 'trekking', 'name': 'Trekking'};
@@ -415,4 +417,43 @@ void main() {
       }
     },
   );
+
+  testWidgets('a companion card shows the poster name and photo when sent', (
+    tester,
+  ) async {
+    const photo = 'https://media.example.invalid/api/users/linh/avatar';
+    for (final (sent, name, image) in [
+      (
+        {'displayName': 'Linh Nguyễn', 'avatarUrl': photo},
+        'Linh Nguyễn',
+        photo,
+      ),
+      ({'displayName': ' '}, 'linh', null),
+      (<String, String>{}, 'linh', null),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CompanionCard(
+              entry: {
+                'id': 1,
+                'username': 'linh',
+                'title': 'Trek',
+                'placeName': 'Hà Giang',
+                'startDate': '2026-12-27',
+                'endDate': '2026-12-29',
+                'published': true,
+                ...sent,
+              },
+              onDetails: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text(name), findsOneWidget);
+      final avatar = tester.widget<UserAvatar>(find.byType(UserAvatar));
+      expect((avatar.name, avatar.username), (name, 'linh'));
+      expect(avatar.imageUrl, image);
+    }
+  });
 }
