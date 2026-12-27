@@ -127,6 +127,13 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	}
 
 	name := fmt.Sprintf("feed_idempotency_handler_%d", time.Now().UnixNano())
+	topicName := "Local Walk " + name
+	topicKey := strings.ToLower(topicName)
+	defer func() {
+		if _, err := db.Exec(context.Background(), "DELETE FROM topics WHERE key=$1", topicKey); err != nil {
+			t.Errorf("clean fixture topic: %v", err)
+		}
+	}()
 	var userID int64
 	if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
        VALUES($1,$2,'test',$2) RETURNING id`, name+"@example.invalid", name).Scan(&userID); err != nil {
@@ -208,18 +215,18 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	t.Run("destination normalization preserves receipt fingerprint", func(t *testing.T) {
 		const key = "normalized_post_0123456789abcdef"
 		location := testLocationJSON(5, time.Now())
-		body := fmt.Sprintf(`{"content":"  fixture caption  ","topic":" #Local   Walk ","publishLocation":%s}`, location)
+		body := fmt.Sprintf(`{"content":"  fixture caption  ","topic":" #Local   Walk %s ","publishLocation":%s}`, name, location)
 		first := create(srv.create, "/api/posts", key, body, "", http.StatusCreated)
 		var normalized post
 		if err := json.Unmarshal(first, &normalized); err != nil {
 			t.Fatal(err)
 		}
 		if normalized.Content != "fixture caption" || normalized.Visibility != "public" ||
-			normalized.Topic != "Local Walk" || normalized.TopicKey != "local walk" ||
-			len(normalized.Topics) != 1 || normalized.Topics[0] != "Local Walk" {
+			normalized.Topic != topicName || normalized.TopicKey != topicKey ||
+			len(normalized.Topics) != 1 || normalized.Topics[0] != topicName {
 			t.Fatalf("unexpected normalized post: %s", first)
 		}
-		reordered := fmt.Sprintf(`{"publishLocation":%s,"topic":" #Local   Walk ","content":"  fixture caption  "}`, location)
+		reordered := fmt.Sprintf(`{"publishLocation":%s,"topic":" #Local   Walk %s ","content":"  fixture caption  "}`, location, name)
 		if id := getID(create(srv.create, "/api/posts", key, reordered, "", http.StatusCreated)); id != getID(first) {
 			t.Fatalf("reordered JSON replay returned a different post: %d", id)
 		}

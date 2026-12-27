@@ -14,7 +14,6 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestNormalizeTopic(t *testing.T) {
@@ -52,14 +51,9 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	// Merging and replaying migrations must not modify the shared topic catalog.
+	db := newVolumeFixturePool(t, nil)
+	var err error
 	secret := "topic-integration-secret"
 	key := fmt.Sprintf("test topic %d", time.Now().UnixNano())
 	ids := make([]int64, 3)
