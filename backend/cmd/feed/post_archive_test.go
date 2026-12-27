@@ -415,4 +415,98 @@ func TestPostArchiveIntegration(t *testing.T) {
 		t.Fatal("duplicate retry changed durable state")
 	}
 
+	// Reposts take a shared lock on the source; both forms must recheck
+	// archival after the pending source update commits.
+	repostSnapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'reposts',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM posts p WHERE repost_of=$1),
+ 'mentions',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.post_id,m.user_id,m.kind),'[]') FROM post_mentions m JOIN posts p ON p.id=m.post_id WHERE p.repost_of=$1))::text`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	oldReposts := repostSnapshot()
+	oldEngagement := snapshot(false)
+	archiveTx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archiveTx.Rollback(context.Background())
+	if err = archiveTx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := archiveTx.Exec(ctx, "UPDATE posts SET archived_at=NOW() WHERE id=$1 AND archived_at IS NULL", id); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("fixture archive before repost", tag, err)
+	}
+	const quickBody = `{"kind":"quick","content":""}`
+	const quoteBody = `{"kind":"quote","content":"queued quote"}`
+	repostResults := make(chan int, 2)
+	for _, body := range []string{quickBody, quoteBody} {
+		go func(body string) { repostResults <- req(2, "POST", base+"/repost", body).Code }(body)
+	}
+	for {
+		select {
+		case status := <-repostResults:
+			t.Fatalf("repost bypassed archive lock: %d", status)
+		default:
+		}
+		var waiters int
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE 'SELECT p.user_id FROM posts p%'`, holder).Scan(&waiters); err != nil {
+			t.Fatal(err)
+		}
+		if waiters == 2 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if err = archiveTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case status := <-repostResults:
+			if status != 404 {
+				t.Fatalf("queued repost after archive: %d", status)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	checkEvents(false)
+	if repostSnapshot() != oldReposts || snapshot(false) != oldEngagement {
+		t.Fatal("rejected reposts changed original rows, engagement or mentions")
+	}
+	call(2, "GET", repostPath, "", 404)
+	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
+	checkEvents(true)
+	if repostSnapshot() != oldReposts || snapshot(true) != retried {
+		t.Fatal("restore after queued repost lost original state")
+	}
+	call(2, "POST", base+"/repost", quickBody, 201)
+	checkEvents(true, `{"type":"feed.notification.updated","conversationId":0}`)
+	quickState := repostSnapshot()
+	call(2, "POST", base+"/repost", quickBody, 200)
+	checkEvents(false)
+	if repostSnapshot() != quickState {
+		t.Fatal("duplicate quick repost changed durable rows")
+	}
+	call(2, "POST", base+"/repost", quoteBody, 201)
+	checkEvents(true, `{"type":"feed.notification.updated","conversationId":0}`)
+	var quickCount, quoteCount, mentionCount int
+	if err = db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM posts WHERE repost_of=$1 AND user_id=$2 AND repost_kind='quick' AND content=''),
+ (SELECT count(*) FROM posts WHERE repost_of=$1 AND user_id=$2 AND repost_kind='quote' AND content='queued quote'),
+ (SELECT count(*) FROM post_mentions m JOIN posts p ON p.id=m.post_id WHERE p.repost_of=$1 AND p.user_id=$2 AND m.user_id=$3 AND (p.repost_kind='quick' AND m.kind='repost' OR p.repost_kind='quote' AND m.kind='quote'))`, id, ids[2], ids[0]).Scan(&quickCount, &quoteCount, &mentionCount); err != nil || quickCount != 1 || quoteCount != 1 || mentionCount != 2 {
+		t.Fatal("repost retry rows incorrect", quickCount, quoteCount, mentionCount, err)
+	}
+	if snapshot(false) != oldEngagement {
+		t.Fatal("repost retry changed preserved source or previous engagement")
+	}
+
 }
