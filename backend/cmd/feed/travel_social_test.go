@@ -121,7 +121,7 @@ func TestTravelSocialIntegration(t *testing.T) {
 			defer cancel()
 			for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
 				for _, uid := range ids {
-					for _, scope := range []string{"travel-social", "travel-join", "travel-member-write"} {
+					for _, scope := range []string{"travel-social", "travel-join", "travel-member-write", "travel-poll", "travel-poll-vote"} {
 						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
 					}
 				}
@@ -151,7 +151,7 @@ func TestTravelSocialIntegration(t *testing.T) {
 			}
 			return token
 		}
-		tokens := []string{makeToken(owner), makeToken(friend), makeToken(guest), makeToken(owner)}
+		tokens := []string{makeToken(owner), makeToken(friend), makeToken(guest), makeToken(owner), makeToken(friend)}
 		trip := uuid.NewString()
 		sqlExec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion) VALUES($1,$2::uuid,'Join recovery','Fixture',CURRENT_DATE,CURRENT_DATE+1,true,true,true)", ids[owner], trip)
 		sqlExec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'details')", ids[owner])
@@ -169,6 +169,15 @@ func TestTravelSocialIntegration(t *testing.T) {
 		mux.HandleFunc("PUT /me/social/join-requests/{id}/{username}", local.travelJoinAnswer)
 		mux.HandleFunc("GET /passports/{username}/social", local.travelSocialRead)
 		mux.HandleFunc("PUT /passports/{username}/social/join", local.travelJoinWrite)
+		mux.HandleFunc("PUT /me/social/poll", local.travelPollWrite)
+		mux.HandleFunc("DELETE /me/social/poll", local.travelPollWrite)
+		mux.HandleFunc("PUT /me/social/draft", local.travelPollDecide)
+		mux.HandleFunc("PUT /passports/{username}/social/vote", local.travelPollVote)
+		t.Cleanup(func() {
+			if _, e := db.Exec(context.Background(), "DELETE FROM travel_next_polls WHERE user_id=$1", ids[owner]); e != nil {
+				t.Error(e)
+			}
+		})
 		handler := authx.CachedSessionMiddleware(secret, db, rdb, mux)
 		req := func(actor int, method, path, body string, status int) string {
 			t.Helper()
@@ -238,9 +247,9 @@ func TestTravelSocialIntegration(t *testing.T) {
 		}
 		views := func() []string {
 			t.Helper()
-			out := []string{req(owner, "GET", "/me/social", "", 200), req(3, "GET", "/me/social", "", 200), req(guest, "GET", visit, "", 200), req(friend, "GET", visit, "", 200)}
-			if out[0] != out[1] {
-				t.Fatal("owner devices disagree")
+			out := []string{req(owner, "GET", "/me/social", "", 200), req(3, "GET", "/me/social", "", 200), req(guest, "GET", visit, "", 200), req(friend, "GET", visit, "", 200), req(4, "GET", visit, "", 200)}
+			if out[0] != out[1] || out[3] != out[4] {
+				t.Fatal("account devices disagree")
 			}
 			return out
 		}
@@ -251,27 +260,27 @@ func TestTravelSocialIntegration(t *testing.T) {
 				t.Fatalf("join actor %d want %s got %s", actor, expected, got.Join)
 			}
 		}
-		fault := func(event, predicate string, attempt func()) {
+		fault := func(table, event, predicate string, state func() string, attempt func()) {
 			t.Helper()
-			before, beforeViews := snapshot(), views()
+			before, beforeViews := state(), views()
 			ident := fmt.Sprintf("travel_join_commit_fixture_%d", ids[owner])
 			sqlExec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture join commit fault'; END $$")
 			defer sqlExec("DROP FUNCTION " + ident + "()")
-			sqlExec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON travel_trip_join_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
-			defer sqlExec("DROP TRIGGER " + ident + " ON travel_trip_join_requests")
+			sqlExec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+			defer sqlExec("DROP TRIGGER " + ident + " ON " + table)
 			attempt()
-			if snapshot() != before || !slices.Equal(views(), beforeViews) {
-				t.Fatal("join fault changed durable rows or audience views")
+			if state() != before || !slices.Equal(views(), beforeViews) {
+				t.Fatal("travel social fault changed durable rows or audience views")
 			}
 			events()
 		}
 		predicate := fmt.Sprintf("NEW.user_id=%d AND NEW.trip_id='%s'::uuid AND NEW.requester_id=%d", ids[owner], trip, ids[guest])
-		fault("INSERT", predicate, func() { req(guest, "PUT", askPath, ask, 503) })
+		fault("travel_trip_join_requests", "INSERT", predicate, snapshot, func() { req(guest, "PUT", askPath, ask, 503) })
 		req(guest, "PUT", askPath, ask, 200)
 		events(owner, guest)
 		join(guest, "sent")
 		join(friend, "none")
-		fault("UPDATE", predicate, func() { answer(owner, "later", 503) })
+		fault("travel_trip_join_requests", "UPDATE", predicate, snapshot, func() { answer(owner, "later", 503) })
 		answer(3, "later", 200)
 		events(owner)
 		join(guest, "sent")
@@ -290,7 +299,7 @@ func TestTravelSocialIntegration(t *testing.T) {
 			return row
 		}
 		priorMember := memberRow()
-		fault("UPDATE", predicate, func() { answer(owner, "accepted", 503) })
+		fault("travel_trip_join_requests", "UPDATE", predicate, snapshot, func() { answer(owner, "accepted", 503) })
 		answer(3, "accepted", 200)
 		events(owner, guest)
 		join(guest, "accepted")
@@ -308,7 +317,7 @@ func TestTravelSocialIntegration(t *testing.T) {
 		if snapshot() != closed {
 			t.Fatal("duplicate acceptance changed durable rows")
 		}
-		fault("UPDATE", predicate, func() { answer(owner, "pending", 503) })
+		fault("travel_trip_join_requests", "UPDATE", predicate, snapshot, func() { answer(owner, "pending", 503) })
 		answer(3, "pending", 200)
 		events(owner, guest)
 		join(guest, "sent")
@@ -320,13 +329,117 @@ func TestTravelSocialIntegration(t *testing.T) {
 			t.Fatal("undo request state incorrect", e)
 		}
 		withdraw := fmt.Sprintf(`{"tripId":%q,"sent":false}`, trip)
-		fault("UPDATE", predicate, func() { req(guest, "PUT", askPath, withdraw, 503) })
+		fault("travel_trip_join_requests", "UPDATE", predicate, snapshot, func() { req(guest, "PUT", askPath, withdraw, 503) })
 		req(guest, "PUT", askPath, withdraw, 200)
 		events(owner, guest)
 		join(guest, "none")
 		join(friend, "none")
 		if memberRow() != priorMember {
 			t.Fatal("withdrawal removed independent pending invitation")
+		}
+		// Use the same genuine sessions and observer for the destination poll.
+		pollPath, draftPath, votePath := "/me/social/poll", "/me/social/draft", visit+"/vote"
+		create := `{"places":["Hà Giang","Quy Nhơn"],"days":3}`
+		pollState := func() string {
+			t.Helper()
+			var rows string
+			if e := db.QueryRow(c, `SELECT jsonb_build_object(
+ 'poll',(SELECT to_jsonb(p) FROM travel_next_polls p WHERE user_id=$1),
+ 'options',(SELECT jsonb_agg(to_jsonb(o) ORDER BY position,id) FROM travel_next_poll_options o WHERE user_id=$1),
+ 'votes',(SELECT jsonb_agg(to_jsonb(v) ORDER BY voter_id) FROM travel_next_poll_votes v WHERE user_id=$1))::text`, ids[owner]).Scan(&rows); e != nil {
+				t.Fatal(e)
+			}
+			return rows
+		}
+		readPoll := func(actor int) *travelPoll {
+			t.Helper()
+			path := visit
+			if actor == owner || actor == 3 {
+				path = "/me/social"
+			}
+			var got travelSocial
+			if json.Unmarshal([]byte(req(actor, "GET", path, "", 200)), &got) != nil {
+				t.Fatal("poll response invalid")
+			}
+			return got.Poll
+		}
+		choice := func(option string) string { return fmt.Sprintf(`{"option":%q}`, option) }
+		req(owner, "PUT", pollPath, create, 200)
+		events(owner)
+		poll := readPoll(3)
+		if poll == nil || !poll.Open || len(poll.Options) != 2 {
+			t.Fatal("initial poll missing")
+		}
+		firstID, secondID := poll.Options[0].ID, poll.Options[1].ID
+		hidden := readPoll(friend)
+		if hidden == nil || hidden.Options[0].Votes != nil || hidden.Options[1].Votes != nil || readPoll(guest) != nil {
+			t.Fatal("poll results or visibility leaked")
+		}
+		req(friend, "PUT", votePath, choice(firstID), 200)
+		events(owner)
+		fault("travel_next_poll_votes", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.voter_id=%d", ids[owner], ids[friend]), pollState, func() {
+			req(friend, "PUT", votePath, choice(secondID), 503)
+		})
+		req(4, "PUT", votePath, choice(secondID), 200)
+		events(owner)
+		poll = readPoll(owner)
+		if poll == nil || poll.Options[0].Votes == nil || poll.Options[1].Votes == nil || *poll.Options[0].Votes != 0 || *poll.Options[1].Votes != 1 {
+			t.Fatal("vote switch did not move exactly one vote")
+		}
+		for _, actor := range []int{friend, 4} {
+			p := readPoll(actor)
+			if p == nil || p.MyVote == nil || *p.MyVote != secondID {
+				t.Fatal("friend devices got different vote")
+			}
+		}
+		req(guest, "PUT", votePath, choice(firstID), 404)
+		events()
+		fault("travel_next_polls", "UPDATE", fmt.Sprintf("NEW.user_id=%d", ids[owner]), pollState, func() {
+			req(owner, "PUT", draftPath, choice(secondID), 503)
+		})
+		req(3, "PUT", draftPath, choice(secondID), 200)
+		events(owner)
+		poll = readPoll(owner)
+		visible := readPoll(friend)
+		if poll == nil || poll.Open || poll.Draft == nil || *poll.Draft != secondID || visible == nil || visible.Open || visible.Draft != nil || visible.Options[1].Votes == nil || *visible.Options[1].Votes != 1 || readPoll(guest) != nil {
+			t.Fatal("closed poll draft privacy or vote lost")
+		}
+		req(friend, "PUT", votePath, choice(firstID), 409)
+		events()
+		fault("travel_next_poll_options", "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.position=1", ids[owner]), pollState, func() {
+			req(owner, "PUT", pollPath, `{"places":["Huế","Đà Lạt"],"days":4}`, 503)
+		})
+		req(3, "PUT", pollPath, `{"places":["Huế","Đà Lạt"],"days":4}`, 200)
+		events(owner)
+		poll = readPoll(owner)
+		if poll == nil || !poll.Open || poll.Draft != nil || len(poll.Options) != 2 || poll.Options[0].ID == firstID || poll.Options[1].ID == secondID || poll.Options[0].Place != "Huế" || poll.Options[1].Place != "Đà Lạt" || poll.Options[0].Votes == nil || poll.Options[1].Votes == nil || *poll.Options[0].Votes != 0 || *poll.Options[1].Votes != 0 {
+			t.Fatal("replacement poll retained old identifiers or votes")
+		}
+		hidden = readPoll(friend)
+		if hidden == nil || hidden.MyVote != nil || hidden.Options[0].Votes != nil || hidden.Options[1].Votes != nil {
+			t.Fatal("replacement leaked previous vote or count")
+		}
+		replacedState := pollState()
+		req(friend, "PUT", votePath, choice(secondID), 404)
+		events()
+		if pollState() != replacedState {
+			t.Fatal("stale option changed replacement poll")
+		}
+		req(4, "PUT", votePath, choice(poll.Options[0].ID), 200)
+		events(owner)
+		fault("travel_next_polls", "DELETE", fmt.Sprintf("OLD.user_id=%d", ids[owner]), pollState, func() {
+			req(owner, "DELETE", pollPath, "", 503)
+		})
+		req(3, "DELETE", pollPath, "", 200)
+		events(owner)
+		for actor := range tokens {
+			if readPoll(actor) != nil {
+				t.Fatal("poll remained after delete")
+			}
+		}
+		var remaining int
+		if e := db.QueryRow(c, `SELECT (SELECT count(*) FROM travel_next_polls WHERE user_id=$1)+(SELECT count(*) FROM travel_next_poll_options WHERE user_id=$1)+(SELECT count(*) FROM travel_next_poll_votes WHERE user_id=$1)`, ids[owner]).Scan(&remaining); e != nil || remaining != 0 {
+			t.Fatal("poll cascade left rows", remaining, e)
 		}
 	})
 	t.Run("join requests", func(t *testing.T) {
