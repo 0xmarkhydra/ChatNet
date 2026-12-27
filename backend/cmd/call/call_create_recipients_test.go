@@ -14,9 +14,54 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/ratelimit"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
+
+// The call handlers and the bounded publish pipelines return only after Redis
+// has processed their publications. A marker on the same subscription drains
+// precisely the preceding events, including duplicates and unexpected recipients.
+func checkCallFixtureEvents(t *testing.T, ctx context.Context, rdb *redis.Client, sub *redis.PubSub, markerChannel, kind, callID string, conversationID int64, recipients ...string) {
+	t.Helper()
+	expected := make(map[string]bool, len(recipients))
+	for _, channel := range recipients {
+		expected[channel] = true
+	}
+	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	marker := "call-fixture-" + uuid.NewString()
+	if n, e := rdb.Publish(wait, markerChannel, marker).Result(); e != nil || n != 1 {
+		t.Fatalf("call marker subscribers=%d: %v", n, e)
+	}
+	for {
+		m, e := sub.ReceiveMessage(wait)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if m.Channel == markerChannel && m.Payload == marker {
+			break
+		}
+		if !expected[m.Channel] {
+			t.Fatalf("unexpected or duplicate call event recipient %s", m.Channel)
+		}
+		var event callEvent
+		if json.Unmarshal([]byte(m.Payload), &event) != nil || event.Type != kind || event.CallID != callID || event.ConversationID != conversationID || strings.Contains(m.Payload, `"roomName"`) {
+			t.Fatal("unexpected call event payload")
+		}
+		if kind == "call.reminder" {
+			if event.Call != nil {
+				t.Fatal("unexpected call body on reminder")
+			}
+		} else if event.Call == nil || event.Call.ID != callID || event.Call.ConversationID != conversationID || event.Call.RoomName != "" {
+			t.Fatal("unexpected call body")
+		}
+		delete(expected, m.Channel)
+	}
+	if len(expected) != 0 {
+		t.Fatalf("missing %d call event recipients", len(expected))
+	}
+}
 
 func TestCreateCallEligibleRecipientEventsIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
@@ -93,7 +138,6 @@ func TestCreateCallEligibleRecipientEventsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events := sub.Channel()
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, liveKitURL: "wss://rtc.example.invalid", liveKitAPIKey: "fixture", liveKitAPISecret: "fixture-not-a-real-secret"}
 	handler := authx.Middleware("fixture-only", http.HandlerFunc(s.createCall))
 	call := func(actor int, group int64, want int) *httptest.ResponseRecorder {
@@ -137,35 +181,14 @@ func TestCreateCallEligibleRecipientEventsIntegration(t *testing.T) {
 	if err != nil || count != 3 {
 		t.Fatal("invitation count", count, err)
 	}
-	expected := map[string]bool{channels[0]: true, channels[1]: true, channels[2]: true}
-	timer := time.NewTimer(3 * time.Second)
-	defer timer.Stop()
-	for len(expected) > 0 {
-		select {
-		case m := <-events:
-			if m == nil || !expected[m.Channel] {
-				t.Fatal("unexpected event recipient or duplicate")
-			}
-			var event callEvent
-			if json.Unmarshal([]byte(m.Payload), &event) != nil || event.Type != "call.created" || event.CallID != c.ID || event.ConversationID != group || event.Call == nil || event.Call.RoomName != "" || strings.Contains(m.Payload, `"roomName"`) {
-				t.Fatal("unexpected event payload")
-			}
-			delete(expected, m.Channel)
-		case <-timer.C:
-			t.Fatal("missing invitation events")
-		}
-	}
-	select {
-	case <-events:
-		t.Fatal("event delivered to blocked or unrelated account")
-	case <-time.After(150 * time.Millisecond):
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.created", c.ID, group, channels[:3]...)
 	call(0, group, 409)
 	call(5, group, 403)
 	direct := newRoom("direct", []int64{ids[0], ids[3]})
 	call(0, direct, 403)
 	blockedGroup := newRoom("group", []int64{ids[0], ids[3], ids[4]})
 	call(0, blockedGroup, 409)
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
 }
 
 func TestPublishCallEventBatchesExactlyOnceIntegration(t *testing.T) {
@@ -185,12 +208,10 @@ func TestPublishCallEventBatchesExactlyOnceIntegration(t *testing.T) {
 	const count = 260
 	ids := make([]int64, count)
 	channels := make([]string, len(ids))
-	expected := make(map[string]bool, len(ids))
 	base := time.Now().UnixNano() / 1000
 	for i := range ids {
 		ids[i] = base + int64(i)
 		channels[i] = authx.UserChannel(ids[i])
-		expected[channels[i]] = true
 	}
 	sub := rdb.Subscribe(ctx, channels...)
 	defer sub.Close()
@@ -199,7 +220,6 @@ func TestPublishCallEventBatchesExactlyOnceIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events := sub.Channel()
 	s := &server{redis: rdb}
 	call := callSession{ID: "call_0123456789abcdef0123456789abcdef", ConversationID: 1}
 	trace.trips.Store(0)
@@ -208,42 +228,12 @@ func TestPublishCallEventBatchesExactlyOnceIntegration(t *testing.T) {
 	if trips, commands := trace.trips.Load(), trace.commands.Load(); trips > 3 || commands != count {
 		t.Fatalf("fanout must deliver %d publications with at most 3 bounded pipelines: trips=%d commands=%d", count, trips, commands)
 	}
-	for len(expected) > 0 {
-		select {
-		case m := <-events:
-			if m == nil || !expected[m.Channel] {
-				t.Fatal("duplicate or unexpected recipient")
-			}
-			var ev callEvent
-			if err := json.Unmarshal([]byte(m.Payload), &ev); err != nil || ev.Type != "call.updated" || ev.CallID != call.ID || ev.Call == nil {
-				t.Fatal("unexpected event payload")
-			}
-			delete(expected, m.Channel)
-		case <-ctx.Done():
-			t.Fatalf("missing %d events: %v", len(expected), ctx.Err())
-		}
-	}
-	select {
-	case <-events:
-		t.Fatal("duplicate event after all recipients received")
-	case <-time.After(100 * time.Millisecond):
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.updated", call.ID, call.ConversationID, channels...)
 	trace.trips.Store(0)
 	trace.commands.Store(0)
 	s.publishRawEvent(ctx, ids[:1], callEvent{Type: "call.reminder", CallID: call.ID})
 	if trips, commands := trace.trips.Load(), trace.commands.Load(); trips != 1 || commands != 1 {
 		t.Fatalf("single event path: trips=%d commands=%d", trips, commands)
 	}
-	select {
-	case m := <-events:
-		if m == nil || m.Channel != channels[0] {
-			t.Fatal("single event delivered to the wrong recipient")
-		}
-		var ev callEvent
-		if json.Unmarshal([]byte(m.Payload), &ev) != nil || ev.Type != "call.reminder" {
-			t.Fatal("single event payload changed")
-		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.reminder", call.ID, 0, channels[0])
 }

@@ -100,6 +100,17 @@ func TestInviteCallIntegration(t *testing.T) {
 	path := base + "/invite"
 	body := func(i int) string { return fmt.Sprintf(`{"userIds":[%d]}`, ids[i]) }
 	want(1, base+"/join", "", 200)
+	channels := make([]string, len(ids))
+	for i, id := range ids {
+		channels[i] = authx.UserChannel(id)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
 	want(3, path, body(4), 403)
 	want(0, path, body(4), 403)
 	want(0, path, body(3), 200)
@@ -157,14 +168,7 @@ func TestInviteCallIntegration(t *testing.T) {
 		}
 	}
 	defer rdb.Del(context.Background(), keys...)
-	multiSub := rdb.Subscribe(ctx, authx.UserChannel(ids[6]), authx.UserChannel(ids[7]))
-	defer multiSub.Close()
-	for range 2 {
-		if _, e := multiSub.Receive(ctx); e != nil {
-			t.Fatal(e)
-		}
-	}
-	multiEvents := multiSub.Channel()
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
 	multiBody := fmt.Sprintf(`{"userIds":[%d,%d,%d]}`, ids[7], ids[6], ids[7])
 	queryTrace.queries.Store(0)
 	redisTrace.trips.Store(0)
@@ -182,22 +186,7 @@ func TestInviteCallIntegration(t *testing.T) {
 	if err = json.Unmarshal(multi.Body.Bytes(), &batch); err != nil || len(batch.Invited) != 2 || batch.Invited[0] != ids[7] || batch.Invited[1] != ids[6] {
 		t.Fatal("batch invitation order or deduplication changed", err)
 	}
-	seenChannels := map[string]bool{}
-	for range 2 {
-		select {
-		case e := <-multiEvents:
-			var event callEvent
-			if json.Unmarshal([]byte(e.Payload), &event) != nil || event.Type != "call.created" || event.CallID != c.ID || seenChannels[e.Channel] {
-				t.Fatal("unexpected batch event")
-			}
-			seenChannels[e.Channel] = true
-		case <-time.After(2 * time.Second):
-			t.Fatal("missing batch event")
-		}
-	}
-	if !seenChannels[authx.UserChannel(ids[6])] || !seenChannels[authx.UserChannel(ids[7])] {
-		t.Fatal("batch event recipients")
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.created", c.ID, group, channels[6], channels[7])
 	if count, e := rdb.Exists(ctx, keys...).Result(); e != nil || count != 0 {
 		t.Fatal("stale batch credentials remained", e)
 	}
@@ -211,17 +200,7 @@ func TestInviteCallIntegration(t *testing.T) {
 	if err = json.Unmarshal(multi.Body.Bytes(), &batch); err != nil || len(batch.Invited) != 0 {
 		t.Fatal("repeat batch not idempotent", err)
 	}
-	select {
-	case <-multiEvents:
-		t.Fatal("duplicate batch event")
-	case <-time.After(100 * time.Millisecond):
-	}
-	sub := rdb.Subscribe(ctx, fmt.Sprintf("chatnet:user:%d", ids[4]))
-	defer sub.Close()
-	if _, e := sub.Receive(ctx); e != nil {
-		t.Fatal(e)
-	}
-	events := sub.Channel()
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
 	if err = rdb.Set(ctx, translationConsentKey(c.ID, ids[4]), "true", time.Minute).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -247,20 +226,7 @@ func TestInviteCallIntegration(t *testing.T) {
 	if a.status != 200 || b.status != 200 || a.count+b.count != 1 {
 		t.Fatalf("duplicate invite %+v %+v", a, b)
 	}
-	select {
-	case event := <-events:
-		var v callEvent
-		if e := json.Unmarshal([]byte(event.Payload), &v); e != nil || v.Type != "call.created" || v.CallID != c.ID {
-			t.Fatal("wrong invitation event")
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("missing invitation")
-	}
-	select {
-	case <-events:
-		t.Fatal("duplicate invitation")
-	case <-time.After(200 * time.Millisecond):
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.created", c.ID, group, channels[4])
 	for _, key := range []string{translationConsentKey(c.ID, ids[4]), publicKeyRedisKey(c.ID, ids[4])} {
 		if n, e := rdb.Exists(ctx, key).Result(); e != nil || n != 0 {
 			t.Fatal("old consent/key not cleared", e)
