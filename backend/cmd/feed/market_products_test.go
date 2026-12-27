@@ -117,6 +117,34 @@ func TestMarketProductsIntegration(t *testing.T) {
 	if heads.Load() != 0 {
 		t.Fatal("invalid owner/count contacted storage")
 	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'products',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM market_products p WHERE seller_id=$1),
+ 'carts',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.buyer_id,c.product_id),'[]') FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE p.seller_id=$1),
+ 'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id),'[]') FROM market_orders o WHERE seller_id=$1),
+ 'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY i.order_id,i.product_id),'[]') FROM market_order_items i JOIN market_orders o ON o.id=i.order_id WHERE o.seller_id=$1),
+ 'history',(SELECT COALESCE(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]') FROM market_order_history h JOIN market_orders o ON o.id=h.order_id WHERE o.seller_id=$1),
+ 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.id),'[]') FROM market_order_notifications n JOIN market_orders o ON o.id=n.order_id WHERE o.seller_id=$1))::text`, ids[0]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(event, predicate, method, path, body string, status int) {
+		t.Helper()
+		before := snapshot()
+		name := fmt.Sprintf("fixture_product_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture product commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON market_products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, event, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON market_products")
+		call(0, method, path, body, status)
+		if snapshot() != before {
+			t.Fatalf("failed %s %s changed durable marketplace rows", method, path)
+		}
+	}
+	failCommit("INSERT", fmt.Sprintf("NEW.seller_id=%d", ids[0]), "POST", base, draft("[]"), 503)
 	var product marketProduct
 	if e = json.Unmarshal(call(0, "POST", base, draft("["+image(ids[0], "first.png")+","+image(ids[0], "second.png")+"]"), 201), &product); e != nil || product.ID <= 0 {
 		t.Fatal("draft result", e)
@@ -135,6 +163,11 @@ func TestMarketProductsIntegration(t *testing.T) {
 	item := detail(0)
 	if item.Category != "electronics" || item.Condition != "like_new" || len(item.Images) != 2 || item.Images[0].Name != "first.png" || item.Images[1].Name != "second.png" || !strings.Contains(item.ImageURL, "first.png") || item.City != "Hồ Chí Minh" || item.District != "Quận 1" || item.SellerName != names[0] || !strings.Contains(item.SellerAvatarURL, names[0]) {
 		t.Fatal("product metadata", item)
+	}
+	failCommit("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='published'", product.ID), "POST", path+"/publish", "", 500)
+	call(1, "GET", path, "", 404)
+	if detail(0).Status != "draft" {
+		t.Fatal("failed publish exposed draft")
 	}
 	call(0, "POST", path+"/publish", "", 200)
 	list := func(actor int, url string) []marketProduct {
@@ -170,6 +203,10 @@ func TestMarketProductsIntegration(t *testing.T) {
 	if e = json.Unmarshal(call(1, "POST", "/api/marketplace/orders", fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":"product-price-fixture"}`, ids[0]), 201), &order); e != nil {
 		t.Fatal(e)
 	}
+	failCommit("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.price_amount=150", product.ID), "PATCH", path, `{"priceAmount":150,"title":"Edited fixture camera"}`, 503)
+	if p := detail(1); p.PriceAmount != 100 || p.Title != item.Title || len(p.Images) != 2 {
+		t.Fatal("failed product edit became visible")
+	}
 	call(0, "PATCH", path, `{"priceAmount":150,"title":"Edited fixture camera"}`, 200)
 	var orderDetail struct {
 		marketOrder
@@ -180,6 +217,10 @@ func TestMarketProductsIntegration(t *testing.T) {
 	}
 	if p := detail(0); p.PriceAmount != 150 || len(p.Images) != 2 || p.Category != "electronics" {
 		t.Fatal("partial edit lost fields")
+	}
+	failCommit("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='archived'", product.ID), "POST", path+"/unpublish", "", 503)
+	if p := detail(1); p.Status != "published" || p.PriceAmount != 150 {
+		t.Fatal("failed unpublish changed product visibility")
 	}
 	call(0, "POST", path+"/unpublish", "", 200)
 	call(1, "GET", path, "", 404)
