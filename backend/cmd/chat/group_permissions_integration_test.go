@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"net/http"
@@ -421,4 +422,240 @@ func TestDetailedGroupPermissionsIntegration(t *testing.T) {
 		t.Fatal("mention-all audit missing")
 	}
 	req(2, "POST", fmt.Sprintf("/api/conversations/%d/messages", direct), `{"text":"direct unaffected"}`, 201)
+}
+
+func TestGroupSettingsCommitRecoveryIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "group-settings-recovery-fixture"
+	var ids [4]int64
+	var tokens [5]string
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	session := func(id int64, name string) string {
+		t.Helper()
+		sid := uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", sid+"-fixture", id, sid)
+		token, e := authx.Sign(secret, id, name, name, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token
+	}
+	for i := range ids {
+		name := fmt.Sprintf("policyfix_%d_%d", time.Now().UnixNano(), i)
+		if e := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
+			t.Fatal(e)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i] = session(ids[i], name)
+		if i == 0 {
+			tokens[4] = session(ids[i], name)
+		}
+	}
+	var room int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room)
+	for i, role := range []string{"owner", "admin", "member"} {
+		exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,$3)", room, ids[i], role)
+	}
+	s := &server{db: db, redis: rdb, jwtSecret: secret}
+	mux := http.NewServeMux()
+	for pattern, h := range map[string]http.HandlerFunc{
+		"GET /api/conversations/{id}/group-settings":   s.getGroupSettings,
+		"PATCH /api/conversations/{id}/group-settings": s.patchGroupSettings,
+		"GET /api/conversations/{id}/invites":          s.listGroupInvites,
+		"GET /api/conversations/{id}/avatar":           s.groupAvatarCapability,
+		"POST /api/conversations/{id}/messages":        s.createMessage,
+	} {
+		mux.Handle(pattern, authx.SessionMiddleware(secret, db, h))
+	}
+	base := fmt.Sprintf("/api/conversations/%d", room)
+	settings := base + "/group-settings"
+	req := func(actor int, method, endpoint, body string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, endpoint, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("actor %d %s %s got %d want %d: %s", actor, method, endpoint, w.Code, want, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'settings',(SELECT COALESCE(jsonb_agg(to_jsonb(gs)),'[]') FROM group_settings gs WHERE conversation_id=$1),
+   'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$1),
+   'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1))::text`, room).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	views := func() [5]string {
+		t.Helper()
+		var v [5]string
+		for actor := range tokens {
+			status := 200
+			if actor == 3 {
+				status = 403
+			}
+			v[actor] = req(actor, "GET", settings, "", status)
+		}
+		return v
+	}
+	matrix := func(inviteMember, editAdmin, sendMember bool) {
+		t.Helper()
+		for actor := 0; actor < 4; actor++ {
+			invite, edit := 403, 403
+			if actor == 0 || actor == 1 || actor == 2 && inviteMember {
+				invite = 200
+			}
+			if actor == 0 || actor == 1 && editAdmin {
+				edit = 200
+			}
+			if actor == 3 {
+				edit = 404
+			}
+			req(actor, "GET", base+"/invites", "", invite)
+			req(actor, "GET", base+"/avatar", "", edit)
+			if actor < 3 {
+				role, cfg, e := s.groupGovernance(ctx, room, ids[actor])
+				if e != nil || groupPermission(role, cfg, "send") != (actor == 0 || sendMember) {
+					t.Fatal("send policy mismatch", actor, e)
+				}
+			}
+		}
+	}
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := func(success bool) {
+		t.Helper()
+		seen := map[string]bool{}
+		marker := "group-settings-fixture-" + uuid.NewString()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("fixture marker", n, e)
+		}
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			allowed := m.Channel == channels[0] || m.Channel == channels[1] || m.Channel == channels[2]
+			if !success || !allowed || seen[m.Channel] || json.Unmarshal([]byte(m.Payload), &event) != nil || event != (realtimeEvent{Type: "conversation.updated", ConversationID: room}) {
+				t.Fatal("unexpected policy invalidation", m.Channel)
+			}
+			seen[m.Channel] = true
+		}
+		if success && len(seen) != 3 {
+			t.Fatal("missing policy invalidations", len(seen))
+		}
+	}
+	fault := func(table, operation, body string) {
+		t.Helper()
+		before, prior := snapshot(), views()
+		ident := fmt.Sprintf("group_settings_commit_%d", room)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture policy commit failure'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		predicate := fmt.Sprintf("NEW.conversation_id=%d", room)
+		if table == "group_admin_audit" {
+			predicate += " AND NEW.action='settings.updated'"
+		}
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, operation, table, predicate, ident))
+		defer exec("DROP TRIGGER " + ident + " ON " + table)
+		req(0, "PATCH", settings, body, 500)
+		events(false)
+		if snapshot() != before || views() != prior {
+			t.Fatal("failed settings commit changed policies/audit/views")
+		}
+	}
+	matrix(false, true, true)
+	const modern = `{"whoCanInvite":"everyone","whoCanEditInfo":"owner","whoCanSend":"owner","whoCanPin":"admins","requireApproval":true}`
+	fault("group_settings", "INSERT", modern)
+	matrix(false, true, true)
+	fault("group_admin_audit", "INSERT", modern)
+	matrix(false, true, true)
+	req(4, "PATCH", settings, modern, 200)
+	events(true)
+	matrix(true, false, false)
+	req(2, "POST", base+"/messages", `{"text":"forbidden"}`, 403)
+	events(false)
+	for _, actor := range []int{1, 2, 3} {
+		req(actor, "PATCH", settings, `{"whoCanSend":"everyone"}`, 403)
+	}
+	events(false)
+	const legacy = `{"adminCanInvite":true,"adminCanEditInfo":true,"adminCanApprove":false}`
+	fault("group_settings", "UPDATE", legacy)
+	matrix(true, false, false)
+	fault("group_admin_audit", "INSERT", legacy)
+	matrix(true, false, false)
+	var got groupGovernanceSettings
+	if e := json.Unmarshal([]byte(req(4, "PATCH", settings, legacy, 200)), &got); e != nil {
+		t.Fatal(e)
+	}
+	events(true)
+	matrix(true, true, false)
+	if got.WhoCanInvite != "everyone" || got.WhoCanEditInfo != "admins" || got.WhoCanSend != "owner" || got.WhoCanPin != "admins" || !got.RequireApproval || got.AdminCanApprove {
+		t.Fatal("legacy patch reset modern policies", got)
+	}
+	req(2, "POST", base+"/messages", `{"text":"still forbidden"}`, 403)
+	events(false)
+	final := views()
+	if final[0] != final[4] {
+		t.Fatal("owner devices disagree")
+	}
+	before := snapshot()
+	req(0, "PATCH", settings, `{"whoCanInvite":"everyone","adminCanInvite":false}`, 400)
+	events(false)
+	if snapshot() != before || views() != final {
+		t.Fatal("conflicting patch changed policies")
+	}
+	var audits int
+	if e := db.QueryRow(ctx, "SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action='settings.updated'", room).Scan(&audits); e != nil || audits != 2 {
+		t.Fatal("expected two committed audits", audits, e)
+	}
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot() != before || views() != final {
+		t.Fatal("migration replay changed policies")
+	}
+	matrix(true, true, false)
 }
