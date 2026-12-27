@@ -364,6 +364,99 @@ func TestEmailAuthIntegration(t *testing.T) {
 		return
 	}
 
+	// The password signup path must not issue an OTP for an existing identity,
+	// and two verified challenges racing for one username cannot both win.
+	const legacyStart = "/api/auth/register/start"
+	const legacyVerify = "/api/auth/register/verify"
+	legacyName := suffix + "-legacy"
+	addresses := [2]string{suffix + "-legacy-a@example.invalid", suffix + "-legacy-b@example.invalid"}
+	for _, address := range addresses {
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	}
+	legacyBody := func(address, name string, i int) string {
+		return fmt.Sprintf(`{"email":%q,"username":%q,"password":%q,"displayName":%q}`, address, name, fmt.Sprintf("fixture-password-%d", i), fmt.Sprintf("Legacy fixture %d", i))
+	}
+	for _, body := range []string{legacyBody(strings.ToUpper(email), legacyName, 0), legacyBody(addresses[0], strings.ToUpper(session.User.Username), 0)} {
+		w := call(s.registerStart, legacyStart, body, http.StatusConflict)
+		noCredentials(w)
+		var response map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &response) != nil || response["verificationToken"] != nil || len(codes) != 0 {
+			t.Fatal("duplicate signup issued an OTP or verification token")
+		}
+	}
+	var challenges, proofs [2]string
+	for i, address := range addresses {
+		w := call(s.registerStart, legacyStart, legacyBody(address, strings.ToUpper(legacyName), i), http.StatusAccepted)
+		var response struct{ VerificationToken string }
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.VerificationToken == "" {
+			t.Fatal("missing legacy challenge", err)
+		}
+		challenges[i] = response.VerificationToken
+		t.Cleanup(func() { _ = s.clearPending(ctx, response.VerificationToken) })
+		proofs[i] = <-codes
+	}
+	if challenges[0] == challenges[1] {
+		t.Fatal("signup challenges shared a token")
+	}
+	var rows int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE username=$1 OR email=ANY($2::text[])", legacyName, addresses[:]).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("account persisted before successful verification", rows, err)
+	}
+	startRace := make(chan struct{})
+	results := make(chan struct {
+		i int
+		w *httptest.ResponseRecorder
+	}, 2)
+	for i := range challenges {
+		go func() {
+			<-startRace
+			w := httptest.NewRecorder()
+			s.registerVerify(w, httptest.NewRequest(http.MethodPost, legacyVerify, strings.NewReader(fmt.Sprintf(`{"token":%q,"code":%q}`, challenges[i], proofs[i]))))
+			results <- struct {
+				i int
+				w *httptest.ResponseRecorder
+			}{i, w}
+		}()
+	}
+	close(startRace)
+	var responses [2]*httptest.ResponseRecorder
+	for range challenges {
+		result := <-results
+		responses[result.i] = result.w
+	}
+	winner, conflicts := -1, 0
+	for i, response := range responses {
+		switch response.Code {
+		case http.StatusCreated:
+			if winner != -1 {
+				t.Fatal("both legacy challenges created accounts")
+			}
+			winner = i
+			v := checkSuccess(response, addresses[winner])
+			var storedHash string
+			if v.User.Username != legacyName || v.User.DisplayName != fmt.Sprintf("Legacy fixture %d", winner) {
+				t.Fatal("wrong verified signup identity")
+			}
+			if err := db.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1", v.User.ID).Scan(&storedHash); err != nil ||
+				bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(fmt.Sprintf("fixture-password-%d", winner))) != nil {
+				t.Fatal("verified account lost winning password")
+			}
+		case http.StatusConflict:
+			conflicts++
+			noCredentials(response)
+		default:
+			t.Fatalf("unexpected legacy verification status %d", response.Code)
+		}
+	}
+	if winner < 0 || conflicts != 1 {
+		t.Fatal("expected exactly one verified identity and one conflict")
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE username=$1 OR email=ANY($2::text[])", legacyName, addresses[:]).Scan(&rows); err != nil || rows != 1 {
+		t.Fatal("duplicate identity persisted", rows, err)
+	}
+	for i := range challenges {
+		noCredentials(call(s.registerVerify, legacyVerify, fmt.Sprintf(`{"token":%q,"code":%q}`, challenges[i], proofs[i]), http.StatusGone))
+	}
 }
 
 func TestRegisterRejectsPasswordBeyondBcryptLimit(t *testing.T) {
