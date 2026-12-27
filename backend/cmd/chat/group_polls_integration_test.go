@@ -26,7 +26,11 @@ func TestGroupPollsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableChatDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +86,7 @@ func TestGroupPollsIntegration(t *testing.T) {
 	}
 	base := fmt.Sprintf("/api/conversations/%d/activities", room)
 	request := func(user int, method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Authorization", "Bearer "+tokens[user])
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
@@ -186,24 +190,72 @@ func TestGroupPollsIntegration(t *testing.T) {
 	call(2, "POST", path(auto, "vote"), `{"optionIndex":1}`, 409)
 	// A vote queued behind the group lock must check the deadline after the
 	// lock is acquired, not use the transaction's older NOW() value.
-	deadline := time.Now().Add(2 * time.Second)
-	waiting := create(fmt.Sprintf(`{"kind":"poll","title":"Waiting","options":["A","B"],"closesAt":%q}`, deadline.Format(time.RFC3339Nano)))
+	waiting := create(fmt.Sprintf(`{"kind":"poll","title":"Waiting","options":["A","B"],"closesAt":%q}`, future))
 	held, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Rollback(ctx)
+	defer held.Rollback(context.Background())
+	var holder int
+	if err = held.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = held.Exec(ctx, "SELECT id FROM conversations WHERE id=$1 FOR UPDATE", room); err != nil {
 		t.Fatal(err)
 	}
 	waitingResult := make(chan int, 1)
 	go func() { waitingResult <- request(2, "POST", path(waiting, "vote"), `{"optionIndex":0}`).Code }()
-	time.Sleep(time.Until(deadline) + 100*time.Millisecond)
-	if err = held.Rollback(ctx); err != nil {
+	var started *time.Time
+	for started == nil {
+		if err = db.QueryRow(ctx, "SELECT max(xact_start) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", holder).Scan(&started); err != nil {
+			t.Fatal(err)
+		}
+		if started == nil {
+			select {
+			case status := <-waitingResult:
+				t.Fatalf("vote did not wait for the group lock: %d", status)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	// Set the synthetic deadline only after the blocked transaction begins.
+	// Cross it while still holding the lock, regardless of scheduling delays.
+	var deadline time.Time
+	if err = held.QueryRow(ctx, "UPDATE group_activities SET poll_closes_at=clock_timestamp()+interval '50 milliseconds' WHERE id=$1 AND conversation_id=$2 RETURNING poll_closes_at", waiting, room).Scan(&deadline); err != nil {
 		t.Fatal(err)
 	}
-	if status := <-waitingResult; status != 409 {
-		t.Fatalf("queued vote after deadline: %d", status)
+	if !started.Before(deadline) {
+		t.Fatal("queued transaction did not start before the deadline")
+	}
+	timer := time.NewTimer(time.Until(deadline) + time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	var expired bool
+	if err = held.QueryRow(ctx, "SELECT clock_timestamp() > $1", deadline).Scan(&expired); err != nil || !expired || !time.Now().After(deadline) {
+		t.Fatalf("deadline has not passed before release: %v %v", expired, err)
+	}
+	if err = held.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case status := <-waitingResult:
+		if status != 409 {
+			t.Fatalf("queued vote after deadline: %d", status)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if a := load(2, waiting); !a.Closed || !slices.Equal(a.Counts, []int{0, 0}) || len(a.MyVotes) != 0 || a.MyVote != nil {
+		t.Fatalf("rejected vote changed poll: %+v", a)
+	}
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_votes WHERE activity_id=$1)+(SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind IN ('voted','vote_changed'))+(SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_vote')`, waiting).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rejected vote persisted effects: %d %v", count, err)
 	}
 	for i := 0; i < 8; i++ {
 		call(2, "POST", path(legacy, "options"), fmt.Sprintf(`{"option":"Extra %d"}`, i), 200)
