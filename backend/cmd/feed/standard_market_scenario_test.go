@@ -21,6 +21,7 @@ import (
 	"chatnet/internal/mediax"
 	"chatnet/internal/objectstore"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -124,6 +125,18 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		}
 		ids[a] = uid
 		sid := uuid.NewString()
+		active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid)
+		revoked := fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid)
+		if n, err := rdb.Exists(ctx, active, revoked).Result(); err != nil || n != 0 {
+			t.Fatal("fixture session cache already occupied", err)
+		}
+		defer func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if err := rdb.Del(cleanup, active, revoked).Err(); err != nil {
+				t.Error(err)
+			}
+		}()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+interval '1 hour',$3::uuid)", name, uid, sid)
 		tokens[a], e = authx.Sign(secret, uid, name, a, sid)
 		if e != nil {
@@ -166,7 +179,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	store := objectstore.NewFromEnv()
 	mux := (&server{db: db, redis: rdb, jwtSecret: secret, storage: store}).routes()
 	const base = "/api/marketplace"
-	call := func(actor, method, path string, body any, want int) []byte {
+	callWithT := func(t *testing.T, actor, method, path string, body any, want int) []byte {
 		t.Helper()
 		b, e := json.Marshal(body)
 		if e != nil {
@@ -185,6 +198,10 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 			t.Fatalf("%s %s %s got %d want %d: %s", actor, method, path, w.Code, want, w.Body.String())
 		}
 		return w.Body.Bytes()
+	}
+	call := func(actor, method, path string, body any, want int) []byte {
+		t.Helper()
+		return callWithT(t, actor, method, path, body, want)
 	}
 	decode := func(b []byte, out any) {
 		t.Helper()
@@ -436,10 +453,11 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 				if n.Payload == barrier {
 					break
 				}
-				var v struct{ Type string }
-				if json.Unmarshal([]byte(n.Payload), &v) == nil && v.Type == "feed.notification.updated" {
-					seen++
+				if n.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+					stop()
+					t.Fatalf("unexpected realtime event for %s", a)
 				}
+				seen++
 			}
 			stop()
 			n := 0
@@ -451,8 +469,73 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 			}
 		}
 	}
+	// The existing lifecycle test checks a failed confirmation notice. Exercise
+	// checkout and the other transitions at COMMIT using the standard basket.
+	snapshot := func(t *testing.T) string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `WITH po AS (SELECT id FROM market_products WHERE seller_id=$1),
+		 ord AS (SELECT id FROM market_orders WHERE seller_id=$1)
+		 SELECT jsonb_build_object(
+		 'products',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM market_products p WHERE id IN (SELECT id FROM po)),
+		 'cart',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY buyer_id,product_id),'[]') FROM market_cart_items c WHERE product_id IN (SELECT id FROM po)),
+		 'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id),'[]') FROM market_orders o WHERE id IN (SELECT id FROM ord)),
+		 'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY order_id,product_id),'[]') FROM market_order_items i WHERE order_id IN (SELECT id FROM ord)),
+		 'history',(SELECT COALESCE(jsonb_agg(to_jsonb(h) ORDER BY id),'[]') FROM market_order_history h WHERE order_id IN (SELECT id FROM ord)),
+		 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM market_order_notifications n WHERE order_id IN (SELECT id FROM ord)),
+		 'reviews',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY order_id),'[]') FROM market_order_reviews r WHERE order_id IN (SELECT id FROM ord)))::text`, ids["owner"]).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	type orderRead struct{ actor, path string }
+	failCommit := func(label, event, predicate, actor, method, path string, body any, reads []orderRead) {
+		t.Helper()
+		before := snapshot(t)
+		projections := make([][]byte, len(reads))
+		for i, r := range reads {
+			projections[i] = call(r.actor, "GET", r.path, nil, 200)
+		}
+		if !t.Run(label, func(t *testing.T) {
+			ident := pgx.Identifier{"fixture_order_commit_" + marker}.Sanitize()
+			create := func(query string) {
+				t.Helper()
+				if _, err := db.Exec(ctx, query); err != nil {
+					t.Fatal(err)
+				}
+			}
+			drop := func(query string) {
+				t.Cleanup(func() {
+					cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+					defer stop()
+					if _, err := db.Exec(cleanup, query); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			create("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture order commit fault'; END $$")
+			drop("DROP FUNCTION " + ident + "()")
+			create(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON market_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
+			drop("DROP TRIGGER " + ident + " ON market_orders")
+			callWithT(t, actor, method, path, body, 503)
+		}) {
+			t.FailNow()
+		}
+		if snapshot(t) != before {
+			t.Fatalf("%s changed durable inventory, cart, order, history or notices", label)
+		}
+		for i, r := range reads {
+			if !bytes.Equal(projections[i], call(r.actor, "GET", r.path, nil, 200)) {
+				t.Fatalf("%s changed visible order or inbox for %s", label, r.actor)
+			}
+		}
+		fanout(label, nil)
+	}
+	inboxPath := "/api/feed/notifications?limit=100"
 	for _, o := range data.Orders {
 		var got, replay marketOrder
+		failCommit(o.Key+" checkout commit failure", "INSERT", fmt.Sprintf("NEW.seller_id=%d AND NEW.buyer_id=%d", ids["owner"], ids[o.Buyer]), o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), []orderRead{{"owner", base + "/orders/seller"}, {o.Buyer, base + "/orders"}, {"owner", inboxPath}, {o.Buyer, inboxPath}})
+		checkCart(o.Buyer, o.Lines)
 		decode(call(o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), 201), &got)
 		orders[o.Key] = got.ID
 		fanout(o.Key+"-checkout", []string{"owner"})
@@ -489,6 +572,9 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		if v.tracking != "" {
 			body["trackingCode"] = v.tracking
 		}
+		if v.status != "confirmed" {
+			failCommit(v.status+" commit failure", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='%s'", orders["received"], v.status), v.actor, "PUT", orderPath("received")+"/status", body, []orderRead{{"owner", orderPath("received")}, {"friend", orderPath("received")}, {"owner", inboxPath}, {"friend", inboxPath}})
+		}
 		call(v.actor, "PUT", orderPath("received")+"/status", body, 200)
 		fanout(v.status, []string{"friend"})
 		call(v.actor, "PUT", orderPath("received")+"/status", body, 200)
@@ -497,6 +583,8 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	}
 	call("friend", "PUT", orderPath("received")+"/status", map[string]string{"status": "cancelled"}, 409)
 	cancelBody := map[string]string{"status": "cancelled"}
+	failCommit("cancel commit failure", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='cancelled'", orders["cancelled"]), "member", "PUT", orderPath("cancelled")+"/status", cancelBody, []orderRead{{"owner", orderPath("cancelled")}, {"member", orderPath("cancelled")}, {"owner", inboxPath}, {"member", inboxPath}})
+	stock("camera", 0)
 	call("member", "PUT", orderPath("cancelled")+"/status", cancelBody, 200)
 	fanout("cancel", []string{"owner", "member"})
 	stock("camera", 2)
