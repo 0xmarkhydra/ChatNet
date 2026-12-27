@@ -240,20 +240,28 @@ export function MemoriesPage({ photos, canEdit, onSelectSlot }: {
         const photo = bySlot.get(slot)
         const tilt = PHOTO_TILTS[index]
         if (photo) {
+          const hasCaption = photo.caption.length > 0
           const content = <>
             <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-[2px] bg-slate-200">
               <img src={photo.url} alt={photo.caption || t('profile.passportPhotoSlot', { slot })} draggable={false} className="size-full object-cover" />
             </div>
-            <span className="line-clamp-1 h-5 pt-1 text-center text-[10px] font-medium text-slate-700">{photo.caption || '\u00A0'}</span>
+            {hasCaption && (
+              <span className="line-clamp-1 h-5 pt-1 text-center text-[10px] font-medium text-slate-700">{photo.caption}</span>
+            )}
           </>
+          const frameClass = cn(
+            'flex min-h-0 min-w-0 flex-col rounded-ui-sm border border-solid border-slate-200/90 bg-white shadow-sm',
+            hasCaption ? 'p-1.5 pb-1' : 'p-1',
+            tilt,
+          )
           if (canEdit && onSelectSlot) {
             return <button key={slot} type="button" onClick={() => onSelectSlot(slot)}
               aria-label={t('profile.passportPhotoReplace')}
-              className={cn('flex min-h-0 min-w-0 cursor-pointer flex-col rounded-ui-sm border border-solid border-slate-200/90 bg-white p-1.5 pb-1 shadow-sm transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-primary', tilt)}>
+              className={cn(frameClass, 'cursor-pointer transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-primary')}>
               {content}
             </button>
           }
-          return <figure key={slot} className={cn('m-0 flex min-h-0 min-w-0 flex-col rounded-ui-sm border border-solid border-slate-200/90 bg-white p-1.5 pb-1 shadow-sm', tilt)}>
+          return <figure key={slot} className={cn('m-0', frameClass)}>
             {content}
           </figure>
         }

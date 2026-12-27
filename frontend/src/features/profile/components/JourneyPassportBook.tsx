@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ImagePlus, Globe2, MapPin, MapPinPlus, Trash2 } from 'lucide-react'
+import { Globe2, MapPin, MapPinPlus } from 'lucide-react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import type { MediaAttachment } from '@/shared/utils/media'
 import type { ProfileRequest } from '../api/profile'
-import { deletePassportPhoto, savePassportAppearance, savePassportPhoto } from '../api/travelPassport'
-import { uploadStagePhotos } from '../api/travelResources'
+import { savePassportAppearance } from '../api/travelPassport'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import {
   DEFAULT_PASSPORT_APPEARANCE,
-  MAX_PASSPORT_PHOTO_CAPTION,
   parsePassportAppearance,
   type PassportAppearance,
   type PassportPhoto,
@@ -20,6 +18,7 @@ import { coverColours, findPassportDesign } from '../utils/passportDesigns'
 import { journeyEvents } from './JourneyHighlights'
 import PassportBook3D from './PassportBook3D'
 import PassportDesignPicker from './PassportDesignPicker'
+import PassportPhotoDialog from './PassportPhotoDialog'
 import { BlankPage, CoverLining, formatCount, IdentityPage, MemoriesPage, NumberPage, PASSPORT_MATERIALS, PassportBack, PassportCover, PassportPaper, PassportSticker, StampPage, type PassportMaterial } from './PassportPages'
 
 const PER_PAGE = 6
@@ -67,54 +66,9 @@ export default function JourneyPassportBook({ passport, username, request, uploa
   const [photoOverrides, setPhotoOverrides] = useState<PassportPhoto[] | null>(null)
   const photos = photoOverrides ?? passport.data?.photos ?? []
   const [editingSlot, setEditingSlot] = useState<PassportPhotoSlot | null>(null)
-  const [photoCaption, setPhotoCaption] = useState('')
-  const [photoBusy, setPhotoBusy] = useState(false)
-  const [photoError, setPhotoError] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const canEdit = passport.data?.isOwner !== false
   const saveTimer = useRef<number | null>(null)
   useEffect(() => () => { if (saveTimer.current !== null) window.clearTimeout(saveTimer.current) }, [])
-
-  const openPhotoSlot = (slot: PassportPhotoSlot) => {
-    const existing = photos.find(item => item.slot === slot)
-    setEditingSlot(slot)
-    setPhotoCaption(existing?.caption ?? '')
-    setPhotoError(null)
-  }
-
-  const handlePhotoFile = async (file: File | undefined) => {
-    if (!file || !editingSlot || !request || !canEdit) return
-    setPhotoBusy(true)
-    setPhotoError(null)
-    try {
-      const uploader = upload ?? (files => uploadStagePhotos(request, files))
-      const uploaded = await uploader([file])
-      const image = uploaded.find(item => item.kind === 'image')
-      if (!image) throw new Error('Invalid photo upload')
-      const savedPhoto = await savePassportPhoto(request, editingSlot, image, photoCaption, AbortSignal.timeout(30000))
-      setPhotoOverrides(prev => [...(prev ?? passport.data?.photos ?? []).filter(item => item.slot !== editingSlot), savedPhoto].sort((a, b) => a.slot - b.slot))
-      setEditingSlot(null)
-    } catch {
-      setPhotoError(t('profile.passportPhotoSaveError'))
-    } finally {
-      setPhotoBusy(false)
-    }
-  }
-
-  const handleRemovePhoto = async () => {
-    if (!editingSlot || !request || !canEdit) return
-    setPhotoBusy(true)
-    setPhotoError(null)
-    try {
-      await deletePassportPhoto(request, editingSlot, AbortSignal.timeout(15000))
-      setPhotoOverrides(prev => (prev ?? passport.data?.photos ?? []).filter(item => item.slot !== editingSlot))
-      setEditingSlot(null)
-    } catch {
-      setPhotoError(t('profile.passportPhotoSaveError'))
-    } finally {
-      setPhotoBusy(false)
-    }
-  }
 
   const updateAppearance = (next: PassportAppearance) => {
     setAppearance(next)
@@ -165,7 +119,7 @@ export default function JourneyPassportBook({ passport, username, request, uploa
   pages.push(<NumberPage key="countries" tone="bg-amber-400" value={countries} caption={t('profile.visitedCountries')} stickers={countryStickers} />)
   stamps('profile.travelMapWorld', international)
   if (canEdit || photos.length > 0) {
-    pages.push(<MemoriesPage key="memories" photos={photos} canEdit={canEdit && Boolean(request)} onSelectSlot={openPhotoSlot} />)
+    pages.push(<MemoriesPage key="memories" photos={photos} canEdit={canEdit && Boolean(request)} onSelectSlot={setEditingSlot} />)
   }
   const actions = <>
     <Button size="lg" className="w-full bg-white text-blue-800 hover:bg-blue-50" onClick={onCheckIn}><MapPinPlus />{t('profile.travelCheckIn')}</Button>
@@ -214,61 +168,15 @@ export default function JourneyPassportBook({ passport, username, request, uploa
     <Dialog open={Boolean(active)} onOpenChange={open=>{if(!open)setSelected(null)}}>
       {active&&<DialogContent><DialogTitle>{active.label}</DialogTitle><p>{t('profile.travelFirstRecorded',{date:date(active.firstVisitedAt)})}</p><Button onClick={()=>{setSelected(null);onPlaces()}}><MapPin/>{t('profile.travelPlaces')}</Button></DialogContent>}
     </Dialog>
-    <Dialog open={editingSlot !== null} onOpenChange={open => { if (!open && !photoBusy) setEditingSlot(null) }}>
-      {editingSlot !== null && (
-        <DialogContent className="grid max-w-sm gap-3 p-5">
-          <DialogTitle>{t('profile.passportPhotoSlot', { slot: editingSlot })}</DialogTitle>
-          {(() => {
-            const current = photos.find(item => item.slot === editingSlot)
-            return current ? (
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-ui-lg border border-border bg-muted">
-                <img src={current.url} alt={current.caption || t('profile.passportPhotoSlot', { slot: editingSlot })} className="size-full object-cover" />
-              </div>
-            ) : (
-              <div className="grid aspect-[4/3] w-full place-items-center rounded-ui-lg border-2 border-dashed border-border bg-muted/40 text-muted-foreground">
-                <ImagePlus size={28} aria-hidden="true" />
-              </div>
-            )
-          })()}
-          <label className="grid gap-1.5 text-ui-label font-semibold text-foreground">
-            <span>{t('profile.passportPhotoCaption')}</span>
-            <input
-              type="text"
-              value={photoCaption}
-              maxLength={MAX_PASSPORT_PHOTO_CAPTION}
-              disabled={photoBusy}
-              placeholder={t('profile.passportPhotoCaptionPlaceholder')}
-              onChange={event => setPhotoCaption(event.target.value.slice(0, MAX_PASSPORT_PHOTO_CAPTION))}
-              className="min-h-control-touch w-full rounded-ui-md border border-border bg-card px-3 text-ui-body font-normal text-foreground"
-            />
-          </label>
-          {photoError && <p role="alert" className="m-0 text-ui-caption text-destructive">{photoError}</p>}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            disabled={photoBusy}
-            onChange={event => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              void handlePhotoFile(file)
-            }}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="flex-1" disabled={photoBusy} onClick={() => fileInputRef.current?.click()}>
-              <ImagePlus size={16} aria-hidden="true" />
-              {photos.some(item => item.slot === editingSlot) ? t('profile.passportPhotoReplace') : t('profile.passportPhotoAdd')}
-            </Button>
-            {photos.some(item => item.slot === editingSlot) && (
-              <Button type="button" variant="outline" disabled={photoBusy} onClick={() => void handleRemovePhoto()}>
-                <Trash2 size={16} aria-hidden="true" />
-                {t('profile.passportPhotoRemove')}
-              </Button>
-            )}
-          </div>
-        </DialogContent>
-      )}
-    </Dialog>
+    <PassportPhotoDialog
+      key={editingSlot ?? 'closed'}
+      slot={editingSlot}
+      existing={editingSlot !== null ? photos.find(item => item.slot === editingSlot) : undefined}
+      request={request}
+      upload={upload}
+      onSaved={savedPhoto => setPhotoOverrides(prev => [...(prev ?? passport.data?.photos ?? []).filter(item => item.slot !== savedPhoto.slot), savedPhoto].sort((a, b) => a.slot - b.slot))}
+      onRemoved={removedSlot => setPhotoOverrides(prev => (prev ?? passport.data?.photos ?? []).filter(item => item.slot !== removedSlot))}
+      onClose={() => setEditingSlot(null)}
+    />
   </section>
 }
