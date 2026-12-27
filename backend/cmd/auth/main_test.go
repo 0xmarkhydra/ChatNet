@@ -136,7 +136,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	}
 	email := suffix + "@example.com"
 	defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", email)
-	start := func() (string, string) {
+	start := func(email string) (string, string) {
 		t.Helper()
 		w := call(s.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, strings.ToUpper(email)), http.StatusAccepted)
 		var result struct{ VerificationToken string }
@@ -150,7 +150,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 		t.Helper()
 		return call(s.registerVerify, "/api/auth/email/verify", fmt.Sprintf(`{"token":%q,"code":%q}`, token, code), status)
 	}
-	token, code := start()
+	token, code := start(email)
 	var count int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", email).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("account created before verification: %d, %v", count, err)
@@ -180,7 +180,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE users SET password_hash=$1,display_name='Old Name' WHERE email=$2", string(hash), email); err != nil {
 		t.Fatal(err)
 	}
-	token, code = start()
+	token, code = start(email)
 	result = verify(token, code, http.StatusOK)
 	var returning struct{ User user }
 	if err := json.Unmarshal(result.Body.Bytes(), &returning); err != nil {
@@ -191,7 +191,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	}
 	call(s.login, "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":"old-password"}`, email), http.StatusOK)
 
-	token, code = start()
+	token, code = start(email)
 	wrong := "000000"
 	if code == wrong {
 		wrong = "111111"
@@ -213,7 +213,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	verify(token, wrong, http.StatusGone)
 	verify(token, newCode, http.StatusGone)
 
-	token, code = start()
+	token, code = start(email)
 	if err := rdb.PExpire(ctx, signupPendingKey(token), time.Millisecond).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +265,105 @@ func TestEmailAuthIntegration(t *testing.T) {
 	if ok, err := s.replacePending(ctx, token, pending.CodeHash, pending); err != nil || ok {
 		t.Fatalf("resend resurrected consumed OTP: %v", err)
 	}
+	// Both failure points consume the one-time OTP. Recovery requires a new
+	// challenge, and must never create a duplicate identity or phantom session.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noCredentials := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		var response map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &response) != nil || response["token"] != nil ||
+			response["refreshToken"] != nil || response["ticket"] != nil || response["user"] != nil {
+			t.Fatal("failed email verification exposed credentials")
+		}
+	}
+	type verified struct {
+		Token, RefreshToken string
+		User                user
+	}
+	checkSuccess := func(w *httptest.ResponseRecorder, email string) verified {
+		t.Helper()
+		var v verified
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Token == "" || v.RefreshToken == "" || v.User.Email != email {
+			t.Fatal("fresh OTP did not grant a session")
+		}
+		claims, err := authx.Parse(s.jwtSecret, v.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if active, err := authx.SessionActive(ctx, db, claims); err != nil || !active {
+			t.Fatal("fresh OTP session not active")
+		}
+		var accounts, sessions, events int
+		if err := db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM users WHERE email=$1),
+			(SELECT count(*) FROM auth_sessions WHERE user_id=$2),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$2 AND kind='login')`, email, v.User.ID).Scan(&accounts, &sessions, &events); err != nil ||
+			accounts != 1 || sessions != 1 || events != 1 {
+			t.Fatal("fresh OTP did not create exactly one account, session and login event")
+		}
+		return v
+	}
+	if !t.Run("account commit failure requires fresh OTP", func(t *testing.T) {
+		address := suffix + "-account-fault@example.invalid"
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+		challenge, proof := start(address)
+		name := "email_account_commit_" + suffix
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture account commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		func() {
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.email='%s') EXECUTE FUNCTION %s()", name, address, name))
+			defer exec("DROP TRIGGER " + name + " ON users")
+			noCredentials(verify(challenge, proof, 500))
+			var n int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", address).Scan(&n); err != nil || n != 0 {
+				t.Fatal("failed account creation persisted identity")
+			}
+			noCredentials(verify(challenge, proof, 410))
+		}()
+		fresh, next := start(address)
+		checkSuccess(verify(fresh, next, 200), address)
+		noCredentials(verify(fresh, next, 410))
+	}) {
+		return
+	}
+	if !t.Run("session commit failure preserves verified identity", func(t *testing.T) {
+		address := suffix + "-session-fault@example.invalid"
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+		challenge, proof := start(address)
+		name := "email_session_commit_" + suffix
+		exec(fmt.Sprintf("CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS(SELECT 1 FROM users WHERE id=NEW.user_id AND email='%s') THEN RAISE EXCEPTION 'fixture session commit fault'; END IF; RETURN NULL; END $$", name, address))
+		defer exec("DROP FUNCTION " + name + "()")
+		var prior user
+		func() {
+			exec("CREATE CONSTRAINT TRIGGER " + name + " AFTER INSERT ON auth_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION " + name + "()")
+			defer exec("DROP TRIGGER " + name + " ON auth_sessions")
+			noCredentials(verify(challenge, proof, 503))
+			var verifiedAt bool
+			var sessions, events int
+			if err := db.QueryRow(ctx, `SELECT id,email,username,display_name,created_at,email_verified_at IS NOT NULL,
+				(SELECT count(*) FROM auth_sessions WHERE user_id=u.id),
+				(SELECT count(*) FROM account_security_events WHERE user_id=u.id) FROM users u WHERE email=$1`, address).Scan(
+				&prior.ID, &prior.Email, &prior.Username, &prior.DisplayName, &prior.CreatedAt, &verifiedAt, &sessions, &events); err != nil ||
+				!verifiedAt || prior.ID <= 0 || sessions != 0 || events != 0 {
+				t.Fatal("failed session creation lost verified identity or persisted session/history")
+			}
+			noCredentials(verify(challenge, proof, 410))
+		}()
+		fresh, next := start(address)
+		v := checkSuccess(verify(fresh, next, 200), address)
+		if v.User.ID != prior.ID || v.User.Username != prior.Username || v.User.DisplayName != prior.DisplayName || !v.User.CreatedAt.Equal(prior.CreatedAt) {
+			t.Fatal("fresh OTP replaced identity")
+		}
+		noCredentials(verify(fresh, next, 410))
+	}) {
+		return
+	}
+
 }
 
 func TestRegisterRejectsPasswordBeyondBcryptLimit(t *testing.T) {
