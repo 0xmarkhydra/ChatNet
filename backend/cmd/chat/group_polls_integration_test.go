@@ -82,6 +82,8 @@ func TestGroupPollsIntegration(t *testing.T) {
 		"POST /api/conversations/{id}/activities/{activityId}/vote":    s.voteGroupActivity,
 		"POST /api/conversations/{id}/activities/{activityId}/close":   s.changeGroupPoll,
 		"POST /api/conversations/{id}/activities/{activityId}/options": s.changeGroupPoll,
+		"PUT /api/conversations/{id}/activities/{activityId}/pin":      s.setGroupActivityPin,
+		"DELETE /api/conversations/{id}/activities/{activityId}/pin":   s.setGroupActivityPin,
 	} {
 		mux.Handle(path, authx.Middleware(secret, h))
 	}
@@ -181,7 +183,7 @@ func TestGroupPollsIntegration(t *testing.T) {
 		}
 		return state
 	}
-	failCommit := func(table, event, predicate string, actor int, endpoint, body string) {
+	failCommit := func(table, event, predicate string, actor int, method, endpoint, body string) {
 		t.Helper()
 		before := snapshot()
 		views := make([]string, len(ids))
@@ -193,7 +195,7 @@ func TestGroupPollsIntegration(t *testing.T) {
 		defer exec("DROP FUNCTION " + name + "()")
 		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, event, table, predicate, name))
 		defer exec("DROP TRIGGER " + name + " ON " + table)
-		withEvents(false, func() { call(actor, "POST", endpoint, body, 500) })
+		withEvents(false, func() { call(actor, method, endpoint, body, 500) })
 		if snapshot() != before {
 			t.Fatal("failed poll operation changed durable rows", table, event)
 		}
@@ -203,7 +205,7 @@ func TestGroupPollsIntegration(t *testing.T) {
 			}
 		}
 	}
-	failCommit("group_activities", "INSERT", fmt.Sprintf("NEW.conversation_id=%d", room), 0, base, `{"kind":"poll","title":"Old","options":["A","B"]}`)
+	failCommit("group_activities", "INSERT", fmt.Sprintf("NEW.conversation_id=%d", room), 0, "POST", base, `{"kind":"poll","title":"Old","options":["A","B"]}`)
 	// Legacy rows have no option_indices; a migration replay and the new read
 	// path must preserve their counts, selection and original single-choice API.
 	legacy := create(`{"kind":"poll","title":"Old","options":["A","B"]}`)
@@ -214,17 +216,17 @@ func TestGroupPollsIntegration(t *testing.T) {
 	if a := load(2, legacy); a.MultipleChoice || a.Anonymous || a.Closed || !slices.Equal(a.Counts, []int{1, 0}) || a.MyVote == nil || *a.MyVote != 0 || !slices.Equal(a.MyVotes, []int{0}) {
 		t.Fatalf("legacy vote: %+v", a)
 	}
-	failCommit("group_activity_votes", "UPDATE", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", legacy, ids[2]), 2, path(legacy, "vote"), `{"optionIndex":1}`)
+	failCommit("group_activity_votes", "UPDATE", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", legacy, ids[2]), 2, "POST", path(legacy, "vote"), `{"optionIndex":1}`)
 	call(2, "POST", path(legacy, "vote"), `{"optionIndex":1}`, 200)
 	call(2, "POST", path(legacy, "vote"), `{"optionIndices":[0,1]}`, 400)
 	if a := load(2, legacy); !slices.Equal(a.Counts, []int{0, 1}) {
 		t.Fatalf("old API counts: %v", a.Counts)
 	}
 	anon := create(`{"kind":"poll","title":"Anonymous","options":["A","B"],"multipleChoice":true,"anonymous":true}`)
-	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d", anon), 2, path(anon, "options"), `{"option":"C"}`)
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d", anon), 2, "POST", path(anon, "options"), `{"option":"C"}`)
 	withEvents(true, func() { call(2, "POST", path(anon, "options"), `{"option":"C"}`, 200) })
 	call(1, "POST", path(anon, "options"), `{"option":" c "}`, 409)
-	failCommit("group_activity_votes", "INSERT", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", anon, ids[2]), 2, path(anon, "vote"), `{"optionIndices":[2,0]}`)
+	failCommit("group_activity_votes", "INSERT", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", anon, ids[2]), 2, "POST", path(anon, "vote"), `{"optionIndices":[2,0]}`)
 	withEvents(true, func() { call(2, "POST", path(anon, "vote"), `{"optionIndices":[2,0]}`, 200) })
 	call(3, "POST", path(anon, "vote"), `{"optionIndices":[1,2]}`, 200)
 	call(3, "POST", path(anon, "vote"), `{"optionIndices":[2,2]}`, 400)
@@ -248,8 +250,40 @@ func TestGroupPollsIntegration(t *testing.T) {
 			t.Fatalf("anonymous voter exposed: %+v", e)
 		}
 	}
+	// A pin changes only the activity's pin metadata, not its anonymous
+	// votes or notifications. Exact retries must not emit duplicate events.
+	pin := path(anon, "pin")
+	beforePin := snapshot()
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.pinned_at IS NOT NULL", anon), 0, "PUT", pin, "")
+	pinCall := func(actor int, method string, pinned, changed bool) {
+		t.Helper()
+		var response struct {
+			ActivityID      int64
+			Pinned, Changed bool
+		}
+		if err := json.Unmarshal(call(actor, method, pin, "", 200), &response); err != nil || response.ActivityID != anon || response.Pinned != pinned || response.Changed != changed {
+			t.Fatal("activity pin result incorrect", response, err)
+		}
+		for i := range ids {
+			if (load(i, anon).PinnedAt != nil) != pinned {
+				t.Fatal("activity pin projection incorrect", i)
+			}
+		}
+	}
+	withEvents(true, func() { pinCall(0, "PUT", true, true) })
+	pinned := snapshot()
+	withEvents(false, func() { pinCall(0, "PUT", true, false) })
+	if snapshot() != pinned {
+		t.Fatal("duplicate pin changed activity state")
+	}
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.pinned_at IS NULL", anon), 0, "DELETE", pin, "")
+	withEvents(true, func() { pinCall(0, "DELETE", false, true) })
+	withEvents(false, func() { pinCall(0, "DELETE", false, false) })
+	if snapshot() != beforePin {
+		t.Fatal("pin/unpin changed poll data beyond pin metadata")
+	}
 	call(2, "POST", path(anon, "close"), "", 403)
-	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.poll_closed_at IS NOT NULL", anon), 1, path(anon, "close"), "")
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.poll_closed_at IS NOT NULL", anon), 1, "POST", path(anon, "close"), "")
 	res := make(chan int, 2)
 	go func() { res <- request(2, "POST", path(anon, "vote"), `{"optionIndices":[1]}`).Code }()
 	go func() { res <- request(1, "POST", path(anon, "close"), "").Code }()
