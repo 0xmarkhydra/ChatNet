@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -106,6 +107,23 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		}
 		actors[role] = a
 	}
+	// The same owner on a second independently revocable authenticated device.
+	var ownerName string
+	if e := db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", actors["host"].id).Scan(&ownerName); e != nil {
+		t.Fatal(e)
+	}
+	secondID := uuid.NewString()
+	exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour')", secondID, actors["host"].id, uuid.NewString())
+	secondToken, e := authx.Sign(secret, actors["host"].id, ownerName, ownerName, secondID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	actors["host-second"] = actor{id: actors["host"].id, access: secondToken}
+	defer func() {
+		if e := rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", actors["host"].id, secondID), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", actors["host"].id, secondID)).Err(); e != nil {
+			t.Error(e)
+		}
+	}()
 	for _, spec := range fixture.Conversations {
 		var id int64
 		if err := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES($1,$2,$3) RETURNING id", spec.Kind, "QA call "+spec.Key, actors["host"].id).Scan(&id); err != nil {
@@ -257,21 +275,105 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		}
 		events(id, "call.updated", recipients...)
 	}
+	snapshot := func(id string) string {
+		t.Helper()
+		var out string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'call',(SELECT to_jsonb(c) FROM call_sessions c WHERE id=$1),
+ 'participants',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id) FROM call_participants p WHERE call_id=$1),
+ 'revocations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM call_revocations r WHERE call_id=$1))::text`, id).Scan(&out); e != nil {
+			t.Fatal(e)
+		}
+		return out
+	}
+	views := func(id string) []string {
+		t.Helper()
+		out := make([]string, 0, 9)
+		for _, role := range fixture.Actors {
+			out = append(out, string(request(role, "GET", "/current", "", 200)))
+		}
+		out = append(out, string(request("host-second", "GET", "/current", "", 200)), string(request("host", "GET", "/history?limit=100", "", 200)), string(request("host", "GET", "/"+id+"/participants", "", 200)))
+		if string(request("host", "GET", "/current", "", 200)) != out[6] {
+			t.Fatal("owner devices disagree")
+		}
+		return out
+	}
+	fault := func(id, table, change, predicate string, attempt func()) {
+		t.Helper()
+		before, beforeViews := snapshot(id), views(id)
+		ident := "call_lifecycle_fixture_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture lifecycle commit fault'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, change, table, predicate, ident))
+		defer exec("DROP TRIGGER " + ident + " ON " + table)
+		attempt()
+		if snapshot(id) != before || !slices.Equal(views(id), beforeViews) {
+			t.Fatal("failed lifecycle commit changed durable rows or account views")
+		}
+		events(id, "")
+	}
+	faultRevocation := func(id, reason string, attempt func()) {
+		t.Helper()
+		fault(id, "call_revocations", "INSERT", fmt.Sprintf("NEW.call_id='%s' AND NEW.reason='%s'", id, reason), attempt)
+	}
+	job := func(id, reason, role string) {
+		t.Helper()
+		var n int
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM call_revocations WHERE call_id=$1 AND reason=$2 AND target_user_id=$3 AND processed_at IS NULL", id, reason, actors[role].id).Scan(&n); e != nil || n != 1 {
+			t.Fatalf("durable revocation job count=%d: %v", n, e)
+		}
+	}
 	answered := create("answered", "host", "contact")
 	current("contact", answered)
 	request("host", "POST", "", createBody("direct", "video"), 409)
 	events(answered, "")
 	action("late-member", answered, "join", "", 404)
+	// Admitting a fresh join deletes old consent fail-closed; it must not
+	// issue a media token or change another participant if COMMIT fails.
+	pendingConsent := translationConsentKey(answered, actors["contact"].id)
+	activeConsent := translationConsentKey(answered, actors["host"].id)
+	for _, key := range []string{pendingConsent, activeConsent} {
+		if e := rdb.Set(ctx, key, "granted", 5*time.Minute).Err(); e != nil {
+			t.Fatal(e)
+		}
+	}
+	expiry, e := rdb.PExpireTime(ctx, activeConsent).Result()
+	if e != nil || expiry <= 0 {
+		t.Fatal("active consent expiry unavailable", e)
+	}
+	fault(answered, "call_participants", "UPDATE", fmt.Sprintf("NEW.call_id='%s' AND NEW.user_id=%d AND NEW.joined_at IS NOT NULL", answered, actors["contact"].id), func() {
+		data := action("contact", answered, "join", "", 503)
+		if bytes.Contains(data, []byte(`"token"`)) || bytes.Contains(data, []byte(`"roomName"`)) {
+			t.Fatal("failed join issued media credentials")
+		}
+	})
+	if n, e := rdb.Exists(ctx, pendingConsent).Result(); e != nil || n != 0 {
+		t.Fatal("stale join consent remained", e)
+	}
+	if v, e := rdb.Get(ctx, activeConsent).Result(); e != nil || v != "granted" {
+		t.Fatal("active host consent changed", e)
+	}
+	if v, e := rdb.PExpireTime(ctx, activeConsent).Result(); e != nil || v != expiry {
+		t.Fatal("active host consent expiry changed", e)
+	}
 	join("contact", answered, "host", "contact")
+	faultRevocation(answered, "call_finished", func() { action("contact", answered, "leave", "", 500) })
 	action("contact", answered, "leave", "", 200)
+	job(answered, "call_finished", "host")
 	events(answered, "call.ended", "host", "contact")
 	current("host")
 	current("contact")
 	declined := create("declined", "host", "contact")
+	faultRevocation(declined, "call_finished", func() { action("contact", declined, "decline", "", 503) })
 	action("contact", declined, "decline", "", 200)
 	events(declined, "call.ended", "host", "contact")
+	job(declined, "call_finished", "host")
+	afterDecline := snapshot(declined)
 	action("contact", declined, "decline", "", 200)
 	events(declined, "")
+	if snapshot(declined) != afterDecline {
+		t.Fatal("repeated decline changed durable state")
+	}
 	action("contact", declined, "join", "", 409)
 	reminderPath := "/" + declined + "/reminder"
 	request("host", "PUT", reminderPath, "", 409)
@@ -352,14 +454,22 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 	consent("contact", "GET", "", false)
 	request("blocker", "POST", consentPath, `{"allowed":true}`, 403)
 	consent("member", "POST", `{"allowed":false}`, false)
+	faultRevocation(group, "participant_left", func() { action("member", group, "leave", "", 500) })
 	action("member", group, "leave", "", 200)
 	events(group, "call.updated", "host", "contact", "member", "late-member")
+	job(group, "participant_left", "member")
 	current("member")
 	request("member", "POST", consentPath, `{"allowed":true}`, 403)
+	faultRevocation(group, "call_finished", func() { action("host-second", group, "end", "", 500) })
 	action("contact", group, "end", "", 200)
 	events(group, "call.ended", "host", "contact", "member", "late-member")
+	job(group, "call_finished", "host")
+	afterEnd := snapshot(group)
 	action("host", group, "end", "", 200)
 	events(group, "")
+	if snapshot(group) != afterEnd {
+		t.Fatal("repeated end changed durable state")
+	}
 	for _, role := range fixture.Actors {
 		current(role)
 	}
