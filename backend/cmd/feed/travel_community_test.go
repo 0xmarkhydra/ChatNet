@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestTravelCommunityValidation(t *testing.T) {
@@ -94,7 +97,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
-	parseID := func(raw string) int64 {
+	parseID := func(t *testing.T, raw string) int64 {
 		t.Helper()
 		var v struct{ ID int64 }
 		if json.Unmarshal([]byte(raw), &v) != nil || v.ID < 1 {
@@ -106,10 +109,275 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	list := hubBase + "/entries"
 	today := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02")
 	end := time.Now().UTC().AddDate(0, 0, 4).Format("2006-01-02")
+	t.Run("consent_and_roster_commit_recovery", func(t *testing.T) {
+		addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+		if addr == "" {
+			t.Skip("isolated Redis required for session and invalidation recovery")
+		}
+		if !strings.HasPrefix(db.Config().ConnConfig.Database, "test_") {
+			t.Fatal("disposable test database required")
+		}
+		c, stop := context.WithTimeout(context.Background(), 45*time.Second)
+		defer stop()
+		rdb := redis.NewClient(&redis.Options{Addr: addr})
+		t.Cleanup(func() { rdb.Close() })
+		if e := rdb.Ping(c).Err(); e != nil {
+			t.Fatal(e)
+		}
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, e := db.Exec(c, q, args...); e != nil {
+				t.Fatal(e)
+			}
+		}
+		trip, client, independentClient := uuid.NewString(), uuid.NewString(), uuid.NewString()
+		var keys, sessions []string
+		start := time.Now().Unix()
+		t.Cleanup(func() {
+			clean, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			for _, row := range []struct {
+				q    string
+				args []any
+			}{
+				{"DELETE FROM travel_hub_entries WHERE owner_id=$1 AND client_id IN ($2::uuid,$3::uuid)", []any{ids[0], client, independentClient}},
+				{"DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", []any{ids[0], trip}},
+				{"DELETE FROM travel_passport_settings WHERE user_id=$1", []any{ids[0]}},
+				{"DELETE FROM auth_sessions WHERE session_id=ANY($1::uuid[])", []any{sessions}},
+			} {
+				if _, e := db.Exec(clean, row.q, row.args...); e != nil {
+					t.Error(e)
+				}
+			}
+			for _, uid := range ids {
+				for _, scope := range []string{"hub-read", "hub-edit", "hub-join", "hub-member", "travel-settings", "travel-trip"} {
+					for bucket := start / 60; bucket <= time.Now().Unix()/60; bucket++ {
+						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+					}
+				}
+				for bucket := start / 3600; bucket <= time.Now().Unix()/3600; bucket++ {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:hub-create:%d:%d", bucket, uid))
+				}
+			}
+			if e := rdb.Del(clean, keys...).Err(); e != nil {
+				t.Error(e)
+			}
+		})
+		realTokens := make([]string, 4)
+		for i, actor := range []int{0, 1, 2, 0} {
+			sid := uuid.NewString()
+			sessionKeys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[actor], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[actor], sid)}
+			if n, e := rdb.Exists(c, sessionKeys...).Result(); e != nil || n != 0 {
+				t.Fatalf("session key collision %d: %v", n, e)
+			}
+			keys = append(keys, sessionKeys...)
+			sessions = append(sessions, sid)
+			exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[actor]+sid, ids[actor], sid)
+			var e error
+			realTokens[i], e = authx.Sign(secret, ids[actor], names[actor], names[actor], sid)
+			if e != nil {
+				t.Fatal(e)
+			}
+		}
+		local := &server{db: db, redis: rdb, jwtSecret: secret}
+		m := http.NewServeMux()
+		local.mountTravelCommunity(m)
+		m.Handle("PUT /api/feed/travel/me/settings", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.updateTravelVisibility)))
+		m.Handle("PUT /api/feed/travel/me/trips/{id}", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.putTravelTrip)))
+		req := func(actor int, method, url string, body any, status int) string {
+			t.Helper()
+			raw := ""
+			if body != nil {
+				b, e := json.Marshal(body)
+				if e != nil {
+					t.Fatal(e)
+				}
+				raw = string(b)
+			}
+			r := httptest.NewRequest(method, url, strings.NewReader(raw)).WithContext(c)
+			r.Header.Set("Authorization", "Bearer "+realTokens[actor])
+			w := httptest.NewRecorder()
+			m.ServeHTTP(w, r)
+			if w.Code != status {
+				t.Fatalf("actor %d %s %s got %d want %d: %s", actor, method, url, w.Code, status, w.Body.String())
+			}
+			return w.Body.String()
+		}
+		sub := rdb.Subscribe(c, authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2]))
+		defer sub.Close()
+		for range ids {
+			if _, e := sub.Receive(c); e != nil {
+				t.Fatal(e)
+			}
+		}
+		events := func(wantOwner bool) {
+			t.Helper()
+			wait, cancel := context.WithTimeout(c, 3*time.Second)
+			defer cancel()
+			channel, marker := authx.UserChannel(ids[0]), "hub-fixture-"+uuid.NewString()
+			if n, e := rdb.Publish(wait, channel, marker).Result(); e != nil || n != 1 {
+				t.Fatalf("hub marker subscribers=%d: %v", n, e)
+			}
+			for {
+				ev, e := sub.ReceiveMessage(wait)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if ev.Channel == channel && ev.Payload == marker {
+					break
+				}
+				if !wantOwner || ev.Channel != channel || ev.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"trips"}` {
+					t.Fatalf("unexpected community invalidation: %v", ev)
+				}
+				wantOwner = false
+			}
+			if wantOwner {
+				t.Fatal("missing owner trip invalidation")
+			}
+		}
+		visibility := func(actor int, v string, code int) {
+			t.Helper()
+			req(actor, "PUT", "/api/feed/travel/me/settings", map[string]string{"visibility": v}, code)
+		}
+		tripData := travelTrip{Title: "Private community trip", Destination: "Hà Giang", StartDate: today, EndDate: end, Shared: true, Current: true, LookingForCompanion: true}
+		writeTrip := func(actor int, shared bool, code int) {
+			t.Helper()
+			tripData.Shared = shared
+			req(actor, "PUT", "/api/feed/travel/me/trips/"+trip, tripData, code)
+		}
+		visibility(0, "details", 200)
+		events(true)
+		writeTrip(0, true, 200)
+		events(true)
+		entry := hubInput{Kind: "companion", Title: names[0] + " companion", Body: "Đi bộ cuối tuần", PlaceID: "vn-01", TopicKey: "trekking", Start: today, End: end, Capacity: 1, Published: true, TripID: trip}
+		cid := parseID(t, req(0, "PUT", list+"/"+client, entry, 200))
+		independent := hubInput{Kind: "event", Title: names[0] + " event", Body: "Đi bộ cùng nhóm", PlaceID: "vn-01", TopicKey: "sự kiện", Start: today, End: end, Capacity: 1, Published: true}
+		otherID := parseID(t, req(0, "PUT", list+"/"+independentClient, independent, 200))
+		req(2, "PUT", path(otherID)+"/join", nil, 204)
+		events(false)
+		sqlSnapshot := func(q string, args ...any) string {
+			t.Helper()
+			var value string
+			if e := db.QueryRow(c, q, args...).Scan(&value); e != nil {
+				t.Fatal(e)
+			}
+			return value
+		}
+		otherRows := func() string {
+			return sqlSnapshot(`SELECT jsonb_build_object('entry',(SELECT to_jsonb(e) FROM travel_hub_entries e WHERE id=$1),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY user_id) FROM travel_hub_members m WHERE entry_id=$1))::text`, otherID)
+		}
+		independentBefore := otherRows()
+		snapshot := func() string {
+			return sqlSnapshot(`SELECT jsonb_build_object(
+ 'entries',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM travel_hub_entries e WHERE id IN ($1,$2)),
+ 'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY entry_id,user_id) FROM travel_hub_members m WHERE entry_id IN ($1,$2)),
+ 'settings',(SELECT to_jsonb(s) FROM travel_passport_settings s WHERE user_id=$3),
+ 'trip',(SELECT to_jsonb(t) FROM travel_trips t WHERE user_id=$3 AND id=$4::uuid))::text`, cid, otherID, ids[0], trip)
+		}
+		lookup := list + "?q=" + names[0]
+		views := func() []string {
+			t.Helper()
+			out := []string{req(0, "GET", lookup+"&mine=1", nil, 200), req(3, "GET", lookup+"&mine=1", nil, 200), req(1, "GET", lookup, nil, 200), req(2, "GET", lookup, nil, 200), req(1, "GET", lookup+"&mine=1", nil, 200), req(2, "GET", lookup+"&mine=1", nil, 200), req(0, "GET", path(cid)+"/members", nil, 200), req(3, "GET", path(cid)+"/members", nil, 200)}
+			if out[0] != out[1] || out[6] != out[7] {
+				t.Fatal("owner devices disagree")
+			}
+			return out
+		}
+		fault := func(operation string, attempt func()) {
+			t.Helper()
+			before, beforeViews := snapshot(), views()
+			ident := fmt.Sprintf("hub_roster_commit_fixture_%d", ids[0])
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture roster commit fault'; END $$")
+			defer exec("DROP FUNCTION " + ident + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER DELETE ON travel_hub_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.entry_id=%d) EXECUTE FUNCTION %s()", ident, cid, ident))
+			defer exec("DROP TRIGGER " + ident + " ON travel_hub_members")
+			attempt()
+			if snapshot() != before || !slices.Equal(views(), beforeViews) {
+				t.Fatalf("%s failure changed consent, roster or audience views", operation)
+			}
+			events(false)
+		}
+		fill := func() {
+			t.Helper()
+			for _, actor := range []int{1, 2} {
+				req(actor, "PUT", path(cid)+"/join", nil, 204)
+			}
+			req(3, "PUT", fmt.Sprintf("%s/members/%d", path(cid), ids[1]), nil, 204)
+			req(0, "PUT", fmt.Sprintf("%s/members/%d", path(cid), ids[2]), nil, 409)
+			req(1, "GET", path(cid)+"/members", nil, 403)
+			var roster []hubMember
+			if e := json.Unmarshal([]byte(req(0, "GET", path(cid)+"/members", nil, 200)), &roster); e != nil || len(roster) != 2 {
+				t.Fatal("missing fixture roster", e)
+			}
+			want := map[int64]bool{ids[1]: true, ids[2]: false}
+			for _, member := range roster {
+				if accepted, ok := want[member.UserID]; !ok || member.Accepted != accepted {
+					t.Fatal("wrong membership state", member)
+				}
+				delete(want, member.UserID)
+			}
+			events(false)
+		}
+		public := func(actor int) bool {
+			t.Helper()
+			return strings.Contains(req(actor, "GET", lookup, nil, 200), entry.Title)
+		}
+		revoked := func() {
+			t.Helper()
+			if public(1) || public(2) || req(3, "GET", path(cid)+"/members", nil, 200) != "[]\n" || otherRows() != independentBefore {
+				t.Fatal("listing/roster not revoked exactly or unrelated event changed")
+			}
+			for _, actor := range []int{1, 2} {
+				if strings.Contains(req(actor, "GET", lookup+"&mine=1", nil, 200), entry.Title) {
+					t.Fatal("revoked membership still visible to applicant")
+				}
+				req(actor, "PUT", path(cid)+"/join", nil, 404)
+			}
+			events(false)
+		}
+		publish := func(actor int, v bool, code int) {
+			t.Helper()
+			req(actor, "PATCH", path(cid), map[string]bool{"published": v}, code)
+		}
+		republish := func() {
+			t.Helper()
+			publish(3, true, 204)
+			if !public(1) || !public(2) || req(0, "GET", path(cid)+"/members", nil, 200) != "[]\n" {
+				t.Fatal("explicit republish restored old roster")
+			}
+			events(false)
+		}
+		fill()
+		fault("unpublish", func() { publish(0, false, 503) })
+		publish(3, false, 204)
+		revoked()
+		events(false)
+		republish()
+		fill()
+		fault("passport visibility", func() { visibility(0, "counts", 503) })
+		visibility(3, "counts", 200)
+		events(true)
+		revoked()
+		publish(0, true, 404)
+		visibility(3, "details", 200)
+		events(true)
+		revoked()
+		republish()
+		fill()
+		fault("trip sharing", func() { writeTrip(0, false, 503) })
+		writeTrip(3, false, 200)
+		events(true)
+		revoked()
+		publish(0, true, 404)
+		writeTrip(3, true, 200)
+		events(true)
+		revoked()
+		republish()
+	})
 	q := hubInput{Kind: "question", Title: "Question fixture", Body: "Where to hike?", PlaceID: "vn-01", TopicKey: "hỏi đáp"}
 	draft := list + "/65089e8a-3990-47b4-a044-6683992ec741"
-	question := parseID(request(0, "PUT", draft, q, 200))
-	if retry := parseID(request(0, "PUT", draft, q, 200)); retry != question {
+	question := parseID(t, request(0, "PUT", draft, q, 200))
+	if retry := parseID(t, request(0, "PUT", draft, q, 200)); retry != question {
 		t.Fatal("duplicate")
 	}
 	if got := request(1, "GET", list, nil, 200); strings.Contains(got, q.Title) {
@@ -131,8 +399,8 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	replyPath := path(question) + "/answers/65089e8a-3990-47b4-a044-6683992ec742"
-	answer := parseID(request(1, "PUT", replyPath, map[string]string{"body": "Try a public park"}, 200))
-	if parseID(request(1, "PUT", replyPath, map[string]string{"body": "Try a public park"}, 200)) != answer {
+	answer := parseID(t, request(1, "PUT", replyPath, map[string]string{"body": "Try a public park"}, 200))
+	if parseID(t, request(1, "PUT", replyPath, map[string]string{"body": "Try a public park"}, 200)) != answer {
 		t.Fatal("duplicate answer")
 	}
 	request(1, "PUT", replyPath, map[string]string{"body": "changed"}, 409)
@@ -173,7 +441,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		t.Fatal("removed answer visible", got)
 	}
 	event := hubInput{Kind: "event", Title: "Event fixture", Body: "Meet at a public venue", PlaceID: "vn-01", TopicKey: "sự kiện", Start: today, End: end, Capacity: 1, Published: true}
-	eid := parseID(request(0, "PUT", list+"/65089e8a-3990-47b4-a044-6683992ec743", event, 200))
+	eid := parseID(t, request(0, "PUT", list+"/65089e8a-3990-47b4-a044-6683992ec743", event, 200))
 	request(1, "PUT", path(eid)+"/join", nil, 204)
 	request(1, "PUT", path(eid)+"/join", nil, 204)
 	request(2, "PUT", path(eid)+"/join", nil, 409)
@@ -209,7 +477,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		}
 	}
 	setVisibility("details")
-	cid := parseID(request(0, "PUT", cp, c, 200))
+	cid := parseID(t, request(0, "PUT", cp, c, 200))
 	got := request(1, "GET", list+"?kind=companion&from="+today+"&to="+end, nil, 200)
 	if !strings.Contains(got, c.Title) || strings.Contains(got, trip) || strings.Contains(got, "Private itinerary title") {
 		t.Fatal("companion projection", got)
