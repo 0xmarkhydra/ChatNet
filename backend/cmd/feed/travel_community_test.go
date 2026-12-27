@@ -130,7 +130,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 				t.Fatal(e)
 			}
 		}
-		trip, client, independentClient := uuid.NewString(), uuid.NewString(), uuid.NewString()
+		trip, client, independentClient, questionClient := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 		var keys, sessions []string
 		start := time.Now().Unix()
 		t.Cleanup(func() {
@@ -140,7 +140,9 @@ func TestTravelCommunityIntegration(t *testing.T) {
 				q    string
 				args []any
 			}{
-				{"DELETE FROM travel_hub_entries WHERE owner_id=$1 AND client_id IN ($2::uuid,$3::uuid)", []any{ids[0], client, independentClient}},
+				{"DELETE FROM feed_reports WHERE reporter_id=ANY($1::bigint[]) AND target_type IN ('travel_entry','travel_reply')", []any{ids}},
+				{"DELETE FROM feed_moderators WHERE user_id=$1", []any{ids[2]}},
+				{"DELETE FROM travel_hub_entries WHERE owner_id=$1 AND client_id IN ($2::uuid,$3::uuid,$4::uuid)", []any{ids[0], client, independentClient, questionClient}},
 				{"DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", []any{ids[0], trip}},
 				{"DELETE FROM travel_passport_settings WHERE user_id=$1", []any{ids[0]}},
 				{"DELETE FROM auth_sessions WHERE session_id=ANY($1::uuid[])", []any{sessions}},
@@ -150,13 +152,15 @@ func TestTravelCommunityIntegration(t *testing.T) {
 				}
 			}
 			for _, uid := range ids {
-				for _, scope := range []string{"hub-read", "hub-edit", "hub-join", "hub-member", "travel-settings", "travel-trip"} {
+				for _, scope := range []string{"hub-read", "hub-edit", "hub-join", "hub-member", "hub-helpful", "travel-settings", "travel-trip"} {
 					for bucket := start / 60; bucket <= time.Now().Unix()/60; bucket++ {
 						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
 					}
 				}
 				for bucket := start / 3600; bucket <= time.Now().Unix()/3600; bucket++ {
-					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:hub-create:%d:%d", bucket, uid))
+					for _, scope := range []string{"hub-create", "hub-answer", "report"} {
+						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+					}
 				}
 			}
 			if e := rdb.Del(clean, keys...).Err(); e != nil {
@@ -184,6 +188,9 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		local.mountTravelCommunity(m)
 		m.Handle("PUT /api/feed/travel/me/settings", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.updateTravelVisibility)))
 		m.Handle("PUT /api/feed/travel/me/trips/{id}", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.putTravelTrip)))
+		m.Handle("POST /api/feed/reports", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.reportFeed)))
+		m.Handle("GET /api/feed/moderation/reports", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.listModerationReports)))
+		m.Handle("PATCH /api/feed/moderation/reports/{id}", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(local.reviewModerationReport)))
 		req := func(actor int, method, url string, body any, status int) string {
 			t.Helper()
 			raw := ""
@@ -283,19 +290,23 @@ func TestTravelCommunityIntegration(t *testing.T) {
 			}
 			return out
 		}
-		fault := func(operation string, attempt func()) {
+		checkFault := func(operation, table, change, predicate string, state func() string, projection func() []string, attempt func()) {
 			t.Helper()
-			before, beforeViews := snapshot(), views()
+			before, beforeViews := state(), projection()
 			ident := fmt.Sprintf("hub_roster_commit_fixture_%d", ids[0])
 			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture roster commit fault'; END $$")
 			defer exec("DROP FUNCTION " + ident + "()")
-			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER DELETE ON travel_hub_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.entry_id=%d) EXECUTE FUNCTION %s()", ident, cid, ident))
-			defer exec("DROP TRIGGER " + ident + " ON travel_hub_members")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, change, table, predicate, ident))
+			defer exec("DROP TRIGGER " + ident + " ON " + table)
 			attempt()
-			if snapshot() != before || !slices.Equal(views(), beforeViews) {
-				t.Fatalf("%s failure changed consent, roster or audience views", operation)
+			if state() != before || !slices.Equal(projection(), beforeViews) {
+				t.Fatalf("%s failure changed durable rows or audience views", operation)
 			}
 			events(false)
+		}
+		fault := func(operation string, attempt func()) {
+			t.Helper()
+			checkFault(operation, "travel_hub_members", "DELETE", fmt.Sprintf("OLD.entry_id=%d", cid), snapshot, views, attempt)
 		}
 		fill := func() {
 			t.Helper()
@@ -373,6 +384,121 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		events(true)
 		revoked()
 		republish()
+		// Reuse the same real sessions, not a second database or authentication fixture.
+		// Question/answer removal must commit together with moderation reports.
+		rosterBefore := snapshot()
+		question := hubInput{Kind: "question", Title: names[0] + " question", Body: "Đi bộ ở đâu?", PlaceID: "vn-01", TopicKey: "hỏi đáp", Published: true}
+		qid := parseID(t, req(0, "PUT", list+"/"+questionClient, question, 200))
+		answersPath := path(qid) + "/answers"
+		answerPathA, answerPathB := answersPath+"/"+uuid.NewString(), answersPath+"/"+uuid.NewString()
+		bodyA, bodyB := map[string]string{"body": "Hà Giang: đèo Mã Pí Lèng"}, map[string]string{"body": "Quy Nhơn: biển Kỳ Co"}
+		exec("INSERT INTO feed_moderators(user_id) VALUES($1)", ids[2])
+		const queue = "/api/feed/moderation/reports"
+		state := func() string {
+			return snapshot() + sqlSnapshot(`SELECT jsonb_build_object(
+ 'question',(SELECT to_jsonb(e) FROM travel_hub_entries e WHERE id=$1),
+ 'answers',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM travel_hub_answers a WHERE entry_id=$1),
+ 'reports',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM feed_reports r WHERE reporter_id=ANY($2::bigint[]) AND target_type IN ('travel_entry','travel_reply')))::text`, qid, ids)
+		}
+		questionViews := func() []string {
+			t.Helper()
+			out := []string{req(0, "GET", answersPath, nil, 200), req(3, "GET", answersPath, nil, 200), req(1, "GET", answersPath, nil, 200), req(2, "GET", answersPath, nil, 200), req(2, "GET", queue+"?limit=100", nil, 200), req(2, "GET", queue+"?status=removed&limit=100", nil, 200)}
+			if out[0] != out[1] {
+				t.Fatal("question owner devices disagree")
+			}
+			return out
+		}
+		checkFault("answer creation", "travel_hub_answers", "INSERT", fmt.Sprintf("NEW.entry_id=%d AND NEW.user_id=%d", qid, ids[1]), state, questionViews, func() { req(1, "PUT", answerPathA, bodyA, 503) })
+		a := parseID(t, req(1, "PUT", answerPathA, bodyA, 200))
+		if parseID(t, req(1, "PUT", answerPathA, bodyA, 200)) != a {
+			t.Fatal("answer retry allocated another ID")
+		}
+		req(1, "PUT", answerPathA, bodyB, 409)
+		b := parseID(t, req(2, "PUT", answerPathB, bodyB, 200))
+		helpful := func(actor int, answer int64, code int) {
+			t.Helper()
+			req(actor, "PUT", fmt.Sprintf("%s/answer/%d/helpful", path(qid), answer), nil, code)
+		}
+		helpful(1, a, 403)
+		helpful(0, a, 204)
+		checkFault("helpful switch", "travel_hub_answers", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.helpful", b), state, questionViews, func() { helpful(0, b, 503) })
+		helpful(3, b, 204)
+		for _, actor := range []int{0, 3, 1, 2} {
+			var result struct{ Items []hubReply }
+			if e := json.Unmarshal([]byte(req(actor, "GET", answersPath, nil, 200)), &result); e != nil || len(result.Items) != 2 {
+				t.Fatal("answer list after helpful retry", e)
+			}
+			for _, answer := range result.Items {
+				if (answer.ID == a && (answer.Helpful || answer.Body != bodyA["body"])) || (answer.ID == b && (!answer.Helpful || answer.Body != bodyB["body"])) || (answer.ID != a && answer.ID != b) {
+					t.Fatal("incorrect helpful projection", answer)
+				}
+			}
+		}
+		report := func(actor int, kind string, target int64) {
+			t.Helper()
+			req(actor, "POST", "/api/feed/reports", map[string]any{"targetType": kind, "targetId": target, "reason": "Synthetic moderation report"}, 201)
+		}
+		report(0, "travel_reply", a)
+		report(2, "travel_reply", a)
+		report(1, "travel_entry", qid)
+		report(2, "travel_entry", qid)
+		reportIDs := func(kind string, target int64) []int64 {
+			t.Helper()
+			var out []int64
+			if e := db.QueryRow(c, "SELECT array_agg(id ORDER BY id) FROM feed_reports WHERE target_type=$1 AND target_id=$2 AND reporter_id=ANY($3::bigint[])", kind, target, ids).Scan(&out); e != nil || len(out) != 2 {
+				t.Fatal("missing independent reports", e)
+			}
+			return out
+		}
+		replyReports, questionReports := reportIDs("travel_reply", a), reportIDs("travel_entry", qid)
+		review := func(actor int, id int64, code int) {
+			t.Helper()
+			req(actor, "PATCH", fmt.Sprintf("%s/%d", queue, id), map[string]string{"decision": "remove"}, code)
+		}
+		req(1, "GET", queue, nil, 403)
+		review(1, replyReports[0], 403)
+		events(false)
+		checkFault("reply moderation", "feed_reports", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='removed'", replyReports[1]), state, questionViews, func() { review(2, replyReports[0], 500) })
+		review(2, replyReports[0], 200)
+		events(false)
+		removed := func(kind string, target int64) {
+			t.Helper()
+			if got := sqlSnapshot("SELECT count(*)::text FROM feed_reports WHERE target_type=$1 AND target_id=$2 AND reporter_id=ANY($3::bigint[]) AND status='removed' AND reviewed_by=$4 AND reviewed_at IS NOT NULL", kind, target, ids, ids[2]); got != "2" {
+				t.Fatal("moderation did not resolve both reports", got)
+			}
+		}
+		removed("travel_reply", a)
+		for _, actor := range []int{0, 3, 1, 2} {
+			var result struct{ Items []hubReply }
+			if e := json.Unmarshal([]byte(req(actor, "GET", answersPath, nil, 200)), &result); e != nil || len(result.Items) != 1 || result.Items[0].ID != b || !result.Items[0].Helpful || result.Items[0].Body != bodyB["body"] {
+				t.Fatal("removed reply or unrelated answer incorrect", e)
+			}
+		}
+		afterReply := state()
+		review(2, replyReports[1], 409)
+		if state() != afterReply || snapshot() != rosterBefore {
+			t.Fatal("duplicate review or independent community rows changed")
+		}
+		events(false)
+		checkFault("question moderation cascade", "feed_reports", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='removed'", questionReports[1]), state, questionViews, func() { review(2, questionReports[0], 500) })
+		review(2, questionReports[0], 200)
+		removed("travel_entry", qid)
+		removed("travel_reply", a)
+		if got := sqlSnapshot("SELECT ((SELECT count(*) FROM travel_hub_entries WHERE id=$1)+(SELECT count(*) FROM travel_hub_answers WHERE entry_id=$1))::text", qid); got != "0" {
+			t.Fatal("question cascade incomplete", got)
+		}
+		for _, actor := range []int{0, 3, 1, 2} {
+			req(actor, "GET", answersPath, nil, 404)
+			if strings.Contains(req(actor, "GET", lookup+"&kind=question", nil, 200), question.Title) {
+				t.Fatal("moderated question visible")
+			}
+		}
+		afterQuestion := state()
+		review(2, questionReports[1], 409)
+		if state() != afterQuestion || snapshot() != rosterBefore {
+			t.Fatal("duplicate question review or independent community rows changed")
+		}
+		events(false)
 	})
 	q := hubInput{Kind: "question", Title: "Question fixture", Body: "Where to hike?", PlaceID: "vn-01", TopicKey: "hỏi đáp"}
 	draft := list + "/65089e8a-3990-47b4-a044-6683992ec741"
