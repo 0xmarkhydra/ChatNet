@@ -64,6 +64,22 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Remove rate buckets only for these disposable accounts, including a
+	// minute boundary while the test is running. Run before Redis closes.
+	firstBucket := time.Now().Unix() / 60
+	defer func() {
+		lastBucket := time.Now().Unix() / 60
+		for bucket := firstBucket; bucket <= lastBucket; bucket++ {
+			for _, id := range ids {
+				for _, scope := range []string{"call-translation-ticket", "call-translation-consent-grant"} {
+					key := fmt.Sprintf("chatnet:rate:%s:%d:u:%d", scope, bucket, id)
+					if err := rdb.Del(context.Background(), key).Err(); err != nil {
+						t.Error("fixture rate key cleanup", err)
+					}
+				}
+			}
+		}
+	}()
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}}
 	mux := http.NewServeMux()
 	path := "/api/calls/translation/settings"
