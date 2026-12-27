@@ -13,7 +13,9 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestTravelCommunityGroupIntegration(t *testing.T) {
@@ -46,6 +48,62 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		}
 	}
 	srv := &server{db: db}
+	// Keep the existing PostgreSQL-only fixture usable; the full integration
+	// run also supplies Redis to verify actual recipient events.
+	if addr := os.Getenv("CHATNET_TEST_REDIS_ADDR"); addr != "" {
+		srv.redis = redis.NewClient(&redis.Options{Addr: addr})
+		defer srv.redis.Close()
+		if err := srv.redis.Ping(ctx).Err(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		t.Log("community realtime assertions NOT RUN: isolated Redis unavailable")
+	}
+	observations := 0
+	withEvents := func(id int64, members bool, action func()) {
+		t.Helper()
+		if srv.redis == nil {
+			action()
+			return
+		}
+		channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2])}
+		sub := srv.redis.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, err := sub.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		action()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "community-fixture-" + uuid.NewString()
+		if n, err := srv.redis.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("community marker", n, err)
+		}
+		expected := map[string]bool{}
+		if members {
+			expected[channels[0]], expected[channels[1]] = true, true
+		}
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !expected[msg.Channel] || json.Unmarshal([]byte(msg.Payload), &event) != nil || event != (realtimeEvent{Type: "conversation.updated", ConversationID: id}) {
+				t.Fatal("unexpected or duplicate community event")
+			}
+			delete(expected, msg.Channel)
+		}
+		if len(expected) != 0 {
+			t.Fatal("missing community member events")
+		}
+		observations += len(channels)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/conversations/groups", srv.createGroup)
 	mux.HandleFunc("GET /api/groups/public", srv.listPublicCommunities)
@@ -127,7 +185,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		defer exec("DROP FUNCTION " + name + "()")
 		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON group_admin_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.action='%s') EXECUTE FUNCTION %s()", name, id, action, name))
 		defer exec("DROP TRIGGER " + name + " ON group_admin_audit")
-		attempt()
+		withEvents(id, false, attempt)
 		if snapshot(id) != before {
 			t.Fatal("failed community operation changed durable rows", action)
 		}
@@ -140,8 +198,17 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		}
 	}
 	create("invalid", "public", "not-a-place", 400)
+	// Preserve the PostgreSQL-only creation path even in the Redis-enabled
+	// run: group creation must be durable when the optional publisher is absent.
+	publisher := srv.redis
+	srv.redis = nil
 	private := create("Private trek", "private", "vn-01", 201)
+	srv.redis = publisher
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", private)
+	if raw := request(0, "GET", profile(private), nil, 200); !strings.Contains(raw, `"visibility":"private"`) {
+		t.Fatal("private group creation without publisher was not durable")
+	}
+	request(2, "GET", profile(private), nil, 404)
 	public := create("Public trek", "public", "vn-01", 201)
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", public)
 	if raw := request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200); !containsID(raw, public) || containsID(raw, private) {
@@ -157,13 +224,15 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200) != beforePublic {
 		t.Fatal("failed join changed public group membership or count")
 	}
-	if raw := request(1, "POST", join(public), nil, 200); !strings.Contains(raw, `"status":"member"`) {
-		t.Fatal("join", raw)
-	}
+	withEvents(public, true, func() {
+		if raw := request(1, "POST", join(public), nil, 200); !strings.Contains(raw, `"status":"member"`) {
+			t.Fatal("join", raw)
+		}
+	})
 	if raw := request(1, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
 		t.Fatal("place missing", raw)
 	}
-	request(1, "POST", join(public), nil, 200)
+	withEvents(public, false, func() { request(1, "POST", join(public), nil, 200) })
 	countAudit(public, "community.join.member", 1)
 	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); !strings.Contains(raw, `"membership":"member"`) {
 		t.Fatal("membership missing", raw)
@@ -184,11 +253,13 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if request(1, "GET", list+"?place=vn-01", nil, 200) != beforeApproval {
 		t.Fatal("failed approval request changed public group projection")
 	}
-	if raw := request(1, "POST", join(approval), nil, 200); !strings.Contains(raw, `"status":"pending"`) {
-		t.Fatal("approval not enforced", raw)
-	}
+	withEvents(approval, false, func() {
+		if raw := request(1, "POST", join(approval), nil, 200); !strings.Contains(raw, `"status":"pending"`) {
+			t.Fatal("approval not enforced", raw)
+		}
+	})
 	request(1, "GET", profile(approval), nil, 404)
-	request(1, "POST", join(approval), nil, 200)
+	withEvents(approval, false, func() { request(1, "POST", join(approval), nil, 200) })
 	countAudit(approval, "community.join.pending", 1)
 	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2]); err != nil {
 		t.Fatal(err)
@@ -206,12 +277,18 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if request(1, "GET", profile(public), nil, 200) != beforeProfile || request(1, "GET", list+"?place=vn-01", nil, 200) != beforePublic {
 		t.Fatal("failed visibility edit changed group profile or discovery")
 	}
-	request(0, "PATCH", profile(public), change, 200)
+	withEvents(public, true, func() { request(0, "PATCH", profile(public), change, 200) })
 	countAudit(public, "community.updated", 1)
 	if raw := request(0, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
 		t.Fatal("place lost on patch", raw)
 	}
 	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); containsID(raw, public) {
 		t.Fatal("private group leaked", raw)
+	}
+	if srv.redis != nil {
+		if observations != 24 {
+			t.Fatal("incomplete community recipient observations", observations)
+		}
+		t.Logf("community realtime assertions PASS: %d recipient observations", observations)
 	}
 }
