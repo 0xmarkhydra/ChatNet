@@ -13,6 +13,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -95,7 +96,48 @@ func TestMarketProductReportsIntegration(t *testing.T) {
 	productPath := fmt.Sprintf("/api/marketplace/products/%d", product)
 	cartPath := fmt.Sprintf("/api/marketplace/cart/%d", product)
 	report := fmt.Sprintf(`{"targetType":"product","targetId":%d,"reason":"suspected counterfeit"}`, product)
+	var orderID int64
+	commercialState := func(includeModeration bool) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'product',(SELECT CASE WHEN $3 THEN to_jsonb(p) ELSE to_jsonb(p)-'moderation_removed_at' END FROM market_products p WHERE id=$1),
+ 'cart',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY buyer_id),'[]') FROM market_cart_items c WHERE product_id=$1),
+ 'order',(SELECT to_jsonb(o) FROM market_orders o WHERE id=$2),
+ 'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY product_id),'[]') FROM market_order_items i WHERE order_id=$2),
+ 'history',(SELECT COALESCE(jsonb_agg(to_jsonb(h) ORDER BY id),'[]') FROM market_order_history h WHERE order_id=$2),
+ 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM market_order_notifications n WHERE order_id=$2))::text`, product, orderID, includeModeration).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	snapshotState := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'reports',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY id),'[]') FROM market_product_reports r WHERE target_id=$1),
+ 'decisions',(SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id),'[]') FROM moderation_decisions d WHERE target_type='product' AND target_id=$1))::text`, product).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return commercialState(true) + state
+	}
+	withCommitFault := func(table, change, predicate string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("market_report_commit_%d", product)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture market report commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		attempt()
+	}
 	req(0, "POST", "/api/feed/reports", report, 404)
+	before := snapshotState()
+	withCommitFault("market_product_reports", "INSERT", fmt.Sprintf("NEW.target_id=%d AND NEW.reporter_id=%d", product, ids[1]), func() {
+		req(1, "POST", "/api/feed/reports", report, 503)
+		if snapshotState() != before {
+			t.Fatal("failed product report changed durable rows")
+		}
+	})
 	req(1, "POST", "/api/feed/reports", report, 201)
 	req(1, "POST", "/api/feed/reports", report, 201)
 	var reportID, count int64
@@ -125,10 +167,65 @@ func TestMarketProductReportsIntegration(t *testing.T) {
 	if e = json.Unmarshal([]byte(orderJSON), &order); e != nil || order.ID == 0 {
 		t.Fatal(orderJSON, e)
 	}
+	orderID = order.ID
 	orderPath := fmt.Sprintf("/api/marketplace/orders/%d", order.ID)
 	req(1, "PUT", cartPath, `{"quantity":1}`, 204)
+	channels := make([]string, len(ids))
+	for i, uid := range ids {
+		channels[i] = authx.UserChannel(uid)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkEvents := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "market-report-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			if !want || seen || msg.Channel != channels[0] || msg.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatal("unexpected or duplicate product moderation event")
+			}
+			seen = true
+		}
+		if seen != want {
+			t.Fatal("missing seller moderation event")
+		}
+	}
+	originalCommercial := commercialState(true)
+	originalHistory := commercialState(false)
+	before = snapshotState()
+	withCommitFault("market_product_reports", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='removed'", reportID), func() {
+		req(2, "PATCH", review, `{"decision":"remove","reason":"Policy violation"}`, 500)
+		if snapshotState() != before {
+			t.Fatal("failed moderation changed commercial or report state")
+		}
+		req(1, "GET", productPath, "", 200)
+		req(1, "GET", orderPath, "", 200)
+		checkEvents(false)
+	})
 	req(2, "PATCH", review, `{"decision":"remove","reason":"Policy violation"}`, 200)
+	checkEvents(true)
+	if commercialState(false) != originalHistory {
+		t.Fatal("moderation changed order/cart/stock")
+	}
 	req(2, "PATCH", review, `{"decision":"remove"}`, 409)
+	checkEvents(false)
 	req(1, "GET", productPath, "", 404)
 	for _, path := range []string{"/api/marketplace/products", "/api/marketplace/cart", fmt.Sprintf("/api/marketplace/sellers/%d/products", ids[0])} {
 		if b := req(1, "GET", path, "", 200); strings.Contains(b, "edited product") {
@@ -159,7 +256,22 @@ func TestMarketProductReportsIntegration(t *testing.T) {
 	appeal := fmt.Sprintf("/api/feed/moderation/appeals/%d", decisionID)
 	req(0, "PATCH", appeal, `{"decision":"restore"}`, 403)
 	req(2, "PATCH", appeal, `{"decision":"restore"}`, 403)
+	before = snapshotState()
+	withCommitFault("moderation_decisions", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.appeal_state='restored'", decisionID), func() {
+		req(3, "PATCH", appeal, `{"decision":"restore"}`, 503)
+		if snapshotState() != before {
+			t.Fatal("failed restoration changed commercial or report state")
+		}
+		req(1, "GET", productPath, "", 404)
+		req(1, "GET", orderPath, "", 200)
+		checkEvents(false)
+	})
 	req(3, "PATCH", appeal, `{"decision":"restore"}`, 200)
+	checkEvents(true)
+	if commercialState(true) != originalCommercial {
+		t.Fatal("restore failed to preserve original commercial data")
+	}
+
 	req(1, "GET", productPath, "", 200)
 	req(1, "GET", orderPath, "", 200)
 	// Same user cannot replace the original snapshot on retry after restore.
