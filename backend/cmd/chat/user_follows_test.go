@@ -51,6 +51,7 @@ func TestUserFollowsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids[:])
 	s := &server{db: db, redis: rdb}
 	mux := http.NewServeMux()
 	for path, h := range map[string]http.HandlerFunc{

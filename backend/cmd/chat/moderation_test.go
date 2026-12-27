@@ -49,6 +49,7 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids)
 	call := func(actor int, method, path string, handler http.HandlerFunc, body string, target int64, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

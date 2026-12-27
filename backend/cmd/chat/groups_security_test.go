@@ -58,6 +58,7 @@ func TestGroupRolesThreeAccountsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids)
 	var groupID int64
 	err = db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','Permission test',$1) RETURNING id`, ids[0]).Scan(&groupID)
 	if err != nil {
