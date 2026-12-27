@@ -100,6 +100,45 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	list := "/api/groups/public"
 	join := func(id int64) string { return fmt.Sprintf("/api/groups/%d/join", id) }
 	profile := func(id int64) string { return fmt.Sprintf("/api/conversations/%d/community", id) }
+	snapshot := func(id int64) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'conversation',(SELECT to_jsonb(c) FROM conversations c WHERE id=$1),
+ 'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1),
+ 'requests',(SELECT COALESCE(jsonb_agg(to_jsonb(j) ORDER BY user_id),'[]') FROM group_join_requests j WHERE conversation_id=$1),
+ 'settings',(SELECT to_jsonb(g) FROM group_settings g WHERE conversation_id=$1),
+ 'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$1))::text`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(id int64, action string, attempt func()) {
+		t.Helper()
+		before := snapshot(id)
+		exec := func(q string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		name := fmt.Sprintf("fixture_community_commit_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture community commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON group_admin_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.action='%s') EXECUTE FUNCTION %s()", name, id, action, name))
+		defer exec("DROP TRIGGER " + name + " ON group_admin_audit")
+		attempt()
+		if snapshot(id) != before {
+			t.Fatal("failed community operation changed durable rows", action)
+		}
+	}
+	countAudit := func(id int64, action string, want int) {
+		t.Helper()
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action=$2", id, action).Scan(&count); err != nil || count != want {
+			t.Fatalf("audit %s=%d want%d err=%v", action, count, want, err)
+		}
+	}
 	create("invalid", "public", "not-a-place", 400)
 	private := create("Private trek", "private", "vn-01", 201)
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", private)
@@ -110,6 +149,14 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	}
 	request(1, "POST", join(private), nil, 404)
 	request(1, "GET", profile(public), nil, 404)
+	beforePublic := request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200)
+	failCommit(public, "community.join.member", func() {
+		request(1, "POST", join(public), nil, 500)
+	})
+	request(1, "GET", profile(public), nil, 404)
+	if request(1, "GET", list+"?place=vn-01&q=trekking", nil, 200) != beforePublic {
+		t.Fatal("failed join changed public group membership or count")
+	}
 	if raw := request(1, "POST", join(public), nil, 200); !strings.Contains(raw, `"status":"member"`) {
 		t.Fatal("join", raw)
 	}
@@ -117,6 +164,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		t.Fatal("place missing", raw)
 	}
 	request(1, "POST", join(public), nil, 200)
+	countAudit(public, "community.join.member", 1)
 	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); !strings.Contains(raw, `"membership":"member"`) {
 		t.Fatal("membership missing", raw)
 	}
@@ -128,10 +176,20 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if _, err = db.Exec(ctx, "INSERT INTO group_settings(conversation_id,require_approval) VALUES($1,true) ON CONFLICT(conversation_id) DO UPDATE SET require_approval=true", approval); err != nil {
 		t.Fatal(err)
 	}
+	beforeApproval := request(1, "GET", list+"?place=vn-01", nil, 200)
+	failCommit(approval, "community.join.pending", func() {
+		request(1, "POST", join(approval), nil, 500)
+	})
+	request(1, "GET", profile(approval), nil, 404)
+	if request(1, "GET", list+"?place=vn-01", nil, 200) != beforeApproval {
+		t.Fatal("failed approval request changed public group projection")
+	}
 	if raw := request(1, "POST", join(approval), nil, 200); !strings.Contains(raw, `"status":"pending"`) {
 		t.Fatal("approval not enforced", raw)
 	}
 	request(1, "GET", profile(approval), nil, 404)
+	request(1, "POST", join(approval), nil, 200)
+	countAudit(approval, "community.join.pending", 1)
 	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2]); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +197,17 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		t.Fatal("blocked groups leaked", raw)
 	}
 	request(2, "POST", join(public), nil, 403)
-	request(0, "PATCH", profile(public), map[string]any{"visibility": "private", "topic": "trekking"}, 200)
+	change := map[string]any{"visibility": "private", "topic": "trekking"}
+	beforeProfile := request(1, "GET", profile(public), nil, 200)
+	beforePublic = request(1, "GET", list+"?place=vn-01", nil, 200)
+	failCommit(public, "community.updated", func() {
+		request(0, "PATCH", profile(public), change, 500)
+	})
+	if request(1, "GET", profile(public), nil, 200) != beforeProfile || request(1, "GET", list+"?place=vn-01", nil, 200) != beforePublic {
+		t.Fatal("failed visibility edit changed group profile or discovery")
+	}
+	request(0, "PATCH", profile(public), change, 200)
+	countAudit(public, "community.updated", 1)
 	if raw := request(0, "GET", profile(public), nil, 200); !strings.Contains(raw, `"placeId":"vn-01"`) {
 		t.Fatal("place lost on patch", raw)
 	}
