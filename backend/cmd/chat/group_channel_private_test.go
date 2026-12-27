@@ -360,12 +360,143 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	req(1, "GET", avatar.RequestURI(), "", 503)
-	req(0, "DELETE", fmt.Sprintf("%s/members/%d", ch, ids[1]), "", 204)
+	aclSnapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, "SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY channel_id,user_id),'[]')::text FROM group_channel_members m WHERE conversation_id=$1", room).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	protected := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'group',(SELECT to_jsonb(c) FROM conversations c WHERE id=$1),
+   'channels',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM group_channels c WHERE conversation_id=$1),
+   'members',(SELECT COALESCE(jsonb_agg(to_jsonb(cm) ORDER BY user_id),'[]') FROM conversation_members cm WHERE conversation_id=$1),
+   'messages',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM messages m WHERE conversation_id=$1),
+   'attachments',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]') FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=$1),
+   'settings',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY channel_id,user_id),'[]') FROM group_channel_notification_preferences p WHERE conversation_id=$1),
+   'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$1))::text`, room).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	access := func(allowed bool) {
+		t.Helper()
+		want, mediaWant := 404, 404
+		if allowed {
+			want, mediaWant = 200, 503
+		}
+		for _, actor := range []int{1, 4} {
+			body := req(actor, "GET", base+"/messages"+query, "", want)
+			if allowed && !strings.Contains(body, marker) {
+				t.Fatal("authorized member missing existing message")
+			}
+			req(actor, "GET", ch+"/members", "", want)
+			req(actor, "GET", ch+"/notifications", "", want)
+		}
+		req(1, "GET", ticket.RequestURI(), "", mediaWant)
+		req(1, "GET", avatar.RequestURI(), "", mediaWant)
+		req(2, "GET", base+"/messages"+query, "", 404)
+		req(2, "GET", ch+"/members", "", 404)
+		req(0, "GET", base+"/messages"+query, "", 200)
+	}
+	changeACL := func(method, operation string, previouslyAllowed bool) {
+		t.Helper()
+		before, stable := aclSnapshot(), protected()
+		access(previouslyAllowed)
+		channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+		sub := rdb.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, e := sub.Receive(ctx); e != nil {
+				t.Fatal(e)
+			}
+		}
+		events := func(success bool) {
+			t.Helper()
+			seen := map[string]int{}
+			marker := "private-acl-fixture-" + uuid.NewString()
+			wait, stop := context.WithTimeout(ctx, 3*time.Second)
+			defer stop()
+			if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+				t.Fatal("fixture marker", n, e)
+			}
+			for {
+				m, e := sub.ReceiveMessage(wait)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if m.Channel == channels[0] && m.Payload == marker {
+					break
+				}
+				var event realtimeEvent
+				if !success || (m.Channel != channels[0] && m.Channel != channels[1]) || json.Unmarshal([]byte(m.Payload), &event) != nil || event != (realtimeEvent{Type: "conversation.updated", ConversationID: room}) {
+					t.Fatal("unexpected ACL invalidation", m.Channel)
+				}
+				seen[m.Channel]++
+			}
+			if success {
+				if seen[channels[0]] != 1 || seen[channels[1]] < 1 {
+					t.Fatal("missing ACL invalidation")
+				}
+				if method == "DELETE" && seen[channels[1]] != 1 {
+					t.Fatal("duplicate revocation invalidation")
+				}
+				// Grant invalidation multiplicity is measured separately from access/privacy.
+				t.Logf("private ACL %s invalidations: owner=%d member=%d", method, seen[channels[0]], seen[channels[1]])
+			}
+		}
+		endpoint := fmt.Sprintf("%s/members/%d", ch, ids[1])
+		deniedStatus := 404
+		if previouslyAllowed {
+			deniedStatus = 403
+		}
+		req(4, method, endpoint, "", deniedStatus)
+		events(false)
+		if aclSnapshot() != before || protected() != stable {
+			t.Fatal("denied membership change modified data")
+		}
+		func() {
+			ident := fmt.Sprintf("channel_acl_commit_%d", channel.ID)
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture channel ACL commit failure'; END $$")
+			defer exec("DROP FUNCTION " + ident + "()")
+			row := "NEW"
+			if operation == "DELETE" {
+				row = "OLD"
+			}
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON group_channel_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s.channel_id=%d AND %s.user_id=%d) EXECUTE FUNCTION %s()", ident, operation, row, channel.ID, row, ids[1], ident))
+			defer exec("DROP TRIGGER " + ident + " ON group_channel_members")
+			req(0, method, endpoint, "", 503)
+			events(false)
+			if aclSnapshot() != before || protected() != stable {
+				t.Fatal("failed channel membership write changed durable data")
+			}
+			access(previouslyAllowed)
+		}()
+		req(0, method, endpoint, "", 204)
+		events(true)
+		if protected() != stable {
+			t.Fatal("channel membership change affected unrelated data")
+		}
+		var count int
+		expected := 0
+		if !previouslyAllowed {
+			expected = 1
+		}
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM group_channel_members WHERE conversation_id=$1 AND channel_id=$2 AND user_id=$3", room, channel.ID, ids[1]).Scan(&count); e != nil || count != expected {
+			t.Fatal("wrong channel membership count", count, e)
+		}
+		access(!previouslyAllowed)
+	}
+	changeACL("DELETE", "DELETE", true)
 	req(1, "GET", base+"/messages"+query, "", 404)
 	req(1, "GET", ticket.RequestURI(), "", 404)
 	req(1, "GET", avatar.RequestURI(), "", 404)
 	req(1, "GET", mpath+"/reactions", "", 404)
-	req(0, "PUT", fmt.Sprintf("%s/members/%d", ch, ids[1]), "", 204)
+	changeACL("PUT", "INSERT", false)
 	req(1, "GET", base+"/messages"+query, "", 200)
 	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[1])
 	if s.groupChannelVisible(ctx, room, channel.ID, ids[1]) {
