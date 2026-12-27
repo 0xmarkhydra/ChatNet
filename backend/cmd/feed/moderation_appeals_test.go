@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,6 +83,9 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		if w.Code != status {
 			t.Fatalf("%d %s %s got%d want%d: %s", actor, method, path, w.Code, status, w.Body.String())
+		}
+		if strings.HasPrefix(path, "/api/feed/moderation/decisions") && w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("decision response must not be cached")
 		}
 		return w.Body.String()
 	}
@@ -302,4 +307,37 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		want = 200
 	}
 	req(2, "PATCH", fmt.Sprintf("%s/%d", queue, single), `{"decision":"keep"}`, want)
+	const decisions = "/api/feed/moderation/decisions"
+	page := func(actor int, query string, next int64, expected ...int64) {
+		t.Helper()
+		raw := req(actor, "GET", decisions+query, "", 200)
+		var result struct {
+			Decisions  []moderationDecision
+			NextBefore *int64
+		}
+		if err := json.Unmarshal([]byte(raw), &result); err != nil || result.Decisions == nil {
+			t.Fatal("invalid decisions envelope", err)
+		}
+		got := make([]int64, 0, len(result.Decisions))
+		for _, d := range result.Decisions {
+			got = append(got, d.ID)
+		}
+		if !slices.Equal(got, expected) || (next == 0 && result.NextBefore != nil) || (next != 0 && (result.NextBefore == nil || *result.NextBefore != next)) {
+			t.Fatal("unexpected decision IDs or cursor")
+		}
+		for _, forbidden := range []string{"sensitive reporter note", "reporterId", "reporter_id", names[1]} {
+			if strings.Contains(raw, forbidden) {
+				t.Fatal("reporter identity or private report content leaked")
+			}
+		}
+	}
+	page(0, "?limit=2", expired, single, expired)
+	page(0, fmt.Sprintf("?limit=2&before=%d", expired), 0, sd, decision)
+	page(0, fmt.Sprintf("?limit=2&before=%d", decision), 0)
+	page(1, "?limit=1", 0, cid)
+	page(2, "", 0)
+	page(3, "", 0)
+	for _, query := range []string{"?limit=0", "?limit=51", "?before=0", "?before=not-an-id"} {
+		req(0, "GET", decisions+query, "", 400)
+	}
 }
