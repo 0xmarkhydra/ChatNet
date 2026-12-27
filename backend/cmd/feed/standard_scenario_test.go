@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"chatnet/internal/database"
 	"chatnet/internal/mediax"
 	"chatnet/internal/objectstore"
+	"github.com/jackc/pgx/v5"
 )
 
 const standardScenarioDir = "testdata/standard-scenario-v1"
@@ -149,6 +151,8 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			storyMedia[st.Key] = attachments(st.Author, "story", st.Key, []string{st.Media})[0]
 		}
 	}
+	videoObject := "/fixture/" + strings.TrimPrefix(storyMedia["owner_video"].StorageRef, "s3://fixture/")
+	var videoHeads, videoGets atomic.Int64
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a, ok := objects[r.URL.Path]
 		if !ok {
@@ -159,6 +163,13 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			t.Error("unexpected fixture storage method")
 			w.WriteHeader(405)
 			return
+		}
+		if r.URL.Path == videoObject {
+			if r.Method == http.MethodHead {
+				videoHeads.Add(1)
+			} else {
+				videoGets.Add(1)
+			}
 		}
 		w.Header().Set("Content-Type", a.mime)
 		http.ServeContent(w, r, a.name, time.Time{}, bytes.NewReader(a.body))
@@ -174,6 +185,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		"POST /api/posts/{id}/repost": s.createRepost, "PUT /api/posts/{id}/archive": s.setPostArchive,
 		"POST /api/posts/{id}/comments": s.addComment, "POST /api/posts/{id}/reactions": s.react, "POST /api/posts/{id}/save": s.toggleSave,
 		"POST /api/stories": s.createStory, "GET /api/stories": s.listStories, "PUT /api/stories/{id}/view": s.recordStoryView, "PUT /api/stories/{id}/like": s.changeStoryLike,
+		"DELETE /api/stories/{id}": s.deleteStory, "GET /api/stories/{id}/views": s.listStoryViews, "GET /api/stories/{id}/like": s.getStoryLikes,
 	} {
 		mux.Handle(path, authx.Middleware(secret, h))
 	}
@@ -252,12 +264,65 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			call(t, p.Author, "PUT", postPath(p.Key)+"/archive", "", map[string]bool{"archived": true}, 200)
 		}
 	}
+	// The scenario owns its migrated schema, so the snapshot covers every story
+	// and related receipt/interaction, not just the row under test.
+	storySnapshot := func(t *testing.T, excluded int64) string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+		 'stories',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY id),'[]') FROM stories s WHERE id<>$1),
+		 'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY user_id,operation,idempotency_key),'[]') FROM feed_create_receipts r),
+		 'views',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY story_id,user_id),'[]') FROM story_views v WHERE story_id<>$1),
+		 'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY story_id,user_id),'[]') FROM story_likes l WHERE story_id<>$1))::text`, excluded).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	faultStoryCommit := func(t *testing.T, event, predicate string) {
+		t.Helper()
+		ident := pgx.Identifier{"fixture_story_commit_fault"}.Sanitize()
+		exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture story commit fault'; END $$")
+		cleanup := func(query string) {
+			t.Cleanup(func() {
+				c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+				defer stop()
+				if _, err := db.Exec(c, query); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		cleanup("DROP FUNCTION " + ident + "()")
+		exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON stories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
+		cleanup("DROP TRIGGER " + ident + " ON stories")
+	}
 	for _, st := range data.Stories {
 		body := map[string]any{"text": st.Text, "background": "teal"}
 		if st.Media != "" {
 			body = map[string]any{"attachment": storyMedia[st.Key]}
 		}
+		if st.Key == "owner_video" || st.Key == "owner_text" {
+			before := storySnapshot(t, 0)
+			heads := videoHeads.Load()
+			t.Run(st.Key+" create commit failure", func(t *testing.T) {
+				faultStoryCommit(t, "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.kind='%s'", actors[st.Author], st.Kind))
+				call(t, st.Author, "POST", "/api/stories", st.Key, body, 503)
+				if storySnapshot(t, 0) != before {
+					t.Fatal("failed Story create changed durable rows or receipt")
+				}
+				wantHeads := heads
+				if st.Kind == "video" {
+					wantHeads++
+				}
+				if videoHeads.Load() != wantHeads {
+					t.Fatal("unexpected video validation cost on failed create")
+				}
+			})
+			if t.Failed() {
+				return
+			}
+		}
 		var created, replay story
+		headsBeforeCreate := videoHeads.Load()
 		decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, body, 201), &created)
 		storyIDs[st.Key] = created.ID
 		if created.ID <= 0 || created.Author != usernames[st.Author] || created.ExpiresAt.Sub(created.CreatedAt) != 24*time.Hour {
@@ -277,6 +342,23 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		}
 		call(t, st.Author, "POST", "/api/stories", st.Key,
 			map[string]any{"text": "QA changed", "background": "teal"}, 409)
+		if st.Key == "owner_video" {
+			// A legacy client changes the local attachment ID and presigned URL
+			// on retry; the durable digest must ignore both transient fields.
+			encoded, err := json.Marshal(storyMedia[st.Key])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var legacy map[string]any
+			decode(t, encoded, &legacy)
+			legacy["id"] = 987
+			legacy["url"] = "https://unused.example.invalid/expired-fixture"
+			beforeReplay := storySnapshot(t, 0)
+			decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, map[string]any{"attachment": legacy}, 201), &replay)
+			if replay.ID != created.ID || storySnapshot(t, 0) != beforeReplay || videoHeads.Load() != headsBeforeCreate+1 {
+				t.Fatal("video retry revalidated storage or changed durable story")
+			}
+		}
 		if st.State == "expired" {
 			exec(t, "UPDATE stories SET expires_at=NOW()-interval '1 hour' WHERE id=$1", created.ID)
 		}
@@ -463,6 +545,90 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			if got := id(t, "SELECT count(*) FROM "+check.table); got != check.want {
 				t.Errorf("%s rows=%d want=%d", check.table, got, check.want)
 			}
+		}
+	})
+
+	if t.Failed() {
+		return
+	}
+	t.Run("video story delete recovery", func(t *testing.T) {
+		vid := storyIDs["owner_video"]
+		path := storyPath("owner_video")
+		// The original scenario records a view already. Add one video reaction
+		// after the original census and verify both rows survive rollback.
+		call(t, "friend", "PUT", path+"/like", "", map[string]string{"emoji": "👍"}, 204)
+		if id(t, "SELECT count(*) FROM story_views WHERE story_id=$1 AND user_id=$2", vid, actors["friend"]) != 1 ||
+			id(t, "SELECT count(*) FROM story_likes WHERE story_id=$1 AND user_id=$2 AND emoji='👍'", vid, actors["friend"]) != 1 {
+			t.Fatal("video interaction fixture incomplete")
+		}
+		var rows []story
+		decode(t, call(t, "friend", "GET", "/api/stories", "", nil, 200), &rows)
+		var capability string
+		for _, row := range rows {
+			if row.ID == vid && row.Attachment != nil {
+				u, err := url.Parse(row.Attachment.URL)
+				if err != nil || u.Host != "media.example.invalid" {
+					t.Fatal("invalid fixture capability")
+				}
+				capability = u.RequestURI()
+			}
+		}
+		if capability == "" {
+			t.Fatal("missing video capability")
+		}
+		ownerViews := call(t, "owner", "GET", path+"/views", "", nil, 200)
+		friendLike := call(t, "friend", "GET", path+"/like", "", nil, 200)
+		before := storySnapshot(t, 0)
+		others := storySnapshot(t, vid)
+		t.Run("deferred delete fault", func(t *testing.T) {
+			faultStoryCommit(t, "DELETE", fmt.Sprintf("OLD.id=%d", vid))
+			call(t, "owner", "DELETE", path, "", nil, 500)
+			if storySnapshot(t, 0) != before || !bytes.Equal(ownerViews, call(t, "owner", "GET", path+"/views", "", nil, 200)) || !bytes.Equal(friendLike, call(t, "friend", "GET", path+"/like", "", nil, 200)) {
+				t.Fatal("failed video delete changed Story, receipt or audience")
+			}
+			got := call(t, "", "GET", capability, "", nil, 200)
+			if !bytes.Equal(got, assets["video"].body) {
+				t.Fatal("video bytes changed after rollback")
+			}
+			r := httptest.NewRequest(http.MethodGet, capability, nil).WithContext(ctx)
+			r.Header.Set("Range", "bytes=0-15")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != 206 || w.Header().Get("Content-Type") != "video/mp4" || w.Header().Get("Content-Range") != fmt.Sprintf("bytes 0-15/%d", len(assets["video"].body)) || !bytes.Equal(w.Body.Bytes(), assets["video"].body[:16]) {
+				t.Fatal("video partial response changed after rollback")
+			}
+			gets := videoGets.Load()
+			call(t, "blocked", "GET", capability, "", nil, 404)
+			if videoGets.Load() != gets {
+				t.Fatal("denied actor contacted media storage")
+			}
+		})
+		if t.Failed() {
+			return
+		}
+		call(t, "friend", "DELETE", path, "", nil, 404)
+		if storySnapshot(t, 0) != before {
+			t.Fatal("nonowner changed video")
+		}
+		call(t, "owner", "DELETE", path, "", nil, 204)
+		if storySnapshot(t, vid) != others ||
+			id(t, "SELECT count(*) FROM stories WHERE id=$1", vid) != 0 ||
+			id(t, "SELECT count(*) FROM story_views WHERE story_id=$1", vid) != 0 ||
+			id(t, "SELECT count(*) FROM story_likes WHERE story_id=$1", vid) != 0 ||
+			id(t, "SELECT count(*) FROM feed_create_receipts WHERE user_id=$1 AND operation='story' AND idempotency_key='standard_scenario_owner_video' AND resource_id=$2", actors["owner"], vid) != 1 {
+			t.Fatal("delete did not isolate cascade or preserve receipt")
+		}
+		heads, gets := videoHeads.Load(), videoGets.Load()
+		call(t, "owner", "POST", "/api/stories", "owner_video", map[string]any{"attachment": storyMedia["owner_video"]}, 410)
+		call(t, "owner", "DELETE", path, "", nil, 404)
+		call(t, "", "GET", capability, "", nil, 404)
+		call(t, "friend", "PUT", path+"/view", "", nil, 404)
+		call(t, "friend", "PUT", path+"/like", "", map[string]string{"emoji": "👍"}, 404)
+		call(t, "owner", "GET", path+"/views", "", nil, 404)
+		call(t, "owner", "POST", "/api/stories", "expired_story", map[string]any{"text": "QA · Story hết hạn", "background": "teal"}, 410)
+		call(t, "owner", "POST", "/api/stories", "removed_story", map[string]any{"text": "QA · Story đã gỡ", "background": "teal"}, 410)
+		if storySnapshot(t, vid) != others || videoHeads.Load() != heads || videoGets.Load() != gets {
+			t.Fatal("stale retry resurrected data or accessed media storage")
 		}
 	})
 }
