@@ -48,6 +48,16 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
+	var sessionKeys []string
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+				t.Error("clean owned auth fixture session keys failed")
+			}
+		}
+	}()
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +164,17 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	login := func(u user, password string, want int) reply {
 		t.Helper()
-		return req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		v := req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		if v.Token != "" {
+			claims, err := authx.Parse(s.jwtSecret, v.Token)
+			if err != nil || claims.UserID != u.ID || claims.SessionID == "" {
+				t.Fatal("invalid reset fixture session")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, u.ID, claims.SessionID))
+			}
+		}
+		return v
 	}
 
 	unknown := fmt.Sprintf("missing_%d@example.invalid", time.Now().UnixNano())
@@ -277,4 +297,14 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	checkRateBurst(3, false)
 	checkRateBurst(10, true)
+	for _, token := range []string{first.Token, second.Token, initial.Token} {
+		claims, err := authx.Parse(s.jwtSecret, token)
+		if err != nil {
+			t.Fatal("invalid revoked fixture session")
+		}
+		ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", claims.UserID, claims.SessionID)).Result()
+		if err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+			t.Fatal("revocation marker must outlive access token", err)
+		}
+	}
 }

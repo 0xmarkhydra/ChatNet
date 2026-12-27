@@ -41,6 +41,16 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
+	var sessionKeys []string
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+				t.Error("clean owned auth fixture session keys failed")
+			}
+		}
+	}()
 	if e = rdb.Ping(ctx).Err(); e != nil {
 		t.Fatal(e)
 	}
@@ -96,8 +106,17 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 		t.Helper()
 		raw := do("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, names[idx]+"@example.invalid", pw), "", ua, ip, status)
 		var v session
-		if status == 200 && (json.Unmarshal(raw, &v) != nil || v.Token == "" || v.RefreshToken == "") {
-			t.Fatal("bad session response")
+		if status == 200 {
+			if json.Unmarshal(raw, &v) != nil || v.Token == "" || v.RefreshToken == "" {
+				t.Fatal("bad session response")
+			}
+			claims, err := authx.Parse(secret, v.Token)
+			if err != nil || claims.UserID != users[idx] || claims.SessionID == "" {
+				t.Fatal("invalid security history fixture session")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, users[idx], claims.SessionID))
+			}
 		}
 		return v
 	}
@@ -338,6 +357,16 @@ dormantAlert:
 	var count int
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE id=$1", old).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
+	}
+	for _, token := range []string{first.Token, second.Token, third.Token} {
+		claims, err := authx.Parse(secret, token)
+		if err != nil {
+			t.Fatal("invalid revoked fixture session")
+		}
+		ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", claims.UserID, claims.SessionID)).Result()
+		if err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+			t.Fatal("revocation marker must outlive access token", err)
+		}
 	}
 	if _, e = db.Exec(ctx, "DELETE FROM users WHERE id=$1", users[0]); e != nil {
 		t.Fatal(e)
