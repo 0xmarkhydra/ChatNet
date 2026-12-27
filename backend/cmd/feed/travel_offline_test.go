@@ -247,6 +247,85 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	if len(parse(hidden).Documents) != 1 || len(parse(hidden).Files) != 0 {
 		t.Fatal("document revocation not reflected")
 	}
+	// Capacity errors must never advertise a partial package or validate stale data.
+	assertTooLarge := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		var e map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || len(e) != 1 || e["error"] != "offline package too large" ||
+			w.Header().Get("ETag") != "" || w.Header().Get("X-Offline-Expires-At") != "" ||
+			w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("oversized package exposed data or cache metadata")
+		}
+	}
+	if !t.Run("document capacity is scoped to viewer", func(t *testing.T) {
+		const insertDocuments = `INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,shared)
+			SELECT $1,$2::uuid,gen_random_uuid(),$1,'other','capacity document '||i,false FROM generate_series($3::int,$4::int)i`
+		exec(insertDocuments, ids[0], trip, 1, offlineMaxItems-2)
+		capOwner := req(0, "GET", owner+"/offline-package", "", "", 200)
+		if len(parse(capOwner).Documents) != offlineMaxItems {
+			t.Fatal("owner package at cap was truncated")
+		}
+		exec(insertDocuments, ids[0], trip, offlineMaxItems-1, offlineMaxItems-1)
+		assertTooLarge(req(0, "GET", owner+"/offline-package", "", capOwner.Header().Get("ETag"), 413))
+		if w := req(1, "GET", member+"/offline-package", "", hidden.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+			t.Fatal("private documents changed the member package")
+		}
+		exec("UPDATE travel_documents SET shared=true WHERE user_id=$1 AND trip_id=$2::uuid AND name LIKE 'capacity document %'", ids[0], trip)
+		capMember := req(1, "GET", member+"/offline-package", "", hidden.Header().Get("ETag"), 200)
+		p := parse(capMember)
+		if len(p.Documents) != offlineMaxItems || len(p.Files) != 0 ||
+			strings.Contains(capMember.Body.String(), "owner secret") || strings.Contains(capMember.Body.String(), "concurrent ticket") {
+			t.Fatal("member package at cap was truncated or leaked private documents")
+		}
+		seen := make(map[string]bool, len(p.Documents))
+		for _, d := range p.Documents {
+			seen[d.Name] = true
+		}
+		for i := 1; i < offlineMaxItems; i++ {
+			if !seen[fmt.Sprintf("capacity document %d", i)] {
+				t.Fatalf("missing eligible document %d", i)
+			}
+		}
+		if !seen["member secret"] || len(seen) != offlineMaxItems {
+			t.Fatal("member-owned document missing or duplicated")
+		}
+		exec(insertDocuments, ids[0], trip, offlineMaxItems, offlineMaxItems)
+		exec("UPDATE travel_documents SET shared=true WHERE user_id=$1 AND trip_id=$2::uuid AND name=$3", ids[0], trip, fmt.Sprintf("capacity document %d", offlineMaxItems))
+		assertTooLarge(req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 413))
+		assertTooLarge(req(1, "GET", member+"/offline-package", "", "*", 413))
+		exec("DELETE FROM travel_documents WHERE user_id=$1 AND trip_id=$2::uuid AND name=$3", ids[0], trip, fmt.Sprintf("capacity document %d", offlineMaxItems))
+		if w := req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+			t.Fatal("restored package did not match its cache validator")
+		}
+		exec("DELETE FROM travel_documents WHERE user_id=$1 AND trip_id=$2::uuid AND name LIKE 'capacity document %'", ids[0], trip)
+	}) {
+		return
+	}
+	if !t.Run("stage capacity excludes soft deleted rows", func(t *testing.T) {
+		exec(`INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,position)
+			SELECT $1,$2::uuid,gen_random_uuid(),'2026-12-24','capacity stage '||i,i FROM generate_series(100,$3::int)i`,
+			ids[0], trip, offlineMaxItems-1)
+		capMember := req(1, "GET", member+"/offline-package", "", hidden.Header().Get("ETag"), 200)
+		p := parse(capMember)
+		if len(p.Stages) != offlineMaxItems {
+			t.Fatal("stage package at cap was truncated")
+		}
+		for i := 100; i < offlineMaxItems; i++ {
+			if p.Stages[i].Note != fmt.Sprintf("capacity stage %d", i) {
+				t.Fatalf("missing or misordered stage %d", i)
+			}
+		}
+		extra := uuid.NewString()
+		exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,position) VALUES($1,$2::uuid,$3::uuid,'2026-12-24','overflow stage',$4)", ids[0], trip, extra, offlineMaxItems)
+		assertTooLarge(req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 413))
+		assertTooLarge(req(1, "GET", member+"/offline-package", "", "*", 413))
+		exec("UPDATE travel_trip_stages SET deleted_at=now() WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid", ids[0], trip, extra)
+		if w := req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+			t.Fatal("soft-deleted stage still counted against capacity")
+		}
+	}) {
+		return
+	}
 	exec("UPDATE travel_trip_members SET accepted=false WHERE user_id=$1 AND trip_id=$2::uuid AND member_id=$3", ids[0], trip, ids[1])
 	req(1, "GET", member+"/offline-package", "", hidden.Header().Get("ETag"), 404)
 }
