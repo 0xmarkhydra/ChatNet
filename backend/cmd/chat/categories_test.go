@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,6 +60,16 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 		tokens[i], _ = authx.Sign("test", users[i], name, "Category Test")
 	}
 	s := &server{db: db}
+	var rdb *redis.Client
+	if addr := os.Getenv("CHATNET_TEST_REDIS_ADDR"); addr != "" {
+		rdb = redis.NewClient(&redis.Options{Addr: addr})
+		defer rdb.Close()
+		if err := rdb.Ping(ctx).Err(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		t.Log("category realtime assertions NOT RUN: isolated Redis unavailable")
+	}
 	mux := http.NewServeMux()
 	routes := map[string]http.HandlerFunc{
 		"GET /api/conversation-categories":                 s.listCategories,
@@ -89,8 +101,82 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 		json.Unmarshal(call(user, "POST", "/api/conversation-categories", fmt.Sprintf(`{"name":%q,"color":"blue"}`, name), 201), &c)
 		return c
 	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'categories',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM conversation_categories c WHERE user_id=ANY($1::bigint[])),
+ 'assignments',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY user_id,conversation_id),'[]') FROM conversation_category_assignments a WHERE user_id=ANY($1::bigint[])),
+ 'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id,conversation_id),'[]') FROM conversation_members m WHERE user_id=ANY($1::bigint[])))::text`, users).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	withEvents := func(want *realtimeEvent, attempt func()) {
+		t.Helper()
+		if rdb == nil {
+			attempt()
+			return
+		}
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		channels := []string{userChannel(users[0]), userChannel(users[1]), userChannel(users[2])}
+		sub := rdb.Subscribe(wait, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, err := sub.Receive(wait); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.redis = rdb
+		defer func() { s.redis = nil }()
+		attempt()
+		marker := "category-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("category marker", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var v realtimeEvent
+			if want == nil || seen || msg.Channel != channels[0] || json.Unmarshal([]byte(msg.Payload), &v) != nil || v.Type != want.Type || v.ConversationID != want.ConversationID || (v.CategoryID == nil) != (want.CategoryID == nil) || (v.CategoryID != nil && *v.CategoryID != *want.CategoryID) {
+				t.Fatal("unexpected or duplicate category event")
+			}
+			seen = true
+		}
+		if seen != (want != nil) {
+			t.Fatal("category event missing")
+		}
+	}
+	failCommit := func(table, event, predicate, method, path, body string) {
+		t.Helper()
+		before := snapshot()
+		exec := func(q string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		name := fmt.Sprintf("fixture_category_commit_%d", users[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture category commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, event, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		withEvents(nil, func() { call(0, method, path, body, 500) })
+		if snapshot() != before {
+			t.Fatal("failed category mutation changed durable state", table, event)
+		}
+	}
 	call(-1, "GET", "/api/conversation-categories", "", 401)
-	cat := create(0, "Gia đình")
+	failCommit("conversation_categories", "INSERT", fmt.Sprintf("NEW.user_id=%d", users[0]), "POST", "/api/conversation-categories", `{"name":"Gia đình","color":"blue"}`)
+	var cat conversationCategory
+	withEvents(&realtimeEvent{Type: "category.updated"}, func() { cat = create(0, "Gia đình") })
 	other := create(1, "Công việc")
 	call(0, "POST", "/api/conversation-categories", `{"name":"gia đình","color":"blue"}`, 409)
 	call(0, "POST", "/api/conversation-categories", `{"name":"   ","color":"blue"}`, 400)
@@ -114,7 +200,14 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 			}
 		}
 		ids = append(ids, id)
-		call(0, "PUT", fmt.Sprintf("/api/conversations/%d/category", id), fmt.Sprintf(`{"categoryId":%d}`, cat.ID), 200)
+		assignment := fmt.Sprintf("/api/conversations/%d/category", id)
+		body := fmt.Sprintf(`{"categoryId":%d}`, cat.ID)
+		if i == 0 {
+			failCommit("conversation_category_assignments", "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.conversation_id=%d", users[0], id), "PUT", assignment, body)
+			withEvents(&realtimeEvent{Type: "category.updated", ConversationID: id, CategoryID: &cat.ID}, func() { call(0, "PUT", assignment, body, 200) })
+		} else {
+			call(0, "PUT", assignment, body, 200)
+		}
 	}
 	path := fmt.Sprintf("/api/conversations/%d/category", ids[0])
 	call(2, "PUT", path, fmt.Sprintf(`{"categoryId":%d}`, cat.ID), 404)
@@ -139,7 +232,8 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 		t.Fatal("foreign category results leaked")
 	}
 	call(0, "GET", "/api/conversations?category=-2&limit=25", "", 400)
-	call(0, "PUT", path, `{"categoryId":null}`, 200)
+	failCommit("conversation_category_assignments", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.conversation_id=%d", users[0], ids[0]), "PUT", path, `{"categoryId":null}`)
+	withEvents(&realtimeEvent{Type: "category.updated", ConversationID: ids[0]}, func() { call(0, "PUT", path, `{"categoryId":null}`, 200) })
 	json.Unmarshal(call(0, "GET", "/api/conversations?category=0&limit=25", "", 200), &page)
 	if len(page) != 1 || page[0].ID != ids[0] {
 		t.Fatal("unclassified filter incorrect")
@@ -182,8 +276,11 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 	}
 	db.Exec(ctx, "DELETE FROM conversations WHERE id=$1", direct)
 
-	call(0, "PUT", fmt.Sprintf("/api/conversation-categories/%d", cat.ID), `{"name":"Người thân","color":"green"}`, 200)
-	call(0, "DELETE", fmt.Sprintf("/api/conversation-categories/%d", cat.ID), "", 200)
+	categoryPath := fmt.Sprintf("/api/conversation-categories/%d", cat.ID)
+	failCommit("conversation_categories", "UPDATE", fmt.Sprintf("NEW.id=%d", cat.ID), "PUT", categoryPath, `{"name":"Người thân","color":"green"}`)
+	withEvents(&realtimeEvent{Type: "category.updated"}, func() { call(0, "PUT", categoryPath, `{"name":"Người thân","color":"green"}`, 200) })
+	failCommit("conversation_categories", "DELETE", fmt.Sprintf("OLD.id=%d", cat.ID), "DELETE", categoryPath, "")
+	withEvents(&realtimeEvent{Type: "category.updated"}, func() { call(0, "DELETE", categoryPath, "", 200) })
 	var remaining int
 	db.QueryRow(ctx, "SELECT count(*) FROM conversation_category_assignments WHERE user_id=$1", users[0]).Scan(&remaining)
 	if remaining != 0 {
