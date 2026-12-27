@@ -80,6 +80,58 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	groupState := func(id int64) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'group',(SELECT to_jsonb(c) FROM conversations c WHERE id=$1),
+ 'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1),
+ 'reports',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY id),'[]') FROM feed_reports r WHERE target_type='community' AND target_id=$1))::text`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	groupMetadata := func(id int64) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object('group',(SELECT to_jsonb(c)-'group_visibility' FROM conversations c WHERE id=$1),'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1))::text`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	withCommitFault := func(id int64, change, predicate string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("group_report_commit_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture group report commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON feed_reports DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON feed_reports")
+		attempt()
+	}
+	var independent int64
+	if err := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by,group_visibility) VALUES('group','Independent fixture',$1,'public') RETURNING id", ids[0]).Scan(&independent); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", independent)
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", independent, ids[0])
+	body := fmt.Sprintf(`{"targetType":"community","targetId":%d,"reason":"Independent fixture report"}`, independent)
+	before := groupState(independent)
+	withCommitFault(independent, "INSERT", fmt.Sprintf("NEW.target_type='community' AND NEW.target_id=%d", independent), func() {
+		req(2, "POST", "/api/feed/reports", body, 503)
+		if groupState(independent) != before {
+			t.Fatal("failed group report created a partial row")
+		}
+	})
+	req(2, "POST", "/api/feed/reports", body, 201)
+	var independentReport int64
+	if err := db.QueryRow(ctx, "SELECT id FROM feed_reports WHERE reporter_id=$1 AND target_type='community' AND target_id=$2 AND status='pending'", ids[2], independent).Scan(&independentReport); err != nil {
+		t.Fatal(err)
+	}
+	otherState := groupState(independent)
+	req(2, "POST", "/api/feed/reports", body, 201)
+	if groupState(independent) != otherState {
+		t.Fatal("duplicate group report changed evidence")
+	}
 	var result string
 	if e = db.QueryRow(ctx, "SELECT report_chat_group($1,$2,$3,$4)", ids[2], room, "Original reason", "Reporter details").Scan(&result); e != nil || result != "created" {
 		t.Fatal("report", result, e)
@@ -121,10 +173,53 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 	if !found || strings.Contains(raw, "fixture-avatar") || strings.Contains(raw, "adminIds") {
 		t.Fatal("snapshot missing or internal refs leaked", raw)
 	}
+	// A previously eligible moderator becomes an admin after the report
+	// snapshot; the current role must disqualify them as well.
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'admin')", room, ids[3])
+	before = groupState(room)
+	if got := req(3, "GET", queue, "", 200); strings.Contains(got, "Original reason") {
+		t.Fatal("current admin saw group report")
+	}
+	req(3, "PATCH", review, `{"decision":"remove"}`, 404)
+	if groupState(room) != before || groupState(independent) != otherState {
+		t.Fatal("ineligible moderator changed reports")
+	}
+	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[3])
+	before = groupState(room)
+	metadata := groupMetadata(room)
+	reportEvidence := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, "SELECT (to_jsonb(r)-'status'-'reviewed_by'-'reviewed_at')::text FROM feed_reports r WHERE id=$1", reportID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	evidence := reportEvidence()
+
+	queueBefore := req(3, "GET", queue, "", 200)
+	withCommitFault(room, "UPDATE", fmt.Sprintf("NEW.target_type='community' AND NEW.target_id=%d AND NEW.status='removed'", room), func() {
+		body := req(3, "PATCH", review, `{"decision":"remove"}`, 500)
+		if !strings.Contains(body, "cannot save moderation decision") || groupState(room) != before || groupState(independent) != otherState || req(3, "GET", queue, "", 200) != queueBefore {
+			t.Fatal("failed delist changed group or report queue")
+		}
+	})
 	req(3, "PATCH", review, `{"decision":"remove"}`, 200)
 	var visibility string
 	if e = db.QueryRow(ctx, "SELECT group_visibility FROM conversations WHERE id=$1", room).Scan(&visibility); e != nil || visibility != "private" {
 		t.Fatal(visibility, e)
+	}
+	if groupMetadata(room) != metadata || groupState(independent) != otherState || reportEvidence() != evidence {
+		t.Fatal("successful delist altered unrelated data")
+	}
+	var resolved string
+	if err := db.QueryRow(ctx, "SELECT status FROM feed_reports WHERE id=$1 AND reviewed_by=$2 AND reviewed_at IS NOT NULL", reportID, ids[3]).Scan(&resolved); err != nil || resolved != "removed" {
+		t.Fatal("report not resolved", err)
+	}
+	after := groupState(room)
+	req(3, "PATCH", review, `{"decision":"remove"}`, 409)
+	if groupState(room) != after {
+		t.Fatal("duplicate review changed report or group")
 	}
 	req(2, "POST", "/api/feed/reports", fmt.Sprintf(`{"targetType":"community","targetId":%d,"reason":"After delist"}`, room), 404)
 }
