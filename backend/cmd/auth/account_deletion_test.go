@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -259,9 +260,9 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	}
 	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE id=$1", order)
 	exec("INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) VALUES($1,$2,'fixture',10,1)", order, product)
-	var notices int
+	var notices atomic.Int64
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		notices++
+		notices.Add(1)
 		raw, _ := io.ReadAll(r.Body)
 		if !bytes.Contains(raw, []byte("Scheduled for")) || r.Header.Get("Idempotency-Key") == "" || bytes.Contains(raw, []byte(pw)) {
 			t.Error("unsafe deletion notice")
@@ -304,6 +305,84 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	body := fmt.Sprintf(`{"password":%q,"twoFactorCode":%q}`, pw, totpCode(plain, step, 6))
 	call(0, "POST", base, body, 409)
 	exec("UPDATE conversation_members SET role=CASE WHEN user_id=$2 THEN 'admin' ELSE 'owner' END WHERE conversation_id=$1", group, users[0])
+	// This remains a draft handler mounted only in this test; no account is deleted.
+	exec("INSERT INTO two_factor_login_tickets(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+interval '5 minutes')", names[0]+"-fixture-ticket", users[0])
+	sessionRows, err := db.Query(ctx, "SELECT session_id::text FROM auth_sessions WHERE user_id=$1 ORDER BY session_id", users[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownSessions []string
+	for sessionRows.Next() {
+		var sid string
+		if err := sessionRows.Scan(&sid); err != nil {
+			sessionRows.Close()
+			t.Fatal(err)
+		}
+		ownSessions = append(ownSessions, sid)
+	}
+	err = sessionRows.Err()
+	sessionRows.Close()
+	if err != nil || len(ownSessions) != 2 {
+		t.Fatal("fixture sessions", err)
+	}
+	var cacheKeys, revokedKeys []string
+	for _, sid := range ownSessions {
+		cacheKeys = append(cacheKeys, fmt.Sprintf("chatnet:auth:session:active:%d:%s", users[0], sid))
+		revokedKeys = append(revokedKeys, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", users[0], sid))
+		active, err := authx.SessionActiveCached(ctx, db, rdb, &authx.Claims{UserID: users[0], SessionID: sid})
+		if err != nil || !active {
+			t.Fatal("could not prime fixture session cache")
+		}
+	}
+	defer rdb.Del(context.Background(), append(cacheKeys, revokedKeys...)...)
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'factor',(SELECT to_jsonb(f) FROM user_two_factor f WHERE user_id=$1),
+			'requests',(SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id),'[]') FROM account_deletion_requests d WHERE user_id=$1),
+			'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id IN ($1,$2)),
+			'tickets',(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY token_hash),'[]') FROM two_factor_login_tickets t WHERE user_id=$1),
+			'group',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$3),
+			'product',(SELECT to_jsonb(p) FROM market_products p WHERE id=$4),
+			'order',(SELECT to_jsonb(o) FROM market_orders o WHERE id=$5),
+			'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY product_id),'[]') FROM market_order_items i WHERE order_id=$5))::text`, users[0], users[1], group, product, order).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	fault := func(table, operation, predicate string, attempt func() []byte) {
+		t.Helper()
+		before, priorNotices := snapshot(), notices.Load()
+		name := fmt.Sprintf("deletion_commit_fixture_%d", users[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture deletion commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, operation, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		var failed map[string]any
+		if err := json.Unmarshal(attempt(), &failed); err != nil || failed["status"] != nil || failed["deleteAfter"] != nil || failed["token"] != nil {
+			t.Fatal("failed commit reported successful grace period or credentials")
+		}
+		if snapshot() != before || notices.Load() != priorNotices {
+			t.Fatal("failed draft deletion changed durable state or sent a notice")
+		}
+	}
+	if !t.Run("request commit failure keeps proof and sessions", func(t *testing.T) {
+		fault("auth_sessions", "DELETE", fmt.Sprintf("OLD.user_id=%d", users[0]), func() []byte {
+			return call(0, "POST", base, body, 503)
+		})
+		if n, err := rdb.Exists(ctx, revokedKeys...).Result(); err != nil || n != 0 {
+			t.Fatal("failed request revoked session cache")
+		}
+		for _, sid := range ownSessions {
+			active, err := authx.SessionActiveCached(ctx, db, rdb, &authx.Claims{UserID: users[0], SessionID: sid})
+			if err != nil || !active {
+				t.Fatal("failed request invalidated session")
+			}
+		}
+	}) {
+		return
+	}
 	var result struct {
 		ID                  int64
 		Status, EmailStatus string
@@ -316,9 +395,19 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE user_id=$1", users[0]).Scan(&count); err != nil || count != 0 {
 		t.Fatal("sessions not revoked", count, err)
 	}
-	if notices != 1 {
+	if notices.Load() != 1 {
 		t.Fatal("missing notice")
 	}
+	if n, err := rdb.Exists(ctx, revokedKeys...).Result(); err != nil || n != 2 {
+		t.Fatal("successful retry did not revoke both sessions")
+	}
+	if n, err := rdb.Exists(ctx, cacheKeys...).Result(); err != nil || n != 0 {
+		t.Fatal("successful retry retained active cache entries")
+	}
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM two_factor_login_tickets WHERE user_id=$1", users[0]).Scan(&count); err != nil || count != 0 {
+		t.Fatal("successful retry did not remove login tickets", err)
+	}
+
 	deadline, err := s.pendingAccountDeletion(ctx, users[0])
 	if err != nil || deadline == nil {
 		t.Fatal("missing pending prompt state")
@@ -329,7 +418,19 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	}
 	exec("UPDATE account_deletion_requests SET requested_at=NOW()-INTERVAL '29 days',delete_after=NOW()+INTERVAL '1 day' WHERE id=$1", result.ID)
 	call(-1, "POST", base+"/cancel", fmt.Sprintf(`{"identifier":%q,"password":%q,"twoFactorCode":%q}`, names[0], "wrong", totpCode(plain, step+1, 6)), 401)
-	call(-1, "POST", base+"/cancel", fmt.Sprintf(`{"identifier":%q,"password":%q,"twoFactorCode":%q}`, names[0], pw, totpCode(plain, step+1, 6)), 200)
+	cancelBody := fmt.Sprintf(`{"identifier":%q,"password":%q,"twoFactorCode":%q}`, names[0], pw, totpCode(plain, step+1, 6))
+	if !t.Run("cancel commit failure preserves pending grace", func(t *testing.T) {
+		fault("account_deletion_requests", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.cancelled_at IS NOT NULL", users[0]), func() []byte {
+			return call(-1, "POST", base+"/cancel", cancelBody, 503)
+		})
+		pending, err := s.pendingAccountDeletion(ctx, users[0])
+		if err != nil || pending == nil {
+			t.Fatal("failed cancellation removed pending grace")
+		}
+	}) {
+		return
+	}
+	call(-1, "POST", base+"/cancel", cancelBody, 200)
 	deadline, err = s.pendingAccountDeletion(ctx, users[0])
 	if err != nil || deadline != nil {
 		t.Fatal("cancellation not recorded", err)
