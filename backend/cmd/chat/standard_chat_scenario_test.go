@@ -172,7 +172,8 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 			"GET /api/conversations": s.listConversations, "GET /api/conversations/{id}/messages": s.listMessages, "POST /api/conversations/{id}/messages": s.createMessage,
 			"PATCH /api/messages/{id}": s.editMessage, "DELETE /api/messages/{id}": s.deleteMessage,
 			"DELETE /api/conversations/{id}/history": s.clearConversationHistory, "POST /api/conversations/{id}/read": s.markRead,
-			"GET /api/conversations/{id}/channels": s.listGroupChannels, "POST /api/conversations/{id}/channels": s.createGroupChannel,
+			"PUT /api/conversations/{id}/read-state": s.setConversationReadState,
+			"GET /api/conversations/{id}/channels":   s.listGroupChannels, "POST /api/conversations/{id}/channels": s.createGroupChannel,
 			"POST /api/conversations/{id}/channel-read": s.markGroupChannelRead, "GET /api/conversations/{id}/shared": s.listSharedContent,
 			"GET /api/search/quick": s.quickChatSearch,
 		} {
@@ -457,6 +458,164 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	decode(t, call(t, "friend", "POST", path("direct")+"/read", nil, 200), &receipt)
 	if receipt.LastReadMessageID != saved["direct3"].ID {
 		t.Fatal("direct receipt mismatch", receipt)
+	}
+	if !t.Run("explicit read state commit recovery", func(t *testing.T) {
+		// Reuse the established direct/group/private histories; keep this
+		// lifecycle independent of the original per-channel receipt checks.
+		verifyFanout(t, saved["direct1"], nil)
+		for _, tc := range []struct {
+			room, actor string
+			wantRead    int64
+		}{{"direct", "owner", saved["direct3"].ID}, {"group", "member", 0}} {
+			id, actorID := rooms[tc.room], actors[tc.actor]
+			exec("UPDATE conversation_members SET manual_unread=FALSE,last_read_message_id=0 WHERE conversation_id=$1 AND user_id=$2", id, actorID)
+			exec("DELETE FROM group_channel_reads WHERE conversation_id=$1 AND user_id=$2", id, actorID)
+			primary, secondary := tc.actor+"-read-primary", tc.actor+"-read-secondary"
+			for _, device := range []string{primary, secondary} {
+				tokens[device], err = authx.Sign(secret, actorID, names[tc.actor], tc.actor, device)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			endpoint := path(tc.room) + "/read-state"
+			body := func(unread bool) map[string]bool { return map[string]bool{"unread": unread} }
+			snapshot := func(otherOnly bool) string {
+				t.Helper()
+				var rows string
+				if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'members',(SELECT jsonb_agg(to_jsonb(cm) ORDER BY cm.user_id) FROM conversation_members cm WHERE cm.conversation_id=$1 AND (NOT $3 OR cm.user_id<>$2)),
+ 'channels',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.user_id,r.channel_id) FROM group_channel_reads r WHERE r.conversation_id=$1 AND (NOT $3 OR r.user_id<>$2)),
+ 'messages',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM messages m WHERE m.conversation_id=$1))::text`, id, actorID, otherOnly).Scan(&rows); e != nil {
+					t.Fatal(e)
+				}
+				return rows
+			}
+			type readView struct {
+				Manual bool
+				Unread int
+			}
+			view := func() [2]readView {
+				t.Helper()
+				var result [2]readView
+				for i, device := range []string{primary, secondary} {
+					var list []conversation
+					decode(t, call(t, device, "GET", fmt.Sprintf("/api/conversations?id=%d", id), nil, 200), &list)
+					if len(list) != 1 || list[0].ID != id {
+						t.Fatal("conversation missing from device view", device)
+					}
+					result[i] = readView{list[0].ManualUnread, list[0].UnreadCount}
+				}
+				if result[0] != result[1] {
+					t.Fatal("device views differ")
+				}
+				return result
+			}
+			checkEvents := func(markRead, success bool) {
+				t.Helper()
+				for _, a := range data.Actors {
+					barrier := fmt.Sprintf("%s-read-%d-%s", marker, time.Now().UnixNano(), a)
+					deadline, stop := context.WithTimeout(ctx, 3*time.Second)
+					if e := rdb.Publish(deadline, userChannel(actors[a]), barrier).Err(); e != nil {
+						stop()
+						t.Fatal(e)
+					}
+					var seen []string
+					for {
+						msg, e := subs[a].ReceiveMessage(deadline)
+						if e != nil {
+							stop()
+							t.Fatal(e)
+						}
+						if msg.Payload == barrier {
+							break
+						}
+						var evt realtimeEvent
+						if json.Unmarshal([]byte(msg.Payload), &evt) != nil || evt.ConversationID != id || evt.Message != nil {
+							stop()
+							t.Fatal("unexpected read state event", a)
+						}
+						if evt.Type == "conversation.read" && (evt.ReaderID != actorID || evt.LastReadMessageID != tc.wantRead) {
+							stop()
+							t.Fatal("incorrect read receipt", a)
+						}
+						seen = append(seen, evt.Type)
+					}
+					stop()
+					var want []string
+					if success && markRead && tc.room == "direct" && (a == "owner" || a == "friend") {
+						want = append(want, "conversation.read")
+					}
+					if success && a == tc.actor {
+						want = append(want, "conversation.updated")
+					}
+					if !slices.Equal(seen, want) {
+						t.Fatalf("read event recipient %s got %v want %v", a, seen, want)
+					}
+				}
+			}
+			state := func(manual bool, cursor int64, channelCount int) {
+				t.Helper()
+				var flag bool
+				var readID int64
+				var n int
+				if e := db.QueryRow(ctx, `SELECT cm.manual_unread,cm.last_read_message_id,(SELECT count(*) FROM group_channel_reads r WHERE r.conversation_id=$1 AND r.user_id=$2) FROM conversation_members cm WHERE cm.conversation_id=$1 AND cm.user_id=$2`, id, actorID).Scan(&flag, &readID, &n); e != nil || flag != manual || readID != cursor || n != channelCount {
+					t.Fatalf("read state %v/%d/%d want %v/%d/%d: %v", flag, readID, n, manual, cursor, channelCount, e)
+				}
+				if v := view()[0]; v.Manual != manual {
+					t.Fatal("manual unread does not match device view")
+				}
+			}
+			fault := func(device string, unread bool) {
+				t.Helper()
+				before, projections := snapshot(false), view()
+				ident := fmt.Sprintf("read_fixture_%d_%d", id, actorID)
+				exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture read state commit fault'; END $$")
+				defer func() {
+					if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+						t.Error(e)
+					}
+				}()
+				exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON conversation_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.user_id=%d AND NEW.manual_unread IS DISTINCT FROM OLD.manual_unread) EXECUTE FUNCTION %s()", ident, id, actorID, ident))
+				defer func() {
+					if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON conversation_members"); e != nil {
+						t.Error(e)
+					}
+				}()
+				call(t, device, "PUT", endpoint, body(unread), 500)
+				if snapshot(false) != before || view() != projections {
+					t.Fatal("commit failure changed state or device view", tc.room)
+				}
+				checkEvents(!unread, false)
+			}
+			otherState := snapshot(true)
+			state(false, 0, 0)
+			call(t, "stranger", "PUT", endpoint, body(false), 403)
+			checkEvents(true, false)
+			fault(primary, true)
+			call(t, secondary, "PUT", endpoint, body(true), 200)
+			state(true, 0, 0)
+			checkEvents(false, true)
+			fault(secondary, false)
+			call(t, primary, "PUT", endpoint, body(false), 200)
+			if tc.room == "direct" {
+				state(false, tc.wantRead, 0)
+			} else {
+				state(false, 0, 2)
+				for channel, want := range map[int64]int64{0: saved["group_member"].ID, public.ID: saved["public2"].ID} {
+					var got int64
+					if e := db.QueryRow(ctx, "SELECT last_read_message_id FROM group_channel_reads WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$3", id, actorID, channel).Scan(&got); e != nil || got != want {
+						t.Fatalf("visible channel cursor %d got %d want %d: %v", channel, got, want, e)
+					}
+				}
+				call(t, secondary, "GET", fmt.Sprintf("%s/messages?channelId=%d", path(tc.room), private.ID), nil, 404)
+			}
+			if view()[0].Unread != 0 || snapshot(true) != otherState {
+				t.Fatal("read retry affected another actor or did not clear unread", tc.room)
+			}
+			checkEvents(true, true)
+		}
+	}) {
+		t.FailNow()
 	}
 	call(t, "friend", "POST", path("group")+"/messages", map[string]any{"forwarded": true, "forwardSourceMessageId": saved["private1"].ID}, 404)
 	call(t, "owner", "DELETE", fmt.Sprintf("%s/channels/%d/members/%d", path("group"), private.ID, actors["friend"]), nil, 204)
