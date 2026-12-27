@@ -155,7 +155,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 				}
 			}
 			for _, uid := range ids {
-				for _, scope := range []string{"hub-read", "hub-edit", "hub-join", "hub-member", "hub-helpful", "travel-settings", "travel-trip"} {
+				for _, scope := range []string{"hub-read", "hub-edit", "hub-join", "hub-member", "hub-helpful", "hub-answer-edit", "travel-settings", "travel-trip"} {
 					for bucket := start / 60; bucket <= time.Now().Unix()/60; bucket++ {
 						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
 					}
@@ -437,6 +437,28 @@ func TestTravelCommunityIntegration(t *testing.T) {
 				}
 			}
 		}
+		// A separately authored answer exercises deletion without altering the
+		// two existing replies used by the moderation and helpfulness checks.
+		priorState, priorViews := state(), questionViews()
+		extra := parseID(t, req(1, "PUT", answersPath+"/"+uuid.NewString(), map[string]string{"body": "Trả lời thử nghiệm"}, 200))
+		deletePath := fmt.Sprintf("%s/answer/%d", path(qid), extra)
+		withExtra, withExtraViews := state(), questionViews()
+		req(0, "DELETE", deletePath, nil, 204)
+		req(2, "DELETE", deletePath, nil, 204)
+		req(1, "DELETE", fmt.Sprintf("%s/answer/%d", path(cid), extra), nil, 204)
+		if state() != withExtra || !slices.Equal(questionViews(), withExtraViews) {
+			t.Fatal("non-author or incorrect entry deleted an answer")
+		}
+		events(false)
+		checkFault("author answer deletion", "travel_hub_answers", "DELETE", fmt.Sprintf("OLD.id=%d", extra), state, questionViews, func() {
+			req(1, "DELETE", deletePath, nil, 503)
+		})
+		req(1, "DELETE", deletePath, nil, 204)
+		req(1, "DELETE", deletePath, nil, 204)
+		if state() != priorState || !slices.Equal(questionViews(), priorViews) {
+			t.Fatal("author deletion or retry changed unrelated answers or roster")
+		}
+		events(false)
 		report := func(actor int, kind string, target int64) {
 			t.Helper()
 			req(actor, "POST", "/api/feed/reports", map[string]any{"targetType": kind, "targetId": target, "reason": "Synthetic moderation report"}, 201)
