@@ -111,6 +111,50 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	if _, e = sub.Receive(ctx); e != nil {
 		t.Fatal(e)
 	}
+	// A failed sign-in commit must not leave history, a session, or an alert.
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot := func(includeExpired bool) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=ANY($1::bigint[])),
+			'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_security_events e WHERE user_id=ANY($1::bigint[])
+				AND ($2 OR created_at>NOW()-INTERVAL '90 days')))::text`, users[:], includeExpired).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	if !t.Run("unusual sign-in commit failure emits no alert", func(t *testing.T) {
+		before := snapshot(true)
+		name := fmt.Sprintf("security_login_commit_fixture_%d", users[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture login commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON auth_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION %s()", name, users[0], name))
+		defer exec("DROP TRIGGER " + name + " ON auth_sessions")
+		raw := do("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, names[0]+"@example.invalid", password), "", firefox, "198.51.100.77:1002", 503)
+		var failed map[string]any
+		if json.Unmarshal(raw, &failed) != nil || failed["token"] != nil || failed["refreshToken"] != nil ||
+			snapshot(true) != before || emails.Load() != 0 {
+			t.Fatal("failed sign-in changed durable state or exposed credentials")
+		}
+		const marker = "fixture-security-commit-marker"
+		if err := rdb.Publish(ctx, authx.UserChannel(users[0]), marker).Err(); err != nil {
+			t.Fatal(err)
+		}
+		wait, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		message, err := sub.ReceiveMessage(wait)
+		if err != nil || message.Payload != marker {
+			t.Fatal("failed sign-in published a security alert")
+		}
+	}) {
+		return
+	}
 	third := login(0, firefox, "198.51.100.77:1002", password, 200)
 	msg, e := sub.ReceiveMessage(ctx)
 	if e != nil || !strings.Contains(msg.Payload, "security.login") {
@@ -239,9 +283,58 @@ dormantAlert:
 			t.Fatal("expired event exposed")
 		}
 	}
+	// Exercise the exact retention boundary and another account in the same delete.
+	var expiredOther, recentOther int64
+	if e = db.QueryRow(ctx, `INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,created_at)
+		VALUES($1,'login','Chrome','Windows','',NOW()-INTERVAL '90 days') RETURNING id`, users[1]).Scan(&expiredOther); e != nil {
+		t.Fatal(e)
+	}
+	if e = db.QueryRow(ctx, `INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,created_at)
+		VALUES($1,'login','Chrome','Windows','',NOW()-INTERVAL '90 days'+INTERVAL '1 hour') RETURNING id`, users[1]).Scan(&recentOther); e != nil {
+		t.Fatal(e)
+	}
+	checkOther := func() {
+		t.Helper()
+		found := false
+		for _, v := range list(other.Token, "").Events {
+			if v.ID == expiredOther || v.ID == old {
+				t.Fatal("expired or foreign event exposed")
+			}
+			if v.ID == recentOther {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("recent boundary event missing")
+		}
+	}
+	expectedRecent := snapshot(false)
+	if !t.Run("retention commit failure preserves all rows", func(t *testing.T) {
+		before := snapshot(true)
+		name := fmt.Sprintf("security_retention_commit_fixture_%d", users[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture retention commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER DELETE ON account_security_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.id=%d) EXECUTE FUNCTION %s()", name, old, name))
+		defer exec("DROP TRIGGER " + name + " ON account_security_events")
+		if err := s.expireSecurityHistory(ctx); err == nil || snapshot(true) != before {
+			t.Fatal("failed retention deletion changed durable rows or sessions")
+		}
+		checkOther()
+		for _, event := range list(known.Token, "").Events {
+			if event.ID == old {
+				t.Fatal("failed retention cleanup exposed expired event")
+			}
+		}
+	}) {
+		return
+	}
 	if e = s.expireSecurityHistory(ctx); e != nil {
 		t.Fatal(e)
 	}
+	if snapshot(true) != expectedRecent {
+		t.Fatal("retention retry removed recent rows or changed sessions")
+	}
+	checkOther()
 	var count int
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE id=$1", old).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
