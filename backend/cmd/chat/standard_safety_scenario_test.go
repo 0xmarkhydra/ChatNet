@@ -68,6 +68,16 @@ func TestStandardSafetyScenarioIntegration(t *testing.T) {
 	}
 	actors := map[string]actor{}
 	var ids []int64
+	var sessionKeys []string
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+				t.Error("synthetic safety session key cleanup failed")
+			}
+		}
+	}()
 	defer func() {
 		if _, err := db.Exec(context.Background(), "DELETE FROM call_revocations WHERE actor_user_id=ANY($1::bigint[]) AND target_user_id=ANY($1::bigint[])", ids); err != nil {
 			t.Error("synthetic revocation cleanup failed")
@@ -85,6 +95,9 @@ func TestStandardSafetyScenarioIntegration(t *testing.T) {
 	session := func(a actor) actor {
 		t.Helper()
 		a.sid = uuid.NewString()
+		for _, state := range []string{"active", "revoked"} {
+			sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, a.id, a.sid))
+		}
 		exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour')", a.sid, a.id, uuid.NewString())
 		var err error
 		a.access, err = authx.Sign(secret, a.id, a.name, a.name, a.sid)
@@ -502,6 +515,9 @@ func TestStandardSafetyScenarioIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("owner", "GET", locationPath, nil, 401)
+	if ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", owner.id, owner.sid)).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("owner revocation marker must outlive access token", err)
+	}
 	request("pending-contact", "GET", ownerLocation, nil, 404)
 	var stopped trustedLocation
 	decode(request("owner-other-device", "GET", locationPath, nil, 200), &stopped)

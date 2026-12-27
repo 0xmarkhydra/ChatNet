@@ -116,7 +116,22 @@ func TestSessionRedisCacheAndRevocation(t *testing.T) {
 	claims := &Claims{UserID: time.Now().UnixNano(), SessionID: testSessionID}
 	activeKey := sessionCacheKey(claims.UserID, claims.SessionID)
 	revokedKey := sessionRevokedKey(claims.UserID, claims.SessionID)
-	defer client.Del(ctx, activeKey, revokedKey)
+	keys := []string{activeKey, revokedKey,
+		sessionCacheKey(claims.UserID+1, testSessionID), sessionRevokedKey(claims.UserID+1, testSessionID),
+		sessionCacheKey(claims.UserID+2, testSessionID), sessionRevokedKey(claims.UserID+2, testSessionID)}
+	if n, err := client.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("session fixture keys not empty", err)
+	}
+	defer func() {
+		// The request client is deliberately closed to exercise the outage path.
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		cleaner := redis.NewClient(&redis.Options{Addr: addr, DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second})
+		defer cleaner.Close()
+		if err := cleaner.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("clean session cache fixture keys failed", err)
+		}
+	}()
 
 	db := &sessionDBStub{active: true}
 	active, err := SessionActiveCached(ctx, db, client, claims)
@@ -141,7 +156,6 @@ func TestSessionRedisCacheAndRevocation(t *testing.T) {
 
 	// The second user, even with an identical sid, must have separate cache keys.
 	other := &Claims{UserID: claims.UserID + 1, SessionID: testSessionID}
-	defer client.Del(ctx, sessionCacheKey(other.UserID, other.SessionID), sessionRevokedKey(other.UserID, other.SessionID))
 	otherDB := &sessionDBStub{active: true}
 	active, err = SessionActiveCached(ctx, otherDB, client, other)
 	if err != nil || !active {
@@ -150,7 +164,6 @@ func TestSessionRedisCacheAndRevocation(t *testing.T) {
 
 	// A DB query that overlaps a revocation must not refill the positive key.
 	racing := &Claims{UserID: claims.UserID + 2, SessionID: testSessionID}
-	defer client.Del(ctx, sessionCacheKey(racing.UserID, racing.SessionID), sessionRevokedKey(racing.UserID, racing.SessionID))
 	raceDB := sessionRaceDB{onScan: func() {
 		if err := InvalidateSessions(ctx, client, racing.UserID, racing.SessionID); err != nil {
 			t.Fatal(err)
@@ -162,6 +175,12 @@ func TestSessionRedisCacheAndRevocation(t *testing.T) {
 	}
 	if client.Exists(ctx, sessionCacheKey(racing.UserID, racing.SessionID)).Val() != 0 {
 		t.Fatal("race repopulated active cache after revocation")
+	}
+
+	for _, key := range []string{revokedKey, sessionRevokedKey(racing.UserID, racing.SessionID)} {
+		if ttl, err := client.TTL(ctx, key).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+			t.Fatal("revocation marker must outlive access token", err)
+		}
 	}
 
 	// Redis failures must fall back to PostgreSQL, never trust a stale local cache.
