@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -26,6 +27,15 @@ import (
 )
 
 func TestPasswordCommitRecoveryIntegration(t *testing.T) {
+	testPasswordCommitRecoveryIntegration(t, false)
+}
+
+func TestPasswordResetCommitRecoveryIntegration(t *testing.T) {
+	testPasswordCommitRecoveryIntegration(t, true)
+}
+
+func testPasswordCommitRecoveryIntegration(t *testing.T, resetFlow bool) {
+	t.Helper()
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
 		t.Skip("isolated PostgreSQL and Redis required")
@@ -137,11 +147,20 @@ func TestPasswordCommitRecoveryIntegration(t *testing.T) {
 	// Documentation address unique per fixture user; all rate-limit keys stay scoped.
 	n := uint64(uid)
 	ip := netip.MustParseAddr(fmt.Sprintf("2001:db8:%x:%x:%x:%x:0:1", n>>48, (n>>32)&0xffff, (n>>16)&0xffff, n&0xffff))
-	for _, pattern := range []string{
+	patterns := []string{
 		fmt.Sprintf("chatnet:rate:password-change-account:*:%d", uid),
 		fmt.Sprintf("chatnet:rate:2fa-account:*:%d", uid),
 		"chatnet:rate:password-change-ip:*:" + ip.String(),
-	} {
+	}
+	if resetFlow {
+		emailKey := twoFactorHash("password-reset-email", email)
+		patterns = append(patterns,
+			"chatnet:rate:password-forgot-email:*:"+emailKey,
+			"chatnet:rate:password-forgot-ip:*:"+ip.String(),
+			"chatnet:rate:password-reset-email:*:"+emailKey,
+			"chatnet:rate:password-reset-ip:*:"+ip.String())
+	}
+	for _, pattern := range patterns {
 		initial := rdb.Scan(ctx, 0, pattern, 100).Iterator()
 		if initial.Next(ctx) || initial.Err() != nil {
 			t.Fatal("fixture rate keys already occupied or unavailable")
@@ -166,23 +185,49 @@ func TestPasswordCommitRecoveryIntegration(t *testing.T) {
 		})
 	}
 	var notices atomic.Int32
+	otpCodes := make(chan string, 3)
+	otpPattern := regexp.MustCompile(`[0-9]{6}`)
+	noticeSubject := "Mật khẩu ChatNet đã được đổi"
+	if resetFlow {
+		noticeSubject = "Mật khẩu ChatNet đã được đặt lại"
+	}
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			To            []string
 			Subject, Text string
 		}
 		if r.Method != http.MethodPost || r.URL.Path != "/emails" || json.NewDecoder(r.Body).Decode(&b) != nil ||
-			len(b.To) != 1 || b.To[0] != email || b.Subject != "Mật khẩu ChatNet đã được đổi" ||
+			len(b.To) != 1 || b.To[0] != email ||
 			strings.Contains(b.Text, oldPassword) || strings.Contains(b.Text, newPassword) || strings.Contains(b.Text, codes[0]) {
 			t.Error("unexpected fixture notification")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		notices.Add(1)
+		if resetFlow && b.Subject == "Mã đặt lại mật khẩu ChatNet" {
+			code := otpPattern.FindString(b.Text)
+			if code == "" {
+				t.Error("fixture verification code missing")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			select {
+			case otpCodes <- code:
+			default:
+				t.Error("unexpected additional verification email")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		} else if b.Subject == noticeSubject {
+			notices.Add(1)
+		} else {
+			t.Error("unexpected fixture mail subject")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer mail.Close()
-	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, jwtSecret: secret, totpKey: totpKey, resendKey: "fixture-mail-key", emailFrom: "test@example.invalid", resendBase: mail.URL}
+	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, jwtSecret: secret, otpPepper: "synthetic-password-reset-recovery", totpKey: totpKey, resendKey: "fixture-mail-key", emailFrom: "test@example.invalid", resendBase: mail.URL}
 	guard := authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	checkAccess := func(t *testing.T, i, want int) {
 		t.Helper()
@@ -205,6 +250,70 @@ func TestPasswordCommitRecoveryIntegration(t *testing.T) {
 		route.ServeHTTP(w, req)
 		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("password change HTTP%d want%d", w.Code, want)
+		}
+	}
+	type resetProof struct{ token, code string }
+	resetRequest := func(t *testing.T, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/auth/password/"+path, strings.NewReader(body)).WithContext(ctx)
+		r.RemoteAddr = netip.AddrPortFrom(ip, 43210).String()
+		w := httptest.NewRecorder()
+		switch path {
+		case "forgot":
+			s.forgotPassword(w, r)
+		case "reset":
+			s.resetPassword(w, r)
+		default:
+			t.Fatal("unexpected fixture route")
+		}
+		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("password %s HTTP%d want%d", path, w.Code, want)
+		}
+		return w
+	}
+	newProof := func(t *testing.T) resetProof {
+		t.Helper()
+		w := resetRequest(t, "forgot", fmt.Sprintf(`{"email":%q}`, email), http.StatusOK)
+		var result struct {
+			Token   string `json:"token"`
+			Expires int    `json:"expiresInSeconds"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Token) != 43 || result.Expires != int(signupTTL.Seconds()) {
+			t.Fatal("invalid reset proof response")
+		}
+		key := resetPendingKey(result.Token)
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if err := rdb.Del(cleanup, key, key+":attempts").Err(); err != nil {
+				t.Error(err)
+			}
+		})
+		select {
+		case code := <-otpCodes:
+			return resetProof{result.Token, code}
+		case <-ctx.Done():
+			t.Fatal("local verification mail timeout")
+		case <-time.After(3 * time.Second):
+			t.Fatal("local verification mail timeout")
+		}
+		return resetProof{}
+	}
+	reset := func(t *testing.T, p resetProof, next, factor string, want int) {
+		t.Helper()
+		w := resetRequest(t, "reset", fmt.Sprintf(`{"token":%q,"code":%q,"newPassword":%q,"twoFactorCode":%q}`, p.token, p.code, next, factor), want)
+		if want == http.StatusOK {
+			var body map[string]any
+			if json.Unmarshal(w.Body.Bytes(), &body) != nil || len(body) != 1 || body["ok"] != true {
+				t.Fatal("password reset minted unexpected session or response")
+			}
+		}
+	}
+	proofConsumed := func(t *testing.T, p resetProof) {
+		t.Helper()
+		key := resetPendingKey(p.token)
+		if n, err := rdb.Exists(ctx, key, key+":attempts").Result(); err != nil || n != 0 {
+			t.Fatal("reset proof was not consumed", err)
 		}
 	}
 	sub := rdb.Subscribe(ctx, authx.UserChannel(uid))
@@ -268,7 +377,7 @@ func TestPasswordCommitRecoveryIntegration(t *testing.T) {
 			t.Fatal("commit did not atomically replace password/recovery code/ticket/audit/email")
 		}
 		for i, sid := range sids {
-			valid := !changed || i == 0
+			valid := !changed || (!resetFlow && i == 0)
 			var exists bool
 			if err := db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid)", uid, sid).Scan(&exists); err != nil || exists != valid {
 				t.Fatal("authoritative session state mismatch", i, err)
@@ -285,17 +394,46 @@ func TestPasswordCommitRecoveryIntegration(t *testing.T) {
 		}
 	}
 	checkState(t, false)
+	var failedProof resetProof
+	if resetFlow {
+		failedProof = newProof(t)
+	}
 	t.Run("deferred commit failure", func(t *testing.T) {
 		ident := pgx.Identifier{fmt.Sprintf("pwd_recovery_%d", stamp)}.Sanitize()
 		exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture password commit fault'; END $$")
 		cleanupSQL(t, "DROP FUNCTION "+ident+"()")
 		exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON account_security_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d AND NEW.kind='password_changed') EXECUTE FUNCTION %s()", ident, uid, ident))
 		cleanupSQL(t, "DROP TRIGGER "+ident+" ON account_security_events")
-		change(t, oldPassword, newPassword, codes[0], http.StatusServiceUnavailable)
+		if resetFlow {
+			reset(t, failedProof, newPassword, codes[0], http.StatusServiceUnavailable)
+			proofConsumed(t, failedProof)
+		} else {
+			change(t, oldPassword, newPassword, codes[0], http.StatusServiceUnavailable)
+		}
 		checkState(t, false)
 		checkSignals(t, 0)
 	})
 	if t.Failed() {
+		return
+	}
+	if resetFlow {
+		// The Redis OTP is one-shot, even when the PostgreSQL commit fails.
+		reset(t, failedProof, newPassword, codes[0], http.StatusUnauthorized)
+		checkState(t, false)
+		checkSignals(t, 0)
+		fresh, stale := newProof(t), newProof(t)
+		if fresh.token == failedProof.token || stale.token == fresh.token || stale.token == failedProof.token {
+			t.Fatal("reset proof reused")
+		}
+		reset(t, fresh, newPassword, codes[0], http.StatusOK)
+		proofConsumed(t, fresh)
+		checkState(t, true)
+		checkSignals(t, 1)
+		reset(t, fresh, "fixture-third-password", codes[1], http.StatusUnauthorized)
+		reset(t, stale, "fixture-third-password", codes[1], http.StatusUnauthorized)
+		checkState(t, true)
+		checkSignals(t, 0)
+		t.Log("failed commit preserved password, recovery proof, tickets and sessions; fresh OTP reset revoked all sessions; prior-version proof rejected")
 		return
 	}
 	change(t, oldPassword, newPassword, codes[0], http.StatusOK)
