@@ -88,6 +88,7 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 	for pattern, h := range map[string]http.HandlerFunc{
 		"GET /api/conversations/{id}/channels": s.listGroupChannels, "POST /api/conversations/{id}/channels": s.createGroupChannel,
 		"PATCH /api/conversations/{id}/channels/{channelId}":                   s.updateGroupChannel,
+		"DELETE /api/conversations/{id}/channels/{channelId}":                  s.deleteGroupChannel,
 		"GET /api/conversations/{id}/channels/{channelId}/members":             s.listPrivateChannelMembers,
 		"PUT /api/conversations/{id}/channels/{channelId}/members/{userId}":    s.changePrivateChannelMember,
 		"DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}": s.changePrivateChannelMember,
@@ -374,4 +375,188 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 	req(4, "GET", paths[2], "", 404)
 	req(0, "GET", paths[2], "", 200)
 	req(2, "GET", paths[2], "", 404)
+	ownerTicket, e := url.Parse(s.mediaTicket(ctx, attachment, ids[0]))
+	if e != nil {
+		t.Fatal(e)
+	}
+	req(0, "GET", ownerTicket.RequestURI(), "", 503)
+	dataSnapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'messages',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM messages m WHERE conversation_id=$1),
+   'media',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]') FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=$1),
+   'acl',(SELECT COALESCE(jsonb_agg(to_jsonb(cm) ORDER BY channel_id,user_id),'[]') FROM group_channel_members cm WHERE conversation_id=$1),
+   'notifications',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY channel_id,user_id),'[]') FROM group_channel_notification_preferences n WHERE conversation_id=$1),
+   'public',(SELECT to_jsonb(c) FROM group_channels c WHERE id=$2 AND conversation_id=$1))::text`, room, public.ID).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	channelSnapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'channel',(SELECT to_jsonb(c) FROM group_channels c WHERE conversation_id=$1 AND id=$2),
+   'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$1))::text`, room, channel.ID).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	channelViews := func() [10]string {
+		t.Helper()
+		var result [10]string
+		for actor := range tokens {
+			status := 200
+			if actor == 3 {
+				status = 403
+			}
+			result[actor*2] = req(actor, "GET", base+"/channels", "", status)
+			status = 404
+			if actor == 0 {
+				status = 200
+			} else if actor == 3 {
+				status = 403
+			}
+			result[actor*2+1] = req(actor, "GET", base+"/messages"+query, "", status)
+			if status == 200 {
+				// Fresh signed media capability expiry/signature can change every second.
+				// Verify each capability before comparing the remaining exact response.
+				var messages []message
+				if e := json.Unmarshal([]byte(result[actor*2+1]), &messages); e != nil {
+					t.Fatal(e)
+				}
+				for i := range messages {
+					for j := range messages[i].Attachments {
+						a := &messages[i].Attachments[j]
+						u, e := url.Parse(a.URL)
+						if e != nil {
+							t.Fatal(e)
+						}
+						viewer, valid := s.verifyMediaTicket(a.ID, u.Query())
+						if !valid || viewer != ids[0] || u.Path != fmt.Sprintf("/api/media/chat/%d", a.ID) {
+							t.Fatal("invalid owner media capability")
+						}
+						q := u.Query()
+						q.Del("expires")
+						q.Del("sig")
+						u.RawQuery = q.Encode()
+						a.URL = u.String()
+					}
+				}
+				stable, e := json.Marshal(messages)
+				if e != nil {
+					t.Fatal(e)
+				}
+				result[actor*2+1] = string(stable)
+			}
+		}
+		return result
+	}
+	// Owner is the sole remaining viewer of the private channel.
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := func(want bool) {
+		t.Helper()
+		marker := "channel-lifecycle-fixture-" + uuid.NewString()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("fixture marker", n, e)
+		}
+		seen := 0
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !want || m.Channel != channels[0] || json.Unmarshal([]byte(m.Payload), &event) != nil || event != (realtimeEvent{Type: "conversation.updated", ConversationID: room}) {
+				t.Fatal("unexpected channel lifecycle event", m.Channel)
+			}
+			seen++
+		}
+		if want && seen != 1 {
+			t.Fatal("expected one owner invalidation", seen)
+		}
+	}
+	stableData := dataSnapshot()
+	recoverChannel := func(method, body, action string) {
+		t.Helper()
+		prior, rows := channelViews(), channelSnapshot()
+		for _, table := range []string{"group_channels", "group_admin_audit"} {
+			func() {
+				name := fmt.Sprintf("channel_lifecycle_commit_%d", room)
+				exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture channel commit failure'; END $$")
+				defer exec("DROP FUNCTION " + name + "()")
+				operation, predicate := "UPDATE", fmt.Sprintf("NEW.conversation_id=%d AND NEW.id=%d", room, channel.ID)
+				if table == "group_admin_audit" {
+					operation, predicate = "INSERT", fmt.Sprintf("NEW.conversation_id=%d AND NEW.action='%s'", room, action)
+				}
+				exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, operation, table, predicate, name))
+				defer exec("DROP TRIGGER " + name + " ON " + table)
+				req(0, method, ch, body, 500)
+				events(false)
+				if dataSnapshot() != stableData {
+					t.Fatal("failed channel change altered durable data", table)
+				}
+				if channelSnapshot() != rows {
+					t.Fatal("failed channel change altered metadata or audit", table)
+				}
+				if channelViews() != prior {
+					t.Fatal("failed channel change altered normalized views", table)
+				}
+				req(0, "GET", ownerTicket.RequestURI(), "", 503)
+			}()
+		}
+		req(0, method, ch, body, 200)
+		events(true)
+		if dataSnapshot() != stableData {
+			t.Fatal("successful channel change modified messages, media, ACL or public state")
+		}
+		var count int
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND actor_id=$2 AND action=$3 AND details->>'channelId'=$4", room, ids[0], action, fmt.Sprint(channel.ID)).Scan(&count); e != nil || count != 1 {
+			t.Fatal("expected one channel audit", count, e)
+		}
+	}
+	recoverChannel("PATCH", `{"name":"private-renamed"}`, "channel.updated")
+	renameViews := channelViews()
+	if !strings.Contains(renameViews[0], "private-renamed") || !strings.Contains(renameViews[1], marker) {
+		t.Fatal("renamed channel lost content")
+	}
+	for actor := 1; actor < len(tokens); actor++ {
+		if strings.Contains(renameViews[actor*2], "private-renamed") {
+			t.Fatal("private rename exposed")
+		}
+	}
+	recoverChannel("DELETE", "", "channel.deleted")
+	req(0, "GET", base+"/messages"+query, "", 404)
+	req(0, "GET", ownerTicket.RequestURI(), "", 404)
+	req(0, "GET", paths[2], "", 404)
+	if strings.Contains(req(0, "GET", base+"/channels", "", 200), "private-renamed") {
+		t.Fatal("deleted channel remains visible")
+	}
+	var deleted bool
+	if e := db.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM group_channels WHERE conversation_id=$1 AND id=$2", room, channel.ID).Scan(&deleted); e != nil || !deleted {
+		t.Fatal("channel not soft deleted", e)
+	}
+	req(0, "DELETE", ch, "", 404)
+	events(false)
+	final := channelSnapshot()
+	if e = database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	if dataSnapshot() != stableData || channelSnapshot() != final {
+		t.Fatal("migration replay changed channel tombstone or data")
+	}
+	req(0, "GET", base+"/messages"+query, "", 404)
 }
