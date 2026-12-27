@@ -372,8 +372,96 @@ func TestGroupPollsIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_votes WHERE activity_id=$1)+(SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind IN ('voted','vote_changed'))+(SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_vote')`, waiting).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("rejected vote persisted effects: %d %v", count, err)
 	}
-	for i := 0; i < 8; i++ {
+	for i := 0; i < 7; i++ {
 		call(2, "POST", path(legacy, "options"), fmt.Sprintf(`{"option":"Extra %d"}`, i), 200)
 	}
-	call(2, "POST", path(legacy, "options"), `{"option":"Overflow"}`, 409)
+	// Two members must contend for the last option, not merely arrive sequentially.
+	beforeQuota := load(2, legacy)
+	barrier, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer barrier.Rollback(context.Background())
+	if err = barrier.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = barrier.Exec(ctx, "SELECT id FROM conversations WHERE id=$1 FOR UPDATE", room); err != nil {
+		t.Fatal(err)
+	}
+	var winner []string
+	withEvents(true, func() {
+		responses := make(chan *httptest.ResponseRecorder, 2)
+		for i := 2; i < 4; i++ {
+			go func(actor int) {
+				responses <- request(actor, "POST", path(legacy, "options"), fmt.Sprintf(`{"option":"Last %d"}`, actor))
+			}(i)
+		}
+		for {
+			select {
+			case w := <-responses:
+				t.Fatalf("option request bypassed group lock: %d", w.Code)
+			default:
+			}
+			var waiters, direct int
+			if err = db.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE $1::int=ANY(pg_blocking_pids(pid)))
+ FROM pg_stat_activity WHERE query='SELECT id FROM conversations WHERE id=$1 AND type=''group'' FOR UPDATE' AND cardinality(pg_blocking_pids(pid))>0`, holder).Scan(&waiters, &direct); err != nil {
+				t.Fatal(err)
+			}
+			if waiters == 2 && direct >= 1 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		if err = barrier.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		success, rejected := 0, 0
+		for range 2 {
+			select {
+			case w := <-responses:
+				switch w.Code {
+				case 200:
+					success++
+					var reply struct {
+						ActivityID int64
+						Options    []string
+					}
+					if json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.ActivityID != legacy {
+						t.Fatal("invalid last option response")
+					}
+					winner = reply.Options
+				case 409:
+					rejected++
+				default:
+					t.Fatalf("last option race: %d", w.Code)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+		}
+		if success != 1 || rejected != 1 {
+			t.Fatalf("last option race success=%d rejected=%d", success, rejected)
+		}
+	})
+	if len(beforeQuota.Options) != 9 || len(winner) != 10 || !slices.Equal(winner[:9], beforeQuota.Options) || (winner[9] != "Last 2" && winner[9] != "Last 3") {
+		t.Fatal("last option race lost or duplicated options")
+	}
+	afterQuota := snapshot()
+	withEvents(false, func() { call(2, "POST", path(legacy, "options"), `{"option":"Overflow"}`, 409) })
+	if snapshot() != afterQuota {
+		t.Fatal("overflow changed durable poll state")
+	}
+	for i := range ids {
+		a := load(i, legacy)
+		if !slices.Equal(a.Options, winner) || !slices.Equal(a.Counts, append(beforeQuota.Counts, 0)) {
+			t.Fatal("last option race changed existing votes", i)
+		}
+		if i == 2 && (a.MyVote == nil || *a.MyVote != 1 || !slices.Equal(a.MyVotes, []int{1})) {
+			t.Fatal("last option race lost legacy selection")
+		}
+	}
 }
