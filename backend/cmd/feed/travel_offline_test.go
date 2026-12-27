@@ -326,6 +326,69 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	}) {
 		return
 	}
+	// Remove only the capacity fixture stages before exercising the next section.
+	exec("DELETE FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$2::uuid AND position>=100", ids[0], trip)
+	if !t.Run("expense capacity preserves integer shares", func(t *testing.T) {
+		const insertExpenses = `WITH inserted AS (
+			INSERT INTO travel_expenses(user_id,trip_id,id,creator_id,paid_by,name,amount_minor,currency,day,split_method,create_hash)
+			SELECT $1,$2::uuid,gen_random_uuid(),$1,$1,'capacity expense '||i,
+				CASE WHEN i%2=0 THEN $6::bigint ELSE 101 END,CASE WHEN i%2=0 THEN 'JPY' ELSE 'USD' END,
+				'2026-12-24','equal',repeat('0',64) FROM generate_series($4::int,$5::int)i
+			RETURNING id,amount_minor
+		)
+		INSERT INTO travel_expense_shares(user_id,trip_id,expense_id,participant_id,amount_minor)
+		SELECT $1,$2::uuid,id,$1,amount_minor/2+amount_minor%2 FROM inserted
+		UNION ALL SELECT $1,$2::uuid,id,$3,amount_minor/2 FROM inserted`
+		exec(insertExpenses, ids[0], trip, ids[1], 1, offlineMaxItems-1, maxExpenseMinor)
+		// Refresh statistics after synthetic bulk seeding, as in volume tests.
+		exec("ANALYZE travel_expenses; ANALYZE travel_expense_shares")
+		capOwner := req(0, "GET", owner+"/offline-package", "", "", 200)
+		p := parse(capOwner)
+		if len(p.Expenses) != offlineMaxItems || len(p.Stages) != 100 {
+			t.Fatal("expense section truncated or unrelated stages changed")
+		}
+		seen := make(map[string]travelExpense, len(p.Expenses))
+		for _, e := range p.Expenses {
+			seen[e.Name] = e
+		}
+		for i := 1; i < offlineMaxItems; i++ {
+			e, ok := seen[fmt.Sprintf("capacity expense %d", i)]
+			amount, currency := int64(101), "USD"
+			if i%2 == 0 {
+				amount, currency = maxExpenseMinor, "JPY"
+			}
+			if !ok || e.AmountMinor != amount || e.Currency != currency || e.PaidBy != ids[0] ||
+				e.CreatorID != ids[0] || e.Version != 1 || e.SplitMethod != "equal" || len(e.Participants) != 2 ||
+				e.Participants[0].UserID != ids[0] || e.Participants[0].AmountMinor != amount/2+amount%2 ||
+				e.Participants[1].UserID != ids[1] || e.Participants[1].AmountMinor != amount/2 {
+				t.Fatalf("incorrect expense or shares at %d", i)
+			}
+		}
+		lunch := seen["Lunch"]
+		if len(seen) != offlineMaxItems || lunch.AmountMinor != 100 || lunch.Currency != "USD" ||
+			len(lunch.Participants) != 2 || lunch.Participants[0].AmountMinor != 50 || lunch.Participants[1].AmountMinor != 50 {
+			t.Fatal("original expense changed")
+		}
+		capMember := req(1, "GET", member+"/offline-package", "", "", 200)
+		ownerExpenses, err := json.Marshal(p.Expenses)
+		if err != nil {
+			t.Fatal(err)
+		}
+		memberExpenses, err := json.Marshal(parse(capMember).Expenses)
+		if err != nil || string(memberExpenses) != string(ownerExpenses) {
+			t.Fatal("owner/member expense snapshots disagree")
+		}
+		exec(insertExpenses, ids[0], trip, ids[1], offlineMaxItems, offlineMaxItems, maxExpenseMinor)
+		assertTooLarge(req(0, "GET", owner+"/offline-package", "", capOwner.Header().Get("ETag"), 413))
+		assertTooLarge(req(0, "GET", owner+"/offline-package", "", "*", 413))
+		assertTooLarge(req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 413))
+		exec("UPDATE travel_expenses SET deleted_at=now() WHERE user_id=$1 AND trip_id=$2::uuid AND name=$3", ids[0], trip, fmt.Sprintf("capacity expense %d", offlineMaxItems))
+		if w := req(0, "GET", owner+"/offline-package", "", capOwner.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+			t.Fatal("soft-deleted expense still counted against capacity")
+		}
+	}) {
+		return
+	}
 	exec("UPDATE travel_trip_members SET accepted=false WHERE user_id=$1 AND trip_id=$2::uuid AND member_id=$3", ids[0], trip, ids[1])
 	req(1, "GET", member+"/offline-package", "", hidden.Header().Get("ETag"), 404)
 }

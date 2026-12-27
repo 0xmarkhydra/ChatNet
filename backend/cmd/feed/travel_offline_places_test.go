@@ -123,15 +123,31 @@ func TestTravelOfflineScopedPlacesIntegration(t *testing.T) {
 	// Exactly 10000 unique eligible places succeeds, despite duplicate stage/saved IDs.
 	exec(`INSERT INTO travel_trip_places(user_id,trip_id,place_id)
  SELECT $1,$2,$3||lpad(i::text,5,'0') FROM generate_series(3,10000)i`, ids[0], trip, prefix)
-	got := places(request(0, owner, "", 200))
+	capOwner := request(0, owner, "", 200)
+	got := places(capOwner)
 	if len(got) != offlineMaxItems || got[0] != first || got[len(got)-1] != prefix+"10000" || !slices.IsSorted(got) {
 		t.Fatal("exact cap or ordering changed")
 	}
 	// The extra owner-only place trips the cap, but cannot affect the member.
 	exec("INSERT INTO travel_trip_places(user_id,trip_id,place_id) VALUES($1,$2,$3)", ids[0], trip, prefix+"10001")
-	request(0, owner, "", 413)
+	for _, validator := range []string{capOwner.Header().Get("ETag"), "*"} {
+		w := request(0, owner, validator, 413)
+		var e map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || len(e) != 1 || e["error"] != "offline package too large" ||
+			w.Header().Get("ETag") != "" || w.Header().Get("X-Offline-Expires-At") != "" ||
+			w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("oversized place package exposed data or cache metadata")
+		}
+	}
+	if w := request(1, shared, mw.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+		t.Fatal("owner-only excess invalidated the member package")
+	}
 	if !slices.Equal(places(request(1, shared, "", 200)), []string{first}) {
 		t.Fatal("owner-only excess leaked to member")
+	}
+	exec("DELETE FROM travel_trip_places WHERE user_id=$1 AND trip_id=$2::uuid AND place_id=$3", ids[0], trip, prefix+"10001")
+	if w := request(0, owner, capOwner.Header().Get("ETag"), 304); w.Body.Len() != 0 {
+		t.Fatal("removing excess did not restore the original package")
 	}
 	// Revocation precedes ETag/cache access.
 	exec("UPDATE travel_trip_members SET accepted=false WHERE user_id=$1 AND trip_id=$2 AND member_id=$3", ids[0], trip, ids[1])
