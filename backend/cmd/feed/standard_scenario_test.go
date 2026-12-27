@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -153,8 +154,10 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 	}
 	videoObject := "/fixture/" + strings.TrimPrefix(storyMedia["owner_video"].StorageRef, "s3://fixture/")
 	var videoHeads, videoGets atomic.Int64
+	var storageCatalogue atomic.Pointer[map[string]asset]
+	storageCatalogue.Store(&objects)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a, ok := objects[r.URL.Path]
+		a, ok := (*storageCatalogue.Load())[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -467,6 +470,97 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 				}
 			}
 		}
+	})
+	t.Run("restore media bytes from verified local backup", func(t *testing.T) {
+		// Back up the fixture's complete object catalogue by immutable key.
+		// The simulated storage service is never pointed at a real bucket.
+		dir := t.TempDir()
+		digests := make(map[string][32]byte, len(objects))
+		backupPaths := make(map[string]string, len(objects))
+		for key, a := range objects {
+			path := filepath.Join(dir, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
+			if err := os.WriteFile(path, a.body, 0600); err != nil {
+				t.Fatal(err)
+			}
+			backupPaths[key], digests[key] = path, sha256.Sum256(a.body)
+		}
+		var rows []story
+		decode(t, call(t, "friend", "GET", "/api/stories?includeText=true", "", nil, 200), &rows)
+		capabilities := map[string]string{}
+		for _, row := range rows {
+			for _, key := range []string{"owner_video", "friend_image_story"} {
+				if row.ID == storyIDs[key] && row.Attachment != nil {
+					u, err := url.Parse(row.Attachment.URL)
+					if err != nil {
+						t.Fatal(err)
+					}
+					capabilities[key] = u.RequestURI()
+				}
+			}
+		}
+		if len(capabilities) != 2 {
+			t.Fatal("missing image/video capabilities")
+		}
+		before := storySnapshot(t, 0)
+		empty := map[string]asset{}
+		storageCatalogue.Store(&empty)
+		nextCatalogue := &objects
+		defer func() { storageCatalogue.Store(nextCatalogue) }()
+		for _, capability := range capabilities {
+			call(t, "", "GET", capability, "", nil, 502)
+		}
+		// Restore into a separate map; never install a partially verified catalogue.
+		restore := func() (map[string]asset, error) {
+			result := make(map[string]asset, len(objects))
+			for key, original := range objects {
+				body, err := os.ReadFile(backupPaths[key])
+				if err != nil || sha256.Sum256(body) != digests[key] {
+					return nil, fmt.Errorf("fixture media backup checksum mismatch")
+				}
+				original.body = body
+				result[key] = original
+			}
+			return result, nil
+		}
+		corrupt := bytes.Clone(objects[videoObject].body)
+		corrupt[0] ^= 1
+		if err := os.WriteFile(backupPaths[videoObject], corrupt, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if result, err := restore(); err == nil || result != nil {
+			t.Fatal("corrupted backup accepted")
+		}
+		call(t, "", "GET", capabilities["owner_video"], "", nil, 502)
+		if err := os.WriteFile(backupPaths[videoObject], objects[videoObject].body, 0600); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := restore()
+		if err != nil || len(restored) != len(objects) {
+			t.Fatal("complete media restore failed", err)
+		}
+		storageCatalogue.Store(&restored)
+		for key, capability := range capabilities {
+			want := assets["image"].body
+			if key == "owner_video" {
+				want = assets["video"].body
+			}
+			if got := call(t, "", "GET", capability, "", nil, 200); !bytes.Equal(got, want) {
+				t.Fatal("restored story bytes differ", key)
+			}
+		}
+		r := httptest.NewRequest("GET", capabilities["owner_video"], nil).WithContext(ctx)
+		r.Header.Set("Range", "bytes=0-15")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 206 || !bytes.Equal(w.Body.Bytes(), assets["video"].body[:16]) {
+			t.Fatal("restored video range differs", w.Code)
+		}
+		if storySnapshot(t, 0) != before {
+			t.Fatal("storage loss or restoration changed durable story state")
+		}
+		// Subsequent audience revocation checks use the restored object bytes.
+		nextCatalogue = &restored
+		t.Logf("verified %d object backups, rejected corrupted video and restored image/video HTTP bytes", len(restored))
 	})
 	t.Run("revoked story capability", func(t *testing.T) {
 		var rows []story
