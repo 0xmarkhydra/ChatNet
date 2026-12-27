@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"net/http"
@@ -152,5 +153,204 @@ func TestGroupCreationAvatarIntegration(t *testing.T) {
 	var count int
 	if err = db.QueryRow(ctx, "SELECT COUNT(*) FROM conversations WHERE created_by=$1", ids[0]).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("group count %d: %v", count, err)
+	}
+}
+
+func TestProfileAssetCleanupLockIntegration(t *testing.T) {
+	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("isolated PostgreSQL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["application_name"] = "profile-asset-lock-" + uuid.NewString()
+	app := cfg.ConnConfig.RuntimeParams["application_name"]
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "profile-asset-lock-fixture"
+	for _, first := range []string{"DELETE", "HEAD"} {
+		t.Run(first, func(t *testing.T) {
+			var id int64
+			name := fmt.Sprintf("asset_%d", time.Now().UnixNano())
+			if e := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&id); e != nil {
+				t.Fatal(e)
+			}
+			defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
+			defer db.Exec(context.Background(), "DELETE FROM conversations WHERE created_by=$1", id)
+			var tokens [2]string
+			for i := range tokens {
+				sid := uuid.NewString()
+				if _, e := db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", sid+"-fixture", id, sid); e != nil {
+					t.Fatal(e)
+				}
+				token, e := authx.Sign(secret, id, name, name, sid)
+				if e != nil {
+					t.Fatal(e)
+				}
+				tokens[i] = token
+			}
+			ref := func(file string) string { return fmt.Sprintf("s3://fixture/chatnet/profile/%d/%s", id, file) }
+			path := func(file string) string { return fmt.Sprintf("/fixture/chatnet/profile/%d/%s", id, file) }
+			old, newRef := ref("old.png"), ref("contested.png")
+			if _, e := db.Exec(ctx, "UPDATE users SET avatar_ref=$1 WHERE id=$2", old, id); e != nil {
+				t.Fatal(e)
+			}
+			var mu sync.Mutex
+			exists := true
+			heads, deletes := 0, 0
+			entered, release := make(chan struct{}), make(chan struct{})
+			var enteredOnce, releaseOnce sync.Once
+			unblock := func() { releaseOnce.Do(func() { close(release) }) }
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != path("contested.png") {
+					t.Error("unexpected object access")
+					w.WriteHeader(404)
+					return
+				}
+				if r.Method == first {
+					enteredOnce.Do(func() { close(entered) })
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				switch r.Method {
+				case "HEAD":
+					heads++
+					if !exists {
+						w.WriteHeader(404)
+						return
+					}
+					w.Header().Set("Content-Type", "image/png")
+					w.Header().Set("Content-Length", "10")
+					w.WriteHeader(200)
+				case "DELETE":
+					deletes++
+					exists = false
+					w.WriteHeader(204)
+				default:
+					t.Error("unexpected storage operation")
+					w.WriteHeader(405)
+				}
+			}))
+			defer provider.Close()
+			var workers sync.WaitGroup
+			defer func() { unblock(); workers.Wait() }()
+			for k, v := range map[string]string{"S3_ENDPOINT": provider.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
+				t.Setenv(k, v)
+			}
+			s := &server{db: db, jwtSecret: secret, storage: objectstore.NewFromEnv()}
+			mux := http.NewServeMux()
+			mux.Handle("POST /api/conversations/groups", authx.SessionMiddleware(secret, db, http.HandlerFunc(s.createGroup)))
+			mux.Handle("PUT /api/profile/media", authx.SessionMiddleware(secret, db, http.HandlerFunc(s.updateProfileMedia)))
+			attachment := fmt.Sprintf(`{"storageRef":%q,"name":"contested.png","sizeBytes":10,"contentType":"image/png","kind":"image"}`, newRef)
+			start := func(actor int, method, endpoint, body string) <-chan int {
+				result := make(chan int, 1)
+				workers.Add(1)
+				go func() {
+					defer workers.Done()
+					r := httptest.NewRequest(method, endpoint, strings.NewReader(body)).WithContext(ctx)
+					r.Header.Set("Authorization", "Bearer "+tokens[actor])
+					w := httptest.NewRecorder()
+					mux.ServeHTTP(w, r)
+					result <- w.Code
+				}()
+				return result
+			}
+			cleanup := func() <-chan int {
+				return start(0, "POST", "/api/conversations/groups", `{"name":"","avatar":`+attachment+`}`)
+			}
+			attach := func() <-chan int {
+				return start(1, "PUT", "/api/profile/media", `{"kind":"avatar","attachment":`+attachment+`}`)
+			}
+			var cleanDone, attachDone <-chan int
+			if first == "DELETE" {
+				cleanDone = cleanup()
+			} else {
+				attachDone = attach()
+			}
+			select {
+			case <-entered:
+			case <-time.After(3 * time.Second):
+				t.Fatal("storage gate not reached", first)
+			}
+			var holder int
+			if e := db.QueryRow(ctx, `SELECT a.pid FROM pg_stat_activity a WHERE a.application_name=$1 AND EXISTS(SELECT 1 FROM pg_locks l WHERE l.pid=a.pid AND l.locktype='advisory' AND l.granted)`, app).Scan(&holder); e != nil {
+				t.Fatal("fixture lock holder", e)
+			}
+			if first == "DELETE" {
+				attachDone = attach()
+			} else {
+				cleanDone = cleanup()
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				var waiting bool
+				if e := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity a WHERE a.application_name=$1 AND $2::int=ANY(pg_blocking_pids(a.pid)) AND EXISTS(SELECT 1 FROM pg_locks l WHERE l.pid=a.pid AND l.locktype='advisory' AND NOT l.granted))`, app, holder).Scan(&waiting); e != nil {
+					t.Fatal(e)
+				}
+				if waiting {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("second operation did not wait on exact advisory holder")
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+			var during string
+			if e := db.QueryRow(ctx, "SELECT avatar_ref FROM users WHERE id=$1", id).Scan(&during); e != nil || during != old {
+				t.Fatal("uncommitted avatar became visible", e)
+			}
+			unblock()
+			get := func(result <-chan int) int {
+				t.Helper()
+				select {
+				case code := <-result:
+					return code
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+					return 0
+				}
+			}
+			if got := get(cleanDone); got != 400 {
+				t.Fatal("invalid group request", got)
+			}
+			wantCode, wantRef, wantExists, wantDeletes := 200, newRef, true, 0
+			if first == "DELETE" {
+				wantCode, wantRef, wantExists, wantDeletes = 400, old, false, 1
+			}
+			if got := get(attachDone); got != wantCode {
+				t.Fatal("profile attach status", got, wantCode)
+			}
+			workers.Wait()
+			var actual string
+			var groups int
+			if e := db.QueryRow(ctx, "SELECT avatar_ref,(SELECT count(*) FROM conversations WHERE created_by=$1) FROM users WHERE id=$1", id).Scan(&actual, &groups); e != nil || actual != wantRef || groups != 0 {
+				t.Fatal("incorrect durable avatar or group", e, groups)
+			}
+			mu.Lock()
+			gotExists, gotHeads, gotDeletes := exists, heads, deletes
+			mu.Unlock()
+			if gotExists != wantExists || gotHeads != 1 || gotDeletes != wantDeletes {
+				t.Fatalf("storage outcome exists=%v HEAD=%d DELETE=%d", gotExists, gotHeads, gotDeletes)
+			}
+		})
 	}
 }
