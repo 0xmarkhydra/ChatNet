@@ -170,6 +170,7 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		for route, h := range map[string]http.HandlerFunc{
 			"POST /api/conversations/direct": s.createDirect, "POST /api/conversations/groups": s.createGroup,
 			"GET /api/conversations": s.listConversations, "GET /api/conversations/{id}/messages": s.listMessages, "POST /api/conversations/{id}/messages": s.createMessage,
+			"PATCH /api/messages/{id}": s.editMessage, "DELETE /api/messages/{id}": s.deleteMessage,
 			"DELETE /api/conversations/{id}/history": s.clearConversationHistory, "POST /api/conversations/{id}/read": s.markRead,
 			"GET /api/conversations/{id}/channels": s.listGroupChannels, "POST /api/conversations/{id}/channels": s.createGroupChannel,
 			"POST /api/conversations/{id}/channel-read": s.markGroupChannelRead, "GET /api/conversations/{id}/shared": s.listSharedContent,
@@ -463,6 +464,213 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	call(t, "friend", "GET", fmt.Sprintf("%s/messages?channelId=%d", path("group"), private.ID), nil, 404)
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != 2 {
 		t.Fatalf("attachment replay count %d err=%v", count, e)
+	}
+	if !t.Run("message mutation commit recovery", func(t *testing.T) {
+		target, reply, other := saved["direct1"], saved["direct2"], saved["direct3"]
+		targetPath := fmt.Sprintf("/api/messages/%d", target.ID)
+		exec("INSERT INTO message_pins(message_id,pinned_by) VALUES($1,$2)", target.ID, actors["owner"])
+		exec("INSERT INTO message_translations(message_id,target_language,translated_text,provider,model) VALUES($1,'en','fixture original translation','fixture','fixture')", target.ID)
+		// No other pending publications should be attributed to this mutation.
+		verifyFanout(t, target, nil)
+		checkEvents := func(text string, deleted bool, want ...string) {
+			t.Helper()
+			for _, a := range data.Actors {
+				barrier := fmt.Sprintf("%s-mutation-%d-%s", marker, time.Now().UnixNano(), a)
+				deadline, stop := context.WithTimeout(ctx, 3*time.Second)
+				if e := rdb.Publish(deadline, userChannel(actors[a]), barrier).Err(); e != nil {
+					stop()
+					t.Fatal(e)
+				}
+				var seen []string
+				for {
+					msg, e := subs[a].ReceiveMessage(deadline)
+					if e != nil {
+						stop()
+						t.Fatal(e)
+					}
+					if msg.Payload == barrier {
+						break
+					}
+					var evt realtimeEvent
+					if json.Unmarshal([]byte(msg.Payload), &evt) != nil || evt.ConversationID != direct.ID {
+						stop()
+						t.Fatal("unexpected mutation event", a)
+					}
+					switch evt.Type {
+					case "message.updated":
+						if evt.Message == nil || evt.Message.ID != target.ID || evt.Message.Text != text || evt.Message.Deleted != deleted {
+							stop()
+							t.Fatal("incorrect mutation event", a)
+						}
+					case "pins.updated":
+						if evt.MessageID != target.ID {
+							stop()
+							t.Fatal("incorrect pin event", a)
+						}
+					default:
+						stop()
+						t.Fatal("unexpected mutation event type", evt.Type)
+					}
+					seen = append(seen, evt.Type)
+				}
+				stop()
+				var expected []string
+				if a == "owner" || a == "friend" {
+					expected = want
+				}
+				if !slices.Equal(seen, expected) {
+					t.Fatalf("mutation recipient %s got %v want %v", a, seen, expected)
+				}
+			}
+		}
+		readDirect := func(actor string) []message {
+			t.Helper()
+			var list []message
+			decode(t, call(t, actor, "GET", path("direct")+"/messages?target=en", nil, 200), &list)
+			return list
+		}
+		imageCap := ""
+		for _, m := range readDirect("friend") {
+			if m.ID == target.ID && len(m.Attachments) == 1 {
+				u, e := url.Parse(m.Attachments[0].URL)
+				if e != nil || u.Host != "media.example.invalid" || u.Path != fmt.Sprintf("/api/media/chat/%d", m.Attachments[0].ID) {
+					t.Fatal("invalid direct image capability")
+				}
+				imageCap = u.RequestURI()
+			}
+		}
+		if imageCap == "" || !bytes.Equal(fetch(imageCap, "", 200), assets["image"].body) {
+			t.Fatal("direct image missing")
+		}
+		view := func() [2]string {
+			t.Helper()
+			var result [2]string
+			for i, a := range []string{"owner", "friend"} {
+				list := readDirect(a)
+				for j := range list {
+					for k := range list[j].Attachments {
+						list[j].Attachments[k].URL = "" // Signed capabilities may rotate.
+					}
+				}
+				raw, e := json.Marshal(list)
+				if e != nil {
+					t.Fatal(e)
+				}
+				result[i] = string(raw)
+			}
+			return result
+		}
+		snapshot := func() []string {
+			t.Helper()
+			var result []string
+			read := func(table, predicate string, arg any) {
+				t.Helper()
+				var rows string
+				if e := db.QueryRow(ctx, "SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text),'[]'::jsonb)::text FROM "+table+" x WHERE "+predicate, arg).Scan(&rows); e != nil {
+					t.Fatal(e)
+				}
+				result = append(result, rows)
+			}
+			read("conversations", "id=$1", direct.ID)
+			read("conversation_members", "conversation_id=$1", direct.ID)
+			read("messages", "id=$1", target.ID)
+			read("messages", "id=ANY($1::bigint[])", []int64{reply.ID, other.ID})
+			read("message_attachments", "message_id=$1", target.ID)
+			read("message_pins", "message_id=$1", target.ID)
+			read("message_translations", "message_id=$1", target.ID)
+			return result
+		}
+		checkView := func(text, translation string, deleted bool) {
+			t.Helper()
+			for _, a := range []string{"owner", "friend"} {
+				list := readDirect(a)
+				if len(list) != 3 {
+					t.Fatalf("unexpected direct history length %d", len(list))
+				}
+				byID := map[int64]message{}
+				for _, m := range list {
+					byID[m.ID] = m
+				}
+				m, ok := byID[target.ID]
+				wantMedia := 1
+				if deleted {
+					wantMedia = 0
+				}
+				if !ok || m.Text != text || m.Deleted != deleted || m.TranslatedText != translation || len(m.Attachments) != wantMedia || (deleted && m.EditedAt != nil) {
+					t.Fatal("unexpected message state", a)
+				}
+				if byID[reply.ID].Text != reply.Text || byID[reply.ID].ReplyToText != text || byID[other.ID].Text != other.Text {
+					t.Fatal("reply preview or unrelated message changed", a)
+				}
+			}
+			call(t, "stranger", "GET", path("direct")+"/messages", nil, 403)
+		}
+		fault := func(method string, body any) {
+			t.Helper()
+			before, api := snapshot(), view()
+			ident := fmt.Sprintf("mutation_fixture_%d", target.ID)
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture mutation commit fault'; END $$")
+			defer func() {
+				if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+					t.Error(e)
+				}
+			}()
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON messages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d AND NEW.user_id=%d) EXECUTE FUNCTION %s()", ident, target.ID, actors["owner"], ident))
+			defer func() {
+				if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON messages"); e != nil {
+					t.Error(e)
+				}
+			}()
+			call(t, "owner", method, targetPath, body, 503)
+			if !slices.Equal(snapshot(), before) || view() != api || !bytes.Equal(fetch(imageCap, "", 200), assets["image"].body) {
+				t.Fatal("commit failure changed message, view, or image data")
+			}
+			checkEvents("", false)
+		}
+		edited := "QA · Đã đổi lịch trình 旅"
+		editBody := map[string]string{"text": edited}
+		checkView(target.Text, "fixture original translation", false)
+		for _, a := range []string{"friend", "stranger"} {
+			call(t, a, "PATCH", targetPath, editBody, 404)
+			call(t, a, "DELETE", targetPath, nil, 404)
+		}
+		checkEvents("", false)
+		original := snapshot()
+		fault("PATCH", editBody)
+		var updated message
+		decode(t, call(t, "owner", "PATCH", targetPath, editBody, 200), &updated)
+		if updated.ID != target.ID || updated.Text != edited || updated.EditedAt == nil {
+			t.Fatal("edit did not preserve message identity")
+		}
+		afterEdit := snapshot()
+		if !slices.Equal(afterEdit[:2], original[:2]) || !slices.Equal(afterEdit[3:6], original[3:6]) || afterEdit[6] != "[]" {
+			t.Fatal("edit changed unrelated metadata, or did not invalidate translation")
+		}
+		checkView(edited, "", false)
+		checkEvents(edited, false, "message.updated")
+		exec("INSERT INTO message_translations(message_id,target_language,translated_text,provider,model) VALUES($1,'en','fixture edited translation','fixture','fixture')", target.ID)
+		checkView(edited, "fixture edited translation", false)
+		fault("DELETE", nil)
+		var recalled message
+		decode(t, call(t, "owner", "DELETE", targetPath, nil, 200), &recalled)
+		if recalled.ID != target.ID || !recalled.Deleted || recalled.Text != "" || recalled.EditedAt != nil || len(recalled.Attachments) != 0 {
+			t.Fatal("recall did not preserve the tombstone")
+		}
+		afterRecall := snapshot()
+		if !slices.Equal(afterRecall[:2], original[:2]) || afterRecall[3] != original[3] || !slices.Equal(afterRecall[4:], []string{"[]", "[]", "[]"}) {
+			t.Fatal("recall changed unrelated records or retained target children")
+		}
+		checkView("", "", true)
+		fetch(imageCap, "", 403) // Direct attachment is no longer available.
+		checkEvents("", true, "message.updated", "pins.updated")
+		call(t, "owner", "DELETE", targetPath, nil, 404)
+		call(t, "owner", "PATCH", targetPath, editBody, 404)
+		checkEvents("", false)
+		if !slices.Equal(snapshot(), afterRecall) {
+			t.Fatal("replayed recall or edit changed the tombstone")
+		}
+	}) {
+		t.FailNow()
 	}
 	call(t, "stranger", "DELETE", path("direct")+"/history", nil, 403)
 	call(t, "owner", "DELETE", path("direct")+"/history", nil, 200)
