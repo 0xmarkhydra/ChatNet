@@ -107,6 +107,20 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 		}
 	}
 	owner, other, emailOnly := actors["owner"], actors["other"], actors["email-only"]
+	sessionKeys := map[string]struct{}{}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		keys := make([]string, 0, len(sessionKeys))
+		for k := range sessionKeys {
+			keys = append(keys, k)
+		}
+		if len(keys) > 0 {
+			if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+				t.Error("synthetic auth session key cleanup failed")
+			}
+		}
+	}()
 	type reply struct {
 		Token                  string
 		RefreshToken           string
@@ -151,6 +165,19 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 		var v reply
 		if json.Unmarshal(w.Body.Bytes(), &v) != nil {
 			t.Fatal("invalid auth response JSON")
+		}
+		// Retain only session IDs issued to the fixture, including revoked rows.
+		if v.Token != "" {
+			claims, err := authx.Parse(signing, v.Token)
+			if err != nil || claims.SessionID == "" {
+				t.Fatal("invalid issued fixture session")
+			}
+			if claims.UserID != owner.id && claims.UserID != other.id && claims.UserID != emailOnly.id {
+				t.Fatal("issued session does not belong to fixture")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				sessionKeys[fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, claims.UserID, claims.SessionID)] = struct{}{}
+			}
 		}
 		return v
 	}
@@ -376,5 +403,14 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 	refresh(phone, 401)
 	status(foreign, 204)
 	list(foreign, map[string]bool{foreignID: true})
+	for _, sid := range []string{phoneID, desktopID, recoveredID, webID, newID} {
+		ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", owner.id, sid)).Result()
+		if err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+			t.Fatal("revocation marker must outlive access token", err)
+		}
+	}
+	if n, err := rdb.Exists(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", other.id, foreignID)).Result(); err != nil || n != 0 {
+		t.Fatal("unrelated session revoked", err)
+	}
 	t.Logf("standard auth: %d HTTP checks, 3 synthetic accounts, 6 independent sessions across both accounts, migration replay and persisted second-factor recovery state", calls)
 }
