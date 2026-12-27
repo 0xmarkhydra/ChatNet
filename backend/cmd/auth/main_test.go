@@ -110,12 +110,20 @@ func TestEmailAuthIntegration(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
 	t.Cleanup(func() { _ = rdb.Close() })
 	codes := make(chan string, 10)
+	var rejectMail atomic.Bool
+	failedMail := make(chan struct{ key, code string }, 2)
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Text string }
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		codes <- regexp.MustCompile(`[0-9]{6}`).FindString(body.Text)
+		code := regexp.MustCompile(`[0-9]{6}`).FindString(body.Text)
+		if rejectMail.Load() {
+			failedMail <- struct{ key, code string }{r.Header.Get("Idempotency-Key"), code}
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		codes <- code
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer mail.Close()
@@ -457,6 +465,57 @@ func TestEmailAuthIntegration(t *testing.T) {
 	for i := range challenges {
 		noCredentials(call(s.registerVerify, legacyVerify, fmt.Sprintf(`{"token":%q,"code":%q}`, challenges[i], proofs[i]), http.StatusGone))
 	}
+
+	// A rejected mail must leave no initial challenge or account. Resend
+	// failures must retain the existing OTP attempt budget and permit recovery.
+	address := suffix + "-mail-fault@example.invalid"
+	defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	rejectMail.Store(true)
+	noCredentials(call(s.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, address), http.StatusBadGateway))
+	failed := <-failedMail
+	key, ok := strings.CutPrefix(failed.key, "chatnet-signup-otp-")
+	if !ok || len(key) <= 17 || key[len(key)-17] != '-' {
+		t.Fatal("invalid synthetic mail idempotency key")
+	}
+	tokenPart := key[:len(key)-17]
+	if !tokenRE.MatchString(tokenPart) || !codeRE.MatchString(failed.code) {
+		t.Fatal("invalid synthetic mail idempotency key")
+	}
+	t.Cleanup(func() { _ = s.clearPending(ctx, tokenPart) })
+	if n, err := rdb.Exists(ctx, signupPendingKey(tokenPart), signupAttemptsKey(tokenPart)).Result(); err != nil || n != 0 {
+		t.Fatal("failed initial email left a challenge", n, err)
+	}
+	noCredentials(verify(tokenPart, failed.code, http.StatusGone))
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", address).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("failed mail persisted account", rows, err)
+	}
+	rejectMail.Store(false)
+	fresh, proof := start(address)
+	if fresh == tokenPart {
+		t.Fatal("fresh signup reused failed challenge")
+	}
+	wrong = "000000"
+	if proof == wrong {
+		wrong = "111111"
+	}
+	noCredentials(verify(fresh, wrong, http.StatusUnauthorized))
+	rejectMail.Store(true)
+	noCredentials(call(s.registerResend, "/api/auth/email/resend", fmt.Sprintf(`{"token":%q}`, fresh), http.StatusBadGateway))
+	failed = <-failedMail
+	if !strings.HasPrefix(failed.key, "chatnet-signup-otp-"+fresh+"-") {
+		t.Fatal("failed resend used wrong challenge")
+	}
+	if attempts := rdb.Get(ctx, signupAttemptsKey(fresh)).Val(); attempts != "1" {
+		t.Fatal("mail failure reset OTP attempt budget")
+	}
+	rejectMail.Store(false)
+	call(s.registerResend, "/api/auth/email/resend", fmt.Sprintf(`{"token":%q}`, fresh), http.StatusOK)
+	recovered := <-codes
+	if attempts := rdb.Get(ctx, signupAttemptsKey(fresh)).Val(); attempts != "1" {
+		t.Fatal("successful retry reset OTP attempt budget")
+	}
+	checkSuccess(verify(fresh, recovered, 200), address)
+	noCredentials(verify(fresh, recovered, http.StatusGone))
 }
 
 func TestRegisterRejectsPasswordBeyondBcryptLimit(t *testing.T) {
