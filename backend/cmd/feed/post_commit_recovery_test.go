@@ -145,6 +145,8 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			handler = s.create
 		case method == http.MethodPost && strings.HasSuffix(path, "/repost"):
 			handler = s.createRepost
+		case method == http.MethodDelete && strings.HasSuffix(path, "/repost"):
+			handler = s.removeRepost
 		case method == http.MethodDelete:
 			handler = s.deletePost
 		case path == "/api/feed/mentions":
@@ -288,13 +290,13 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			}
 			return raw
 		}
-		fault := func(t *testing.T, event, predicate string) {
+		fault := func(t *testing.T, table, event, predicate string) {
 			t.Helper()
 			ident := pgx.Identifier{fmt.Sprintf("repost_recovery_%d", stamp)}.Sanitize()
 			exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture repost commit fault'; END $$")
 			cleanupSQL(t, "DROP FUNCTION "+ident+"()")
-			exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON posts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
-			cleanupSQL(t, "DROP TRIGGER "+ident+" ON posts")
+			exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+			cleanupSQL(t, "DROP TRIGGER "+ident+" ON "+table)
 		}
 		notices := func(t *testing.T, actor, want int) {
 			t.Helper()
@@ -316,10 +318,19 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		} {
 			before := snapshot(t, graphIDs)
 			t.Run(c.kind+" commit failure", func(t *testing.T) {
-				fault(t, "INSERT", fmt.Sprintf("NEW.repost_of=%d AND NEW.user_id=%d", result.ID, users[1]))
+				fault(t, "posts", "INSERT", fmt.Sprintf("NEW.repost_of=%d AND NEW.user_id=%d", result.ID, users[1]))
 				call(t, 1, http.MethodPost, repostPath, c.payload, id, 500)
 				if snapshot(t, graphIDs) != before {
 					t.Fatal("failed repost changed graph or mentions")
+				}
+				notices(t, 0, len(repostIDs))
+				checkEvents(t, [3]string{})
+			})
+			t.Run(c.kind+" notice commit failure", func(t *testing.T) {
+				fault(t, "post_mentions", "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.kind='%s'", users[0], c.notice))
+				call(t, 1, http.MethodPost, repostPath, c.payload, id, 500)
+				if snapshot(t, graphIDs) != before {
+					t.Fatal("failed repost notification changed graph")
 				}
 				notices(t, 0, len(repostIDs))
 				checkEvents(t, [3]string{})
@@ -366,6 +377,83 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			exec(t, "INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", pid, users[1])
 			exec(t, "INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'fixture comment')", pid, users[1])
 		}
+		// Undo a quick repost without deleting the quote or original. Check both
+		// the parent deletion and its durable notification cascade at commit.
+		quickID, quoteID := repostIDs[0], repostIDs[1]
+		quickPath := fmt.Sprintf("/api/posts/%d", quickID)
+		beforeUndo := snapshot(t, graphIDs)
+		for _, tc := range []struct{ table, predicate string }{
+			{"posts", fmt.Sprintf("OLD.id=%d", quickID)},
+			{"post_mentions", fmt.Sprintf("OLD.post_id=%d", quickID)},
+		} {
+			t.Run("quick undo "+tc.table+" commit failure", func(t *testing.T) {
+				fault(t, tc.table, "DELETE", tc.predicate)
+				call(t, 1, http.MethodDelete, repostPath, "", id, 500)
+				if snapshot(t, graphIDs) != beforeUndo {
+					t.Fatal("failed undo changed graph or engagement")
+				}
+				call(t, 1, http.MethodGet, quickPath, "", fmt.Sprint(quickID), 200)
+				notices(t, 0, 2)
+				checkEvents(t, [3]string{})
+			})
+		}
+		if t.Failed() {
+			return
+		}
+		// An unrelated user can undo only their own quick repost.
+		call(t, 2, http.MethodDelete, repostPath, "", id, 204)
+		if snapshot(t, graphIDs) != beforeUndo {
+			t.Fatal("foreign undo changed graph")
+		}
+		checkEvents(t, [3]string{})
+		call(t, 1, http.MethodDelete, repostPath, "", id, 204)
+		call(t, 1, http.MethodGet, quickPath, "", fmt.Sprint(quickID), 404)
+		notices(t, 0, 1)
+		checkEvents(t, [3]string{})
+		var old, remaining map[string][]json.RawMessage
+		if json.Unmarshal([]byte(beforeUndo), &old) != nil ||
+			json.Unmarshal([]byte(snapshot(t, graphIDs)), &remaining) != nil {
+			t.Fatal("invalid graph snapshot")
+		}
+		for table, rows := range old {
+			column := "post_id"
+			if table == "posts" {
+				column = "id"
+			}
+			var want []json.RawMessage
+			for _, row := range rows {
+				var fields map[string]json.RawMessage
+				if json.Unmarshal(row, &fields) != nil {
+					t.Fatal("invalid graph row")
+				}
+				if string(fields[column]) != fmt.Sprint(quickID) {
+					want = append(want, row)
+				}
+			}
+			wantJSON, _ := json.Marshal(want)
+			gotJSON, _ := json.Marshal(remaining[table])
+			if len(want) != len(remaining[table]) || (len(want) != 0 && string(wantJSON) != string(gotJSON)) {
+				t.Fatalf("undo changed unrelated rows in %s", table)
+			}
+		}
+		afterUndo := snapshot(t, graphIDs)
+		call(t, 1, http.MethodDelete, repostPath, "", id, 204)
+		if snapshot(t, graphIDs) != afterUndo {
+			t.Fatal("undo replay changed graph")
+		}
+		checkEvents(t, [3]string{})
+		// Restore a fresh quick repost so the existing source-delete cascade
+		// still covers both repost kinds and their dependent rows.
+		restored := readPost(t, call(t, 1, http.MethodPost, repostPath, `{"kind":"quick"}`, id, 201))
+		if restored.MyRepostID <= 0 || restored.MyRepostID == quickID || restored.RepostCount != 2 {
+			t.Fatal("recreated quick repost did not get a new identity")
+		}
+		checkEvents(t, [3]string{mentionEvent})
+		notices(t, 0, 2)
+		graphIDs = []int64{result.ID, restored.MyRepostID, quoteID}
+		exec(t, "INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2)", restored.MyRepostID, users[1])
+		exec(t, "INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", restored.MyRepostID, users[1])
+		exec(t, "INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'fixture comment')", restored.MyRepostID, users[1])
 		var unrelatedID int64
 		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content) VALUES($1,'unrelated fixture') RETURNING id", users[2]).Scan(&unrelatedID); err != nil {
 			t.Fatal(err)
@@ -377,7 +465,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		}
 		before := snapshot(t, graphIDs)
 		t.Run("source delete commit failure", func(t *testing.T) {
-			fault(t, "DELETE", fmt.Sprintf("OLD.id=%d", result.ID))
+			fault(t, "posts", "DELETE", fmt.Sprintf("OLD.id=%d", result.ID))
 			call(t, 0, http.MethodDelete, sourcePath, "", id, 500)
 			if snapshot(t, graphIDs) != before {
 				t.Fatal("failed delete changed original, reposts or interactions")
