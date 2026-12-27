@@ -377,6 +377,60 @@ func TestNotificationCenterIntegration(t *testing.T) {
 			}
 		}
 	}
+	// Every source must also report an actual single-row commit failure
+	// without changing an identically numbered row in another source.
+	for _, source := range []struct{ name, table string }{
+		{"mention", "post_mentions"}, {"activity", "activity_notifications"},
+		{"follow", "user_follow_notifications"}, {"event", "social_event_notifications"},
+		{"travel", "travel_notifications"}, {"order", "market_order_notifications"},
+		{"safety", "safety_alert_recipients"}, {"moderation", "moderation_decisions"},
+		{"friend", "friend_request_events"},
+	} {
+		t.Run("single read "+source.name+" commit recovery", func(t *testing.T) {
+			var target int64
+			for k := range targets {
+				if k.source == source.name {
+					target = k.id
+				}
+			}
+			if target == 0 {
+				t.Fatal("missing source fixture")
+			}
+			ident := pgx.Identifier{fmt.Sprintf("center_single_fault_%d", ids[0])}.Sanitize()
+			create := func(q string) {
+				t.Helper()
+				if _, err := db.Exec(ctx, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			drop := func(q string) {
+				t.Cleanup(func() {
+					c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+					defer stop()
+					if _, err := db.Exec(c, q); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			create("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture single read commit fault'; END $$")
+			drop("DROP FUNCTION " + ident + "()")
+			create(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d AND OLD.read_at IS NULL AND NEW.read_at IS NOT NULL) EXECUTE FUNCTION %s()", ident, source.table, target, ident))
+			drop("DROP TRIGGER " + ident + " ON " + source.table)
+			callWithT(t, 4, "POST", fmt.Sprintf("%s/%s/%d/read", path, source.name, target), 503)
+			if !maps.Equal(snapshot(), before) {
+				t.Fatal("single read failure changed a durable row")
+			}
+			for i, v := range projections {
+				if !bytes.Equal(v, callWithT(t, i, "GET", path, 200)) {
+					t.Fatalf("actor/device %d changed on single read failure", i)
+				}
+			}
+			checkSignals(0)
+		})
+		if t.Failed() {
+			return
+		}
+	}
 	if !t.Run("nine source read all commit failure", func(t *testing.T) {
 		ident := pgx.Identifier{fmt.Sprintf("center_read_recovery_%d", ids[0])}.Sanitize()
 		create := func(q string) {
@@ -459,6 +513,72 @@ func TestNotificationCenterIntegration(t *testing.T) {
 		t.Fatal("formerly blocked notification was incorrectly read", v)
 	}
 
+	// Put two fresh, visible unread rows at the same numeric ID and read them
+	// separately through both devices, including the filter and owner boundaries.
+	t.Run("single read collision isolation", func(t *testing.T) {
+		collision := notice + 1
+		exec("INSERT INTO friend_request_events(id,sender_id,recipient_id) VALUES($1,$2,$3)", collision, ids[1], ids[0])
+		p := insertID("INSERT INTO posts(user_id,content,visibility) VALUES($1,'single read collision fixture','public') RETURNING id", ids[1])
+		exec("INSERT INTO post_mentions(id,post_id,user_id) VALUES($1,$2,$3)", collision, p, ids[0])
+		friendKey, mentionKey := rowKey{"friend", collision}, rowKey{"mention", collision}
+		friendPath := fmt.Sprintf("%s/friend/%d/read", path, collision)
+		mentionPath := fmt.Sprintf("%s/mention/%d/read", path, collision)
+		base := snapshot()
+		if base[friendKey].read != "" || base[mentionKey].read != "" {
+			t.Fatal("collision was not unread")
+		}
+		callWithT(t, 3, "POST", mentionPath, 404)
+		callWithT(t, 4, "POST", mentionPath+"?filter=friends", 404)
+		if !maps.Equal(base, snapshot()) {
+			t.Fatal("denied single read modified a row")
+		}
+		checkSignals(0)
+		assertSingle := func(previous map[rowKey]rowState, key rowKey) map[rowKey]rowState {
+			t.Helper()
+			got := snapshot()
+			if len(got) != len(previous) {
+				t.Fatal("single read changed row count")
+			}
+			for k, old := range previous {
+				now, ok := got[k]
+				if !ok || now.body != old.body {
+					t.Fatal("single read changed non-read fields", k)
+				}
+				if k == key {
+					if old.read != "" || now.read == "" {
+						t.Fatal("single read failed to set timestamp", k)
+					}
+				} else if now.read != old.read {
+					t.Fatal("single read changed a different row", k)
+				}
+			}
+			return got
+		}
+		callWithT(t, 4, "POST", mentionPath+"?filter=unread", 204)
+		checkSignals(1)
+		current := assertSingle(base, mentionKey)
+		callWithT(t, 0, "POST", mentionPath, 204)
+		checkSignals(1)
+		if !maps.Equal(current, snapshot()) {
+			t.Fatal("single read replay changed timestamp")
+		}
+		callWithT(t, 0, "POST", friendPath+"?filter=friends", 204)
+		checkSignals(1)
+		current = assertSingle(current, friendKey)
+		for _, actor := range []int{0, 4} {
+			page := list(actor, "?filter=unread")
+			if len(page.Items) != 1 || page.Items[0].ID != hidden || page.Items[0].Source != "friend" || page.UnreadCounts["all"] != 1 {
+				t.Fatalf("device %d has wrong residual unread set", actor)
+			}
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(current, snapshot()) {
+			t.Fatal("migration replay changed single read state")
+		}
+		checkSignals(0)
+	})
 }
 
 func TestNotificationCursorRoundTrip(t *testing.T) {
