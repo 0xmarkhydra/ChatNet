@@ -464,4 +464,90 @@ func TestGroupPollsIntegration(t *testing.T) {
 			t.Fatal("last option race lost legacy selection")
 		}
 	}
+	// A queued vote must recheck membership after a revocation commits.
+	private := create(`{"kind":"poll","title":"Revocation","options":["A","B"],"anonymous":true}`)
+	withEvents(true, func() { call(2, "POST", path(private, "vote"), `{"optionIndex":0}`, 200) })
+	beforeRevoke := snapshot()
+	revoke, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer revoke.Rollback(context.Background())
+	if err = revoke.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = revoke.Exec(ctx, "SELECT id FROM conversations WHERE id=$1 FOR UPDATE", room); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := revoke.Exec(ctx, "DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[3]); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("fixture revoke failed", tag, err)
+	}
+	withEvents(false, func() {
+		result := make(chan int, 1)
+		go func() { result <- request(3, "POST", path(private, "vote"), `{"optionIndex":1}`).Code }()
+		for {
+			var blocked bool
+			if err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid))
+ AND query='SELECT id FROM conversations WHERE id=$1 AND type=''group'' FOR SHARE')`, holder).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				break
+			}
+			select {
+			case status := <-result:
+				t.Fatalf("vote bypassed membership lock: %d", status)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		if err = revoke.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case status := <-result:
+			if status != 403 {
+				t.Fatalf("revoked vote returned %d", status)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		call(3, "GET", base, "", 403)
+		call(3, "POST", path(private, "vote"), `{"optionIndex":1}`, 403)
+	})
+	if snapshot() != beforeRevoke {
+		t.Fatal("revoked vote changed durable poll rows")
+	}
+	for i := 0; i < 3; i++ {
+		a := load(i, private)
+		if !slices.Equal(a.Counts, []int{1, 0}) {
+			t.Fatal("revoked vote changed remaining member projection", i)
+		}
+	}
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", room, ids[3])
+	withEvents(true, func() { call(3, "POST", path(private, "vote"), `{"optionIndex":1}`, 200) })
+	afterRetry := snapshot()
+	withEvents(false, func() {
+		var response struct{ Changed bool }
+		if err := json.Unmarshal(call(3, "POST", path(private, "vote"), `{"optionIndex":1}`, 200), &response); err != nil || response.Changed {
+			t.Fatal("duplicate vote result", response, err)
+		}
+	})
+	if snapshot() != afterRetry {
+		t.Fatal("duplicate vote changed durable poll rows")
+	}
+	for i := range ids {
+		a := load(i, private)
+		if !slices.Equal(a.Counts, []int{1, 1}) {
+			t.Fatal("restored vote incorrect", i)
+		}
+		if i < 2 && (a.MyVote != nil || len(a.MyVotes) != 0) || i >= 2 && (a.MyVote == nil || *a.MyVote != i-2 || !slices.Equal(a.MyVotes, []int{i - 2})) {
+			t.Fatal("restored vote projection incorrect", i)
+		}
+	}
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind IN ('voted','vote_changed'))+(SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_vote')`, private).Scan(&count); err != nil || count != 0 {
+		t.Fatal("anonymous restored vote exposed identity", count, err)
+	}
+
 }
