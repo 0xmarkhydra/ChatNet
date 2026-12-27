@@ -9,11 +9,13 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -64,6 +66,42 @@ func TestFeedCreateIdempotencyHeaderGuard(t *testing.T) {
 	}
 }
 
+const concurrentHTTPPostKey = "concurrent_post_0123456789abcdef"
+
+type receiptInsertTraceKey struct{}
+type concurrentReceiptTracer struct {
+	ready                         chan struct{}
+	started, inserted, conflicted atomic.Int32
+}
+
+// Both callers must pass the early receipt lookup and enter the actual INSERT
+// before either can commit. This makes the in-transaction replay deterministic.
+func (t *concurrentReceiptTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if !strings.Contains(d.SQL, "INSERT INTO feed_create_receipts") || len(d.Args) != 4 || d.Args[2] != concurrentHTTPPostKey {
+		return ctx
+	}
+	if t.started.Add(1) == 2 {
+		close(t.ready)
+	}
+	select {
+	case <-t.ready:
+	case <-ctx.Done():
+	}
+	return context.WithValue(ctx, receiptInsertTraceKey{}, true)
+}
+
+func (t *concurrentReceiptTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryEndData) {
+	if ctx.Value(receiptInsertTraceKey{}) != true || d.Err != nil {
+		return
+	}
+	switch d.CommandTag.RowsAffected() {
+	case 0:
+		t.conflicted.Add(1)
+	case 1:
+		t.inserted.Add(1)
+	}
+}
+
 func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if uri == "" {
@@ -71,12 +109,14 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cfg, err := pgxpool.ParseConfig(uri)
+	cfg, err := disposableFeedReactionDBConfig(uri)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Keep the pool small to exercise concurrent replay under contention.
 	cfg.MaxConns = 2
+	tracer := &concurrentReceiptTracer{ready: make(chan struct{})}
+	cfg.ConnConfig.Tracer = tracer
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +278,9 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	})
 
 	t.Run("concurrent HTTP post retries create one resource", func(t *testing.T) {
-		const key = "concurrent_post_0123456789abcdef"
+		const key = concurrentHTTPPostKey
+		raceCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
 		const payload = `{"content":"concurrent idempotent POST","visibility":"private"}`
 		type result struct {
 			code int
@@ -254,7 +296,7 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				req := httptest.NewRequest(http.MethodPost, "/api/posts", strings.NewReader(payload)).WithContext(ctx)
+				req := httptest.NewRequest(http.MethodPost, "/api/posts", strings.NewReader(payload)).WithContext(raceCtx)
 				req.Header.Set("Authorization", "Bearer "+token)
 				req.Header.Set("Idempotency-Key", key)
 				res := httptest.NewRecorder()
@@ -287,6 +329,14 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 		if count != 1 {
 			t.Fatalf("expected exactly one Post, found %d", count)
 		}
+		if tracer.inserted.Load() != 1 || tracer.conflicted.Load() < 1 || tracer.started.Load() != tracer.inserted.Load()+tracer.conflicted.Load() {
+			t.Fatalf("receipt contention not exercised: start=%d insert=%d conflict=%d", tracer.started.Load(), tracer.inserted.Load(), tracer.conflicted.Load())
+		}
+		var receipts int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM feed_create_receipts WHERE user_id=$1 AND operation='post' AND idempotency_key=$2 AND resource_id=$3", userID, key, firstID).Scan(&receipts); err != nil || receipts != 1 {
+			t.Fatal("concurrent post receipt mismatch", err)
+		}
+		t.Logf("receipt INSERT outcomes: inserted=%d conflict=%d", tracer.inserted.Load(), tracer.conflicted.Load())
 	})
 
 	t.Run("story same key returns original story without duplicate", func(t *testing.T) {
