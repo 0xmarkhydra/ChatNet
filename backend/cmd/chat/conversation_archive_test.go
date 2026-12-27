@@ -14,6 +14,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -83,7 +84,7 @@ func TestConversationArchiveIntegration(t *testing.T) {
 		mux.Handle(path, authx.Middleware(secret, h))
 	}
 	request := func(user int, method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Authorization", "Bearer "+tokens[user])
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
@@ -124,6 +125,70 @@ func TestConversationArchiveIntegration(t *testing.T) {
 	}
 	room := rooms[0]
 	archive := path(room, "archive")
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	withEvents := func(want bool, attempt func()) {
+		t.Helper()
+		sub := rdb.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, err := sub.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		attempt()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "archive-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("archive marker", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var v realtimeEvent
+			if !want || seen || msg.Channel != channels[0] || json.Unmarshal([]byte(msg.Payload), &v) != nil || v != (realtimeEvent{Type: "conversation.updated", ConversationID: room}) {
+				t.Fatal("unexpected or duplicate archive notification")
+			}
+			seen = true
+		}
+		if seen != want {
+			t.Fatal("missing archive owner event")
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY conversation_id,user_id),'[]') FROM conversation_members m WHERE conversation_id=ANY($1::bigint[])),
+ 'archives',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY conversation_id,user_id),'[]') FROM conversation_archives a WHERE conversation_id=ANY($1::bigint[])),
+ 'messages',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM messages m WHERE conversation_id=ANY($1::bigint[])))::text`, rooms[:]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(event, row, method, endpoint string) {
+		t.Helper()
+		before := snapshot()
+		own := string(call(0, "GET", base, "", 200))
+		archived := string(call(0, "GET", base+"?archived=true", "", 200))
+		peer := string(call(1, "GET", base, "", 200))
+		unreadBefore := string(call(0, "GET", base+"/unread", "", 200))
+		name := fmt.Sprintf("fixture_archive_commit_%d", room)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture archive commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON conversation_archives DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s.conversation_id=%d AND %s.user_id=%d) EXECUTE FUNCTION %s()", name, event, row, room, row, ids[0], name))
+		defer exec("DROP TRIGGER " + name + " ON conversation_archives")
+		withEvents(false, func() { call(0, method, endpoint, "", 500) })
+		if snapshot() != before || string(call(0, "GET", base, "", 200)) != own || string(call(0, "GET", base+"?archived=true", "", 200)) != archived || string(call(1, "GET", base, "", 200)) != peer || string(call(0, "GET", base+"/unread", "", 200)) != unreadBefore {
+			t.Fatal("failed archive operation changed durable rows or projections", event)
+		}
+	}
 	send := func(user int, text string) {
 		t.Helper()
 		call(user, "POST", path(room, "messages"), fmt.Sprintf(`{"text":%q}`, text), 201)
@@ -131,7 +196,8 @@ func TestConversationArchiveIntegration(t *testing.T) {
 	send(1, "first")
 	unread(0, 1)
 	call(0, "PUT", path(room, "pin"), "", 200)
-	call(0, "PUT", archive, "", 200)
+	failCommit("INSERT", "NEW", "PUT", archive)
+	withEvents(true, func() { call(0, "PUT", archive, "", 200) })
 	call(0, "PUT", archive, "", 200)
 	call(3, "PUT", archive, "", 403)
 	if _, ok := find(list(0, ""), room); ok {
@@ -193,7 +259,8 @@ func TestConversationArchiveIntegration(t *testing.T) {
 	if _, ok := find(list(0, "?archived=true"), room); !ok {
 		t.Fatal("unlocked archive hidden")
 	}
-	call(0, "PUT", path(room, "pin"), "", 200)
+	failCommit("DELETE", "OLD", "PUT", path(room, "pin"))
+	withEvents(true, func() { call(0, "PUT", path(room, "pin"), "", 200) })
 	if v, ok := find(list(0, ""), room); !ok || v.Archived || v.PinnedAt == nil {
 		t.Fatal("pin failed to restore archive")
 	}
@@ -220,7 +287,8 @@ func TestConversationArchiveIntegration(t *testing.T) {
 		t.Fatalf("concurrent writes %d %d", a, b)
 	}
 	call(0, "PUT", archive, "", 200)
-	call(0, "DELETE", archive, "", 200)
+	failCommit("DELETE", "OLD", "DELETE", archive)
+	withEvents(true, func() { call(0, "DELETE", archive, "", 200) })
 	call(0, "DELETE", archive, "", 200)
 	if _, ok := find(list(0, ""), room); !ok {
 		t.Fatal("explicit restore failed")
