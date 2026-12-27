@@ -360,4 +360,127 @@ func TestTwoFactorIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT COALESCE(sum(attempts),0) FROM account_security_events WHERE user_id=$1 AND kind='login_failed'", v.ID).Scan(&failedAttempts); err != nil || failedAttempts != 9 {
 		t.Fatal("failed second factors", failedAttempts, err)
 	}
+	// A separate account keeps the rollback checks within the real account limiter.
+	t.Run("commit failures preserve credentials and tickets", func(t *testing.T) {
+		faultUser, body := create()
+		access := decode(req("POST", loginPath, body, "", 200)).Token
+		setup := decode(req("POST", base+"/setup", "{}", access, 200))
+		secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(sql string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var state string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+				'factor',(SELECT to_jsonb(f) FROM user_two_factor f WHERE user_id=$1),
+				'tickets',(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY token_hash),'[]') FROM two_factor_login_tickets t WHERE user_id=$1),
+				'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=$1),
+				'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_security_events e WHERE user_id=$1))::text`, faultUser.ID).Scan(&state); err != nil {
+				t.Fatal(err)
+			}
+			return state
+		}
+		fault := func(table, operation, predicate string, attempt func() *httptest.ResponseRecorder) {
+			t.Helper()
+			before := snapshot()
+			name := fmt.Sprintf("two_factor_commit_fixture_%d", faultUser.ID)
+			exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture commit failure'; END $$")
+			defer exec("DROP FUNCTION " + name + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, operation, table, predicate, name))
+			defer exec("DROP TRIGGER " + name + " ON " + table)
+			failed := attempt()
+			v := decode(failed)
+			if failed.Header().Get("Cache-Control") != "no-store" || v.Token != "" || v.Refresh != "" || v.Ticket != "" || v.Encoded != "" || len(v.Recovery) != 0 {
+				t.Fatal("failed two-factor operation exposed credentials")
+			}
+			if snapshot() != before {
+				t.Fatal("failed two-factor operation changed durable state")
+			}
+		}
+		manage := func(path, code string, status int) *httptest.ResponseRecorder {
+			return req("POST", base+path, fmt.Sprintf(`{"code":%q}`, code), access, status)
+		}
+		// Enable must roll back the TOTP consumption and security event together.
+		predicate := fmt.Sprintf("NEW.user_id=%d", faultUser.ID)
+		totp := totpCode(secret, time.Now().Unix()/30, 6)
+		fault("account_security_events", "INSERT", predicate+" AND NEW.kind='two_factor_enabled'", func() *httptest.ResponseRecorder {
+			return manage("/enable", totp, 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); state.Enabled || state.Remaining != 0 {
+			t.Fatal("failed enable visible to client")
+		}
+		enabled := decode(manage("/enable", totp, 200))
+		if !enabled.Enabled || len(enabled.Recovery) != 10 {
+			t.Fatal("enable retry did not return recovery credentials")
+		}
+		// Rotation consumes the old proof and replaces the list atomically.
+		fault("user_two_factor", "UPDATE", predicate, func() *httptest.ResponseRecorder {
+			return manage("/recovery-codes", enabled.Recovery[0], 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); !state.Enabled || state.Remaining != 10 {
+			t.Fatal("failed recovery rotation changed count")
+		}
+		rotated := decode(manage("/recovery-codes", enabled.Recovery[0], 200))
+		if len(rotated.Recovery) != 10 {
+			t.Fatal("rotation retry did not return new codes")
+		}
+		loginTicket := func() string {
+			t.Helper()
+			v := decode(req("POST", loginPath, body, "", 200))
+			if !v.Required || v.Token != "" || v.Refresh != "" || v.Ticket == "" {
+				t.Fatal("two-factor login gate failed")
+			}
+			return v.Ticket
+		}
+		ticket := loginTicket()
+		req("POST", base+"/verify", verifyBody(ticket, enabled.Recovery[1]), "", 401)
+		sessions := countSessions(faultUser.ID)
+		// A failed session commit must leave the same recovery code and ticket usable.
+		fault("auth_sessions", "INSERT", predicate, func() *httptest.ResponseRecorder {
+			return req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 503)
+		})
+		if countSessions(faultUser.ID) != sessions {
+			t.Fatal("failed verification issued a session")
+		}
+		v := decode(req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 200))
+		if v.Token == "" || v.Refresh == "" || countSessions(faultUser.ID) != sessions+1 {
+			t.Fatal("verification retry did not issue exactly one session")
+		}
+		req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 410)
+		if state := decode(req("GET", base, "", access, 200)); state.Remaining != 9 {
+			t.Fatal("verification retry did not consume exactly one recovery credential")
+		}
+		pending := loginTicket()
+		// Disable must preserve all tickets, consumed-proof state and history on fault.
+		fault("account_security_events", "INSERT", predicate+" AND NEW.kind='two_factor_disabled'", func() *httptest.ResponseRecorder {
+			return manage("/disable", rotated.Recovery[1], 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); !state.Enabled || state.Remaining != 9 {
+			t.Fatal("failed disable changed two-factor state")
+		}
+		disabled := decode(manage("/disable", rotated.Recovery[1], 200))
+		if disabled.Enabled || disabled.Remaining != 0 || len(disabled.Recovery) != 0 {
+			t.Fatal("disable retry did not clear two-factor credentials")
+		}
+		req("POST", base+"/verify", verifyBody(pending, rotated.Recovery[2]), "", 410)
+		var factors, tickets, enabledEvents, disabledEvents int
+		if err := db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM user_two_factor WHERE user_id=$1),
+			(SELECT count(*) FROM two_factor_login_tickets WHERE user_id=$1),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='two_factor_enabled'),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='two_factor_disabled')`, faultUser.ID).Scan(&factors, &tickets, &enabledEvents, &disabledEvents); err != nil ||
+			factors != 0 || tickets != 0 || enabledEvents != 1 || disabledEvents != 1 {
+			t.Fatal("disable retry did not remove tickets and record actions exactly once", err)
+		}
+		if v := decode(req("POST", loginPath, body, "", 200)); v.Required || v.Token == "" || v.Refresh == "" {
+			t.Fatal("ordinary login not restored")
+		}
+	})
 }
