@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"net/http"
@@ -47,14 +49,17 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		}
 	}
 	var ids [2]int64
-	var tokens [2]string
+	var tokens, sessionIDs [2]string
 	for i := range ids {
 		name := fmt.Sprintf("translation_settings_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		tokens[i], err = authx.Sign("settings-fixture", ids[i], name, name, fmt.Sprintf("fixture-session-%d", i))
+		sessionIDs[i] = uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", ids[i], sessionIDs[i])
+		defer rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sessionIDs[i]), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sessionIDs[i]))
+		tokens[i], err = authx.Sign("settings-fixture", ids[i], name, name, sessionIDs[i])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +293,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			t.Fatal(err)
 		}
-		expected := translationTicket{CallID: id, UserID: ids[0], SessionID: "fixture-session-0", SpeakerID: ids[1], Target: "zh-Hans"}
+		expected := translationTicket{CallID: id, UserID: ids[0], SessionID: sessionIDs[0], SpeakerID: ids[1], Target: "zh-Hans"}
 		if stored != expected {
 			t.Fatal("ticket not scoped to call, listener, session, speaker and language")
 		}
@@ -296,6 +301,16 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		if err != nil || ttl <= 0 || ttl > translationTicketTTL {
 			t.Fatalf("invalid ticket TTL: %v, %v", ttl, err)
 		}
+		issue := func() string {
+			t.Helper()
+			var reply map[string]string
+			if err := json.Unmarshal(call(0, "POST", session, request, 200), &reply); err != nil || len(reply) != 1 || !strings.HasPrefix(reply["ticket"], "cnlt_") {
+				t.Fatal("invalid additional ticket", err)
+			}
+			return reply["ticket"]
+		}
+		wrongCallTicket, revokedSessionTicket := issue(), issue()
+		defer rdb.Del(context.Background(), translationTicketKey(wrongCallTicket), translationTicketKey(revokedSessionTicket))
 		// Seed only the two adjacent time buckets for this synthetic account,
 		// avoiding a flaky 60-second boundary and avoiding unrelated keys.
 		bucket := time.Now().Unix() / 60
@@ -312,6 +327,54 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		decision(1, "POST", `{"allowed":false}`, false)
 		decision(1, "GET", "", false)
 		call(0, "POST", session, request, 403)
+
+		// A ticket issued before withdrawal must be rechecked at the actual
+		// WebSocket handshake. Unconfigure the provider before any stream.
+		t.Setenv("GEMINI_API_KEY", "")
+		mux.HandleFunc("GET /api/calls/{id}/translation-stream", s.streamCallTranslation)
+		local := httptest.NewServer(mux)
+		defer local.Close()
+		stream := func(callID, ticket, expectedMessage string) {
+			t.Helper()
+			path := "/api/calls/" + callID + "/translation-stream"
+			conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(local.URL, "http")+path, http.Header{"Origin": []string{"http://127.0.0.1:5173"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if err = conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if err = conn.WriteJSON(map[string]string{"ticket": ticket}); err != nil {
+				t.Fatal(err)
+			}
+			var event map[string]string
+			if err = conn.ReadJSON(&event); err != nil || event["type"] != "error" || event["message"] != expectedMessage {
+				t.Fatal("incorrect stream rejection", event["type"], err)
+			}
+			if n, err := rdb.Exists(ctx, translationTicketKey(ticket)).Result(); err != nil || n != 0 {
+				t.Fatal("rejected ticket not consumed", n, err)
+			}
+		}
+		stream(id, rawTicket, "Người nói chưa đồng ý hoặc đã thu hồi quyền dịch.")
+		stream(id, rawTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+		stream(id+"-other", wrongCallTicket, "Phiên dịch không hợp lệ.")
+		stream(id, wrongCallTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+		// First stream checked and cached the listener's real session.
+		if ok, err := authx.SessionActiveCached(ctx, db, rdb, &authx.Claims{UserID: ids[0], SessionID: sessionIDs[0]}); err != nil || !ok {
+			t.Fatal("fixture listener session not active", err)
+		}
+		exec("DELETE FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid", ids[0], sessionIDs[0])
+		if err := authx.InvalidateSessions(ctx, rdb, ids[0], sessionIDs[0]); err != nil {
+			t.Fatal(err)
+		}
+		stream(id, revokedSessionTicket, "Phiên đăng nhập đã hết hạn hoặc bị thu hồi.")
+		stream(id, revokedSessionTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+		quotaKey := fmt.Sprintf("chatnet:call:translation:active:%s:%d", id, ids[0])
+		if n, err := rdb.Exists(ctx, quotaKey).Result(); err != nil || n != 0 {
+			t.Fatal("denied stream allocated translation quota", n, err)
+		}
+		t.Setenv("GEMINI_API_KEY", "synthetic-test-only")
 	}
 	// Departed speakers and ended calls cannot grant consent.
 	{
