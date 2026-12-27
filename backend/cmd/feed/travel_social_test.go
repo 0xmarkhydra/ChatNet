@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestTravelSocialIntegration(t *testing.T) {
@@ -23,7 +26,11 @@ func TestTravelSocialIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, uri)
+	cfg, err := disposableFeedReactionDBConfig(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +95,240 @@ func TestTravelSocialIntegration(t *testing.T) {
 	}
 	visit := "/passports/" + names[owner] + "/social"
 
+	t.Run("join commit recovery", func(t *testing.T) {
+		addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+		if addr == "" {
+			t.Skip("isolated Redis required for session and invalidation recovery")
+		}
+		c, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		rdb := redis.NewClient(&redis.Options{Addr: addr})
+		t.Cleanup(func() { rdb.Close() })
+		if e := rdb.Ping(c).Err(); e != nil {
+			t.Fatal(e)
+		}
+		sqlExec := func(q string, args ...any) {
+			t.Helper()
+			if _, e := db.Exec(c, q, args...); e != nil {
+				t.Fatal(e)
+			}
+		}
+		const secret = "travel-join-recovery-fixture"
+		var keys, sessionIDs []string
+		startBucket := time.Now().Unix() / 60
+		t.Cleanup(func() {
+			clean, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+				for _, uid := range ids {
+					for _, scope := range []string{"travel-social", "travel-join", "travel-member-write"} {
+						keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+					}
+				}
+			}
+			if len(keys) > 0 {
+				if e := rdb.Del(clean, keys...).Err(); e != nil {
+					t.Error(e)
+				}
+			}
+			if _, e := db.Exec(clean, "DELETE FROM auth_sessions WHERE session_id=ANY($1::uuid[])", sessionIDs); e != nil {
+				t.Error(e)
+			}
+		})
+		makeToken := func(actor int) string {
+			t.Helper()
+			sid := uuid.NewString()
+			sessionKeys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[actor], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[actor], sid)}
+			if n, e := rdb.Exists(c, sessionKeys...).Result(); e != nil || n != 0 {
+				t.Fatalf("fixture session key collision %d: %v", n, e)
+			}
+			keys = append(keys, sessionKeys...)
+			sessionIDs = append(sessionIDs, sid)
+			sqlExec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[actor]+sid, ids[actor], sid)
+			token, e := authx.Sign(secret, ids[actor], names[actor], names[actor], sid)
+			if e != nil {
+				t.Fatal(e)
+			}
+			return token
+		}
+		tokens := []string{makeToken(owner), makeToken(friend), makeToken(guest), makeToken(owner)}
+		trip := uuid.NewString()
+		sqlExec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion) VALUES($1,$2::uuid,'Join recovery','Fixture',CURRENT_DATE,CURRENT_DATE+1,true,true,true)", ids[owner], trip)
+		sqlExec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'details')", ids[owner])
+		t.Cleanup(func() {
+			if _, e := db.Exec(context.Background(), "DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[owner], trip); e != nil {
+				t.Error(e)
+			}
+			if _, e := db.Exec(context.Background(), "DELETE FROM travel_passport_settings WHERE user_id=$1", ids[owner]); e != nil {
+				t.Error(e)
+			}
+		})
+		local := &server{db: db, redis: rdb, jwtSecret: secret}
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /me/social", local.travelSocialRead)
+		mux.HandleFunc("PUT /me/social/join-requests/{id}/{username}", local.travelJoinAnswer)
+		mux.HandleFunc("GET /passports/{username}/social", local.travelSocialRead)
+		mux.HandleFunc("PUT /passports/{username}/social/join", local.travelJoinWrite)
+		handler := authx.CachedSessionMiddleware(secret, db, rdb, mux)
+		req := func(actor int, method, path, body string, status int) string {
+			t.Helper()
+			r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(c)
+			r.Header.Set("Authorization", "Bearer "+tokens[actor])
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != status {
+				t.Fatalf("actor %d %s %s got %d want %d: %s", actor, method, path, w.Code, status, w.Body.String())
+			}
+			return w.Body.String()
+		}
+		visit := "/passports/" + names[owner] + "/social"
+		askPath := visit + "/join"
+		ask := fmt.Sprintf(`{"tripId":%q,"sent":true}`, trip)
+		answerPath := "/me/social/join-requests/" + trip + "/" + names[guest]
+		answer := func(actor int, status string, code int) {
+			t.Helper()
+			req(actor, "PUT", answerPath, fmt.Sprintf(`{"status":%q}`, status), code)
+		}
+		sub := rdb.Subscribe(c, authx.UserChannel(ids[owner]), authx.UserChannel(ids[friend]), authx.UserChannel(ids[guest]))
+		defer sub.Close()
+		for range ids {
+			if _, e := sub.Receive(c); e != nil {
+				t.Fatal(e)
+			}
+		}
+		events := func(wanted ...int) {
+			t.Helper()
+			pending := map[string]bool{}
+			for _, actor := range wanted {
+				pending[authx.UserChannel(ids[actor])] = true
+			}
+			marker := "join-fixture-" + uuid.NewString()
+			wait, cancel := context.WithTimeout(c, 3*time.Second)
+			defer cancel()
+			channel := authx.UserChannel(ids[owner])
+			if n, e := rdb.Publish(wait, channel, marker).Result(); e != nil || n != 1 {
+				t.Fatalf("join marker subscribers=%d: %v", n, e)
+			}
+			for {
+				msg, e := sub.ReceiveMessage(wait)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if msg.Channel == channel && msg.Payload == marker {
+					break
+				}
+				if !pending[msg.Channel] || msg.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"resources"}` {
+					t.Fatalf("incorrect join event: %v", msg)
+				}
+				delete(pending, msg.Channel)
+			}
+			if len(pending) != 0 {
+				t.Fatal("missing join recipients", pending)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var out string
+			if e := db.QueryRow(c, `SELECT jsonb_build_object(
+ 'requests',(SELECT jsonb_agg(to_jsonb(j) ORDER BY requester_id) FROM travel_trip_join_requests j WHERE user_id=$1 AND trip_id=$2::uuid),
+ 'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY member_id) FROM travel_trip_members m WHERE user_id=$1 AND trip_id=$2::uuid))::text`, ids[owner], trip).Scan(&out); e != nil {
+				t.Fatal(e)
+			}
+			return out
+		}
+		views := func() []string {
+			t.Helper()
+			out := []string{req(owner, "GET", "/me/social", "", 200), req(3, "GET", "/me/social", "", 200), req(guest, "GET", visit, "", 200), req(friend, "GET", visit, "", 200)}
+			if out[0] != out[1] {
+				t.Fatal("owner devices disagree")
+			}
+			return out
+		}
+		join := func(actor int, expected string) {
+			t.Helper()
+			var got travelSocial
+			if json.Unmarshal([]byte(req(actor, "GET", visit, "", 200)), &got) != nil || got.Join != expected {
+				t.Fatalf("join actor %d want %s got %s", actor, expected, got.Join)
+			}
+		}
+		fault := func(event, predicate string, attempt func()) {
+			t.Helper()
+			before, beforeViews := snapshot(), views()
+			ident := fmt.Sprintf("travel_join_commit_fixture_%d", ids[owner])
+			sqlExec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture join commit fault'; END $$")
+			defer sqlExec("DROP FUNCTION " + ident + "()")
+			sqlExec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON travel_trip_join_requests DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
+			defer sqlExec("DROP TRIGGER " + ident + " ON travel_trip_join_requests")
+			attempt()
+			if snapshot() != before || !slices.Equal(views(), beforeViews) {
+				t.Fatal("join fault changed durable rows or audience views")
+			}
+			events()
+		}
+		predicate := fmt.Sprintf("NEW.user_id=%d AND NEW.trip_id='%s'::uuid AND NEW.requester_id=%d", ids[owner], trip, ids[guest])
+		fault("INSERT", predicate, func() { req(guest, "PUT", askPath, ask, 503) })
+		req(guest, "PUT", askPath, ask, 200)
+		events(owner, guest)
+		join(guest, "sent")
+		join(friend, "none")
+		fault("UPDATE", predicate, func() { answer(owner, "later", 503) })
+		answer(3, "later", 200)
+		events(owner)
+		join(guest, "sent")
+		var delayed travelSocial
+		if json.Unmarshal([]byte(req(3, "GET", "/me/social", "", 200)), &delayed) != nil || len(delayed.JoinRequests) != 1 || delayed.JoinRequests[0].Status != "later" {
+			t.Fatal("owner-only deferred answer missing")
+		}
+		// A pending invitation predates acceptance. Undo must restore its exact row.
+		sqlExec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,false)", ids[owner], trip, ids[guest])
+		memberRow := func() string {
+			t.Helper()
+			var row string
+			if e := db.QueryRow(c, "SELECT to_jsonb(m)::text FROM travel_trip_members m WHERE user_id=$1 AND trip_id=$2::uuid AND member_id=$3", ids[owner], trip, ids[guest]).Scan(&row); e != nil {
+				t.Fatal(e)
+			}
+			return row
+		}
+		priorMember := memberRow()
+		fault("UPDATE", predicate, func() { answer(owner, "accepted", 503) })
+		answer(3, "accepted", 200)
+		events(owner, guest)
+		join(guest, "accepted")
+		var prior *bool
+		var accepted bool
+		if e := db.QueryRow(c, "SELECT prior_accepted FROM travel_trip_join_requests WHERE user_id=$1 AND trip_id=$2::uuid AND requester_id=$3", ids[owner], trip, ids[guest]).Scan(&prior); e != nil || prior == nil || *prior {
+			t.Fatal("prior pending membership lost", e)
+		}
+		if e := db.QueryRow(c, "SELECT accepted FROM travel_trip_members WHERE user_id=$1 AND trip_id=$2::uuid AND member_id=$3", ids[owner], trip, ids[guest]).Scan(&accepted); e != nil || !accepted {
+			t.Fatal("new accepted membership missing", e)
+		}
+		closed := snapshot()
+		answer(owner, "accepted", 200)
+		events()
+		if snapshot() != closed {
+			t.Fatal("duplicate acceptance changed durable rows")
+		}
+		fault("UPDATE", predicate, func() { answer(owner, "pending", 503) })
+		answer(3, "pending", 200)
+		events(owner, guest)
+		join(guest, "sent")
+		if memberRow() != priorMember {
+			t.Fatal("undo failed to restore exact previous invitation")
+		}
+		var reset bool
+		if e := db.QueryRow(c, "SELECT status='pending' AND prior_accepted IS NULL AND answered_at IS NULL FROM travel_trip_join_requests WHERE user_id=$1 AND trip_id=$2::uuid AND requester_id=$3", ids[owner], trip, ids[guest]).Scan(&reset); e != nil || !reset {
+			t.Fatal("undo request state incorrect", e)
+		}
+		withdraw := fmt.Sprintf(`{"tripId":%q,"sent":false}`, trip)
+		fault("UPDATE", predicate, func() { req(guest, "PUT", askPath, withdraw, 503) })
+		req(guest, "PUT", askPath, withdraw, 200)
+		events(owner, guest)
+		join(guest, "none")
+		join(friend, "none")
+		if memberRow() != priorMember {
+			t.Fatal("withdrawal removed independent pending invitation")
+		}
+	})
 	t.Run("join requests", func(t *testing.T) {
 		trip := "65089e8a-3990-47b4-a044-6683992ec722"
 		today := time.Now().UTC().Format("2006-01-02")
