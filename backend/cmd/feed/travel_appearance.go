@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	maxPassportStickers = 6
+	maxPassportStickers = 4
 	maxPassportTagline  = 40
 )
 
@@ -25,15 +25,13 @@ type passportSlotSpec struct {
 	Rotate float64
 }
 
-// Canonical fixed slots keep passport layouts lightweight, overlap-free, and
-// identical across web, mobile, and exported cards.
+// Canonical fixed slots on inside pages only (the cover stays clean and
+// sticker-free). Keeps payloads tiny, overlap-free, and consistent across platforms.
 var passportSlots = map[string]passportSlotSpec{
-	"cover-tl": {Target: "cover", X: 18, Y: 16, Scale: 0.9, Rotate: -10},
-	"cover-tr": {Target: "cover", X: 84, Y: 16, Scale: 0.9, Rotate: 9},
-	"cover-bl": {Target: "cover", X: 18, Y: 78, Scale: 0.9, Rotate: 8},
-	"cover-br": {Target: "cover", X: 84, Y: 78, Scale: 0.9, Rotate: -9},
-	"id-tr":    {Target: "identity", X: 84, Y: 22, Scale: 0.85, Rotate: 8},
-	"id-br":    {Target: "identity", X: 84, Y: 76, Scale: 0.85, Rotate: -7},
+	"id-tr":   {Target: "identity", X: 84, Y: 22, Scale: 0.85, Rotate: 8},
+	"id-br":   {Target: "identity", X: 84, Y: 74, Scale: 0.85, Rotate: -7},
+	"prov-br": {Target: "provinces", X: 76, Y: 76, Scale: 0.9, Rotate: 8},
+	"ctry-br": {Target: "countries", X: 76, Y: 76, Scale: 0.9, Rotate: -9},
 }
 
 type passportStickerPlacement struct {
@@ -118,7 +116,6 @@ func normalizePassportAppearance(in passportAppearance) (passportAppearance, boo
 		if !validPassportStickerURL(url) {
 			return out, false
 		}
-		// Always snap to the canonical fixed slot position/size/tilt.
 		out.Stickers = append(out.Stickers, passportStickerPlacement{
 			ID:     slotID,
 			URL:    url,

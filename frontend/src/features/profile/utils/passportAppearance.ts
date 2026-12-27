@@ -4,9 +4,9 @@ export type PassportMaterial = typeof PASSPORT_MATERIALS[number]
 export const PASSPORT_FOILS = ['sky', 'gold', 'rose', 'emerald'] as const
 export type PassportFoil = typeof PASSPORT_FOILS[number]
 
-export type PassportStickerTarget = 'cover' | 'identity'
+export type PassportStickerTarget = 'identity' | 'provinces' | 'countries'
 
-export type PassportSlotId = 'cover-tl' | 'cover-tr' | 'cover-bl' | 'cover-br' | 'id-tr' | 'id-br'
+export type PassportSlotId = 'id-tr' | 'id-br' | 'prov-br' | 'ctry-br'
 
 export type PassportSlotSpec = {
   id: PassportSlotId
@@ -17,14 +17,12 @@ export type PassportSlotSpec = {
   rotate: number
 }
 
-/** Canonical fixed slots: lightweight, overlap-free, and identical on web/mobile/export. */
+/** Canonical fixed slots on inside pages only (cover stays clean and sticker-free). */
 export const PASSPORT_SLOTS: readonly PassportSlotSpec[] = [
-  { id: 'cover-tl', target: 'cover', x: 18, y: 16, scale: 0.9, rotate: -10 },
-  { id: 'cover-tr', target: 'cover', x: 84, y: 16, scale: 0.9, rotate: 9 },
-  { id: 'cover-bl', target: 'cover', x: 18, y: 78, scale: 0.9, rotate: 8 },
-  { id: 'cover-br', target: 'cover', x: 84, y: 78, scale: 0.9, rotate: -9 },
   { id: 'id-tr', target: 'identity', x: 84, y: 22, scale: 0.85, rotate: 8 },
-  { id: 'id-br', target: 'identity', x: 84, y: 76, scale: 0.85, rotate: -7 },
+  { id: 'id-br', target: 'identity', x: 84, y: 74, scale: 0.85, rotate: -7 },
+  { id: 'prov-br', target: 'provinces', x: 76, y: 76, scale: 0.9, rotate: 8 },
+  { id: 'ctry-br', target: 'countries', x: 76, y: 76, scale: 0.9, rotate: -9 },
 ] as const
 
 const SLOT_MAP = new Map<string, PassportSlotSpec>(PASSPORT_SLOTS.map(slot => [slot.id, slot]))

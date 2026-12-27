@@ -111,6 +111,7 @@ Nguyên tắc bắt buộc:
 - **Đợt 2 (Digital Passport Studio & Sticker Customizer):**
   - DB migration `106_passport_customization.sql` (`travel_passport_settings.appearance_json`) + API `PUT /api/feed/travel/me/appearance` & trả `appearance` cho cả khách xem trên `GET /api/feed/travel/passports/{username}`.
   - Thiết kế lại trang hộ chiếu (`TravelPassportBanner`, `PassportCover` 4 màu nhũ ép kim + khẩu hiệu, `IdentityPage` sạch & sắc nét hơn, lớp `PassportStickerLayer` dán sticker tuỳ chỉnh lên bìa & trang thông tin).
-  - Studio chỉnh sửa 3 tab gọn nhẹ (`PassportDesignPicker` + `PassportStickerEditor`): Bìa/Chất liệu, Nhũ/Khẩu hiệu, **6 vị trí dán cố định** (4 góc bìa trước + 2 vị trí trang thông tin; chạm ô → chọn sticker trong kho 78 Sovi/Cat Meme là dính cố định, server tự snap vị trí để nhẹ tải & không đè chữ/avatar).
+  - Studio chỉnh sửa 3 tab gọn nhẹ (`PassportDesignPicker` + `PassportStickerEditor`): Bìa/Chất liệu, Nhũ/Khẩu hiệu, **4 ô dán cố định CHỈ ở trang bên trong** (bìa trước giữ sạch hoàn toàn — không dán sticker; 2 ô `Trang thông tin`: `id-tr`, `id-br` và 2 ô `Trang số liệu`: `prov-br`, `ctry-br`; server tự snap vị trí và loại bỏ mọi slot bìa cũ).
+  - Cập nhật thiết kế chính `docs/design/ChatNet-Mobile.figcraft` (Trang `20 — Cá nhân · Sổ hộ chiếu`, export `docs/design/passport-redesign-stitch.png`) theo bố cục Stitch luxury + chuẩn thao tác điện thoại (segmented tab `46px` / pill `38px`, nút lưu giữ vùng an toàn Home Indicator `≥34px`, tăng độ đọc chữ `NO. VN-0248` `11px` & khẩu hiệu `12px`, ô dán tối thiểu `44px`).
   - Model thuần Dart đồng bộ trên Mobile (`passport_appearance.dart`).
   - Còn **45/50 bước** theo Track A–H.

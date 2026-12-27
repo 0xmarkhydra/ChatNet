@@ -21,12 +21,12 @@ type Props = {
   onChange: (next: PassportAppearance) => void
 }
 
-/** Simple fixed-slot sticker board: pick a slot, tap a sticker, done. */
+/** Inside-page fixed-slot sticker board (cover stays clean and sticker-free). */
 export default function PassportStickerEditor({ appearance, onChange }: Props) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const useMemeVi = locale.startsWith('vi')
-  const [activeSlot, setActiveSlot] = useState<PassportSlotId>('cover-tl')
+  const [activeSlot, setActiveSlot] = useState<PassportSlotId>('id-tr')
   const [packSlug, setPackSlug] = useState<string>('real-cats')
 
   const activePack = useMemo(
@@ -38,8 +38,8 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
     [appearance.stickers],
   )
 
-  const coverSlots = PASSPORT_SLOTS.filter(slot => slot.target === 'cover')
   const identitySlots = PASSPORT_SLOTS.filter(slot => slot.target === 'identity')
+  const statSlots = PASSPORT_SLOTS.filter(slot => slot.target !== 'identity')
 
   const stick = (url: string) => {
     onChange({
@@ -71,7 +71,7 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
           aria-pressed={selected}
           aria-label={t('profile.passportStickers')}
           onClick={() => setActiveSlot(slotId)}
-          className="flex size-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary"
+          className="flex min-h-control-touch size-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary"
         >
           {placed ? (
             <img src={placed.url} alt="" draggable={false} className="size-full select-none object-contain" />
@@ -95,17 +95,17 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
 
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-1">
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-        <div className="grid gap-1.5 rounded-ui-lg border border-border bg-accent/20 p-2.5">
-          <span className="text-ui-caption font-semibold text-foreground">{t('profile.passportTargetCover')}</span>
-          <div className="grid grid-cols-4 gap-2">
-            {coverSlots.map(slot => renderSlot(slot.id))}
-          </div>
-        </div>
-        <div className="grid gap-1.5 rounded-ui-lg border border-border bg-accent/20 p-2.5">
+      <div className="grid gap-3 rounded-ui-lg border border-border bg-accent/20 p-2.5 sm:grid-cols-2">
+        <div className="grid gap-1.5">
           <span className="text-ui-caption font-semibold text-foreground">{t('profile.passportTargetIdentity')}</span>
           <div className="grid grid-cols-2 gap-2">
             {identitySlots.map(slot => renderSlot(slot.id))}
+          </div>
+        </div>
+        <div className="grid gap-1.5 sm:border-l sm:border-border sm:pl-3">
+          <span className="text-ui-caption font-semibold text-foreground">{t('profile.passportTargetStats')}</span>
+          <div className="grid grid-cols-2 gap-2">
+            {statSlots.map(slot => renderSlot(slot.id))}
           </div>
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
             </button>
           ))}
         </div>
-        <div className="grid max-h-48 grid-cols-5 gap-1.5 overflow-y-auto overscroll-contain rounded-ui-md border border-border bg-accent/25 p-1.5 sm:grid-cols-6">
+        <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto overscroll-contain rounded-ui-md border border-border bg-accent/25 p-2 sm:grid-cols-4">
           {activePack.stickers.map(item => {
             const url = resolveStickerImage(item, useMemeVi)
             const label = resolveStickerLabel(item, locale)
@@ -141,7 +141,7 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
                 title={label}
                 aria-label={label}
                 onClick={() => stick(url)}
-                className="flex aspect-square cursor-pointer items-center justify-center rounded-ui-md border-0 bg-card p-1 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex aspect-square cursor-pointer items-center justify-center rounded-ui-lg border border-border/60 bg-card p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <img src={url} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-contain" />
               </button>

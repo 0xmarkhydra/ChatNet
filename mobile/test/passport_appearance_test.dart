@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/features/profile/models/passport_appearance.dart';
 
 void main() {
-  test('snaps placements to canonical fixed slots safely', () {
+  test('snaps placements to 4 inside-page slots and drops cover slots', () {
     final parsed = PassportAppearance.fromJson({
       'designId': '01',
       'material': 'fabric',
@@ -11,25 +11,24 @@ void main() {
       'stickers': [
         {
           'id': 'cover-tl',
-          'url': '/stickers/cats/meme-vi/cat-01-curious.webp',
-          'target': 'identity',
+          'url': '/stickers/cats/meme-vi/cat-05-smirk.webp',
+        },
+        {
+          'id': 'id-tr',
+          'url': '/stickers/cats/meme-vi/cat-05-smirk.webp',
+          'target': 'cover',
           'x': 200,
           'y': -5,
           'scale': 3,
           'rotate': 90,
         },
         {
-          'id': 'free-slot',
-          'url': '/stickers/sovi/clean/sovi-hi.webp',
-        },
-        {
-          'id': 'cover-tl',
+          'id': 'id-tr',
           'url': '/stickers/sovi/clean/sovi-ok.webp',
         },
         {
-          'id': 'id-br',
+          'id': 'prov-br',
           'url': '/stickers/sovi/clean/sovi-hi.webp',
-          'target': 'cover',
         },
       ],
     });
@@ -39,17 +38,15 @@ void main() {
     expect(parsed.material, 'fabric');
     expect(parsed.foil, PassportFoil.gold);
     expect(parsed.tagline, 'Đi khắp Việt Nam');
-    expect(parsed.coverStickers.length, 1);
-    expect(parsed.identityStickers.length, 1);
-    expect(parsed.coverStickers.first.x, 18);
-    expect(parsed.coverStickers.first.y, 16);
-    expect(parsed.coverStickers.first.scale, 0.9);
-    expect(parsed.coverStickers.first.rotate, -10);
-    expect(parsed.identityStickers.first.x, 84);
-    expect(parsed.identityStickers.first.y, 76);
+    expect(parsed.stickersFor('identity').length, 1);
+    expect(parsed.stickersFor('provinces').length, 1);
+    expect(parsed.stickersFor('identity').first.x, 84);
+    expect(parsed.stickersFor('identity').first.y, 22);
+    expect(parsed.stickersFor('provinces').first.x, 76);
+    expect(parsed.stickersFor('provinces').first.y, 76);
     expect(
-      parsed.coverStickers.first.assetPath,
-      'assets/stickers/cats/meme-vi/cat-01-curious.webp',
+      parsed.stickersFor('identity').first.assetPath,
+      'assets/stickers/cats/meme-vi/cat-05-smirk.webp',
     );
   });
 
@@ -58,7 +55,7 @@ void main() {
     expect(isSafePassportStickerUrl('https://cdn.example/a.png'), isFalse);
     expect(isSafePassportStickerUrl('/stickers/sovi/clean/bad.svg'), isFalse);
     expect(
-      isSafePassportStickerUrl('/stickers/cats/meme-vi/cat-01-curious.webp'),
+      isSafePassportStickerUrl('/stickers/cats/meme-vi/cat-05-smirk.webp'),
       isTrue,
     );
   });

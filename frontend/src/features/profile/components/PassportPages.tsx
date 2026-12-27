@@ -83,28 +83,30 @@ function FoilMark({ foil = 'sky' }: { foil?: PassportFoil }) {
   </svg>
 }
 
-export function PassportCover({ username, material, image, foil = 'sky', tagline = '', stickers }: {
+export function PassportCover({ username, material, image, foil = 'sky', tagline = '' }: {
   username: string
   material: PassportMaterial
   image?: string
   foil?: PassportFoil
   tagline?: string
-  stickers?: PassportStickerPlacement[]
 }) {
   const t = useUiTranslation()
   return <CoverBase material={material} image={image}>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 left-7 right-4 rounded-ui-md border border-amber-200/40" />
     <div className="absolute inset-0 flex flex-col items-center justify-between py-[9%] pl-5">
       <div className="flex flex-col items-center gap-1 px-4 text-center">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-white/75">Sovo Digital</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-white/80">Sovo Digital</span>
         <strong className="text-2xl font-bold uppercase leading-tight tracking-wide">{t('profile.travelCard')}</strong>
       </div>
-      <div className="w-[58%]"><FoilMark foil={foil} /></div>
+      <div className="relative grid w-[58%] place-items-center">
+        <div aria-hidden="true" className="pointer-events-none absolute aspect-square w-[112%] rounded-full border border-dashed border-amber-200/45" />
+        <FoilMark foil={foil} />
+      </div>
       <div className="flex max-w-[84%] flex-col items-center gap-1 text-center">
         <span className="max-w-full truncate text-ui-caption font-semibold uppercase tracking-widest">{username}</span>
-        {tagline && <span className="line-clamp-1 max-w-full text-[11px] font-medium text-white/85">{tagline}</span>}
+        {tagline && <span className="line-clamp-1 max-w-full text-ui-caption font-medium text-white/90">{tagline}</span>}
       </div>
     </div>
-    <PassportStickerLayer stickers={stickers} />
   </CoverBase>
 }
 
@@ -149,10 +151,11 @@ export function IdentityPage({ username, provinces, countries, visibility, tagli
 }
 
 /** A full-colour page with one large number. */
-export function NumberPage({ tone, value, caption }: { tone: string; value: string; caption: string }) {
+export function NumberPage({ tone, value, caption, stickers }: { tone: string; value: string; caption: string; stickers?: PassportStickerPlacement[] }) {
   return <PassportPaper className={tone}>
     <strong className="text-[calc(var(--page-w)*.42)] font-bold leading-none tracking-tighter tabular-nums">{value}</strong>
     <span className="mt-3 text-ui-section font-semibold">{caption}</span>
+    <PassportStickerLayer stickers={stickers} />
   </PassportPaper>
 }
 

@@ -5,7 +5,7 @@ import 'dart:convert';
 /// `PUT /api/feed/travel/me/appearance`.
 enum PassportFoil { sky, gold, rose, emerald }
 
-const int kMaxPassportStickers = 6;
+const int kMaxPassportStickers = 4;
 const int kMaxPassportTagline = 40;
 
 class PassportSlotSpec {
@@ -19,22 +19,20 @@ class PassportSlotSpec {
   });
 
   final String id;
-  final String target;
+  final String target; // 'identity' | 'provinces' | 'countries'
   final double x;
   final double y;
   final double scale;
   final double rotate;
 }
 
-/// Canonical fixed slots keep passport layouts lightweight, overlap-free, and
-/// identical across web, mobile, and exported cards.
+/// Canonical fixed slots on inside pages only (the cover stays clean and
+/// sticker-free).
 const List<PassportSlotSpec> kPassportSlots = [
-  PassportSlotSpec(id: 'cover-tl', target: 'cover', x: 18, y: 16, scale: 0.9, rotate: -10),
-  PassportSlotSpec(id: 'cover-tr', target: 'cover', x: 84, y: 16, scale: 0.9, rotate: 9),
-  PassportSlotSpec(id: 'cover-bl', target: 'cover', x: 18, y: 78, scale: 0.9, rotate: 8),
-  PassportSlotSpec(id: 'cover-br', target: 'cover', x: 84, y: 78, scale: 0.9, rotate: -9),
   PassportSlotSpec(id: 'id-tr', target: 'identity', x: 84, y: 22, scale: 0.85, rotate: 8),
-  PassportSlotSpec(id: 'id-br', target: 'identity', x: 84, y: 76, scale: 0.85, rotate: -7),
+  PassportSlotSpec(id: 'id-br', target: 'identity', x: 84, y: 74, scale: 0.85, rotate: -7),
+  PassportSlotSpec(id: 'prov-br', target: 'provinces', x: 76, y: 76, scale: 0.9, rotate: 8),
+  PassportSlotSpec(id: 'ctry-br', target: 'countries', x: 76, y: 76, scale: 0.9, rotate: -9),
 ];
 
 final Map<String, PassportSlotSpec> _kPassportSlotMap = {
@@ -54,13 +52,11 @@ class PassportStickerPlacement {
 
   final String id;
   final String url;
-  final String target; // 'cover' | 'identity'
+  final String target;
   final double x;
   final double y;
   final double scale;
   final double rotate;
-
-  bool get isCover => target == 'cover';
 
   String? get assetPath =>
       isSafePassportStickerUrl(url) ? 'assets$url' : null;
@@ -107,11 +103,8 @@ class PassportAppearance {
   final String tagline;
   final List<PassportStickerPlacement> stickers;
 
-  List<PassportStickerPlacement> get coverStickers =>
-      stickers.where((s) => s.target == 'cover').toList(growable: false);
-
-  List<PassportStickerPlacement> get identityStickers =>
-      stickers.where((s) => s.target == 'identity').toList(growable: false);
+  List<PassportStickerPlacement> stickersFor(String target) =>
+      stickers.where((s) => s.target == target).toList(growable: false);
 
   Map<String, dynamic> toJson() => {
     'designId': designId,

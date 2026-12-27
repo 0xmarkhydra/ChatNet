@@ -76,8 +76,9 @@ export default function JourneyPassportBook({ passport, username, request, onChe
   }
   const material = appearance.material
   const design = findPassportDesign(appearance.designId)
-  const coverStickers = appearance.stickers.filter(st => st.target === 'cover')
   const identityStickers = appearance.stickers.filter(st => st.target === 'identity')
+  const provinceStickers = appearance.stickers.filter(st => st.target === 'provinces')
+  const countryStickers = appearance.stickers.filter(st => st.target === 'countries')
   const choose = (option: PassportMaterial) => updateAppearance({ ...appearance, material: option })
   const data = passport.data
   const events = journeyEvents(passport, locale)
@@ -106,8 +107,8 @@ export default function JourneyPassportBook({ passport, username, request, onChe
   pages.push(<IdentityPage key="identity" username={username} countries={countries} visibility={visibility}
     provinces={`${provinces} / ${formatCount(data?.provincesTotal, locale)}`} tagline={appearance.tagline} stickers={identityStickers} />)
   stamps('profile.travelMapVietnam', domestic)
-  pages.push(<NumberPage key="provinces" tone="bg-rose-400" value={provinces} caption={t('profile.visitedProvinces')} />)
-  pages.push(<NumberPage key="countries" tone="bg-amber-400" value={countries} caption={t('profile.visitedCountries')} />)
+  pages.push(<NumberPage key="provinces" tone="bg-rose-400" value={provinces} caption={t('profile.visitedProvinces')} stickers={provinceStickers} />)
+  pages.push(<NumberPage key="countries" tone="bg-amber-400" value={countries} caption={t('profile.visitedCountries')} stickers={countryStickers} />)
   stamps('profile.travelMapWorld', international)
   const actions = <>
     <Button size="lg" className="w-full bg-white text-blue-800 hover:bg-blue-50" onClick={onCheckIn}><MapPinPlus />{t('profile.travelCheckIn')}</Button>
@@ -122,7 +123,7 @@ export default function JourneyPassportBook({ passport, username, request, onChe
   return <section style={coverColours(design) as CSSProperties} className="grid min-w-0 grid-cols-1 gap-4">
     <PassportBook3D pages={pages} label={t('profile.travelCard')}
       covers={{
-        front: <PassportCover username={username} material={material} image={design?.image} foil={appearance.foil} tagline={appearance.tagline} stickers={coverStickers} />,
+        front: <PassportCover username={username} material={material} image={design?.image} foil={appearance.foil} tagline={appearance.tagline} />,
         back: <PassportBack material={material} image={design?.image} />,
         lining: <CoverLining />,
       }}
