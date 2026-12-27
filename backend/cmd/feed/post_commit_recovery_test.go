@@ -80,29 +80,34 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 	}
 	exec(t, "INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", users[0], users[1])
 	// Rate keys can span a time bucket boundary; only clean the newly allocated actor's keys.
-	ratePattern := fmt.Sprintf("chatnet:rate:feed:post:*:%d", users[0])
-	initial := rdb.Scan(ctx, 0, ratePattern, 100).Iterator()
-	if initial.Next(ctx) || initial.Err() != nil {
-		t.Fatal("fixture rate keys already exist or cannot be checked", initial.Err())
-	}
-	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		it := rdb.Scan(cleanup, 0, ratePattern, 100).Iterator()
-		var keys []string
-		for it.Next(cleanup) {
-			keys = append(keys, it.Val())
+	for _, ratePattern := range []string{
+		fmt.Sprintf("chatnet:rate:feed:post:*:%d", users[0]),
+		fmt.Sprintf("chatnet:rate:feed:repost:*:%d", users[1]),
+		fmt.Sprintf("chatnet:rate:feed:repost:*:%d", users[2]),
+	} {
+		initial := rdb.Scan(ctx, 0, ratePattern, 100).Iterator()
+		if initial.Next(ctx) || initial.Err() != nil {
+			t.Fatal("fixture rate keys already exist or cannot be checked", initial.Err())
 		}
-		if err := it.Err(); err != nil {
-			t.Error(err)
-			return
-		}
-		if len(keys) != 0 {
-			if err := rdb.Del(cleanup, keys...).Err(); err != nil {
-				t.Error(err)
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			it := rdb.Scan(cleanup, 0, ratePattern, 100).Iterator()
+			var keys []string
+			for it.Next(cleanup) {
+				keys = append(keys, it.Val())
 			}
-		}
-	})
+			if err := it.Err(); err != nil {
+				t.Error(err)
+				return
+			}
+			if len(keys) != 0 {
+				if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
 	const bucket = "post-recovery-fixture"
 	key := fmt.Sprintf("chatnet/feed/%d/recovery.png", users[0])
 	ref := "s3://" + bucket + "/" + key
@@ -132,11 +137,19 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(payload)).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
-		var handler http.HandlerFunc = s.create
-		if method == http.MethodPost {
+		var handler http.HandlerFunc
+		r.SetPathValue("id", postID)
+		switch {
+		case method == http.MethodPost && path == "/api/posts":
 			r.Header.Set("Idempotency-Key", idempotency)
-		} else {
-			r.SetPathValue("id", postID)
+			handler = s.create
+		case method == http.MethodPost && strings.HasSuffix(path, "/repost"):
+			handler = s.createRepost
+		case method == http.MethodDelete:
+			handler = s.deletePost
+		case path == "/api/feed/mentions":
+			handler = s.listPostMentions
+		default:
 			handler = s.detailPost
 		}
 		w := httptest.NewRecorder()
@@ -155,7 +168,9 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		}
 		channels[i] = sub.Channel()
 	}
-	checkEvents := func(t *testing.T, success bool) {
+	const postEvent = `{"type":"travel.updated","conversationId":0,"travelScope":"posts"}`
+	const mentionEvent = `{"type":"feed.notification.updated","conversationId":0}`
+	checkEvents := func(t *testing.T, expected [3]string) {
 		t.Helper()
 		for i, user := range users {
 			marker := fmt.Sprintf("post-recovery-%d-%d-%d", stamp, i, time.Now().UnixNano())
@@ -176,13 +191,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 					if item.Payload == marker {
 						break read
 					}
-					expected := ""
-					if i == 0 {
-						expected = `{"type":"travel.updated","conversationId":0,"travelScope":"posts"}`
-					} else if i == 1 {
-						expected = `{"type":"feed.notification.updated","conversationId":0}`
-					}
-					if !success || item.Payload != expected {
+					if item.Payload != expected[i] || expected[i] == "" {
 						stop()
 						t.Fatalf("unexpected invalidation actor %d", i)
 					}
@@ -194,7 +203,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			}
 			stop()
 			want := 0
-			if success && i < 2 {
+			if expected[i] != "" {
 				want = 1
 			}
 			if count != want {
@@ -224,7 +233,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		cleanupSQL(t, "DROP TRIGGER "+ident+" ON posts")
 		call(t, 0, http.MethodPost, "/api/posts", body, "", http.StatusInternalServerError)
 		checkState(t, 0, 0)
-		checkEvents(t, false)
+		checkEvents(t, [3]string{})
 	})
 	if t.Failed() {
 		return
@@ -234,14 +243,14 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		t.Fatal("retry did not return the post and attachment", err)
 	}
 	checkState(t, 1, result.ID)
-	checkEvents(t, true)
+	checkEvents(t, [3]string{postEvent, mentionEvent})
 	var replay post
 	if err = json.Unmarshal(call(t, 0, http.MethodPost, "/api/posts", body, "", http.StatusCreated), &replay); err != nil || replay.ID != result.ID || len(replay.Attachments) != 1 {
 		t.Fatal("replay did not return original post and attachment", err)
 	}
 	call(t, 0, http.MethodPost, "/api/posts", strings.Replace(body, "Phục hồi", "Thay đổi", 1), "", http.StatusConflict)
 	checkState(t, 1, result.ID)
-	checkEvents(t, false)
+	checkEvents(t, [3]string{})
 	if heads.Load() != 2 {
 		t.Fatalf("HEAD count=%d want two initial/retry, no replay or conflict access", heads.Load())
 	}
@@ -249,4 +258,182 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 	call(t, 1, http.MethodGet, "/api/posts/"+id, "", id, http.StatusOK)
 	call(t, 2, http.MethodGet, "/api/posts/"+id, "", id, http.StatusNotFound)
 	t.Log("commit fault rolled back post, attachment, mention and receipt; retry emitted once and outsider denied")
+
+	// Use the same real post and synthetic friend/outsider fixture to test
+	// the repost graph, avoiding a second migration and storage setup.
+	t.Run("repost graph recovery", func(t *testing.T) {
+		sourcePath := "/api/posts/" + id
+		repostPath := sourcePath + "/repost"
+		readPost := func(t *testing.T, raw []byte) post {
+			t.Helper()
+			var p post
+			if json.Unmarshal(raw, &p) != nil || p.ID <= 0 {
+				t.Fatal("invalid post projection")
+			}
+			return p
+		}
+		snapshot := func(t *testing.T, ids []int64) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, `WITH graph AS (SELECT id FROM posts WHERE id=ANY($1::bigint[]) OR repost_of=$2)
+			 SELECT jsonb_build_object(
+			 'posts',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM posts p WHERE id IN (SELECT id FROM graph)),
+			 'attachments',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM post_attachments a WHERE post_id IN (SELECT id FROM graph)),
+			 'mentions',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM post_mentions m WHERE post_id IN (SELECT id FROM graph)),
+			 'saves',(SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY post_id,user_id),'[]') FROM saved_posts x WHERE post_id IN (SELECT id FROM graph)),
+			 'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY post_id,user_id),'[]') FROM post_likes x WHERE post_id IN (SELECT id FROM graph)),
+			 'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id IN (SELECT id FROM graph)),
+			 'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY operation,idempotency_key),'[]') FROM feed_create_receipts r WHERE user_id=$3))::text`, ids, result.ID, users[0]).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		fault := func(t *testing.T, event, predicate string) {
+			t.Helper()
+			ident := pgx.Identifier{fmt.Sprintf("repost_recovery_%d", stamp)}.Sanitize()
+			exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture repost commit fault'; END $$")
+			cleanupSQL(t, "DROP FUNCTION "+ident+"()")
+			exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON posts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
+			cleanupSQL(t, "DROP TRIGGER "+ident+" ON posts")
+		}
+		notices := func(t *testing.T, actor, want int) {
+			t.Helper()
+			var items []postMention
+			if json.Unmarshal(call(t, actor, http.MethodGet, "/api/feed/mentions", "", "", 200), &items) != nil || len(items) != want {
+				t.Fatalf("actor %d inbox count=%d want=%d", actor, len(items), want)
+			}
+		}
+		graphIDs := []int64{result.ID}
+		var repostIDs []int64
+		notices(t, 0, 0)
+		notices(t, 1, 1)
+		notices(t, 2, 0)
+		call(t, 2, http.MethodPost, repostPath, `{"kind":"quick"}`, id, 404)
+		checkEvents(t, [3]string{})
+		for _, c := range []struct{ kind, payload, notice string }{
+			{"quick", `{"kind":"quick"}`, "repost"},
+			{"quote", `{"kind":"quote","content":"Đi cùng nhau 🧳"}`, "quote"},
+		} {
+			before := snapshot(t, graphIDs)
+			t.Run(c.kind+" commit failure", func(t *testing.T) {
+				fault(t, "INSERT", fmt.Sprintf("NEW.repost_of=%d AND NEW.user_id=%d", result.ID, users[1]))
+				call(t, 1, http.MethodPost, repostPath, c.payload, id, 500)
+				if snapshot(t, graphIDs) != before {
+					t.Fatal("failed repost changed graph or mentions")
+				}
+				notices(t, 0, len(repostIDs))
+				checkEvents(t, [3]string{})
+			})
+			if t.Failed() {
+				return
+			}
+			created := readPost(t, call(t, 1, http.MethodPost, repostPath, c.payload, id, 201))
+			if created.RepostCount != len(repostIDs)+1 || created.MyRepostID <= 0 {
+				t.Fatal("repost count or quick identifier mismatch")
+			}
+			var rid int64
+			if err := db.QueryRow(ctx, "SELECT id FROM posts WHERE repost_of=$1 AND user_id=$2 AND repost_kind=$3", result.ID, users[1], c.kind).Scan(&rid); err != nil {
+				t.Fatal(err)
+			}
+			graphIDs = append(graphIDs, rid)
+			repostIDs = append(repostIDs, rid)
+			var n int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM post_mentions WHERE post_id=$1 AND user_id=$2 AND kind=$3", rid, users[0], c.notice).Scan(&n); err != nil || n != 1 {
+				t.Fatal("expected exactly one durable repost notice", err)
+			}
+			checkEvents(t, [3]string{mentionEvent})
+			notices(t, 0, len(repostIDs))
+			notices(t, 2, 0)
+			repostID := fmt.Sprint(rid)
+			rp := readPost(t, call(t, 1, http.MethodGet, "/api/posts/"+repostID, "", repostID, 200))
+			if rp.OriginalPost == nil || rp.OriginalPost.ID != result.ID || rp.OriginalPost.Content != content || len(rp.OriginalPost.Attachments) != 1 || rp.RepostKind != c.kind {
+				t.Fatal("repost source or attachment mismatch")
+			}
+			call(t, 2, http.MethodGet, "/api/posts/"+repostID, "", repostID, 404)
+			if c.kind == "quick" {
+				beforeReplay := snapshot(t, graphIDs)
+				call(t, 1, http.MethodPost, repostPath, c.payload, id, 200)
+				if snapshot(t, graphIDs) != beforeReplay {
+					t.Fatal("quick replay changed persisted graph")
+				}
+				checkEvents(t, [3]string{})
+			}
+		}
+		// Include durable user interaction rows and an unrelated post to check
+		// the full cascade, not only the original and repost IDs.
+		for _, pid := range graphIDs {
+			exec(t, "INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2)", pid, users[1])
+			exec(t, "INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", pid, users[1])
+			exec(t, "INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'fixture comment')", pid, users[1])
+		}
+		var unrelatedID int64
+		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content) VALUES($1,'unrelated fixture') RETURNING id", users[2]).Scan(&unrelatedID); err != nil {
+			t.Fatal(err)
+		}
+		// Snapshot the unrelated post independently.
+		var unrelatedRaw string
+		if err := db.QueryRow(ctx, "SELECT to_jsonb(p)::text FROM posts p WHERE id=$1", unrelatedID).Scan(&unrelatedRaw); err != nil {
+			t.Fatal(err)
+		}
+		before := snapshot(t, graphIDs)
+		t.Run("source delete commit failure", func(t *testing.T) {
+			fault(t, "DELETE", fmt.Sprintf("OLD.id=%d", result.ID))
+			call(t, 0, http.MethodDelete, sourcePath, "", id, 500)
+			if snapshot(t, graphIDs) != before {
+				t.Fatal("failed delete changed original, reposts or interactions")
+			}
+			for _, pid := range graphIDs {
+				pidstr := fmt.Sprint(pid)
+				call(t, 1, http.MethodGet, "/api/posts/"+pidstr, "", pidstr, 200)
+				call(t, 2, http.MethodGet, "/api/posts/"+pidstr, "", pidstr, 404)
+			}
+			notices(t, 0, 2)
+			notices(t, 1, 1)
+			checkEvents(t, [3]string{})
+		})
+		if t.Failed() {
+			return
+		}
+		call(t, 1, http.MethodDelete, sourcePath, "", id, 404)
+		if snapshot(t, graphIDs) != before {
+			t.Fatal("non-owner changed graph")
+		}
+		checkEvents(t, [3]string{})
+		call(t, 0, http.MethodDelete, sourcePath, "", id, 204)
+		checkEvents(t, [3]string{postEvent})
+		notices(t, 0, 0)
+		notices(t, 1, 0)
+		notices(t, 2, 0)
+		for _, pid := range graphIDs {
+			pidstr := fmt.Sprint(pid)
+			call(t, 0, http.MethodGet, "/api/posts/"+pidstr, "", pidstr, 404)
+			call(t, 1, http.MethodGet, "/api/posts/"+pidstr, "", pidstr, 404)
+		}
+		for _, table := range []string{"posts", "post_attachments", "post_mentions", "saved_posts", "post_likes", "comments"} {
+			column := "post_id"
+			if table == "posts" {
+				column = "id"
+			}
+			var n int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+"=ANY($1::bigint[])", graphIDs).Scan(&n); err != nil || n != 0 {
+				t.Fatalf("cascade left rows in %s", table)
+			}
+		}
+		var receipts int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM feed_create_receipts WHERE user_id=$1 AND operation='post' AND idempotency_key=$2 AND resource_id=$3", users[0], idempotency, result.ID).Scan(&receipts); err != nil || receipts != 1 {
+			t.Fatal("deleted post lost its idempotency receipt")
+		}
+		call(t, 0, http.MethodPost, "/api/posts", body, "", 404)
+		call(t, 0, http.MethodDelete, sourcePath, "", id, 404)
+		call(t, 1, http.MethodPost, repostPath, `{"kind":"quick"}`, id, 404)
+		checkEvents(t, [3]string{})
+		var unrelatedAfter string
+		if err := db.QueryRow(ctx, "SELECT to_jsonb(p)::text FROM posts p WHERE id=$1", unrelatedID).Scan(&unrelatedAfter); err != nil || unrelatedAfter != unrelatedRaw {
+			t.Fatal("unrelated post changed", err)
+		}
+		var newRows int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM posts WHERE user_id=ANY($1::bigint[])", users[:2]).Scan(&newRows); err != nil || newRows != 0 || heads.Load() != 2 {
+			t.Fatal("replay resurrected deleted post or contacted storage", err)
+		}
+	})
 }
