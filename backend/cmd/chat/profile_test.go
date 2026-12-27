@@ -1,18 +1,26 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/objectstore"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -194,4 +202,148 @@ func TestProfileUpdateCommitRecoveryIntegration(t *testing.T) {
 	if snapshot() != before || views(renamed) != final {
 		t.Fatal("migration replay changed profile or session data")
 	}
+	// Real PNG bytes in a local S3-compatible fixture; no provider outside this test.
+	objects := map[string][]byte{}
+	objectPath := func(owner int64, file string) string {
+		return fmt.Sprintf("/fixture/chatnet/profile/%d/%s", owner, file)
+	}
+	storageRef := func(owner int64, file string) string {
+		return fmt.Sprintf("s3://fixture/chatnet/profile/%d/%s", owner, file)
+	}
+	for i, file := range []string{"avatar-old.png", "avatar-new.png", "cover.png", "peer.png"} {
+		owner := ids[0]
+		if file == "peer.png" {
+			owner = ids[1]
+		}
+		img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+		img.Set(0, 0, color.RGBA{R: uint8(i + 1), G: 42, A: 255})
+		var out bytes.Buffer
+		if e := png.Encode(&out, img); e != nil {
+			t.Fatal(e)
+		}
+		objects[objectPath(owner, file)] = out.Bytes()
+	}
+	var heads, deletes atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, ok := objects[r.URL.Path]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			deletes.Add(1)
+			w.WriteHeader(204)
+			return
+		}
+		if r.Method != http.MethodHead && r.Method != http.MethodGet {
+			t.Error("unexpected fixture storage request")
+			w.WriteHeader(405)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		if r.Method == http.MethodHead {
+			heads.Add(1)
+			w.WriteHeader(200)
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	defer provider.Close()
+	for k, v := range map[string]string{"S3_ENDPOINT": provider.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
+		t.Setenv(k, v)
+	}
+	s.storage = objectstore.NewFromEnv()
+	mux.Handle("PUT /api/profile/media", authx.SessionMiddleware(secret, db, http.HandlerFunc(s.updateProfileMedia)))
+	mux.HandleFunc("GET /api/users/{username}/avatar", func(w http.ResponseWriter, r *http.Request) { s.profileAsset(w, r, "avatar") })
+	mux.HandleFunc("GET /api/users/{username}/cover", func(w http.ResponseWriter, r *http.Request) { s.profileAsset(w, r, "cover") })
+	mediaBody := func(kind string, owner int64, file string) string {
+		if file == "" {
+			return fmt.Sprintf(`{"kind":%q,"attachment":null}`, kind)
+		}
+		return fmt.Sprintf(`{"kind":%q,"attachment":{"storageRef":%q,"name":%q,"sizeBytes":%d,"contentType":"image/png","kind":"image"}}`, kind, storageRef(owner, file), file, len(objects[objectPath(owner, file)]))
+	}
+	asset := func(name, kind string, owner int64, file string) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/users/"+name+"/"+kind, nil).WithContext(ctx)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if file == "" {
+			if w.Code != 404 {
+				t.Fatal("removed asset still visible", w.Code)
+			}
+			return
+		}
+		if w.Code != 307 || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("fixture asset redirect failed", w.Code)
+		}
+		u, e := url.Parse(w.Header().Get("Location"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		local, e := url.Parse(provider.URL)
+		if e != nil || u.Host != local.Host || u.Scheme != local.Scheme || u.Path != objectPath(owner, file) {
+			t.Fatal("asset redirect not exact local fixture object")
+		}
+		response, e := provider.Client().Get(u.String())
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer response.Body.Close()
+		data, e := io.ReadAll(io.LimitReader(response.Body, 1024))
+		if e != nil || response.StatusCode != 200 || !bytes.Equal(data, objects[objectPath(owner, file)]) {
+			t.Fatal("asset bytes changed", response.StatusCode, e)
+		}
+	}
+	// Set initially known media via actual API on both owner and peer.
+	req(0, "PUT", "/api/profile/media", mediaBody("avatar", ids[0], "avatar-old.png"), 200)
+	req(0, "PUT", "/api/profile/media", mediaBody("cover", ids[0], "cover.png"), 200)
+	req(1, "PUT", "/api/profile/media", mediaBody("avatar", ids[1], "peer.png"), 200)
+	asset(renamed, "avatar", ids[0], "avatar-old.png")
+	asset(renamed, "cover", ids[0], "cover.png")
+	asset(names[1], "avatar", ids[1], "peer.png")
+	mediaFault := func(actor int, body, oldAvatar, oldCover string) {
+		t.Helper()
+		before, prior := snapshot(), views(renamed)
+		ident := fmt.Sprintf("profile_media_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture media commit failure'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d) EXECUTE FUNCTION %s()", ident, ids[0], ident))
+		defer exec("DROP TRIGGER " + ident + " ON users")
+		req(actor, "PUT", "/api/profile/media", body, 500)
+		if snapshot() != before || views(renamed) != prior || deletes.Load() != 0 {
+			t.Fatal("failed media update changed profile or deleted object")
+		}
+		asset(renamed, "avatar", ids[0], oldAvatar)
+		asset(renamed, "cover", ids[0], oldCover)
+		asset(names[1], "avatar", ids[1], "peer.png")
+	}
+	mediaFault(0, mediaBody("avatar", ids[0], "avatar-new.png"), "avatar-old.png", "cover.png")
+	req(2, "PUT", "/api/profile/media", mediaBody("avatar", ids[0], "avatar-new.png"), 200)
+	asset(renamed, "avatar", ids[0], "avatar-new.png")
+	asset(renamed, "cover", ids[0], "cover.png")
+	mediaFault(2, mediaBody("cover", ids[0], ""), "avatar-new.png", "cover.png")
+	req(0, "PUT", "/api/profile/media", mediaBody("cover", ids[0], ""), 200)
+	asset(renamed, "avatar", ids[0], "avatar-new.png")
+	asset(renamed, "cover", ids[0], "")
+	asset(names[1], "avatar", ids[1], "peer.png")
+	priorMedia := snapshot()
+	priorViews := views(renamed)
+	headBefore := heads.Load()
+	req(2, "PUT", "/api/profile/media", mediaBody("avatar", ids[1], "peer.png"), 400)
+	if heads.Load() != headBefore || snapshot() != priorMedia || views(renamed) != priorViews || deletes.Load() != 0 {
+		t.Fatal("foreign reference reached storage or changed state")
+	}
+	if priorViews[0] != priorViews[1] {
+		t.Fatal("devices disagree on profile media")
+	}
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot() != priorMedia || views(renamed) != priorViews || deletes.Load() != 0 {
+		t.Fatal("migration replay changed media or sessions")
+	}
+	asset(renamed, "avatar", ids[0], "avatar-new.png")
+	asset(renamed, "cover", ids[0], "")
+	asset(names[1], "avatar", ids[1], "peer.png")
 }
