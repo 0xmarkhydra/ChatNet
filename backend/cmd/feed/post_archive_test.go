@@ -47,6 +47,12 @@ func TestPostArchiveIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	cleanSession := func(userID int64, sid string) {
+		t.Helper()
+		if err := rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", userID, sid)).Err(); err != nil {
+			t.Error("fixture session cache cleanup", err)
+		}
+	}
 	for i := range ids {
 		names[i] = fmt.Sprintf("pa_%d_%d", time.Now().UnixNano(), i)
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); e != nil {
@@ -54,6 +60,7 @@ func TestPostArchiveIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		defer cleanSession(ids[i], sid)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if e != nil {
@@ -61,6 +68,7 @@ func TestPostArchiveIntegration(t *testing.T) {
 		}
 	}
 	otherSession := uuid.NewString()
+	defer cleanSession(ids[0], otherSession)
 	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[0]+"-fixture-second", ids[0], otherSession)
 	otherToken, e := authx.Sign(secret, ids[0], names[0], names[0], otherSession)
 	if e != nil {
@@ -72,6 +80,21 @@ func TestPostArchiveIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM posts WHERE id=$1", id)
+	// Clean only this fixture's minute-scoped write limits.
+	firstBucket := time.Now().Unix() / 60
+	defer func() {
+		lastBucket := time.Now().Unix() / 60
+		for bucket := firstBucket; bucket <= lastBucket; bucket++ {
+			for _, userID := range ids {
+				for _, scope := range []string{"comment", "repost", "post-view"} {
+					key := fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, userID)
+					if err := rdb.Del(context.Background(), key).Err(); err != nil {
+						t.Error("fixture feed rate key cleanup", err)
+					}
+				}
+			}
+		}
+	}()
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	for path, h := range map[string]http.HandlerFunc{
