@@ -111,6 +111,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	var mu sync.Mutex
 	objects := map[string][]byte{}
 	puts, deletes := 0, 0
+	var lastDelete string
 	failDelete := false
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -142,6 +143,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 			w.Write(b)
 		case "DELETE":
 			deletes++
+			lastDelete = r.URL.Path
 			if failDelete {
 				w.WriteHeader(503)
 				return
@@ -362,13 +364,13 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		}
 		return rows
 	}
-	fault := func(event, predicate string, attempt func()) {
+	fault := func(table, event, predicate string, attempt func()) {
 		t.Helper()
 		ident := fmt.Sprintf("document_commit_fixture_%d", ids[2])
 		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture document commit fault'; END $$")
 		defer exec("DROP FUNCTION " + ident + "()")
-		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON travel_documents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
-		defer exec("DROP TRIGGER " + ident + " ON travel_documents")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+		defer exec("DROP TRIGGER " + ident + " ON " + table)
 		attempt()
 	}
 	beforeDocs, beforeQueue := docsSnapshot(), queueSnapshot()
@@ -376,7 +378,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		t.Fatal("fixture queue not empty before recovery")
 	}
 	beforeObjects, beforePuts, beforeDeletes := storeSnapshot()
-	fault("UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", ids[2], secondDoc.ID), func() {
+	fault("travel_documents", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", ids[2], secondDoc.ID), func() {
 		upload(2, "PUT", secondaryPath, sharedMeta, replacementPDF, 503)
 	})
 	if docsSnapshot() != beforeDocs || refOf() != originalRef {
@@ -411,10 +413,97 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || ok {
 		t.Fatalf("premature orphan cleanup %v %v", ok, e)
 	}
-	exec("UPDATE travel_document_file_cleanup SET next_attempt_at=NOW()-INTERVAL '1 second' WHERE storage_ref=$1 AND creator_id=$2", orphan, ids[2])
-	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || !ok {
-		t.Fatalf("failed upload cleanup %v %v", ok, e)
+	// A second independently reserved upload exercises exact per-job isolation
+	// while the failed replacement and both active PDFs coexist.
+	independentPDF := []byte("%PDF-1.7\nindependent interrupted upload fixture\n")
+	independent, e := s.uploadTravelDocument(ctx, ids[2], travelDocumentUpload{
+		file: travelDocumentFile{Name: "independent.pdf", ContentType: "application/pdf", SizeBytes: int64(len(independentPDF))},
+		data: independentPDF,
+	})
+	if e != nil || independent.storageRef == "" || independent.storageRef == orphan || independent.storageRef == originalRef {
+		t.Fatal("independent reservation unavailable", e)
 	}
+	exec("UPDATE travel_document_file_cleanup SET next_attempt_at=NOW()-INTERVAL '1 second' WHERE storage_ref=ANY($1) AND creator_id=$2", []string{orphan, independent.storageRef}, ids[2])
+	dueQueue := queueSnapshot()
+	dueObjects, _, dueDeleteCalls := storeSnapshot()
+	if !bytes.Equal(dueObjects[objectPath(independent.storageRef)], independentPDF) || !bytes.Equal(dueObjects[objectPath(orphan)], replacementPDF) {
+		t.Fatal("missing independently queued bytes")
+	}
+	lastTarget := func(ref string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if lastDelete != objectPath(ref) {
+			t.Fatal("cleanup called wrong storage path")
+		}
+	}
+	// Storage fails first. A subsequent deadline UPDATE also fails at COMMIT;
+	// durable retry metadata and every stored byte must remain unchanged.
+	mu.Lock()
+	failDelete = true
+	mu.Unlock()
+	fault("travel_document_file_cleanup", "UPDATE", fmt.Sprintf("NEW.storage_ref='%s'", orphan), func() {
+		if ok, e := s.cleanupTravelDocument(ctx, orphan); e == nil || ok {
+			t.Fatalf("cleanup retry deadline fault %v %v", ok, e)
+		}
+	})
+	mu.Lock()
+	failDelete = false
+	mu.Unlock()
+	afterDeadline, _, deadlineCalls := storeSnapshot()
+	lastTarget(orphan)
+	if queueSnapshot() != dueQueue || docsSnapshot() != beforeDocs || !maps.EqualFunc(dueObjects, afterDeadline, bytes.Equal) || deadlineCalls != dueDeleteCalls+1 {
+		t.Fatal("failed retry deadline commit changed queue or protected objects")
+	}
+	// Now external deletion succeeds, but the queue DELETE commit fails.
+	// Exactly the targeted orphan may disappear; its durable job must survive.
+	fault("travel_document_file_cleanup", "DELETE", fmt.Sprintf("OLD.storage_ref='%s'", orphan), func() {
+		if ok, e := s.cleanupTravelDocument(ctx, orphan); e == nil || ok {
+			t.Fatalf("cleanup post-storage commit fault %v %v", ok, e)
+		}
+	})
+	afterStorage, _, storageCalls := storeSnapshot()
+	lastTarget(orphan)
+	delete(dueObjects, objectPath(orphan))
+	if queueSnapshot() != dueQueue || docsSnapshot() != beforeDocs || !maps.EqualFunc(dueObjects, afterStorage, bytes.Equal) || storageCalls != deadlineCalls+1 {
+		t.Fatal("cleanup commit failure lost durable job or wrong bytes")
+	}
+	if !bytes.Equal(request(3, "GET", secondDeviceDoc.Attachment.DownloadURL, "", nil, 200), secondaryPDF) || !bytes.Equal(request(0, "GET", d.Attachment.DownloadURL, "", nil, 200), newPDF) {
+		t.Fatal("cleanup commit failure harmed active PDFs")
+	}
+	var independentBefore string
+	if e := db.QueryRow(ctx, "SELECT to_jsonb(q)::text FROM travel_document_file_cleanup q WHERE storage_ref=$1", independent.storageRef).Scan(&independentBefore); e != nil {
+		t.Fatal(e)
+	}
+	// DELETE of the absent target is idempotent in the local storage fixture.
+	// Its retry must clear the durable job without touching the other job.
+	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || !ok {
+		t.Fatalf("failed upload cleanup retry %v %v", ok, e)
+	}
+	lastTarget(orphan)
+	retriedObjects, _, retryCalls := storeSnapshot()
+	var independentAfter string
+	if e := db.QueryRow(ctx, "SELECT to_jsonb(q)::text FROM travel_document_file_cleanup q WHERE storage_ref=$1", independent.storageRef).Scan(&independentAfter); e != nil || independentAfter != independentBefore {
+		t.Fatal("unrelated queue job changed", e)
+	}
+	var remaining int
+	if e := db.QueryRow(ctx, "SELECT count(*) FROM travel_document_file_cleanup WHERE creator_id=ANY($1)", []int64{ids[0], ids[2]}).Scan(&remaining); e != nil || remaining != 1 {
+		t.Fatal("cleanup retry queue count", remaining, e)
+	}
+	if !maps.EqualFunc(afterStorage, retriedObjects, bytes.Equal) || retryCalls != storageCalls+1 || docsSnapshot() != beforeDocs {
+		t.Fatal("cleanup retry touched unrelated objects")
+	}
+	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || ok {
+		t.Fatalf("completed cleanup replay %v %v", ok, e)
+	}
+	_, _, replayCalls := storeSnapshot()
+	if replayCalls != retryCalls {
+		t.Fatal("completed job replay issued storage DELETE")
+	}
+	if ok, e := s.cleanupTravelDocument(ctx, independent.storageRef); e != nil || !ok {
+		t.Fatalf("independent cleanup %v %v", ok, e)
+	}
+	lastTarget(independent.storageRef)
 	cleaned, _, _ := storeSnapshot()
 	if !maps.EqualFunc(beforeObjects, cleaned, bytes.Equal) || queueSnapshot() != beforeQueue || docsSnapshot() != beforeDocs {
 		t.Fatal("orphan cleanup changed protected files or rows")
@@ -444,7 +533,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		t.Fatal("replacement leaves reservation")
 	}
 	predeleteObjects, _, predeleteCalls := storeSnapshot()
-	fault("DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id='%s'::uuid", ids[2], secondDoc.ID), func() { jsonCall(2, "DELETE", secondaryPath, "", 503) })
+	fault("travel_documents", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id='%s'::uuid", ids[2], secondDoc.ID), func() { jsonCall(2, "DELETE", secondaryPath, "", 503) })
 	preserved, _, calls := storeSnapshot()
 	if docsSnapshot() != predeleteDocs || queueSnapshot() != predeleteQueue || !maps.EqualFunc(predeleteObjects, preserved, bytes.Equal) || calls != predeleteCalls {
 		t.Fatal("failed metadata delete changed queue or physical storage")
