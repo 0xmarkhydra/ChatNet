@@ -310,7 +310,8 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 			return reply["ticket"]
 		}
 		wrongCallTicket, revokedSessionTicket := issue(), issue()
-		defer rdb.Del(context.Background(), translationTicketKey(wrongCallTicket), translationTicketKey(revokedSessionTicket))
+		leftListenerTicket, leftSpeakerTicket, expiredTicket := issue(), issue(), issue()
+		defer rdb.Del(context.Background(), translationTicketKey(wrongCallTicket), translationTicketKey(revokedSessionTicket), translationTicketKey(leftListenerTicket), translationTicketKey(leftSpeakerTicket), translationTicketKey(expiredTicket))
 		// Seed only the two adjacent time buckets for this synthetic account,
 		// avoiding a flaky 60-second boundary and avoiding unrelated keys.
 		bucket := time.Now().Unix() / 60
@@ -360,6 +361,42 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		stream(id, rawTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
 		stream(id+"-other", wrongCallTicket, "Phiên dịch không hợp lệ.")
 		stream(id, wrongCallTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+		// A grant cannot outlive either participant's membership in this call.
+		for _, tc := range []struct {
+			actor           int
+			ticket, message string
+		}{
+			{0, leftListenerTicket, "Bạn không còn quyền tham gia cuộc gọi."},
+			{1, leftSpeakerTicket, "Người nói không còn trong cuộc gọi."},
+		} {
+			exec("UPDATE call_participants SET left_at=NOW() WHERE call_id=$1 AND user_id=$2", id, ids[tc.actor])
+			stream(id, tc.ticket, tc.message)
+			stream(id, tc.ticket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+			exec("UPDATE call_participants SET left_at=NULL WHERE call_id=$1 AND user_id=$2", id, ids[tc.actor])
+		}
+		// Shorten only this fixture ticket's TTL; observe real Redis expiry
+		// before the handshake rather than sleep for the production TTL.
+		expiredKey := translationTicketKey(expiredTicket)
+		if ok, err := rdb.PExpire(ctx, expiredKey, time.Millisecond).Result(); err != nil || !ok {
+			t.Fatal("fixture ticket expiry", ok, err)
+		}
+		wait, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		for {
+			n, err := rdb.Exists(wait, expiredKey).Result()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n == 0 {
+				break
+			}
+			select {
+			case <-wait.Done():
+				t.Fatal(wait.Err())
+			case <-time.After(time.Millisecond):
+			}
+		}
+		stream(id, expiredTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
 		// First stream checked and cached the listener's real session.
 		if ok, err := authx.SessionActiveCached(ctx, db, rdb, &authx.Claims{UserID: ids[0], SessionID: sessionIDs[0]}); err != nil || !ok {
 			t.Fatal("fixture listener session not active", err)
