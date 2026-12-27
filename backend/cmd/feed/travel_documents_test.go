@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,11 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableFeedReactionDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,18 +56,52 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	}
 	const secret = "document-fixture"
 	var ids [3]int64
-	var names, tokens [3]string
+	var names [3]string
+	var tokens [4]string
+	var keys []string
+	startBucket := time.Now().Unix() / 60
+	defer func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range ids {
+				if uid == 0 {
+					continue
+				}
+				for _, scope := range []string{"travel-documents-list", "travel-documents-write"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		if len(keys) > 0 {
+			if e := rdb.Del(c, keys...).Err(); e != nil {
+				t.Error(e)
+			}
+		}
+	}()
 	for i := range ids {
 		names[i] = fmt.Sprintf("docs_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		sid := uuid.NewString()
-		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
-		tokens[i], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
-		if err != nil {
-			t.Fatal(err)
+		device := func(index int) {
+			t.Helper()
+			sid := uuid.NewString()
+			sessionKeys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+			if n, e := rdb.Exists(ctx, sessionKeys...).Result(); e != nil || n != 0 {
+				t.Fatalf("fixture session collision %d: %v", n, e)
+			}
+			keys = append(keys, sessionKeys...)
+			exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+sid, ids[i], sid)
+			tokens[index], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		device(i)
+		if i == 2 {
+			device(3)
 		}
 	}
 	trip := uuid.NewString()
@@ -71,7 +110,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	exec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,TRUE)", ids[0], trip, ids[1])
 	var mu sync.Mutex
 	objects := map[string][]byte{}
-	puts := 0
+	puts, deletes := 0, 0
 	failDelete := false
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -102,6 +141,7 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 			w.Header().Set("Content-Length", fmt.Sprint(len(b)))
 			w.Write(b)
 		case "DELETE":
+			deletes++
 			if failDelete {
 				w.WriteHeader(503)
 				return
@@ -268,6 +308,162 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		t.Errorf("old object remains: %d", len(objects))
 	}
 	mu.Unlock()
+	// Test another owner's file to keep the original 10 writes/minute contract
+	// and prove a failed replacement cannot remove an unrelated trip's PDF.
+	secondaryTrip := uuid.NewString()
+	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,'secondary fixture','fixture','2026-12-24','2026-12-25')", ids[2], secondaryTrip)
+	defer db.Exec(context.Background(), "DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[2], secondaryTrip)
+	exec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,TRUE)", ids[2], secondaryTrip, ids[1])
+	secondaryOwner := "/api/feed/travel/me/trips/" + secondaryTrip + "/documents"
+	secondaryMember := "/api/feed/travel/shared/" + names[2] + "/" + secondaryTrip + "/documents"
+	secondaryPDF := []byte("%PDF-1.7\nsecondary original fixture\n")
+	replacementPDF := []byte("%PDF-1.7\nsecondary replacement fixture\n")
+	secondDoc := decode(upload(2, "POST", secondaryOwner, sharedMeta, secondaryPDF, 201))
+	secondaryPath := secondaryOwner + "/" + secondDoc.ID
+	secondaryMemberPath := secondaryMember + "/" + secondDoc.ID
+	originalMemberDoc := decode(jsonCall(1, "GET", secondaryMemberPath, "", 200))
+	secondDeviceDoc := decode(jsonCall(3, "GET", secondaryPath, "", 200))
+	if secondDoc.Attachment == nil || originalMemberDoc.Attachment == nil || secondDeviceDoc.Attachment == nil {
+		t.Fatal("secondary document missing file")
+	}
+	jsonCall(0, "GET", secondaryMemberPath, "", 404)
+	refOf := func() string {
+		t.Helper()
+		var ref string
+		if e := db.QueryRow(ctx, "SELECT storage_ref FROM travel_documents WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid", ids[2], secondaryTrip, secondDoc.ID).Scan(&ref); e != nil {
+			t.Fatal(e)
+		}
+		return ref
+	}
+	originalRef := refOf()
+	objectPath := func(ref string) string { return "/" + strings.TrimPrefix(ref, "s3://") }
+	storeSnapshot := func() (map[string][]byte, int, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		copy := map[string][]byte{}
+		for name, b := range objects {
+			copy[name] = bytes.Clone(b)
+		}
+		return copy, puts, deletes
+	}
+	docsSnapshot := func() string {
+		t.Helper()
+		var rows string
+		if e := db.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(d) ORDER BY d.user_id,d.trip_id,d.id)::text FROM travel_documents d WHERE d.user_id=ANY($1)`, []int64{ids[0], ids[2]}).Scan(&rows); e != nil {
+			t.Fatal(e)
+		}
+		return rows
+	}
+	queueSnapshot := func() string {
+		t.Helper()
+		var rows string
+		if e := db.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(q) ORDER BY q.storage_ref),'[]'::jsonb)::text FROM travel_document_file_cleanup q WHERE creator_id=ANY($1)`, []int64{ids[0], ids[2]}).Scan(&rows); e != nil {
+			t.Fatal(e)
+		}
+		return rows
+	}
+	fault := func(event, predicate string, attempt func()) {
+		t.Helper()
+		ident := fmt.Sprintf("document_commit_fixture_%d", ids[2])
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture document commit fault'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON travel_documents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
+		defer exec("DROP TRIGGER " + ident + " ON travel_documents")
+		attempt()
+	}
+	beforeDocs, beforeQueue := docsSnapshot(), queueSnapshot()
+	if beforeQueue != "[]" {
+		t.Fatal("fixture queue not empty before recovery")
+	}
+	beforeObjects, beforePuts, beforeDeletes := storeSnapshot()
+	fault("UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", ids[2], secondDoc.ID), func() {
+		upload(2, "PUT", secondaryPath, sharedMeta, replacementPDF, 503)
+	})
+	if docsSnapshot() != beforeDocs || refOf() != originalRef {
+		t.Fatal("failed replacement changed document metadata")
+	}
+	var orphan string
+	var notDue bool
+	if e := db.QueryRow(ctx, "SELECT storage_ref,next_attempt_at>NOW() FROM travel_document_file_cleanup WHERE creator_id=$1", ids[2]).Scan(&orphan, &notDue); e != nil || !notDue || orphan == originalRef {
+		t.Fatal("missing unique failed upload reservation", e)
+	}
+	var countQueue int
+	if e := db.QueryRow(ctx, "SELECT count(*) FROM travel_document_file_cleanup WHERE creator_id=ANY($1)", []int64{ids[0], ids[2]}).Scan(&countQueue); e != nil || countQueue != 1 {
+		t.Fatalf("unexpected reservation count %d: %v", countQueue, e)
+	}
+	afterObjects, afterPuts, afterDeletes := storeSnapshot()
+	if !bytes.Equal(afterObjects[objectPath(orphan)], replacementPDF) || afterPuts != beforePuts+1 || afterDeletes != beforeDeletes {
+		t.Fatal("replacement failure touched unexpected storage")
+	}
+	delete(afterObjects, objectPath(orphan))
+	if !maps.EqualFunc(beforeObjects, afterObjects, bytes.Equal) {
+		t.Fatal("replacement failure changed protected file bytes")
+	}
+	for _, v := range []struct {
+		actor int
+		link  string
+	}{{2, secondDoc.Attachment.DownloadURL}, {3, secondDeviceDoc.Attachment.DownloadURL}, {1, originalMemberDoc.Attachment.DownloadURL}} {
+		if !bytes.Equal(request(v.actor, "GET", v.link, "", nil, 200), secondaryPDF) {
+			t.Fatal("old authorized file unavailable after rollback")
+		}
+	}
+	jsonCall(0, "GET", secondaryMemberPath, "", 404)
+	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || ok {
+		t.Fatalf("premature orphan cleanup %v %v", ok, e)
+	}
+	exec("UPDATE travel_document_file_cleanup SET next_attempt_at=NOW()-INTERVAL '1 second' WHERE storage_ref=$1 AND creator_id=$2", orphan, ids[2])
+	if ok, e := s.cleanupTravelDocument(ctx, orphan); e != nil || !ok {
+		t.Fatalf("failed upload cleanup %v %v", ok, e)
+	}
+	cleaned, _, _ := storeSnapshot()
+	if !maps.EqualFunc(beforeObjects, cleaned, bytes.Equal) || queueSnapshot() != beforeQueue || docsSnapshot() != beforeDocs {
+		t.Fatal("orphan cleanup changed protected files or rows")
+	}
+	if !bytes.Equal(request(0, "GET", d.Attachment.DownloadURL, "", nil, 200), newPDF) {
+		t.Fatal("foreign original document changed")
+	}
+	replaced := decode(upload(3, "PUT", secondaryPath, sharedMeta, replacementPDF, 200))
+	if replaced.ID != secondDoc.ID || replaced.Attachment == nil || !replaced.Shared {
+		t.Fatal("replacement identity or access changed")
+	}
+	request(2, "GET", secondDoc.Attachment.DownloadURL, "", nil, 403)
+	request(1, "GET", originalMemberDoc.Attachment.DownloadURL, "", nil, 403)
+	newMemberDoc := decode(jsonCall(1, "GET", secondaryMemberPath, "", 200))
+	if newMemberDoc.Attachment == nil || !bytes.Equal(request(1, "GET", newMemberDoc.Attachment.DownloadURL, "", nil, 200), replacementPDF) || !bytes.Equal(request(3, "GET", replaced.Attachment.DownloadURL, "", nil, 200), replacementPDF) {
+		t.Fatal("replacement bytes wrong")
+	}
+	replacementRef := refOf()
+	if replacementRef == originalRef || replacementRef == orphan {
+		t.Fatal("replacement reused a prior storage reference")
+	}
+	if ok, e := s.cleanupTravelDocument(ctx, originalRef); e != nil || !ok {
+		t.Fatalf("old document cleanup %v %v", ok, e)
+	}
+	predeleteDocs, predeleteQueue := docsSnapshot(), queueSnapshot()
+	if predeleteQueue != "[]" {
+		t.Fatal("replacement leaves reservation")
+	}
+	predeleteObjects, _, predeleteCalls := storeSnapshot()
+	fault("DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id='%s'::uuid", ids[2], secondDoc.ID), func() { jsonCall(2, "DELETE", secondaryPath, "", 503) })
+	preserved, _, calls := storeSnapshot()
+	if docsSnapshot() != predeleteDocs || queueSnapshot() != predeleteQueue || !maps.EqualFunc(predeleteObjects, preserved, bytes.Equal) || calls != predeleteCalls {
+		t.Fatal("failed metadata delete changed queue or physical storage")
+	}
+	if !bytes.Equal(request(3, "GET", replaced.Attachment.DownloadURL, "", nil, 200), replacementPDF) || !bytes.Equal(request(1, "GET", newMemberDoc.Attachment.DownloadURL, "", nil, 200), replacementPDF) {
+		t.Fatal("delete rollback changed authorized file")
+	}
+	_ = jsonCall(3, "DELETE", secondaryPath, "", 200)
+	jsonCall(2, "GET", secondaryPath, "", 404)
+	request(1, "GET", newMemberDoc.Attachment.DownloadURL, "", nil, 404)
+	request(3, "GET", replaced.Attachment.DownloadURL, "", nil, 404)
+	deletedObjects, _, actualCalls := storeSnapshot()
+	delete(predeleteObjects, objectPath(replacementRef))
+	if !maps.EqualFunc(predeleteObjects, deletedObjects, bytes.Equal) || actualCalls != predeleteCalls+1 || queueSnapshot() != "[]" {
+		t.Fatal("delete retry removed wrong object or leaked reservation")
+	}
+	if !bytes.Equal(request(0, "GET", d.Attachment.DownloadURL, "", nil, 200), newPDF) {
+		t.Fatal("delete retry harmed foreign document")
+	}
 	// Deleting a trip cascades metadata and still queues its private file.
 	exec("DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)
 	if ok, e := s.cleanupTravelDocument(ctx, ""); e != nil || !ok {
