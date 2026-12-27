@@ -170,6 +170,65 @@ func TestInviteCallIntegration(t *testing.T) {
 	defer rdb.Del(context.Background(), keys...)
 	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
 	multiBody := fmt.Sprintf(`{"userIds":[%d,%d,%d]}`, ids[7], ids[6], ids[7])
+	snapshot := func() string {
+		t.Helper()
+		var out string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'call',(SELECT to_jsonb(cs) FROM call_sessions cs WHERE id=$1),
+ 'participants',(SELECT jsonb_agg(to_jsonb(cp) ORDER BY user_id) FROM call_participants cp WHERE call_id=$1),
+ 'revocations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM call_revocations r WHERE call_id=$1))::text`, c.ID).Scan(&out); e != nil {
+			t.Fatal(e)
+		}
+		return out
+	}
+	// Nonjoined invitees' stale credentials are intentionally cleared
+	// before COMMIT. Already joined members' credentials must not change.
+	activeKeys := []string{publicKeyRedisKey(c.ID, ids[0]), envelopeRedisKey(c.ID, ids[0]), translationConsentKey(c.ID, ids[0]), publicKeyRedisKey(c.ID, ids[1]), envelopeRedisKey(c.ID, ids[1]), translationConsentKey(c.ID, ids[1])}
+	defer rdb.Del(context.Background(), activeKeys...)
+	activeExpiry := make(map[string]time.Duration, len(activeKeys))
+	for _, key := range activeKeys {
+		if e := rdb.Set(ctx, key, "fixture-current", 5*time.Minute).Err(); e != nil {
+			t.Fatal(e)
+		}
+		expiry, e := rdb.PExpireTime(ctx, key).Result()
+		if e != nil || expiry <= 0 {
+			t.Fatal("missing active credential expiry", e)
+		}
+		activeExpiry[key] = expiry
+	}
+	checkActive := func() {
+		t.Helper()
+		for _, key := range activeKeys {
+			value, e := rdb.Get(ctx, key).Result()
+			expiry, e2 := rdb.PExpireTime(ctx, key).Result()
+			if e != nil || e2 != nil || value != "fixture-current" || expiry != activeExpiry[key] {
+				t.Fatal("joined participant credential changed", e, e2)
+			}
+		}
+	}
+	fault := func(change string, target int64, actor int, body string, stale []string) {
+		t.Helper()
+		before := snapshot()
+		withCallParticipantCommitFault(t, exec, target, change, fmt.Sprintf("NEW.call_id='%s' AND NEW.user_id=%d", c.ID, target), func() {
+			want(actor, path, body, 503)
+			if snapshot() != before {
+				t.Fatal("failed invite commit changed calls, participants or revocations")
+			}
+			checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+			if n, e := rdb.Exists(ctx, stale...).Result(); e != nil || n != 0 {
+				t.Fatal("stale credentials not cleared fail-closed", n, e)
+			}
+			checkActive()
+		})
+	}
+	fault("INSERT", ids[7], 1, multiBody, keys)
+	// Re-seed the same stale synthetic keys so the original success-path
+	// credential purge assertion stays meaningful after the failure case.
+	for _, key := range keys {
+		if e := rdb.Set(ctx, key, "fixture-stale", time.Minute).Err(); e != nil {
+			t.Fatal(e)
+		}
+	}
 	queryTrace.queries.Store(0)
 	redisTrace.trips.Store(0)
 	multi := want(1, path, multiBody, 200)
@@ -232,6 +291,10 @@ func TestInviteCallIntegration(t *testing.T) {
 			t.Fatal("old consent/key not cleared", e)
 		}
 	}
+	checkActive()
+	if e := sub.Close(); e != nil {
+		t.Fatal(e)
+	}
 	want(4, base+"/join", "", 200)
 	want(2, base+"/decline", "", 200)
 	want(0, path, body(2), 409)
@@ -250,9 +313,37 @@ func TestInviteCallIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec("UPDATE call_revocations SET processed_at=NOW() WHERE id=$1", job.ID)
+	sub = rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	formerKeys := []string{publicKeyRedisKey(c.ID, ids[2]), envelopeRedisKey(c.ID, ids[2]), translationConsentKey(c.ID, ids[2])}
+	defer rdb.Del(context.Background(), formerKeys...)
+	for _, key := range formerKeys {
+		if e := rdb.Set(ctx, key, "fixture-former", time.Minute).Err(); e != nil {
+			t.Fatal(e)
+		}
+	}
+	// A joined participant other than the original inviter retries the old
+	// declined invitation; only the successful COMMIT can reopen it.
+	fault("UPDATE", ids[2], 4, body(2), formerKeys)
 	w = want(0, path, body(2), 200)
 	if !strings.Contains(w.Body.String(), fmt.Sprintf("[%d]", ids[2])) {
 		t.Fatal("declined member not invited")
+	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.created", c.ID, group, channels[2])
+	afterReinvite := snapshot()
+	w = want(4, path, body(2), 200)
+	if e := json.Unmarshal(w.Body.Bytes(), &batch); e != nil || len(batch.Invited) != 0 || snapshot() != afterReinvite {
+		t.Fatal("repeat re-invite changed durable state", e)
+	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+	checkActive()
+	if e := sub.Close(); e != nil {
+		t.Fatal(e)
 	}
 	want(2, base+"/join", "", 200)
 	// The invite endpoint itself rejects a new target at full capacity.

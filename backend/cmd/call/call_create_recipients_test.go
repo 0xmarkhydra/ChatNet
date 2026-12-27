@@ -63,6 +63,17 @@ func checkCallFixtureEvents(t *testing.T, ctx context.Context, rdb *redis.Client
 	}
 }
 
+// A deferred row trigger fails the real COMMIT after participant writes.
+func withCallParticipantCommitFault(t *testing.T, exec func(string, ...any), id int64, change, predicate string, attempt func()) {
+	t.Helper()
+	ident := fmt.Sprintf("call_participant_commit_fixture_%d", id)
+	exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture participant commit fault'; END $$")
+	defer exec("DROP FUNCTION " + ident + "()")
+	exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON call_participants DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, change, predicate, ident))
+	defer exec("DROP TRIGGER " + ident + " ON call_participants")
+	attempt()
+}
+
 func TestCreateCallEligibleRecipientEventsIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
@@ -151,6 +162,15 @@ func TestCreateCallEligibleRecipientEventsIntegration(t *testing.T) {
 		}
 		return rec
 	}
+	withCallParticipantCommitFault(t, exec, ids[2], "INSERT", fmt.Sprintf("NEW.user_id=%d", ids[2]), func() {
+		call(0, group, 500)
+		var sessions, participants int
+		if e := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM call_sessions WHERE conversation_id=$1),
+ (SELECT count(*) FROM call_participants WHERE user_id=ANY($2::bigint[]))`, group, ids[:]).Scan(&sessions, &participants); e != nil || sessions != 0 || participants != 0 {
+			t.Fatalf("failed call commit retained sessions=%d participants=%d: %v", sessions, participants, e)
+		}
+		checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+	})
 	rec := call(0, group, 201)
 	var c callSession
 	if err = json.Unmarshal(rec.Body.Bytes(), &c); err != nil || c.ID == "" || c.RoomName != "" || strings.Contains(rec.Body.String(), `"roomName"`) {
