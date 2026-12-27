@@ -120,6 +120,14 @@ func TestNotificationCenterIntegration(t *testing.T) {
 	for pattern, h := range map[string]http.HandlerFunc{"GET /api/feed/notifications": s.notificationCenter, "POST /api/feed/notifications/read-all": s.readNotificationCenter, "POST /api/feed/notifications/{source}/{id}/read": s.readNotificationCenter, "GET /api/feed/mentions": s.listPostMentions} {
 		mux.Handle(pattern, authx.CachedSessionMiddleware(secret, db, rdb, h))
 	}
+	for _, action := range []string{"read", "unread", "hide"} {
+		mux.Handle("POST /api/feed/mentions/{id}/"+action, authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.updateNotificationState(w, r, action, false)
+		})))
+	}
+	mux.Handle("POST /api/feed/mentions/read-all", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.updateNotificationState(w, r, "read", true)
+	})))
 	const path = "/api/feed/notifications"
 	callWithT := func(t *testing.T, actor int, method, p string, status int) []byte {
 		t.Helper()
@@ -578,6 +586,184 @@ func TestNotificationCenterIntegration(t *testing.T) {
 			t.Fatal("migration replay changed single read state")
 		}
 		checkSignals(0)
+	})
+	if t.Failed() {
+		return
+	}
+
+	// Exercise the legacy client's read/unread/hide endpoints against exactly
+	// the same durable rows and modern center projections, without another fixture.
+	t.Run("legacy notification lifecycle recovery", func(t *testing.T) {
+		const legacy = "/api/feed/mentions"
+		var activity, moderation rowKey
+		for k := range targets {
+			switch k.source {
+			case "activity":
+				activity = k
+			case "moderation":
+				moderation = k
+			}
+		}
+		if activity.id == 0 || moderation.id == 0 {
+			t.Fatal("missing legacy fixture")
+		}
+		legacyPath := func(id int64, action string) string { return fmt.Sprintf("%s/%d/%s", legacy, id, action) }
+		project := func() map[string][]byte {
+			t.Helper()
+			p := map[string][]byte{}
+			for _, a := range []int{0, 1, 2, 3, 4} {
+				p[fmt.Sprintf("center-%d", a)] = callWithT(t, a, "GET", path, 200)
+				p[fmt.Sprintf("legacy-%d", a)] = callWithT(t, a, "GET", legacy, 200)
+			}
+			return p
+		}
+		checkProjected := func(prior map[string][]byte) {
+			t.Helper()
+			for k, v := range project() {
+				if !bytes.Equal(v, prior[k]) {
+					t.Fatalf("legacy failed write changed projection %s", k)
+				}
+			}
+		}
+		fault := func(table, predicate, request string) {
+			t.Helper()
+			before, prior := snapshot(), project()
+			ident := pgx.Identifier{fmt.Sprintf("center_legacy_fault_%d", ids[0])}.Sanitize()
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture legacy notice commit fault'; END $$")
+			defer exec("DROP FUNCTION " + ident + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, table, predicate, ident))
+			defer exec("DROP TRIGGER " + ident + " ON " + table)
+			callWithT(t, 0, "POST", request, 500)
+			if !maps.Equal(before, snapshot()) {
+				t.Fatal("legacy failed mutation changed durable notification rows")
+			}
+			checkProjected(prior)
+			checkSignals(0)
+		}
+		fault("activity_notifications", fmt.Sprintf("NEW.id=%d AND OLD.read_at IS NOT NULL AND NEW.read_at IS NULL", activity.id), legacyPath(activity.id, "unread"))
+		// Use a sequence-generated legacy mention. The deliberately huge
+		// collision ID above belongs to the source-qualified modern contract.
+		legacyTargets := maps.Clone(targets)
+		delete(legacyTargets, rowKey{"mention", notice})
+		legacyPost := insertID("INSERT INTO posts(user_id,content,visibility) VALUES($1,'legacy lifecycle fixture','public') RETURNING id", ids[1])
+		legacyMention := insertID("INSERT INTO post_mentions(post_id,user_id,read_at) VALUES($1,$2,NOW()) RETURNING id", legacyPost, ids[0])
+		legacyTargets[rowKey{"mention", legacyMention}] = true
+		// Unread each of the eight legacy sources; friend events and all
+		// other notifications must stay unchanged.
+		initial := snapshot()
+		for k := range legacyTargets {
+			if k.source == "friend" {
+				continue
+			}
+			callWithT(t, 4, "POST", legacyPath(k.id, "unread"), 204)
+			checkSignals(1)
+		}
+		unread := snapshot()
+		for k, old := range initial {
+			now, ok := unread[k]
+			if !ok || now.body != old.body {
+				t.Fatal("legacy unread changed non-read fields", k)
+			}
+			if legacyTargets[k] && k.source != "friend" {
+				if old.read == "" || now.read != "" {
+					t.Fatal("legacy unread did not clear target", k)
+				}
+			} else if old.read != now.read {
+				t.Fatal("legacy unread changed unrelated row", k)
+			}
+		}
+		for _, a := range []int{0, 4} {
+			if p := list(a, "?filter=unread"); len(p.Items) != 9 || p.UnreadCounts["all"] != 9 || p.UnreadCounts["friends"] != 1 {
+				t.Fatal("modern projection disagrees with legacy writes", a)
+			}
+		}
+		fault("moderation_decisions", fmt.Sprintf("NEW.id=%d AND OLD.read_at IS NULL AND NEW.read_at IS NOT NULL", moderation.id), legacy+"/read-all")
+		callWithT(t, 4, "POST", legacy+"/read-all", 204)
+		checkSignals(1)
+		marked := snapshot()
+		var stamp string
+		for k, old := range unread {
+			now, ok := marked[k]
+			if !ok || now.body != old.body {
+				t.Fatal("legacy bulk read changed non-read fields", k)
+			}
+			if legacyTargets[k] && k.source != "friend" {
+				if now.read == "" {
+					t.Fatal("legacy bulk read missed target", k)
+				}
+				if stamp == "" {
+					stamp = now.read
+				}
+				if stamp != now.read {
+					t.Fatal("legacy read-all timestamps differ")
+				}
+			} else if now.read != old.read {
+				t.Fatal("legacy read-all touched unrelated row", k)
+			}
+		}
+		for _, a := range []int{0, 4} {
+			if p := list(a, "?filter=unread"); len(p.Items) != 1 || p.Items[0].ID != hidden || p.Items[0].Source != "friend" {
+				t.Fatal("legacy read-all touched friend inbox", a)
+			}
+		}
+		fault("activity_notifications", fmt.Sprintf("NEW.id=%d AND OLD.dismissed_at IS NULL AND NEW.dismissed_at IS NOT NULL", activity.id), legacyPath(activity.id, "hide"))
+		callWithT(t, 3, "POST", legacyPath(activity.id, "hide"), 404)
+		checkSignals(0)
+		if !maps.Equal(marked, snapshot()) {
+			t.Fatal("foreign hide changed notification rows")
+		}
+		callWithT(t, 4, "POST", legacyPath(activity.id, "hide"), 204)
+		checkSignals(1)
+		dismissedState := snapshot()
+		for k, old := range marked {
+			now, ok := dismissedState[k]
+			if !ok || now.read != old.read {
+				t.Fatal("hide changed read timestamp or deleted row", k)
+			}
+			if k != activity {
+				if now.body != old.body {
+					t.Fatal("hide changed non-target row", k)
+				}
+				continue
+			}
+			var beforeFields, afterFields map[string]json.RawMessage
+			if json.Unmarshal([]byte(old.body), &beforeFields) != nil || json.Unmarshal([]byte(now.body), &afterFields) != nil ||
+				string(beforeFields["dismissed_at"]) != "null" || string(afterFields["dismissed_at"]) == "null" {
+				t.Fatal("hide did not persist dismissal")
+			}
+			delete(beforeFields, "dismissed_at")
+			delete(afterFields, "dismissed_at")
+			beforeJSON, _ := json.Marshal(beforeFields)
+			afterJSON, _ := json.Marshal(afterFields)
+			if !bytes.Equal(beforeJSON, afterJSON) {
+				t.Fatal("hide changed other target fields")
+			}
+		}
+		for _, a := range []int{0, 4} {
+			for _, item := range list(a, "?filter=all").Items {
+				if item.Source == activity.source && item.ID == activity.id {
+					t.Fatal("hidden activity remained visible in modern center")
+				}
+			}
+			var items []postMention
+			if err := json.Unmarshal(callWithT(t, a, "GET", legacy, 200), &items); err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range items {
+				if item.ID == activity.id {
+					t.Fatal("hidden activity remained visible in legacy inbox")
+				}
+			}
+		}
+		callWithT(t, 0, "POST", legacyPath(activity.id, "unread"), 404)
+		callWithT(t, 4, "POST", fmt.Sprintf("%s/activity/%d/read", path, activity.id), 404)
+		checkSignals(0)
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(dismissedState, snapshot()) {
+			t.Fatal("dismissal replay or migration changed durable state")
+		}
 	})
 }
 
