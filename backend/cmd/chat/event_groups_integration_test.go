@@ -163,6 +163,68 @@ func TestEventGroupJoinIntegration(t *testing.T) {
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2])
 	req(2, "POST", path, "", 404)
 	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[0], ids[2])
+	// A cancellation holding the event row lock must win over a new attendee
+	// join. Observe the real blocked SELECT rather than relying on a sleep.
+	beforeCancel := snapshot()
+	withEvents(nil, func() {
+		cancelTx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cancelTx.Rollback(ctx)
+		var holder int
+		if err = cancelTx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = cancelTx.Exec(ctx, "UPDATE social_events SET status='cancelled',cancelled_at=NOW() WHERE id=$1", event); err != nil {
+			t.Fatal(err)
+		}
+		results := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			r := httptest.NewRequest("POST", path, nil).WithContext(ctx)
+			r.Header.Set("Authorization", "Bearer "+tokens[1])
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			results <- w
+		}()
+		wait, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		for {
+			select {
+			case w := <-results:
+				t.Fatalf("join did not wait for event cancellation: %d", w.Code)
+			default:
+			}
+			var blocked bool
+			if err = db.QueryRow(wait, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%FOR SHARE OF e%')`, holder).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				break
+			}
+			select {
+			case <-wait.Done():
+				t.Fatal("join did not reach cancellation lock")
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		if err = cancelTx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case w := <-results:
+			if w.Code != 409 {
+				t.Fatalf("cancelled event join got %d", w.Code)
+			}
+		case <-ctx.Done():
+			t.Fatal("cancelled event join timed out")
+		}
+		req(1, "POST", path, "", 409)
+	})
+	exec("UPDATE social_events SET status='scheduled',cancelled_at=NULL WHERE id=$1", event)
+	if snapshot() != beforeCancel {
+		t.Fatal("cancellation race changed membership, RSVP, invitees or audit")
+	}
 	failCommit(1, "member.joined")
 	withEvents([]int{0, 1}, func() { req(1, "POST", path, "", 200) })
 	withEvents(nil, func() { req(1, "POST", path, "", 200) })
