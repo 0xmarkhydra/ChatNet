@@ -196,4 +196,59 @@ func TestCommentLikesIntegration(t *testing.T) {
 	}
 	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
 	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
+	// Concurrent retries must preserve the other account and be idempotent.
+	assertLiked(request(0, http.MethodPut, postID, 200), true, 1)
+	parallel := func(method string, liked bool, count int) {
+		t.Helper()
+		const retries = 8
+		start := make(chan struct{})
+		results := make(chan *httptest.ResponseRecorder, retries)
+		for range retries {
+			go func() {
+				<-start
+				req := httptest.NewRequest(method, "/api/posts/test", nil).WithContext(ctx)
+				req.SetPathValue("id", fmt.Sprint(postID))
+				req.SetPathValue("commentId", fmt.Sprint(commentID))
+				req.Header.Set("Authorization", "Bearer "+tokens[1])
+				rec := httptest.NewRecorder()
+				authx.Middleware(secret, http.HandlerFunc(s.changeCommentLike)).ServeHTTP(rec, req)
+				results <- rec
+			}()
+		}
+		close(start)
+		for range retries {
+			rec := <-results
+			if rec.Code != 200 {
+				t.Errorf("concurrent %s: status=%d", method, rec.Code)
+				continue
+			}
+			var result post
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+				t.Error(err)
+				continue
+			}
+			if len(result.Comments) != 1 || result.Comments[0].ID != commentID || result.Comments[0].Liked != liked || result.Comments[0].Likes != count {
+				t.Errorf("concurrent %s: wrong liked/count", method)
+			}
+		}
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	parallel(http.MethodPut, true, 2)
+	liked := snapshot()
+	parallel(http.MethodPut, true, 2)
+	if snapshot() != liked {
+		t.Fatal("concurrent like replays changed durable rows")
+	}
+	assertLiked(request(0, http.MethodGet, postID, 200), true, 2)
+	parallel(http.MethodDelete, false, 1)
+	unliked := snapshot()
+	parallel(http.MethodDelete, false, 1)
+	if snapshot() != unliked {
+		t.Fatal("concurrent unlike replays changed durable rows")
+	}
+	assertLiked(request(0, http.MethodGet, postID, 200), true, 1)
+	assertLiked(request(1, http.MethodGet, postID, 200), false, 1)
+	assertLiked(request(0, http.MethodDelete, postID, 200), false, 0)
 }
