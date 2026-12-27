@@ -46,6 +46,21 @@ func TestQRLoginIntegration(t *testing.T) {
 	const secret = "qr-login-fixture"
 	var ids [3]int64
 	var tokens, sids, refreshes [3]string
+	var sessionKeys []string
+	rememberSession := func(userID int64, sid string) {
+		for _, state := range []string{"active", "revoked"} {
+			sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, userID, sid))
+		}
+	}
+	t.Cleanup(func() {
+		cleanupCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(cleanupCtx, sessionKeys...).Err(); err != nil {
+				t.Error("clean QR fixture session keys failed")
+			}
+		}
+	})
 	for i := range ids {
 		name := fmt.Sprintf("qr_%d_%d", time.Now().UnixNano(), i)
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
@@ -59,6 +74,7 @@ func TestQRLoginIntegration(t *testing.T) {
 		if e = db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,user_agent) VALUES($1,$2,NOW()+INTERVAL '1 hour','phone fixture') RETURNING session_id::text", sessionHash(refreshes[i]), ids[i]).Scan(&sids[i]); e != nil {
 			t.Fatal(e)
 		}
+		rememberSession(ids[i], sids[i])
 		tokens[i], e = authx.Sign(secret, ids[i], name, name, sids[i])
 		if e != nil {
 			t.Fatal(e)
@@ -187,9 +203,10 @@ func TestQRLoginIntegration(t *testing.T) {
 		t.Fatal("QR claim not one-time", success)
 	}
 	claims, e := authx.Parse(secret, granted.Token)
-	if e != nil || claims.SessionID == sids[0] {
+	if e != nil || claims.UserID != ids[0] || claims.SessionID == "" || claims.SessionID == sids[0] {
 		t.Fatal("web session missing", e)
 	}
+	rememberSession(ids[0], claims.SessionID)
 	active, e := authx.SessionActive(ctx, db, claims)
 	if e != nil || !active {
 		t.Fatal("web session inactive", e)
@@ -214,6 +231,9 @@ func TestQRLoginIntegration(t *testing.T) {
 	active, e = authx.SessionActive(ctx, db, claims)
 	if e != nil || active {
 		t.Fatal("web session not revoked", e)
+	}
+	if ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[0], claims.SessionID)).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("web revocation marker must outlive access token", err)
 	}
 	// Two phones scan, only one is bound; denial never issues credentials.
 	q = start()
@@ -344,9 +364,10 @@ func TestQRLoginIntegration(t *testing.T) {
 			t.Fatal("fresh QR after failed commit did not grant a session")
 		}
 		claims, err := authx.Parse(secret, v.Token)
-		if err != nil || claims.SessionID == sids[0] {
+		if err != nil || claims.UserID != ids[0] || claims.SessionID == "" || claims.SessionID == sids[0] {
 			t.Fatal("fresh QR did not create separate web session")
 		}
+		rememberSession(ids[0], claims.SessionID)
 		webClaims = claims
 		active, err := authx.SessionActive(ctx, db, webClaims)
 		if err != nil || !active {

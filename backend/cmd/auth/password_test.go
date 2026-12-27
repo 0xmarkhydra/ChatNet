@@ -107,6 +107,20 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		mux.Handle(path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
 	var cleanup []int64
+	sessionKeys := map[string]struct{}{}
+	defer func() {
+		ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		keys := make([]string, 0, len(sessionKeys))
+		for k := range sessionKeys {
+			keys = append(keys, k)
+		}
+		if len(keys) > 0 {
+			if err := rdb.Del(ctx, keys...).Err(); err != nil {
+				t.Error("clean password change fixture session keys failed")
+			}
+		}
+	}()
 	defer func() {
 		for _, id := range cleanup {
 			db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
@@ -146,6 +160,26 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatal(err)
 		}
+		// A password proof token is not a session; require the refresh pair.
+		if v.Refresh != "" && v.Access != "" {
+			claims, err := authx.Parse(s.jwtSecret, v.Access)
+			if err != nil || claims.SessionID == "" {
+				t.Fatal("invalid issued password fixture session")
+			}
+			owned := false
+			for _, id := range cleanup {
+				if id == claims.UserID {
+					owned = true
+					break
+				}
+			}
+			if !owned {
+				t.Fatal("issued session does not belong to password fixture")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				sessionKeys[fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, claims.UserID, claims.SessionID)] = struct{}{}
+			}
+		}
 		return v
 	}
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
@@ -162,7 +196,11 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		return w
 	}
 	login := func(u user, password string, want int) *httptest.ResponseRecorder {
-		return req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		w := req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		if want == 200 {
+			decode(w)
+		}
+		return w
 	}
 	base := "/api/auth/password"
 	getCode := func(access string) (string, string) {
@@ -285,4 +323,11 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		t.Fatal("password change disabled 2FA")
 	}
 	req("GET", base, "", active, 200)
+	claims, err := authx.Parse(s.jwtSecret, other.Access)
+	if err != nil {
+		t.Fatal("invalid revoked fixture session")
+	}
+	if ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", claims.UserID, claims.SessionID)).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("password change marker must outlive access token", err)
+	}
 }
