@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,11 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableFeedReactionDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +47,29 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids [4]int64
-	var names, tokens [4]string
+	var names [4]string
+	var tokens [5]string
+	var sessionKeys []string
+	startBucket := time.Now().Unix() / 60
+	defer func() {
+		clean, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, id := range ids {
+				if id == 0 {
+					continue
+				}
+				for _, scope := range []string{"travel-notes", "travel-note-write", "travel-trip", "travel-invite-write"} {
+					sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, id))
+				}
+			}
+		}
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(clean, sessionKeys...).Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, q, args...); err != nil {
@@ -56,11 +83,23 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		sid := uuid.NewString()
-		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i], ids[i], sid)
-		tokens[i], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
-		if err != nil {
-			t.Fatal(err)
+		device := func(index int) {
+			t.Helper()
+			sid := uuid.NewString()
+			keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+			if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+				t.Fatalf("session key collision %d: %v", n, e)
+			}
+			sessionKeys = append(sessionKeys, keys...)
+			exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+sid, ids[i], sid)
+			tokens[index], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		device(i)
+		if i == 0 {
+			device(4)
 		}
 	}
 	trip, other := uuid.NewString(), uuid.NewString()
@@ -115,7 +154,103 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	legacy, ownPrivate, ownShared, memberShared, otherNote := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	req(2, "PUT", base+uuid.NewString(), link("Not allowed", trip, true), 404)
 	req(0, "PUT", base+legacy, `{"day":"2026-12-24","note":"Legacy public","shared":true}`, 204)
-	req(0, "PUT", base+ownPrivate+"?version=new", link("Private", trip, false), 204)
+	subs := make([]*redis.PubSub, len(ids))
+	for i, id := range ids {
+		subs[i] = rdb.Subscribe(ctx, authx.UserChannel(id))
+		defer subs[i].Close()
+		if _, e := subs[i].Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := func(scope string, want ...int) {
+		t.Helper()
+		for i, sub := range subs {
+			marker := "journal-fixture-" + uuid.NewString()
+			d, done := context.WithTimeout(ctx, 3*time.Second)
+			if n, e := rdb.Publish(d, authx.UserChannel(ids[i]), marker).Result(); e != nil || n != 1 {
+				done()
+				t.Fatalf("journal marker subscribers=%d: %v", n, e)
+			}
+			seen := 0
+			for {
+				msg, e := sub.ReceiveMessage(d)
+				if e != nil {
+					done()
+					t.Fatal(e)
+				}
+				if msg.Payload == marker {
+					break
+				}
+				var evt struct {
+					Type, TravelScope string
+					ConversationID    int64
+				}
+				if scope != "" && (json.Unmarshal([]byte(msg.Payload), &evt) != nil || evt.Type != "travel.updated" || evt.TravelScope != scope || evt.ConversationID != 0) {
+					done()
+					t.Fatal("unexpected journal invalidation", i)
+				}
+				seen++
+			}
+			done()
+			if scope != "" {
+				n := 0
+				for _, actor := range want {
+					if actor == i {
+						n++
+					}
+				}
+				if seen != n {
+					t.Fatalf("journal actor %d received %d want %d", i, seen, n)
+				}
+			}
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var out string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'trips',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id,t.id) FROM travel_trips t WHERE t.user_id=ANY($1)),
+ 'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id,m.trip_id,m.member_id) FROM travel_trip_members m WHERE m.user_id=ANY($1)),
+ 'notes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.user_id,n.id) FROM travel_journal_notes n WHERE n.user_id=ANY($1)))::text`, ids[:]).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	views := func() []string {
+		t.Helper()
+		var out []string
+		for _, actor := range []int{0, 4, 1, 2, 3} {
+			for _, path := range []string{filter(0, trip), filter(1, trip), journal(0)} {
+				out = append(out, string(req(actor, "GET", path, "", 200)))
+			}
+		}
+		return out
+	}
+	fault := func(table, event, predicate string, attempt func()) {
+		t.Helper()
+		before, beforeViews := snapshot(), views()
+		ident := fmt.Sprintf("journal_commit_fixture_%d", ids[0])
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture journal commit fault'; END $$")
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+				t.Error(e)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON "+table); e != nil {
+				t.Error(e)
+			}
+		}()
+		attempt()
+		if snapshot() != before || !slices.Equal(views(), beforeViews) {
+			t.Fatal("journal fault changed rows or visibility")
+		}
+		events(travelScopeJournal)
+	}
+	fault("travel_journal_notes", "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", ids[0], ownPrivate), func() { req(0, "PUT", base+ownPrivate+"?version=new", link("Private", trip, false), 503) })
+	req(4, "PUT", base+ownPrivate+"?version=new", link("Private", trip, false), 204)
+	events(travelScopeJournal, 0)
 	req(0, "PUT", base+ownShared+"?version=new", link("Shared", trip, true), 204)
 	req(1, "PUT", base+memberShared, link("Member shared", trip, true), 204)
 	req(0, "PUT", base+otherNote, link("Other trip", other, true), 204)
@@ -135,8 +270,25 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	if v.Title == nil || *v.Title != "Fixture title" || v.TripID == nil || *v.TripID != trip {
 		t.Fatal(v)
 	}
-	req(0, "PUT", base+ownPrivate+"?version="+url.QueryEscape(v.UpdatedAt), `{"day":"2026-12-24","note":"Legacy edit"}`, 204)
+	events("") // Drain earlier successful fixture writes.
+	oldVersion := v.UpdatedAt
+	editPath := base + ownPrivate + "?version=" + url.QueryEscape(oldVersion)
+	fault("travel_journal_notes", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", ids[0], ownPrivate), func() {
+		req(0, "PUT", editPath, `{"day":"2026-12-24","note":"Legacy edit"}`, 503)
+	})
+	req(4, "PUT", editPath, `{"day":"2026-12-24","note":"Legacy edit"}`, 204)
+	events(travelScopeJournal, 0)
 	v = note(0, filter(0, trip), ownPrivate)
+	if v.UpdatedAt == oldVersion || note(4, filter(0, trip), ownPrivate).UpdatedAt != v.UpdatedAt {
+		t.Fatal("journal version did not synchronize")
+	}
+	updated := snapshot()
+	req(0, "PUT", editPath, `{"day":"2026-12-24","note":"Stale edit","shared":true}`, 409)
+	req(0, "DELETE", editPath, "", 409)
+	if snapshot() != updated {
+		t.Fatal("stale edit or delete mutated journal")
+	}
+	events(travelScopeJournal)
 	if v.Title == nil || *v.Title != "Fixture title" || v.TripID == nil || *v.TripID != trip || v.Note != "Legacy edit" {
 		t.Fatal("omitted metadata lost", v)
 	}
@@ -171,7 +323,43 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	if len(second.Notes) != 3 || second.NextCursor != nil || second.Notes[0].ID <= first.Notes[49].ID {
 		t.Fatal("page two", len(second.Notes))
 	}
-	req(0, "DELETE", "/api/feed/travel/me/trips/"+trip, "", 204)
+	events("") // Membership leave sent resources invalidations.
+	var linked, unrelated string
+	if e := db.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY user_id,id),'[]')::text FROM travel_journal_notes n WHERE trip_owner_id=$1 AND trip_id=$2::uuid`, ids[0], trip).Scan(&linked); e != nil {
+		t.Fatal(e)
+	}
+	otherRows := func() string {
+		t.Helper()
+		var result string
+		if e := db.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(n) ORDER BY n.user_id,n.id)::text FROM travel_journal_notes n WHERE n.user_id=ANY($1) AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements($2::jsonb) o WHERE (o->>'user_id')::bigint=n.user_id AND (o->>'id')::uuid=n.id)`, ids[:], linked).Scan(&result); e != nil {
+			t.Fatal(e)
+		}
+		return result
+	}
+	unrelated = otherRows()
+	tripPath := "/api/feed/travel/me/trips/" + trip
+	fault("travel_trips", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id='%s'::uuid", ids[0], trip), func() { req(0, "DELETE", tripPath, "", 503) })
+	req(4, "DELETE", tripPath, "", 204)
+	events(travelScopeTrips, 0, 2, 3) // Owner, pending and accepted remaining members; former member excluded.
+	var detached int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM jsonb_array_elements($1::jsonb) o JOIN travel_journal_notes n ON n.user_id=(o->>'user_id')::bigint AND n.id=(o->>'id')::uuid
+ WHERE n.trip_id IS NULL AND n.trip_owner_id IS NULL AND NOT n.shared AND n.updated_at>(o->>'updated_at')::timestamptz
+ AND (to_jsonb(n)-'trip_id'-'trip_owner_id'-'shared'-'updated_at')=(o-'trip_id'-'trip_owner_id'-'shared'-'updated_at')`, linked).Scan(&detached); err != nil || detached != 54 {
+		t.Fatalf("detached notes preserved %d/54: %v", detached, err)
+	}
+	if otherRows() != unrelated {
+		t.Fatal("unrelated journal changed")
+	}
+	var remaining int
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM travel_trips WHERE user_id=$1 AND id=$2::uuid)+(SELECT count(*) FROM travel_trip_members WHERE user_id=$1 AND trip_id=$2::uuid)`, ids[0], trip).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatal("deleted trip or membership remains", remaining, err)
+	}
+	afterDelete := snapshot()
+	req(0, "DELETE", tripPath, "", 204)
+	if snapshot() != afterDelete {
+		t.Fatal("trip delete replay mutated journal")
+	}
+	events(travelScopeTrips)
 	if len(read(0, filter(0, trip)).Notes) != 0 {
 		t.Fatal("deleted trip still linked")
 	}
