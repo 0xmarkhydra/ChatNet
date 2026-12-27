@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,11 +26,19 @@ func TestFrequentConversationsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("invalid disposable database configuration")
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	// Keep the pool open until all fixture cleanup callbacks have run.
+	t.Cleanup(db.Close)
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +60,13 @@ func TestFrequentConversationsIntegration(t *testing.T) {
 		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.invalid", name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			if tag, err := db.Exec(cleanup, "DELETE FROM users WHERE id=$1", id); err != nil || tag.RowsAffected() != 1 {
+				t.Error("frequent conversation user cleanup failed", err)
+			}
+		})
 		return id
 	}
 	me := addUser("me")
@@ -62,7 +77,13 @@ func TestFrequentConversationsIntegration(t *testing.T) {
 		if err := db.QueryRow(ctx, `INSERT INTO conversations(type,created_by) VALUES('direct',$1) RETURNING id`, me).Scan(&room); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room) })
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			if tag, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", room); err != nil || tag.RowsAffected() != 1 {
+				t.Error("frequent conversation room cleanup failed", err)
+			}
+		})
 		exec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)", room, me, other)
 		for sender, count := range map[int64]int{me: mine, other: theirs} {
 			exec(`INSERT INTO messages(conversation_id,user_id,text,created_at)
