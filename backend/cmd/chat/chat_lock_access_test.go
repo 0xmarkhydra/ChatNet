@@ -146,20 +146,25 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	}
 	open, closed := newSession(owner, 1), newSession(owner, 2)
 	key := chatLockSessionKey(owner, open.id)
+	presence := presenceKey(owner)
+	keys := []string{key, presence, presence + ":streams", presence + ":offlineSince"}
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("locked chat fixture Redis keys not empty", err)
+	}
 	unlock := func() {
 		t.Helper()
 		if err := rdb.Set(ctx, key, "1", time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	unlock()
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
-		if err := rdb.Del(cleanup, key).Err(); err != nil {
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
 			t.Error("locked chat fixture key cleanup failed", err)
 		}
 	})
+	unlock()
 
 	call := func(as session, method, path, body string, want int) string {
 		t.Helper()
