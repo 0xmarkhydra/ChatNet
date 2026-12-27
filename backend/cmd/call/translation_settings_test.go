@@ -310,8 +310,117 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 			return reply["ticket"]
 		}
 		wrongCallTicket, revokedSessionTicket := issue(), issue()
-		leftListenerTicket, leftSpeakerTicket, expiredTicket := issue(), issue(), issue()
-		defer rdb.Del(context.Background(), translationTicketKey(wrongCallTicket), translationTicketKey(revokedSessionTicket), translationTicketKey(leftListenerTicket), translationTicketKey(leftSpeakerTicket), translationTicketKey(expiredTicket))
+		leftListenerTicket, leftSpeakerTicket, expiredTicket, quotaTicket := issue(), issue(), issue(), issue()
+		defer rdb.Del(context.Background(), translationTicketKey(wrongCallTicket), translationTicketKey(revokedSessionTicket), translationTicketKey(leftListenerTicket), translationTicketKey(leftSpeakerTicket), translationTicketKey(expiredTicket), translationTicketKey(quotaTicket))
+
+		// A ticket issued before withdrawal must be rechecked at the actual
+		// WebSocket handshake. Unconfigure the provider before any stream.
+		t.Setenv("GEMINI_API_KEY", "")
+		mux.HandleFunc("GET /api/calls/{id}/translation-stream", s.streamCallTranslation)
+		local := httptest.NewServer(mux)
+		defer local.Close()
+		dial := func(callID string) *websocket.Conn {
+			t.Helper()
+			path := "/api/calls/" + callID + "/translation-stream"
+			conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(local.URL, "http")+path, http.Header{"Origin": []string{"http://127.0.0.1:5173"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return conn
+		}
+		readRejection := func(conn *websocket.Conn, ticket string) (string, error) {
+			if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				return "", err
+			}
+			if err := conn.WriteJSON(map[string]string{"ticket": ticket}); err != nil {
+				return "", err
+			}
+			var event map[string]string
+			if err := conn.ReadJSON(&event); err != nil {
+				return "", err
+			}
+			if event["type"] != "error" {
+				return "", fmt.Errorf("unexpected stream event")
+			}
+			return event["message"], nil
+		}
+		stream := func(callID, ticket, expectedMessage string) {
+			t.Helper()
+			conn := dial(callID)
+			defer conn.Close()
+			message, err := readRejection(conn, ticket)
+			if err != nil || message != expectedMessage {
+				t.Fatal("incorrect stream rejection", err)
+			}
+			if n, err := rdb.Exists(ctx, translationTicketKey(ticket)).Result(); err != nil || n != 0 {
+				t.Fatal("rejected ticket not consumed", n, err)
+			}
+		}
+		// Two already-open sockets attempt to consume the same ticket at
+		// maximum active quota. Only one can reach quota enforcement.
+		quotaKey := fmt.Sprintf("chatnet:call:translation:active:%s:%d", id, ids[0])
+		if err := rdb.Set(ctx, quotaKey, translationSessionLimit, time.Minute).Err(); err != nil {
+			t.Fatal(err)
+		}
+		defer rdb.Del(context.Background(), quotaKey)
+		conns := []*websocket.Conn{dial(id), dial(id)}
+		for _, conn := range conns {
+			defer conn.Close()
+		}
+		type rejection struct {
+			message string
+			err     error
+		}
+		begin := make(chan struct{})
+		rejections := make(chan rejection, 2)
+		for _, conn := range conns {
+			go func(conn *websocket.Conn) {
+				<-begin
+				message, err := readRejection(conn, quotaTicket)
+				rejections <- rejection{message, err}
+			}(conn)
+		}
+		close(begin)
+		messages := map[string]int{}
+		for range 2 {
+			select {
+			case r := <-rejections:
+				if r.err != nil {
+					t.Fatal(r.err)
+				}
+				messages[r.message]++
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+		}
+		if len(messages) != 2 || messages["Quá nhiều phiên dịch đang hoạt động."] != 1 || messages["Vé phiên dịch đã hết hạn hoặc đã sử dụng."] != 1 {
+			t.Fatal("concurrent ticket did not reach quota exactly once")
+		}
+		// The handler's deferred decrement may finish just after the frame.
+		quotaWait, quotaStop := context.WithTimeout(ctx, time.Second)
+		defer quotaStop()
+		for {
+			n, err := rdb.Get(quotaWait, quotaKey).Int()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n == translationSessionLimit {
+				break
+			}
+			if n != translationSessionLimit+1 {
+				t.Fatalf("unexpected quota count %d", n)
+			}
+			select {
+			case <-quotaWait.Done():
+				t.Fatal(quotaWait.Err())
+			case <-time.After(time.Millisecond):
+			}
+		}
+		if n, err := rdb.Del(ctx, quotaKey).Result(); err != nil || n != 1 {
+			t.Fatal("fixture quota cleanup", n, err)
+		}
+		stream(id, quotaTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
+		t.Setenv("GEMINI_API_KEY", "synthetic-test-only")
 		// Seed only the two adjacent time buckets for this synthetic account,
 		// avoiding a flaky 60-second boundary and avoiding unrelated keys.
 		bucket := time.Now().Unix() / 60
@@ -329,34 +438,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		decision(1, "GET", "", false)
 		call(0, "POST", session, request, 403)
 
-		// A ticket issued before withdrawal must be rechecked at the actual
-		// WebSocket handshake. Unconfigure the provider before any stream.
 		t.Setenv("GEMINI_API_KEY", "")
-		mux.HandleFunc("GET /api/calls/{id}/translation-stream", s.streamCallTranslation)
-		local := httptest.NewServer(mux)
-		defer local.Close()
-		stream := func(callID, ticket, expectedMessage string) {
-			t.Helper()
-			path := "/api/calls/" + callID + "/translation-stream"
-			conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(local.URL, "http")+path, http.Header{"Origin": []string{"http://127.0.0.1:5173"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer conn.Close()
-			if err = conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			if err = conn.WriteJSON(map[string]string{"ticket": ticket}); err != nil {
-				t.Fatal(err)
-			}
-			var event map[string]string
-			if err = conn.ReadJSON(&event); err != nil || event["type"] != "error" || event["message"] != expectedMessage {
-				t.Fatal("incorrect stream rejection", event["type"], err)
-			}
-			if n, err := rdb.Exists(ctx, translationTicketKey(ticket)).Result(); err != nil || n != 0 {
-				t.Fatal("rejected ticket not consumed", n, err)
-			}
-		}
 		stream(id, rawTicket, "Người nói chưa đồng ý hoặc đã thu hồi quyền dịch.")
 		stream(id, rawTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
 		stream(id+"-other", wrongCallTicket, "Phiên dịch không hợp lệ.")
@@ -407,7 +489,6 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 		}
 		stream(id, revokedSessionTicket, "Phiên đăng nhập đã hết hạn hoặc bị thu hồi.")
 		stream(id, revokedSessionTicket, "Vé phiên dịch đã hết hạn hoặc đã sử dụng.")
-		quotaKey := fmt.Sprintf("chatnet:call:translation:active:%s:%d", id, ids[0])
 		if n, err := rdb.Exists(ctx, quotaKey).Result(); err != nil || n != 0 {
 			t.Fatal("denied stream allocated translation quota", n, err)
 		}
