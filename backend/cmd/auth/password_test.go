@@ -182,9 +182,35 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		}
 		return v
 	}
+	stamp := uint64(time.Now().UnixNano())
+	remote := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stamp>>48, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+	ip := clientIP(&http.Request{RemoteAddr: remote}, nil)
+	firstBucket := time.Now().Unix() / 600
+	ipScopes := []string{"login-ip", "password-code-ip", "password-change-ip", "signup-verify-ip", "2fa-manage-ip", "2fa-verify-ip"}
+	var initialKeys []string
+	for _, scope := range ipScopes {
+		initialKeys = append(initialKeys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, firstBucket, ip))
+	}
+	if n, err := rdb.Exists(ctx, initialKeys...).Result(); err != nil || n != 0 {
+		t.Fatal("password fixture IP rate keys not empty", err)
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for b := firstBucket; b <= time.Now().Unix()/600; b++ {
+			for _, scope := range ipScopes {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, b, ip))
+			}
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("clean password fixture IP rate keys failed", err)
+		}
+	}()
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.RemoteAddr = remote
 		if access != "" {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}

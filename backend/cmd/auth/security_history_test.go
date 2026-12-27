@@ -84,6 +84,51 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	const secret = "security-history-fixture"
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, jwtSecret: secret, emailFrom: "fixture@example.invalid", resendKey: "fixture", resendBase: fake.URL}
 	mux := s.routes()
+	// Vary only host octets to preserve the exact /24 masking assertions.
+	firstBucket := time.Now().Unix() / 600
+	var hosts []string
+	ipScopes := []string{"login-ip", "password-change-ip"}
+	offset := int(time.Now().UnixNano() % 240)
+	for attempt := 0; attempt < 240; attempt++ {
+		host := 1 + (offset+attempt)%240
+		candidate := []string{
+			fmt.Sprintf("192.0.2.%d", host), fmt.Sprintf("192.0.2.%d", host+1),
+			fmt.Sprintf("198.51.100.%d", host+2), fmt.Sprintf("198.51.100.%d", host+3),
+			fmt.Sprintf("203.0.113.%d", host+4), fmt.Sprintf("203.0.113.%d", host+5),
+		}
+		var keys []string
+		for _, ip := range candidate {
+			for _, scope := range ipScopes {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, firstBucket, ip))
+			}
+		}
+		n, err := rdb.Exists(ctx, keys...).Result()
+		if err != nil {
+			t.Fatal("check security fixture IP rate keys", err)
+		}
+		if n == 0 {
+			hosts = candidate
+			break
+		}
+	}
+	if len(hosts) == 0 {
+		t.Fatal("no unused security fixture IP rate keys")
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for b := firstBucket; b <= time.Now().Unix()/600; b++ {
+			for _, ip := range hosts {
+				for _, scope := range ipScopes {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, b, ip))
+				}
+			}
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("clean security fixture IP rate keys failed", err)
+		}
+	}()
 	chrome := "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0"
 	firefox := "Mozilla/5.0 (Android) Firefox/120.0"
 	do := func(method, path, body, token, ua, ip string, status int) []byte {
@@ -120,8 +165,8 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 		}
 		return v
 	}
-	first := login(0, chrome, "192.0.2.10:1000", password, 200)
-	second := login(0, chrome, "192.0.2.11:1001", password, 200)
+	first := login(0, chrome, hosts[0]+":1000", password, 200)
+	second := login(0, chrome, hosts[1]+":1001", password, 200)
 	if emails.Load() != 0 {
 		t.Fatal("first or known device alerted")
 	}
@@ -155,7 +200,7 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 		defer exec("DROP FUNCTION " + name + "()")
 		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON auth_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION %s()", name, users[0], name))
 		defer exec("DROP TRIGGER " + name + " ON auth_sessions")
-		raw := do("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, names[0]+"@example.invalid", password), "", firefox, "198.51.100.77:1002", 503)
+		raw := do("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, names[0]+"@example.invalid", password), "", firefox, hosts[2]+":1002", 503)
 		var failed map[string]any
 		if json.Unmarshal(raw, &failed) != nil || failed["token"] != nil || failed["refreshToken"] != nil ||
 			snapshot(true) != before || emails.Load() != 0 {
@@ -174,22 +219,22 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	}) {
 		return
 	}
-	third := login(0, firefox, "198.51.100.77:1002", password, 200)
+	third := login(0, firefox, hosts[2]+":1002", password, 200)
 	msg, e := sub.ReceiveMessage(ctx)
 	if e != nil || !strings.Contains(msg.Payload, "security.login") {
 		t.Fatal("missing realtime alert", e)
 	}
 	select {
 	case mail := <-received:
-		if !strings.Contains(mail, names[0]+"@example.invalid") || !strings.Contains(mail, "New sign-in") || strings.Contains(mail, "198.51.100.77") || strings.Contains(mail, third.RefreshToken) {
+		if !strings.Contains(mail, names[0]+"@example.invalid") || !strings.Contains(mail, "New sign-in") || strings.Contains(mail, hosts[2]) || strings.Contains(mail, third.RefreshToken) {
 			t.Fatal("invalid security email")
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("missing attempted alert email")
 	}
-	known := login(0, firefox, "198.51.100.99:1003", password, 200)
+	known := login(0, firefox, hosts[3]+":1003", password, 200)
 	for i := 0; i < 5; i++ {
-		login(0, firefox, "198.51.100.77:1004", "incorrect-fixture", 401)
+		login(0, firefox, hosts[2]+":1004", "incorrect-fixture", 401)
 	}
 	var warned, attempts, failRows int
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND new_device", users[0]).Scan(&warned); e != nil || warned != 1 {
@@ -206,18 +251,18 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "SELECT session_id::text FROM auth_sessions WHERE token_hash=$1", sessionHash(first.RefreshToken)).Scan(&firstID); e != nil {
 		t.Fatal(e)
 	}
-	do("POST", "/api/auth/sessions/revoke", fmt.Sprintf(`{"refreshToken":%q,"sessionId":%q}`, known.RefreshToken, firstID), "", firefox, "198.51.100.99:1003", 204)
-	do("POST", "/api/auth/sessions/revoke-others", fmt.Sprintf(`{"refreshToken":%q}`, known.RefreshToken), "", firefox, "198.51.100.99:1003", 204)
+	do("POST", "/api/auth/sessions/revoke", fmt.Sprintf(`{"refreshToken":%q,"sessionId":%q}`, known.RefreshToken, firstID), "", firefox, hosts[3]+":1003", 204)
+	do("POST", "/api/auth/sessions/revoke-others", fmt.Sprintf(`{"refreshToken":%q}`, known.RefreshToken), "", firefox, hosts[3]+":1003", 204)
 	var revokeCount int
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='other_session_revoked'", users[0]).Scan(&revokeCount); e != nil || revokeCount != 2 {
 		t.Fatal(revokeCount, e)
 	}
-	do("PUT", "/api/auth/password", fmt.Sprintf(`{"currentPassword":%q,"newPassword":"fixture-changed-password"}`, password), known.Token, firefox, "198.51.100.99:1003", 200)
+	do("PUT", "/api/auth/password", fmt.Sprintf(`{"currentPassword":%q,"newPassword":"fixture-changed-password"}`, password), known.Token, firefox, hosts[3]+":1003", 200)
 	var changed int
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='password_changed'", users[0]).Scan(&changed); e != nil || changed != 1 {
 		t.Fatal(changed, e)
 	}
-	other := login(1, chrome, "203.0.113.23:1005", password, 200)
+	other := login(1, chrome, hosts[4]+":1005", password, 200)
 	const path = "/api/auth/security/history"
 	type history struct {
 		Events     []securityEvent
@@ -225,8 +270,8 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	}
 	list := func(token, q string) history {
 		t.Helper()
-		raw := do("GET", path+q, "", token, chrome, "192.0.2.10:1000", 200)
-		if strings.Contains(string(raw), names[0]) || strings.Contains(string(raw), "198.51.100.77") || strings.Contains(string(raw), second.RefreshToken) {
+		raw := do("GET", path+q, "", token, chrome, hosts[0]+":1000", 200)
+		if strings.Contains(string(raw), names[0]) || strings.Contains(string(raw), hosts[2]) || strings.Contains(string(raw), second.RefreshToken) {
 			t.Fatal("private login history data leaked")
 		}
 		var v history
@@ -273,7 +318,7 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1", users[2]).Scan(&remaining); e != nil || remaining != 0 {
 		t.Fatal("dormant history was not purged", remaining, e)
 	}
-	dormant := login(2, firefox, "203.0.113.44:1006", password, 200)
+	dormant := login(2, firefox, hosts[5]+":1006", password, 200)
 	dormantHistory := list(dormant.Token, "")
 	if len(dormantHistory.Events) != 1 || !dormantHistory.Events[0].NewDevice {
 		t.Fatal("dormant account new device not alerted", dormantHistory)
