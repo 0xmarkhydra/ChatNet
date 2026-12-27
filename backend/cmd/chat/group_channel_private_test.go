@@ -278,14 +278,27 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 	if _, e = excluded.Receive(ctx); e != nil {
 		t.Fatal(e)
 	}
+	expectNoExcluded := func(label string) {
+		t.Helper()
+		// Handlers publish synchronously; a marker on this subscriber's channel
+		// follows every earlier event without treating a timeout as evidence.
+		marker := "private-channel-exclusion-" + uuid.NewString()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		if n, e := rdb.Publish(wait, userChannel(ids[2]), marker).Result(); e != nil || n != 1 {
+			t.Fatal("excluded marker publish failed", label, n, e)
+		}
+		event, e := excluded.ReceiveMessage(wait)
+		if e != nil || event.Channel != userChannel(ids[2]) || event.Payload != marker {
+			t.Fatal("excluded event or marker missing", label, e)
+		}
+	}
 	req(2, "POST", base+"/typing", fmt.Sprintf(`{"channelId":%d,"activity":"typing"}`, channel.ID), 404)
 	req(0, "POST", base+"/typing", fmt.Sprintf(`{"channelId":%d,"activity":"recording"}`, channel.ID), 204)
 	if event, e := selected.ReceiveMessage(ctx); e != nil || !strings.Contains(event.Payload, "recording") {
 		t.Fatal("authorized typing event", event, e)
 	}
-	if event, e := excluded.ReceiveTimeout(ctx, 250*time.Millisecond); e == nil {
-		t.Fatal("excluded typing event", event)
-	}
+	expectNoExcluded("typing")
 	const marker = "privateuniquecontent"
 	var msg message
 	if e = json.Unmarshal([]byte(req(0, "POST", base+"/messages", fmt.Sprintf(`{"text":"%s","channelId":%d}`, marker, channel.ID), 201)), &msg); e != nil || msg.ID <= 0 {
@@ -294,9 +307,7 @@ func TestPrivateGroupChannelsIntegration(t *testing.T) {
 	if event, e := selected.ReceiveMessage(ctx); e != nil || !strings.Contains(event.Payload, marker) {
 		t.Fatal("authorized event", event, e)
 	}
-	if event, e := excluded.ReceiveTimeout(ctx, 250*time.Millisecond); e == nil {
-		t.Fatal("excluded realtime", event)
-	}
+	expectNoExcluded("message")
 	if got := s.groupPushRecipients(ctx, room, channel.ID, ids[0], []int64{ids[1], ids[2]}, marker); len(got) != 0 {
 		t.Fatal("muted push after persisted message", got)
 	}
