@@ -223,4 +223,73 @@ func TestClearConversationHistoryIntegration(t *testing.T) {
 	if snapshot() != beforeReplay {
 		t.Fatal("migration replay changed clear-history checkpoint or messages")
 	}
+
+	// A private channel's newer message must not advance a non-member's
+	// clear checkpoint. Granting access later must reveal that message.
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var channelID, visibleID, hiddenID int64
+	exec("UPDATE conversation_members SET role='owner' WHERE conversation_id=$1 AND user_id=$2", conversationID, userIDs[1])
+	if err := db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'Private history fixture',$2,true) RETURNING id", conversationID, userIDs[1]).Scan(&channelID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'Visible before private') RETURNING id", conversationID, userIDs[1]).Scan(&visibleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,channel_id,text) VALUES($1,$2,$3,'Hidden private https://example.invalid/private-history') RETURNING id", conversationID, userIDs[1], channelID).Scan(&hiddenID); err != nil || hiddenID <= visibleID {
+		t.Fatal("private fixture order", hiddenID, visibleID, err)
+	}
+	privateHistory := fmt.Sprintf("messages?channelId=%d", channelID)
+	privateLinks := fmt.Sprintf("shared?kind=links&channelId=%d", channelID)
+	readPrivate := func(actor, count int) {
+		t.Helper()
+		var history []message
+		if err := json.Unmarshal(request(actor, "GET", privateHistory, 200).Body.Bytes(), &history); err != nil || len(history) != count {
+			t.Fatal("private history count", actor, count, err)
+		}
+		if count == 1 && (history[0].ID != hiddenID || history[0].ChannelID != channelID || history[0].Text != "Hidden private https://example.invalid/private-history") {
+			t.Fatal("private message data mismatch")
+		}
+		var links sharedContentPage
+		if err := json.Unmarshal(request(actor, "GET", privateLinks, 200).Body.Bytes(), &links); err != nil || len(links.Items) != count {
+			t.Fatal("private links count", actor, count, err)
+		}
+	}
+	request(0, "GET", privateHistory, 404)
+	request(0, "GET", privateLinks, 404)
+	readPrivate(1, 1)
+	privateBefore := messageRows()
+	clear(visibleID)
+	readCount(0, 0)
+	readPrivate(1, 1)
+	request(0, "GET", privateHistory, 404)
+	request(0, "GET", privateLinks, 404)
+	grant := func() {
+		exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", channelID, conversationID, userIDs[0])
+	}
+	revoke := func() {
+		exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", channelID, userIDs[0])
+	}
+	grant()
+	readPrivate(0, 1)
+	revoke()
+	request(0, "GET", privateHistory, 404)
+	request(0, "GET", privateLinks, 404)
+	grant()
+	readPrivate(0, 1)
+	clear(hiddenID)
+	readPrivate(0, 0)
+	readPrivate(1, 1)
+	if messageRows() != privateBefore {
+		t.Fatal("private clear or membership changes lost messages")
+	}
+	revoke()
+	request(0, "GET", privateHistory, 404)
+	grant()
+	readPrivate(0, 0)
+	readPrivate(1, 1)
 }
