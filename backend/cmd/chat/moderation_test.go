@@ -71,6 +71,13 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &direct); err != nil || direct.ID == 0 {
 		t.Fatalf("direct=%s err=%v", w.Body.String(), err)
 	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", direct.ID); err != nil {
+			t.Error("fixture direct cleanup", err)
+		}
+	}()
 	call(0, "POST", "/api/friends/request", s.sendFriendRequest, "", ids[1], 200)
 	call(1, "POST", "/api/friends/accept", s.acceptFriendRequest, "", ids[0], 200)
 	// Existing direct history and accepted friendship remain visible after a block.

@@ -186,15 +186,24 @@ func TestProcessCallRevocationsIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 	}
+	cleanConversation := func(id int64) {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", id); err != nil {
+			t.Error("fixture conversation cleanup", err)
+		}
+	}
 	var directID, groupID int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,direct_key,created_by)
 		VALUES('direct',$1,$2) RETURNING id`, fmt.Sprintf("%d:%d", min(ids[0], ids[1]), max(ids[0], ids[1])), ids[0]).Scan(&directID); err != nil {
 		t.Fatal(err)
 	}
+	defer cleanConversation(directID)
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by)
 		VALUES('group','revoke test',$1) RETURNING id`, ids[2]).Scan(&groupID); err != nil {
 		t.Fatal(err)
 	}
+	defer cleanConversation(groupID)
 	for _, id := range ids[:2] {
 		if _, err := db.Exec(ctx, `INSERT INTO conversation_members(conversation_id,user_id,role)
 			VALUES($1,$2,'member')`, directID, id); err != nil {
