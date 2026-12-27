@@ -1,10 +1,18 @@
 import { useId, type ReactNode } from 'react'
-import { Globe2, MapPin, Plus } from 'lucide-react'
+import { Globe2, ImagePlus, MapPin, Plus } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '@/shared/ui/UserAvatar'
 import { findCountryStamp, findPassportDesign } from '../utils/passportDesigns'
-import { FOIL_GRADIENTS, PASSPORT_MATERIALS, type PassportFoil, type PassportMaterial, type PassportStickerPlacement } from '../utils/passportAppearance'
+import {
+  FOIL_GRADIENTS,
+  PASSPORT_MATERIALS,
+  type PassportFoil,
+  type PassportMaterial,
+  type PassportPhoto,
+  type PassportPhotoSlot,
+  type PassportStickerPlacement,
+} from '../utils/passportAppearance'
 
 export { PASSPORT_MATERIALS, type PassportMaterial }
 
@@ -207,6 +215,60 @@ export function StampPage({ title, visits, start, onSelect, onAdd, note }: {
 
 export function formatCount(value: number | null | undefined, locale: string) {
   return value == null ? '—' : formatUiNumber(value, locale)
+}
+
+const PHOTO_SLOTS: readonly PassportPhotoSlot[] = [1, 2, 3, 4]
+const PHOTO_TILTS = ['-rotate-2', 'rotate-2', 'rotate-1', '-rotate-1'] as const
+
+/** A warm paper page with a 2×2 Polaroid grid where users attach up to 4 travel photos. */
+export function MemoriesPage({ photos, canEdit, onSelectSlot }: {
+  photos: PassportPhoto[]
+  canEdit: boolean
+  onSelectSlot?: (slot: PassportPhotoSlot) => void
+}) {
+  const t = useUiTranslation()
+  const bySlot = new Map(photos.map(item => [item.slot, item]))
+  return <PassportPaper className="bg-[linear-gradient(180deg,#fdfcf8_0%,#f3efe6_100%)]">
+    <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-700">
+      <span>Sovo Moments</span>
+      <span className="tabular-nums">{photos.length} / {PHOTO_SLOTS.length}</span>
+    </div>
+    <h3 className="m-0 text-ui-section font-bold leading-tight text-slate-900">{t('profile.passportPhotosTitle')}</h3>
+    {!canEdit && !photos.length && <p className="m-0 mt-1 text-ui-label text-slate-600">{t('profile.passportPhotosEmpty')}</p>}
+    <div className="mt-3 grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
+      {PHOTO_SLOTS.map((slot, index) => {
+        const photo = bySlot.get(slot)
+        const tilt = PHOTO_TILTS[index]
+        if (photo) {
+          const content = <>
+            <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-[2px] bg-slate-200">
+              <img src={photo.url} alt={photo.caption || t('profile.passportPhotoSlot', { slot })} draggable={false} className="size-full object-cover" />
+            </div>
+            <span className="line-clamp-1 h-5 pt-1 text-center text-[10px] font-medium text-slate-700">{photo.caption || '\u00A0'}</span>
+          </>
+          if (canEdit && onSelectSlot) {
+            return <button key={slot} type="button" onClick={() => onSelectSlot(slot)}
+              aria-label={t('profile.passportPhotoReplace')}
+              className={cn('flex min-h-0 min-w-0 cursor-pointer flex-col rounded-ui-sm border border-solid border-slate-200/90 bg-white p-1.5 pb-1 shadow-sm transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-primary', tilt)}>
+              {content}
+            </button>
+          }
+          return <figure key={slot} className={cn('m-0 flex min-h-0 min-w-0 flex-col rounded-ui-sm border border-solid border-slate-200/90 bg-white p-1.5 pb-1 shadow-sm', tilt)}>
+            {content}
+          </figure>
+        }
+        if (!canEdit || !onSelectSlot) {
+          return <div key={slot} aria-hidden="true" className={cn('min-h-0 min-w-0 rounded-ui-sm border border-dashed border-slate-300/70 bg-white/40', tilt)} />
+        }
+        return <button key={slot} type="button" onClick={() => onSelectSlot(slot)}
+          aria-label={t('profile.passportPhotoSlot', { slot })}
+          className={cn('grid min-h-0 min-w-0 cursor-pointer place-content-center justify-items-center gap-1 rounded-ui-sm border-2 border-dashed border-slate-300 bg-white/60 p-2 text-slate-600 transition-colors hover:border-indigo-500 hover:bg-indigo-50/70 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-primary', tilt)}>
+          <ImagePlus size={20} aria-hidden="true" />
+          <span className="text-ui-caption font-medium">{t('profile.passportPhotoAdd')}</span>
+        </button>
+      })}
+    </div>
+  </PassportPaper>
 }
 
 /** Plain sheet with a pale mark, used as the back of single pages and to fill the last spread. */

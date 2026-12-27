@@ -47,6 +47,36 @@ export type PassportAppearance = {
 
 export const MAX_PASSPORT_STICKERS = PASSPORT_SLOTS.length
 export const MAX_PASSPORT_TAGLINE = 140
+export const MAX_PASSPORT_PHOTOS = 4
+export const MAX_PASSPORT_PHOTO_CAPTION = 40
+
+export type PassportPhotoSlot = 1 | 2 | 3 | 4
+
+export type PassportPhoto = {
+  slot: PassportPhotoSlot
+  caption: string
+  url: string
+}
+
+export function isValidPassportPhotoSlot(value: unknown): value is PassportPhotoSlot {
+  return value === 1 || value === 2 || value === 3 || value === 4
+}
+
+export function parsePassportPhotos(raw: unknown): PassportPhoto[] | null {
+  if (!Array.isArray(raw)) return null
+  const seen = new Set<number>()
+  const out: PassportPhoto[] = []
+  for (const item of raw) {
+    if (out.length >= MAX_PASSPORT_PHOTOS || !isRecord(item)) continue
+    if (!isValidPassportPhotoSlot(item.slot) || seen.has(item.slot)) continue
+    if (typeof item.url !== 'string' || !item.url.trim()) continue
+    const caption = typeof item.caption === 'string' ? item.caption.trim().slice(0, MAX_PASSPORT_PHOTO_CAPTION) : ''
+    seen.add(item.slot)
+    out.push({ slot: item.slot, caption, url: item.url.trim() })
+  }
+  out.sort((a, b) => a.slot - b.slot)
+  return out
+}
 
 export const DEFAULT_PASSPORT_APPEARANCE: PassportAppearance = {
   designId: null,

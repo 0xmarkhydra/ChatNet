@@ -3,6 +3,7 @@ import {
   isSafePassportStickerUrl,
   normalizePassportTagline,
   parsePassportAppearance,
+  parsePassportPhotos,
   PASSPORT_SLOTS,
   placeStickerInSlot,
 } from './passportAppearance'
@@ -49,5 +50,18 @@ describe('passportAppearance', () => {
     expect(second[0]?.url).toBe('/stickers/cats/meme-vi/cat-04-blank.webp')
     expect(normalizePassportTagline('a'.repeat(180))).toHaveLength(140)
     expect(parsePassportAppearance(null)).toBeUndefined()
+  })
+
+  it('parses up to 4 unique passport photos sorted by slot', () => {
+    expect(parsePassportPhotos([
+      { slot: 3, caption: '  Hội An  ', url: 'https://cdn.example/c.jpg' },
+      { slot: 1, caption: 'Hà Nội', url: 'https://cdn.example/a.jpg' },
+      { slot: 1, caption: 'dup', url: 'https://cdn.example/dup.jpg' },
+      { slot: 5, caption: 'bad', url: 'https://cdn.example/x.jpg' },
+      { slot: 2, caption: 'empty', url: '' },
+    ])).toEqual([
+      { slot: 1, caption: 'Hà Nội', url: 'https://cdn.example/a.jpg' },
+      { slot: 3, caption: 'Hội An', url: 'https://cdn.example/c.jpg' },
+    ])
   })
 })

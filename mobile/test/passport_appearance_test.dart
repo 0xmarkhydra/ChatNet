@@ -59,4 +59,19 @@ void main() {
       isTrue,
     );
   });
+
+  test('parses up to 4 unique passport photos sorted by slot', () {
+    final photos = PassportPhoto.listFromJson([
+      {'slot': 3, 'caption': '  Hội An  ', 'url': 'https://cdn.example/c.jpg'},
+      {'slot': 1, 'caption': 'Hà Nội', 'url': 'https://cdn.example/a.jpg'},
+      {'slot': 1, 'caption': 'dup', 'url': 'https://cdn.example/dup.jpg'},
+      {'slot': 5, 'caption': 'bad', 'url': 'https://cdn.example/x.jpg'},
+      {'slot': 2, 'caption': 'empty', 'url': ''},
+    ]);
+    expect(photos.length, 2);
+    expect(photos[0].slot, 1);
+    expect(photos[0].caption, 'Hà Nội');
+    expect(photos[1].slot, 3);
+    expect(photos[1].caption, 'Hội An');
+  });
 }

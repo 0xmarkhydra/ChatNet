@@ -7,6 +7,56 @@ enum PassportFoil { sky, gold, rose, emerald }
 
 const int kMaxPassportStickers = 4;
 const int kMaxPassportTagline = 140;
+const int kMaxPassportPhotos = 4;
+const int kMaxPassportPhotoCaption = 40;
+
+class PassportPhoto {
+  const PassportPhoto({
+    required this.slot,
+    required this.url,
+    this.caption = '',
+  });
+
+  final int slot; // 1..4
+  final String url;
+  final String caption;
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    'url': url,
+    'caption': caption,
+  };
+
+  static PassportPhoto? fromJson(Map<String, dynamic> json) {
+    final slot = json['slot'];
+    final url = json['url']?.toString().trim() ?? '';
+    if (slot is! int || slot < 1 || slot > kMaxPassportPhotos || url.isEmpty) {
+      return null;
+    }
+    final rawCaption = (json['caption']?.toString() ?? '').trim();
+    final caption = rawCaption.length > kMaxPassportPhotoCaption
+        ? rawCaption.substring(0, kMaxPassportPhotoCaption)
+        : rawCaption;
+    return PassportPhoto(slot: slot, url: url, caption: caption);
+  }
+
+  static List<PassportPhoto> listFromJson(dynamic raw) {
+    if (raw is! List) return const [];
+    final seen = <int>{};
+    final out = <PassportPhoto>[];
+    for (final entry in raw) {
+      if (out.length >= kMaxPassportPhotos) break;
+      if (entry is Map) {
+        final parsed = fromJson(Map<String, dynamic>.from(entry));
+        if (parsed != null && seen.add(parsed.slot)) {
+          out.add(parsed);
+        }
+      }
+    }
+    out.sort((a, b) => a.slot.compareTo(b.slot));
+    return List.unmodifiable(out);
+  }
+}
 
 class PassportSlotSpec {
   const PassportSlotSpec({
