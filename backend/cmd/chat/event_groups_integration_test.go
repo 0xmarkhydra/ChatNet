@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -89,29 +90,99 @@ func TestEventGroupJoinIntegration(t *testing.T) {
 	defer db.Exec(context.Background(), "DELETE FROM social_events WHERE id=$1", event)
 	exec("INSERT INTO event_invitees(event_id,user_id) VALUES($1,$2),($1,$3)", event, ids[1], ids[2])
 	path := fmt.Sprintf("/api/group-invites/event/%d/join", event)
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	withEvents := func(recipients []int, attempt func()) {
+		t.Helper()
+		sub := rdb.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, err := sub.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		attempt()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "event-group-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("event group marker", n, err)
+		}
+		expected := map[string]bool{}
+		for _, i := range recipients {
+			expected[channels[i]] = true
+		}
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var v realtimeEvent
+			if !expected[msg.Channel] || json.Unmarshal([]byte(msg.Payload), &v) != nil || v != (realtimeEvent{Type: "conversation.updated", ConversationID: group}) {
+				t.Fatal("unexpected or duplicate event group notification")
+			}
+			delete(expected, msg.Channel)
+		}
+		if len(expected) != 0 {
+			t.Fatal("missing member events")
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'event',(SELECT to_jsonb(e) FROM social_events e WHERE id=$1),
+ 'rsvps',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY user_id),'[]') FROM social_event_rsvps r WHERE event_id=$1),
+ 'invitees',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY user_id),'[]') FROM event_invitees i WHERE event_id=$1),
+ 'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$2),
+ 'requests',(SELECT COALESCE(jsonb_agg(to_jsonb(j) ORDER BY user_id),'[]') FROM group_join_requests j WHERE conversation_id=$2),
+ 'settings',(SELECT to_jsonb(g) FROM group_settings g WHERE conversation_id=$2),
+ 'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$2))::text`, event, group).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(actor int, action string) {
+		t.Helper()
+		before := snapshot()
+		name := fmt.Sprintf("fixture_event_join_commit_%d", group)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture event join commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON group_admin_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.actor_id=%d AND NEW.action='%s') EXECUTE FUNCTION %s()", name, group, ids[actor], action, name))
+		defer exec("DROP TRIGGER " + name + " ON group_admin_audit")
+		withEvents(nil, func() { req(actor, "POST", path, "", 503) })
+		if snapshot() != before {
+			t.Fatal("failed event join changed durable rows", action)
+		}
+	}
 	req(3, "POST", path, "", 404)
 	req(1, "POST", path, "", 409)
 	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going'),($1,$3,'going')", event, ids[1], ids[2])
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2])
 	req(2, "POST", path, "", 404)
 	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[0], ids[2])
-	req(1, "POST", path, "", 200)
-	req(1, "POST", path, "", 200)
-	results := make(chan int, 2)
-	for i := 0; i < 2; i++ {
-		go func() {
-			r := httptest.NewRequest("POST", path, nil).WithContext(ctx)
-			r.Header.Set("Authorization", "Bearer "+tokens[2])
-			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, r)
-			results <- w.Code
-		}()
-	}
-	for i := 0; i < 2; i++ {
-		if got := <-results; got != 200 {
-			t.Fatalf("concurrent join: %d", got)
+	failCommit(1, "member.joined")
+	withEvents([]int{0, 1}, func() { req(1, "POST", path, "", 200) })
+	withEvents(nil, func() { req(1, "POST", path, "", 200) })
+	withEvents([]int{0, 1, 2}, func() {
+		results := make(chan int, 2)
+		for i := 0; i < 2; i++ {
+			go func() {
+				r := httptest.NewRequest("POST", path, nil).WithContext(ctx)
+				r.Header.Set("Authorization", "Bearer "+tokens[2])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				results <- w.Code
+			}()
 		}
-	}
+		for i := 0; i < 2; i++ {
+			if got := <-results; got != 200 {
+				t.Fatalf("concurrent join: %d", got)
+			}
+		}
+	})
 	var n int
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action='member.joined'", group).Scan(&n); err != nil || n != 2 {
 		t.Fatal(n, err)
@@ -131,11 +202,14 @@ func TestEventGroupJoinIntegration(t *testing.T) {
 	exec("INSERT INTO group_settings(conversation_id,require_approval) VALUES($1,TRUE) ON CONFLICT(conversation_id) DO UPDATE SET require_approval=TRUE", group)
 	exec("INSERT INTO event_invitees(event_id,user_id) VALUES($1,$2)", event, ids[3])
 	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", event, ids[3])
-	for range 2 {
-		if got := string(req(3, "POST", path, "", 200)); !strings.Contains(got, `"status":"pending"`) {
-			t.Fatal("approval skipped", got)
+	failCommit(3, "join.requested")
+	withEvents(nil, func() {
+		for range 2 {
+			if got := string(req(3, "POST", path, "", 200)); !strings.Contains(got, `"status":"pending"`) {
+				t.Fatal("approval skipped", got)
+			}
 		}
-	}
+	})
 	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM conversation_members WHERE conversation_id=$1 AND user_id=$2)*10
  +(SELECT count(*) FROM group_join_requests WHERE conversation_id=$1 AND user_id=$2 AND status='pending')`, group, ids[3]).Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
