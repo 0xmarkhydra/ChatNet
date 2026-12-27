@@ -516,6 +516,57 @@ func TestEmailAuthIntegration(t *testing.T) {
 	}
 	checkSuccess(verify(fresh, recovered, 200), address)
 	noCredentials(verify(fresh, recovered, http.StatusGone))
+
+	// A pending OTP survives a planned pepper rotation only during its
+	// configured grace window. The actual Redis script consumes it once.
+	graceAddress := suffix + "-rotation-grace@example.invalid"
+	expiredAddress := suffix + "-rotation-expired@example.invalid"
+	for _, address := range []string{graceAddress, expiredAddress} {
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	}
+	graceToken, graceCode := start(graceAddress)
+	expiredToken, expiredCode := start(expiredAddress)
+	rotated := *s
+	rotated.otpPepper = "rotated-fixture-pepper"
+	rotated.otpRotation = authx.NewSecretRotation([]string{s.otpPepper}, time.Now().Add(time.Hour))
+	rotatedVerify := func(token, code string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		return call(rotated.registerVerify, "/api/auth/email/verify", fmt.Sprintf(`{"token":%q,"code":%q}`, token, code), status)
+	}
+	checkSuccess(rotatedVerify(graceToken, graceCode, 200), graceAddress)
+	noCredentials(rotatedVerify(graceToken, graceCode, http.StatusGone))
+	noCredentials(verify(graceToken, graceCode, http.StatusGone))
+	if n, err := rdb.Exists(ctx, signupPendingKey(graceToken), signupAttemptsKey(graceToken)).Result(); err != nil || n != 0 {
+		t.Fatal("rotated OTP was not consumed", n, err)
+	}
+	rotated.otpRotation = authx.NewSecretRotation([]string{s.otpPepper}, time.Now().Add(-time.Second))
+	for i := 1; i <= maxOTPAttempts; i++ {
+		want := http.StatusUnauthorized
+		if i == maxOTPAttempts {
+			want = http.StatusGone
+		}
+		noCredentials(rotatedVerify(expiredToken, expiredCode, want))
+		if i < maxOTPAttempts && rdb.Get(ctx, signupAttemptsKey(expiredToken)).Val() != fmt.Sprint(i) {
+			t.Fatal("retired-key rejection did not consume attempt budget")
+		}
+	}
+	noCredentials(rotatedVerify(expiredToken, expiredCode, http.StatusGone))
+	if n, err := rdb.Exists(ctx, signupPendingKey(expiredToken), signupAttemptsKey(expiredToken)).Result(); err != nil || n != 0 {
+		t.Fatal("exhausted retired OTP keys remained", n, err)
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", expiredAddress).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("retired OTP created account past grace window", rows, err)
+	}
+	// Recovery uses a newly issued challenge with the current pepper.
+	w := call(rotated.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, expiredAddress), http.StatusAccepted)
+	var rotatedChallenge struct{ VerificationToken string }
+	if err := json.Unmarshal(w.Body.Bytes(), &rotatedChallenge); err != nil || rotatedChallenge.VerificationToken == "" || rotatedChallenge.VerificationToken == expiredToken {
+		t.Fatal("missing fresh rotated challenge", err)
+	}
+	t.Cleanup(func() { _ = rotated.clearPending(ctx, rotatedChallenge.VerificationToken) })
+	proof = <-codes
+	checkSuccess(rotatedVerify(rotatedChallenge.VerificationToken, proof, 200), expiredAddress)
+	noCredentials(rotatedVerify(rotatedChallenge.VerificationToken, proof, http.StatusGone))
 }
 
 func TestRegisterRejectsPasswordBeyondBcryptLimit(t *testing.T) {
