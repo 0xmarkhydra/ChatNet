@@ -65,12 +65,16 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	for route, h := range map[string]http.HandlerFunc{"GET " + path: s.getCallTranslationSettings, "PUT " + path: s.putCallTranslationSettings, "POST /api/calls/{id}/translation-session": s.createCallTranslationSession, "GET /api/calls/{id}/translation-consent": s.getCallTranslationConsent, "POST /api/calls/{id}/translation-consent": s.setCallTranslationConsent} {
 		mux.Handle(route, authx.Middleware("settings-fixture", h))
 	}
-	call := func(actor int, method, path, body string, status int) []byte {
-		t.Helper()
+	requestWithToken := func(token, method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
-		req.Header.Set("Authorization", "Bearer "+tokens[actor])
+		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
+		return w
+	}
+	call := func(actor int, method, path, body string, status int) []byte {
+		t.Helper()
+		w := requestWithToken(tokens[actor], method, path, body)
 		if w.Code != status {
 			t.Fatalf("%s %s: %d want %d: %s", method, path, w.Code, status, w.Body.String())
 		}
@@ -87,8 +91,32 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	if v := settings(0, "GET", ""); v != defaultCallTranslationSettings() {
 		t.Fatalf("default %+v", v)
 	}
+	snapshot := func(actor int) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]')::text FROM call_translation_settings s WHERE user_id=$1`, ids[actor]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(event, body string) {
+		t.Helper()
+		before, peer := snapshot(0), snapshot(1)
+		oldSettings := settings(0, "GET", "")
+		name := fmt.Sprintf("fixture_translation_settings_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture translation settings commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON call_translation_settings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION %s()", name, event, ids[0], name))
+		defer exec("DROP TRIGGER " + name + " ON call_translation_settings")
+		call(0, "PUT", path, body, 503)
+		if snapshot(0) != before || snapshot(1) != peer || settings(0, "GET", "") != oldSettings {
+			t.Fatal("failed settings commit changed durable or visible preferences")
+		}
+	}
 	want := callTranslationSettings{true, "en", "zh-Hans", 23, false, false, "speaker"}
-	if v := settings(0, "PUT", `{"autoStart":true,"spokenLanguage":"en","targetLanguage":"zh-Hans","duckingDb":23,"bilingualSubtitles":false,"noiseCancellation":false,"audioOutput":"speaker"}`); v != want {
+	const initial = `{"autoStart":true,"spokenLanguage":"en","targetLanguage":"zh-Hans","duckingDb":23,"bilingualSubtitles":false,"noiseCancellation":false,"audioOutput":"speaker"}`
+	failCommit("INSERT", initial)
+	if v := settings(0, "PUT", initial); v != want {
 		t.Fatalf("saved %+v", v)
 	}
 	if v := settings(0, "GET", ""); v != want {
@@ -100,6 +128,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	if v := settings(0, "GET", ""); v != want {
 		t.Fatal("invalid update changed settings")
 	}
+	failCommit("UPDATE", `{"targetLanguage":"ko"}`)
 	want.TargetLanguage = "ko"
 	if v := settings(0, "PUT", `{"targetLanguage":"ko"}`); v != want {
 		t.Fatal("partial update lost other fields")
@@ -109,6 +138,72 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	}
 	if v := settings(1, "PUT", `{"autoStart":true}`); !v.AutoStart {
 		t.Fatal("auto start failed")
+	}
+	// Two authenticated devices change disjoint fields while the existing
+	// row is locked. Both updates must survive without touching a peer.
+	peer := snapshot(1)
+	second, err := authx.Sign("settings-fixture", ids[0], "fixture-device", "fixture-device", "fixture-session-second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(context.Background())
+	var holder int
+	if err = held.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = held.Exec(ctx, "SELECT user_id FROM call_translation_settings WHERE user_id=$1 FOR UPDATE", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan *httptest.ResponseRecorder, 2)
+	go func() { results <- requestWithToken(tokens[0], "PUT", path, `{"duckingDb":7}`) }()
+	go func() { results <- requestWithToken(second, "PUT", path, `{"audioOutput":"earpiece"}`) }()
+	for {
+		select {
+		case w := <-results:
+			t.Fatalf("settings write bypassed row lock: %d", w.Code)
+		default:
+		}
+		var waiters, direct int
+		if err = db.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE $1::int=ANY(pg_blocking_pids(pid)))
+ FROM pg_stat_activity WHERE query LIKE 'INSERT INTO call_translation_settings%' AND cardinality(pg_blocking_pids(pid))>0`, holder).Scan(&waiters, &direct); err != nil {
+			t.Fatal(err)
+		}
+		if waiters == 2 && direct >= 1 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if err = held.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case w := <-results:
+			if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("concurrent settings result: %d", w.Code)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	want.DuckingDB, want.AudioOutput = 7, "earpiece"
+	for _, token := range []string{tokens[0], second} {
+		w := requestWithToken(token, "GET", path, "")
+		var v callTranslationSettings
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &v) != nil || v != want {
+			t.Fatal("device did not observe both partial updates")
+		}
+	}
+	if snapshot(1) != peer {
+		t.Fatal("concurrent settings changed peer account")
 	}
 	var room int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','translation settings fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
