@@ -86,16 +86,19 @@ func TestPostArchiveIntegration(t *testing.T) {
 	}
 	s.registerSavedCollections(mux)
 	base := fmt.Sprintf("/api/posts/%d", id)
-	req := func(actor int, method, path, body string) *httptest.ResponseRecorder {
+	req := func(actor int, method, path, body string, key ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		if len(key) > 0 {
+			r.Header.Set("Idempotency-Key", key[0])
+		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		return w
 	}
-	call := func(actor int, method, path, body string, status int) []byte {
+	call := func(actor int, method, path, body string, status int, key ...string) []byte {
 		t.Helper()
-		w := req(actor, method, path, body)
+		w := req(actor, method, path, body, key...)
 		if w.Code != status {
 			t.Fatalf("%s %s: %d want %d: %s", method, path, w.Code, status, w.Body.String())
 		}
@@ -198,7 +201,8 @@ func TestPostArchiveIntegration(t *testing.T) {
  'saved',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1),
  'collection',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY collection_id,user_id),'[]') FROM saved_collection_items i WHERE post_id=$1),
  'views',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY viewer_id,view_day),'[]') FROM post_views v WHERE post_id=$1),
- 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1))::text`, id, repostID, includeArchive).Scan(&state); err != nil {
+ 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1),
+ 'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY idempotency_key),'[]') FROM feed_create_receipts r WHERE user_id=$4 AND operation=$5))::text`, id, repostID, includeArchive, ids[2], fmt.Sprintf("comment:%d", id)).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		return state
@@ -211,8 +215,12 @@ func TestPostArchiveIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	checkEvents := func(want bool) {
+	checkEvents := func(want bool, payload ...string) {
 		t.Helper()
+		expected := `{"type":"travel.updated","conversationId":0,"travelScope":"posts"}`
+		if len(payload) > 0 {
+			expected = payload[0]
+		}
 		wait, stop := context.WithTimeout(ctx, 3*time.Second)
 		defer stop()
 		marker := "archive-fixture-" + uuid.NewString()
@@ -228,7 +236,7 @@ func TestPostArchiveIntegration(t *testing.T) {
 			if msg.Channel == channels[0] && msg.Payload == marker {
 				break
 			}
-			if !want || seen || msg.Channel != channels[0] || msg.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"posts"}` {
+			if !want || seen || msg.Channel != channels[0] || msg.Payload != expected {
 				t.Fatal("unexpected or duplicate archive event")
 			}
 			seen = true
@@ -334,4 +342,77 @@ func TestPostArchiveIntegration(t *testing.T) {
 	if after := call(0, "GET", base+"/insights", "", 200); string(after) != string(before) {
 		t.Fatal("stats changed on restore")
 	}
+	// An in-flight comment has passed the initial visibility check, but
+	// must recheck archival under the post lock before inserting anything.
+	held, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(context.Background())
+	var holder int
+	if err = held.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := held.Exec(ctx, "UPDATE posts SET archived_at=NOW() WHERE id=$1 AND archived_at IS NULL", id); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("fixture archive", tag, err)
+	}
+	const body = `{"content":"queued archive comment"}`
+	key := uuid.NewString()
+	result := make(chan int, 1)
+	go func() { result <- req(2, "POST", base+"/comments", body, key).Code }()
+	for {
+		var blocked bool
+		if err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE 'SELECT p.comments_enabled FROM posts p%')`, holder).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case status := <-result:
+			t.Fatalf("comment bypassed archive lock: %d", status)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if err = held.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case status := <-result:
+		if status != 404 {
+			t.Fatalf("queued comment after archive: %d", status)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	checkEvents(false)
+	if snapshot(false) != history {
+		t.Fatal("rejected queued comment changed engagement or receipt")
+	}
+	call(2, "GET", base, "", 404)
+	call(2, "GET", repostPath, "", 404)
+	checkCount(0)
+	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
+	checkEvents(true)
+	if snapshot(true) != original {
+		t.Fatal("archive race restoration lost original state")
+	}
+	call(2, "POST", base+"/comments", body, 201, key)
+	checkEvents(true, `{"type":"feed.notification.updated","conversationId":0}`)
+	var comments, receipts, notifications int
+	if err = db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM comments WHERE post_id=$1 AND user_id=$2 AND content='queued archive comment'),
+ (SELECT count(*) FROM feed_create_receipts r JOIN comments c ON c.id=r.resource_id WHERE r.user_id=$2 AND r.operation=$3 AND r.idempotency_key=$4 AND c.post_id=$1 AND c.user_id=$2),
+ (SELECT count(*) FROM activity_notifications a JOIN comments c ON c.id=a.comment_id WHERE a.post_id=$1 AND a.user_id=$5 AND a.actor_id=$2 AND a.kind='comment' AND c.content='queued archive comment')`, id, ids[2], fmt.Sprintf("comment:%d", id), key, ids[0]).Scan(&comments, &receipts, &notifications); err != nil || comments != 1 || receipts != 1 || notifications != 1 {
+		t.Fatal("retry did not create exactly one comment, receipt and notice", comments, receipts, notifications, err)
+	}
+	retried := snapshot(true)
+	call(2, "POST", base+"/comments", body, 201, key)
+	checkEvents(false)
+	if snapshot(true) != retried {
+		t.Fatal("duplicate retry changed durable state")
+	}
+
 }
