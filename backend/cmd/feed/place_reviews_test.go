@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,11 +103,49 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 		}
 		return v.Reviews
 	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'place',(SELECT to_jsonb(p) FROM places p WHERE id=$1),
+ 'reviews',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM place_reviews v WHERE place_id=$1),
+ 'reports',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY id),'[]') FROM feed_reports r WHERE target_type='place_review' AND target_id IN (SELECT id FROM place_reviews WHERE place_id=$1)),
+ 'decisions',(SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id),'[]') FROM moderation_decisions d WHERE target_type='place_review' AND target_id IN (SELECT id FROM place_reviews WHERE place_id=$1)))::text`, place).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	views := func() []string {
+		t.Helper()
+		return []string{req(0, "GET", path, "", 200), req(1, "GET", path, "", 200), req(2, "GET", path, "", 200)}
+	}
+	withCommitFault := func(table, change, predicate string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("place_review_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture place review commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		attempt()
+	}
+	rollback := func(table, change, predicate string, attempt func()) {
+		t.Helper()
+		before, priorViews := snapshot(), views()
+		withCommitFault(table, change, predicate, func() {
+			attempt()
+			if snapshot() != before || !slices.Equal(views(), priorViews) {
+				t.Fatal("failed review operation changed durable data or rating projection")
+			}
+		})
+	}
 	check(0, 0, 0)
 	req(0, "GET", "/api/feed/places/no-such-place/reviews", "", 404)
 	req(0, "PUT", own, `{"rating":0}`, 400)
 	req(0, "PUT", own, `{"rating":5,"comment":"No language"}`, 400)
 	req(0, "PUT", own, `{"rating":5,"comment":"Bad language","originalLanguage":"zzz"}`, 400)
+	rollback("place_reviews", "INSERT", fmt.Sprintf("NEW.place_id='%s' AND NEW.user_id=%d", place, ids[0]), func() {
+		req(0, "PUT", own, `{"rating":5,"comment":"Good","originalLanguage":"EN"}`, 503)
+	})
 	replies := make(chan *httptest.ResponseRecorder, 2)
 	for i := 0; i < 2; i++ {
 		go func() { replies <- raw(0, "PUT", own, `{"rating":5,"comment":"Good","originalLanguage":"EN"}`) }()
@@ -126,6 +165,9 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 	check(2, 1, 5)
 	req(1, "PUT", own, `{"rating":3}`, 200)
 	check(2, 2, 4)
+	rollback("place_reviews", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.rating=1", reviewID), func() {
+		req(0, "PUT", own, `{"rating":1,"comment":"Updated","originalLanguage":"vi"}`, 503)
+	})
 	req(0, "PUT", own, `{"rating":1,"comment":"Updated","originalLanguage":"vi"}`, 200)
 	check(2, 2, 2)
 	for _, pair := range [][2]int64{{ids[0], ids[2]}, {ids[2], ids[0]}} {
@@ -136,6 +178,9 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 		req(2, "POST", "/api/feed/reports", fmt.Sprintf(`{"targetType":"place_review","targetId":%d,"reason":"Abusive review"}`, reviewID), 404)
 		exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
 	}
+	rollback("place_reviews", "DELETE", fmt.Sprintf("OLD.place_id='%s' AND OLD.user_id=%d", place, ids[1]), func() {
+		req(1, "DELETE", own, "", 503)
+	})
 	req(1, "DELETE", own, "", 204)
 	check(2, 1, 1)
 	req(1, "PUT", own, `{"rating":3}`, 200)
@@ -152,6 +197,9 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 		t.Fatal(body)
 	}
 	report := fmt.Sprintf(`{"targetType":"place_review","targetId":%d,"reason":"Abusive review"}`, reviewID)
+	rollback("feed_reports", "INSERT", fmt.Sprintf("NEW.target_type='place_review' AND NEW.target_id=%d", reviewID), func() {
+		req(2, "POST", "/api/feed/reports", report, 500)
+	})
 	req(2, "POST", "/api/feed/reports", report, 201)
 	req(2, "GET", "/api/feed/moderation/reports", "", 403)
 	exec("INSERT INTO feed_moderators(user_id) VALUES($1)", ids[1])
@@ -169,11 +217,61 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 	if moderationID == 0 {
 		t.Fatal("missing moderation review preview", queue)
 	}
+	channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkEvents := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "review-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			if !want || seen || msg.Channel != channels[0] || msg.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatal("unexpected or duplicate review moderation event")
+			}
+			seen = true
+		}
+		if seen != want {
+			t.Fatal("missing author moderation event")
+		}
+	}
+	reviewPath := fmt.Sprintf("/api/feed/moderation/reports/%d", moderationID)
+	rollback("moderation_decisions", "INSERT", fmt.Sprintf("NEW.target_type='place_review' AND NEW.target_id=%d", reviewID), func() {
+		req(1, "PATCH", reviewPath, `{"decision":"remove"}`, 500)
+		checkEvents(false)
+	})
 	req(1, "PATCH", fmt.Sprintf("/api/feed/moderation/reports/%d", moderationID), `{"decision":"remove"}`, 200)
+	checkEvents(true)
 	check(2, 1, 3)
 	check(0, 1, 3)
 	req(0, "PUT", own, `{"rating":5}`, 409)
+	rollback("place_reviews", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.removed_at IS NOT NULL AND NEW.comment=''", reviewID), func() {
+		req(0, "DELETE", own, "", 503)
+		checkEvents(false)
+	})
 	req(0, "DELETE", own, "", 204)
+	checkEvents(false)
+	var cleared, removed bool
+	if err := db.QueryRow(ctx, "SELECT comment='' AND original_language='',removed_at IS NOT NULL FROM place_reviews WHERE id=$1", reviewID).Scan(&cleared, &removed); err != nil || !cleared || !removed {
+		t.Fatal("moderation tombstone lost or retained text", err)
+	}
+
 	req(0, "PUT", own, `{"rating":5}`, 409)
 	req(2, "POST", "/api/feed/reports", report, 404)
 	for i := 0; i < 20; i++ {
