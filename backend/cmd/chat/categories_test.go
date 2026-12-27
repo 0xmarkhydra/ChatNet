@@ -390,7 +390,89 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 	if snapshot() != beforeReject {
 		t.Fatal("quota rejection changed durable state")
 	}
-	// Removing membership must also remove its private assignment.
-	db.Exec(ctx, "DELETE FROM conversation_members WHERE user_id=$1 AND conversation_id=$2", users[1], ids[0])
+	// Deletion must win if it holds the row before assignment takes its
+	// membership/category key-share lock. Prove real lock waits in both cases.
+	raceDelete := func(actor int, category int64, deleteSQL, blockedQuery string, args ...any) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		tx, err := db.Begin(wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(wait)
+		var holder int
+		if err = tx.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+			t.Fatal(err)
+		}
+		if tag, err := tx.Exec(wait, deleteSQL, args...); err != nil || tag.RowsAffected() != 1 {
+			t.Fatal("fixture deletion", err)
+		}
+		withEvents(nil, func() {
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				req := httptest.NewRequest("PUT", path, strings.NewReader(fmt.Sprintf(`{"categoryId":%d}`, category))).WithContext(wait)
+				req.Header.Set("Authorization", "Bearer "+tokens[actor])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, req)
+				result <- w
+			}()
+			for {
+				select {
+				case w := <-result:
+					t.Fatalf("assignment bypassed deletion lock: %d", w.Code)
+				default:
+				}
+				var blocked bool
+				if err = db.QueryRow(wait, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query=$2)`, holder, blockedQuery).Scan(&blocked); err != nil {
+					t.Fatal(err)
+				}
+				if blocked {
+					break
+				}
+				select {
+				case <-wait.Done():
+					t.Fatal("assignment did not reach deletion lock")
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+			if err = tx.Commit(wait); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case w := <-result:
+				if w.Code != 404 {
+					t.Fatalf("assignment after deletion returned %d", w.Code)
+				}
+			case <-wait.Done():
+				t.Fatal("assignment timed out")
+			}
+		})
+	}
+	// A category deleted before assignment must never be resurrected, and
+	// the other member's categorized conversation must remain untouched.
+	otherView := string(call(1, "GET", fmt.Sprintf("/api/conversations?category=%d&limit=25", other.ID), "", 200))
+	raceDelete(0, winner.ID, "DELETE FROM conversation_categories WHERE id=$1 AND user_id=$2",
+		"SELECT id FROM conversation_categories WHERE user_id=$1 AND id=$2 FOR KEY SHARE", winner.ID, users[0])
+	var deleted, ownAssignments int
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM conversation_categories WHERE user_id=$1 AND id=$2),
+ (SELECT count(*) FROM conversation_category_assignments WHERE user_id=$1 AND conversation_id=$3)`, users[0], winner.ID, ids[0]).Scan(&deleted, &ownAssignments); err != nil || deleted != 0 || ownAssignments != 0 {
+		t.Fatal("deleted category or assignment survived", deleted, ownAssignments, err)
+	}
+	if string(call(1, "GET", fmt.Sprintf("/api/conversations?category=%d&limit=25", other.ID), "", 200)) != otherView {
+		t.Fatal("category delete affected another member")
+	}
+	// Removing membership also cascades its existing private assignment.
+	ownCategories := string(call(0, "GET", categoryList, "", 200))
+	raceDelete(1, other.ID, "DELETE FROM conversation_members WHERE user_id=$1 AND conversation_id=$2",
+		"SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 FOR KEY SHARE", users[1], ids[0])
 	call(1, "PUT", path, fmt.Sprintf(`{"categoryId":%d}`, other.ID), 404)
+	var members, assignments int
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM conversation_members WHERE user_id=$1 AND conversation_id=$2),
+ (SELECT count(*) FROM conversation_category_assignments WHERE user_id=$1 AND conversation_id=$2)`, users[1], ids[0]).Scan(&members, &assignments); err != nil || members != 0 || assignments != 0 {
+		t.Fatal("revoked membership or assignment survived", members, assignments, err)
+	}
+	if string(call(0, "GET", categoryList, "", 200)) != ownCategories || string(call(1, "GET", categoryList, "", 200)) != otherBefore {
+		t.Fatal("membership deletion affected category definitions")
+	}
 }
