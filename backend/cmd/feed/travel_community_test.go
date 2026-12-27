@@ -95,6 +95,9 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		if rec.Code != status {
 			t.Fatalf("%s %s actor %d got %d want %d: %s", method, path, actor, rec.Code, status, rec.Body.String())
 		}
+		if path == hubBase+"/trips" && rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("trip chooser must not be cached")
+		}
 		return rec.Body.String()
 	}
 	parseID := func(t *testing.T, raw string) int64 {
@@ -602,7 +605,53 @@ func TestTravelCommunityIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	checkTrips := func(actor int, start, finish string) {
+		t.Helper()
+		var items []map[string]string
+		if err := json.Unmarshal([]byte(request(actor, "GET", hubBase+"/trips", nil, 200)), &items); err != nil || items == nil {
+			t.Fatal("invalid trip chooser envelope", err)
+		}
+		if start == "" {
+			if len(items) != 0 {
+				t.Fatal("ineligible or foreign trip returned")
+			}
+			return
+		}
+		if len(items) != 1 || len(items[0]) != 4 || items[0]["id"] != trip || items[0]["title"] != "Private itinerary title" || items[0]["startDate"] != start || items[0]["endDate"] != finish {
+			t.Fatal("incorrect trip chooser projection")
+		}
+	}
+	checkTrips(0, "", "")
 	setVisibility("details")
+	checkTrips(0, today, end)
+	checkTrips(1, "", "")
+	checkTrips(2, "", "")
+	for _, flag := range []string{"shared", "current_trip", "looking_for_companion"} {
+		if _, err := db.Exec(ctx, "UPDATE travel_trips SET "+flag+"=false WHERE user_id=$1 AND id=$2", ids[0], trip); err != nil {
+			t.Fatal(err)
+		}
+		checkTrips(0, "", "")
+		if _, err := db.Exec(ctx, "UPDATE travel_trips SET "+flag+"=true WHERE user_id=$1 AND id=$2", ids[0], trip); err != nil {
+			t.Fatal(err)
+		}
+		checkTrips(0, today, end)
+	}
+	var utcToday, utcYesterday string
+	if err := db.QueryRow(ctx, "SELECT ((now() AT TIME ZONE 'UTC')::date)::text, ((now() AT TIME ZONE 'UTC')::date-1)::text").Scan(&utcToday, &utcYesterday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE travel_trips SET start_date=$3::date,end_date=$3::date WHERE user_id=$1 AND id=$2", ids[0], trip, utcYesterday); err != nil {
+		t.Fatal(err)
+	}
+	checkTrips(0, "", "")
+	if _, err := db.Exec(ctx, "UPDATE travel_trips SET end_date=$3::date WHERE user_id=$1 AND id=$2", ids[0], trip, utcToday); err != nil {
+		t.Fatal(err)
+	}
+	checkTrips(0, utcYesterday, utcToday)
+	if _, err := db.Exec(ctx, "UPDATE travel_trips SET start_date=$3::date,end_date=$4::date WHERE user_id=$1 AND id=$2", ids[0], trip, today, end); err != nil {
+		t.Fatal(err)
+	}
+	checkTrips(0, today, end)
 	cid := parseID(t, request(0, "PUT", cp, c, 200))
 	got := request(1, "GET", list+"?kind=companion&from="+today+"&to="+end, nil, 200)
 	if !strings.Contains(got, c.Title) || strings.Contains(got, trip) || strings.Contains(got, "Private itinerary title") {
@@ -646,8 +695,10 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	request(0, "PUT", fmt.Sprintf("%s/members/%d", path(cid), ids[1]), nil, 204)
 	request(0, "PUT", fmt.Sprintf("%s/members/%d", path(cid), ids[2]), nil, 409)
 	setVisibility("counts")
+	checkTrips(0, "", "")
 	request(0, "PATCH", path(cid), map[string]bool{"published": true}, 404)
 	setVisibility("details")
+	checkTrips(0, today, end)
 	if strings.Contains(request(1, "GET", list+"?kind=companion", nil, 200), c.Title) || request(0, "GET", path(cid)+"/members", nil, 200) != "[]\n" {
 		t.Fatal("passport opt-in restored withdrawn listing or roster")
 	}
@@ -656,6 +707,7 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if _, err = db.Exec(ctx, "UPDATE travel_trips SET shared=false WHERE user_id=$1 AND id=$2", ids[0], trip); err != nil {
 		t.Fatal(err)
 	}
+	checkTrips(0, "", "")
 	if got = request(1, "GET", list+"?kind=companion", nil, 200); strings.Contains(got, c.Title) {
 		t.Fatal("revoked trip leaked", got)
 	}
