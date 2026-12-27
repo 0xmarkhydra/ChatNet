@@ -60,6 +60,12 @@ func TestPostArchiveIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	otherSession := uuid.NewString()
+	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[0]+"-fixture-second", ids[0], otherSession)
+	otherToken, e := authx.Sign(secret, ids[0], names[0], names[0], otherSession)
+	if e != nil {
+		t.Fatal(e)
+	}
 	var id int64
 	const text = "unique archive fixture"
 	if e = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility,place_id,publish_location) VALUES($1,$2,'public','vn-01',$3::jsonb) RETURNING id", ids[0], text, `{"latitude":12.3,"longitude":45.6}`).Scan(&id); e != nil {
@@ -109,7 +115,17 @@ func TestPostArchiveIntegration(t *testing.T) {
 	if e = json.Unmarshal(call(1, "POST", base+"/repost", `{"kind":"quick","content":""}`, 201), &repost); e != nil {
 		t.Fatal(e)
 	}
-	repostPath := fmt.Sprintf("/api/posts/%d", repost.ID)
+	// Quick repost returns the source representation and MyRepostID of the
+	// new row. Checking repost.ID would only retest the source.
+	repostID := repost.MyRepostID
+	if repost.ID != id || repostID <= 0 || repostID == id {
+		t.Fatal("quick repost response missing distinct repost ID")
+	}
+	var linked bool
+	if err := db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM posts WHERE id=$1 AND repost_of=$2 AND user_id=$3 AND repost_kind='quick')", repostID, id, ids[1]).Scan(&linked); err != nil || !linked {
+		t.Fatal("repost fixture not persisted", err)
+	}
+	repostPath := fmt.Sprintf("/api/posts/%d", repostID)
 	savedPath := fmt.Sprintf("/api/posts?scope=saved&collection=%d", collection.ID)
 	has := func(raw []byte, ids ...int64) bool {
 		t.Helper()
@@ -169,10 +185,96 @@ func TestPostArchiveIntegration(t *testing.T) {
 	checkCount(1)
 	checkDiscovery(0, true)
 	checkDiscovery(2, true)
+	// Check exact values, not just counts, for archived data and engagement.
+	// The only permitted state difference is archived_at on the source.
+	snapshot := func(includeArchive bool) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'source',(SELECT CASE WHEN $3 THEN to_jsonb(p) ELSE to_jsonb(p)-'archived_at' END FROM posts p WHERE id=$1),
+ 'repost',(SELECT to_jsonb(p) FROM posts p WHERE id=$2),
+ 'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
+ 'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
+ 'saved',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1),
+ 'collection',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY collection_id,user_id),'[]') FROM saved_collection_items i WHERE post_id=$1),
+ 'views',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY viewer_id,view_day),'[]') FROM post_views v WHERE post_id=$1),
+ 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1))::text`, id, repostID, includeArchive).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkEvents := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "archive-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			if !want || seen || msg.Channel != channels[0] || msg.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"posts"}` {
+				t.Fatal("unexpected or duplicate archive event")
+			}
+			seen = true
+		}
+		if seen != want {
+			t.Fatal("missing owner archive event")
+		}
+	}
+	withCommitFault := func(predicate string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("archive_commit_fixture_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture archive commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON posts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d AND %s) EXECUTE FUNCTION %s()", name, id, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON posts")
+		attempt()
+	}
+	original := snapshot(true)
+	history := snapshot(false)
 	before := call(0, "GET", base+"/insights", "", 200)
 	call(1, "PUT", base+"/archive", `{"archived":true}`, 404)
+	withCommitFault("OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL", func() {
+		call(0, "PUT", base+"/archive", `{"archived":true}`, 503)
+		if snapshot(true) != original {
+			t.Fatal("failed archive altered durable data")
+		}
+		call(1, "GET", base, "", 200)
+		call(2, "GET", repostPath, "", 200)
+		checkCount(1)
+		checkDiscovery(2, true)
+		checkEvents(false)
+	})
 	call(0, "PUT", base+"/archive", `{"archived":true}`, 200)
+	checkEvents(true)
+	archived := snapshot(true)
+	if snapshot(false) != history {
+		t.Fatal("archive changed engagement history")
+	}
+	// Repeating from another real owner session preserves archived_at.
+	firstToken := tokens[0]
+	tokens[0] = otherToken
 	call(0, "PUT", base+"/archive", `{"archived":true}`, 200)
+	if snapshot(true) != archived {
+		t.Fatal("archive replay changed durable data")
+	}
+	checkEvents(true)
 	call(1, "GET", base, "", 404)
 	call(1, "GET", base+"/comments", "", 404)
 	call(1, "GET", repostPath, "", 404)
@@ -182,7 +284,7 @@ func TestPostArchiveIntegration(t *testing.T) {
 	call(0, "POST", base+"/repost", `{"kind":"quick","content":""}`, 404)
 	for actor := range ids {
 		for _, path := range []string{"/api/posts", "/api/posts?q=unique%20archive%20fixture", "/api/posts?author=" + names[0], "/api/posts?scope=mine", "/api/posts?scope=following"} {
-			if has(call(actor, "GET", path, "", 200), id, repost.ID) {
+			if has(call(actor, "GET", path, "", 200), id, repostID) {
 				t.Fatalf("archive leaked into %s actor%d", path, actor)
 			}
 		}
@@ -203,7 +305,23 @@ func TestPostArchiveIntegration(t *testing.T) {
 	if after := call(0, "GET", base+"/insights", "", 200); string(after) != string(before) {
 		t.Fatal("stats changed during archive", string(before), string(after))
 	}
+	withCommitFault("OLD.archived_at IS NOT NULL AND NEW.archived_at IS NULL", func() {
+		call(0, "PUT", base+"/archive", `{"archived":false}`, 503)
+		if snapshot(true) != archived {
+			t.Fatal("failed restore altered archived data")
+		}
+		call(1, "GET", base, "", 404)
+		call(2, "GET", repostPath, "", 404)
+		checkCount(0)
+		checkDiscovery(2, false)
+		checkEvents(false)
+	})
 	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
+	checkEvents(true)
+	if snapshot(true) != original {
+		t.Fatal("restore failed to preserve original data")
+	}
+	tokens[0] = firstToken
 	if !has(call(1, "GET", savedPath, "", 200), id) {
 		t.Fatal("saved membership lost")
 	}
