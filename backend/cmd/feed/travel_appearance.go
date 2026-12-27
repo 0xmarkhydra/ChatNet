@@ -14,7 +14,7 @@ import (
 
 const (
 	maxPassportStickers = 4
-	maxPassportTagline  = 40
+	maxPassportTagline  = 140
 )
 
 type passportSlotSpec struct {

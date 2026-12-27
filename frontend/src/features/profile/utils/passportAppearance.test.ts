@@ -47,7 +47,7 @@ describe('passportAppearance', () => {
     const second = placeStickerInSlot(first, 'ctry-br', '/stickers/cats/meme-vi/cat-04-blank.webp')
     expect(second).toHaveLength(1)
     expect(second[0]?.url).toBe('/stickers/cats/meme-vi/cat-04-blank.webp')
-    expect(normalizePassportTagline('a'.repeat(60))).toHaveLength(40)
+    expect(normalizePassportTagline('a'.repeat(180))).toHaveLength(140)
     expect(parsePassportAppearance(null)).toBeUndefined()
   })
 })

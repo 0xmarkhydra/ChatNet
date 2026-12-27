@@ -46,7 +46,7 @@ export type PassportAppearance = {
 }
 
 export const MAX_PASSPORT_STICKERS = PASSPORT_SLOTS.length
-export const MAX_PASSPORT_TAGLINE = 40
+export const MAX_PASSPORT_TAGLINE = 140
 
 export const DEFAULT_PASSPORT_APPEARANCE: PassportAppearance = {
   designId: null,

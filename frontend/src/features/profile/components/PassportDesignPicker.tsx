@@ -100,14 +100,17 @@ export default function PassportDesignPicker({ design, onChange, appearance, onA
             </div>
           </div>
           <label className="grid gap-1.5 text-ui-label font-semibold text-foreground">
-            <span>{t('profile.passportTagline')}</span>
-            <input
-              type="text"
+            <span className="flex items-center justify-between gap-2">
+              <span>{t('profile.passportTagline')}</span>
+              <span className="text-ui-caption font-medium tabular-nums text-muted-foreground">{activeAppearance.tagline.length} / {MAX_PASSPORT_TAGLINE}</span>
+            </span>
+            <textarea
+              rows={3}
               value={activeAppearance.tagline}
               maxLength={MAX_PASSPORT_TAGLINE}
               placeholder={t('profile.passportTaglinePlaceholder')}
-              onChange={event => onAppearanceChange({ ...activeAppearance, tagline: event.target.value.slice(0, MAX_PASSPORT_TAGLINE) })}
-              className="min-h-control-touch w-full rounded-ui-md border border-border bg-card px-3 text-ui-body font-normal text-foreground"
+              onChange={event => onAppearanceChange({ ...activeAppearance, tagline: event.target.value.replace(/\r?\n/g, ' ').slice(0, MAX_PASSPORT_TAGLINE) })}
+              className="w-full resize-none rounded-ui-md border border-border bg-card px-3 py-2 text-ui-body font-normal leading-relaxed text-foreground"
             />
           </label>
         </div>

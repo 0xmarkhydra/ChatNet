@@ -123,7 +123,7 @@ export default function JourneyPassportBook({ passport, username, request, onChe
   return <section style={coverColours(design) as CSSProperties} className="grid min-w-0 grid-cols-1 gap-4">
     <PassportBook3D pages={pages} label={t('profile.travelCard')}
       covers={{
-        front: <PassportCover username={username} material={material} image={design?.image} foil={appearance.foil} tagline={appearance.tagline} />,
+        front: <PassportCover username={username} material={material} image={design?.image} foil={appearance.foil} />,
         back: <PassportBack material={material} image={design?.image} />,
         lining: <CoverLining />,
       }}

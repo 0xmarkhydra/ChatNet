@@ -83,12 +83,11 @@ function FoilMark({ foil = 'sky' }: { foil?: PassportFoil }) {
   </svg>
 }
 
-export function PassportCover({ username, material, image, foil = 'sky', tagline = '' }: {
+export function PassportCover({ username, material, image, foil = 'sky' }: {
   username: string
   material: PassportMaterial
   image?: string
   foil?: PassportFoil
-  tagline?: string
 }) {
   const t = useUiTranslation()
   return <CoverBase material={material} image={image}>
@@ -104,7 +103,6 @@ export function PassportCover({ username, material, image, foil = 'sky', tagline
       </div>
       <div className="flex max-w-[84%] flex-col items-center gap-1 text-center">
         <span className="max-w-full truncate text-ui-caption font-semibold uppercase tracking-widest">{username}</span>
-        {tagline && <span className="line-clamp-1 max-w-full text-ui-caption font-medium text-white/90">{tagline}</span>}
       </div>
     </div>
   </CoverBase>
@@ -143,8 +141,8 @@ export function IdentityPage({ username, provinces, countries, visibility, tagli
       </dl>
     </div>
     <strong className="mt-4 line-clamp-2 text-2xl font-bold leading-tight text-indigo-800 wrap-anywhere">{username}</strong>
-    {tagline && <p className="m-0 mt-1 line-clamp-2 text-ui-caption font-medium text-indigo-700/85">{tagline}</p>}
-    <span className="mt-1.5 inline-flex w-fit items-center rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-ui-caption font-medium text-indigo-800">{t('profile.passportVisibility')}: {visibility}</span>
+    <span className="mt-1 inline-flex w-fit items-center rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-ui-caption font-medium text-indigo-800">{t('profile.passportVisibility')}: {visibility}</span>
+    {tagline && <p className="m-0 mt-2.5 line-clamp-4 max-w-[74%] border-l-2 border-indigo-400/70 pl-2.5 text-ui-caption leading-relaxed text-slate-700 wrap-break-word">{tagline}</p>}
     <div aria-hidden="true" className="mt-auto overflow-hidden whitespace-nowrap border-t border-dashed border-slate-300 pt-2 font-mono text-ui-caption leading-relaxed text-slate-500">{`P<SOVO<<${code}`.padEnd(44, '<')}<br />{code.padEnd(44, '<')}</div>
     <PassportStickerLayer stickers={stickers} />
   </PassportPaper><PassportSticker name={username} /></>

@@ -6,7 +6,7 @@ import 'dart:convert';
 enum PassportFoil { sky, gold, rose, emerald }
 
 const int kMaxPassportStickers = 4;
-const int kMaxPassportTagline = 40;
+const int kMaxPassportTagline = 140;
 
 class PassportSlotSpec {
   const PassportSlotSpec({
