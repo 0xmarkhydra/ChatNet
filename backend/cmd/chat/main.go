@@ -145,6 +145,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("PUT /api/conversations/{id}/category", session(s.assignCategory))
 	mux.Handle("GET /api/link-preview", session(s.getLinkPreview))
 	s.registerSavedMessages(mux)
+	s.registerStickers(mux)
 	mux.Handle("GET /api/conversations", session(s.listConversations))
 	mux.Handle("PUT /api/conversations/{id}/archive", session(s.setConversationArchive))
 	mux.Handle("DELETE /api/conversations/{id}/archive", session(s.setConversationArchive))

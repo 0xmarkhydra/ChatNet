@@ -4,6 +4,9 @@ import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/s
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '@/shared/ui/UserAvatar'
 import { findCountryStamp, findPassportDesign } from '../utils/passportDesigns'
+import { FOIL_GRADIENTS, PASSPORT_MATERIALS, type PassportFoil, type PassportMaterial, type PassportStickerPlacement } from '../utils/passportAppearance'
+
+export { PASSPORT_MATERIALS, type PassportMaterial }
 
 export type PassportVisit = { code: string; label: string; firstVisitedAt: string; world: boolean }
 
@@ -15,9 +18,6 @@ export function PassportPaper({ className, children }: { className?: string; chi
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-8 from-slate-950/20 to-transparent in-data-[side=left]:right-0 in-data-[side=left]:bg-linear-to-l in-data-[side=right]:left-0 in-data-[side=right]:bg-linear-to-r" />
   </div>
 }
-
-export const PASSPORT_MATERIALS = ['leather', 'fabric', 'plastic'] as const
-export type PassportMaterial = typeof PASSPORT_MATERIALS[number]
 
 function CoverSurface({ material }: { material: PassportMaterial }) {
   const id = useId()
@@ -47,7 +47,30 @@ export function CoverLining() {
   return <PassportPaper className="bg-(--cover-edge)" />
 }
 
-function FoilMark() {
+/** Renders user-placed custom stickers on either the front cover or identity page. */
+export function PassportStickerLayer({ stickers }: { stickers?: PassportStickerPlacement[] }) {
+  if (!stickers?.length) return null
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {stickers.map(st => (
+        <img
+          key={st.id}
+          src={st.url}
+          alt=""
+          draggable={false}
+          className="absolute size-[26%] -translate-x-1/2 -translate-y-1/2 select-none object-contain drop-shadow-md"
+          style={{
+            left: `${st.x}%`,
+            top: `${st.y}%`,
+            transform: `translate(-50%, -50%) scale(${st.scale}) rotate(${st.rotate}deg)`,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+function FoilMark({ foil = 'sky' }: { foil?: PassportFoil }) {
   const id = useId()
   return <svg aria-hidden="true" viewBox="0 0 96 96" className="size-full">
     <defs>
@@ -55,19 +78,33 @@ function FoilMark() {
       <mask id={`${id}-mask`}><path d={MARK} stroke={`url(#${id})`} strokeWidth="19" strokeLinecap="round" fill="none" /></mask>
     </defs>
     <foreignObject width="96" height="96" mask={`url(#${id}-mask)`}>
-      <div className="size-full bg-[radial-gradient(circle_at_var(--shine,var(--front-x,30%))_35%,var(--color-white),var(--color-sky-200)_30%,var(--color-blue-400)_65%,var(--color-slate-300))]" />
+      <div className={cn('size-full', FOIL_GRADIENTS[foil])} />
     </foreignObject>
   </svg>
 }
 
-export function PassportCover({ username, material, image }: { username: string; material: PassportMaterial; image?: string }) {
+export function PassportCover({ username, material, image, foil = 'sky', tagline = '', stickers }: {
+  username: string
+  material: PassportMaterial
+  image?: string
+  foil?: PassportFoil
+  tagline?: string
+  stickers?: PassportStickerPlacement[]
+}) {
   const t = useUiTranslation()
   return <CoverBase material={material} image={image}>
     <div className="absolute inset-0 flex flex-col items-center justify-between py-[9%] pl-5">
-      <strong className="px-4 text-center text-2xl font-bold uppercase leading-tight">Sovo<br />{t('profile.travelCard')}</strong>
-      <div className="w-[62%]"><FoilMark /></div>
-      <span className="max-w-[80%] truncate text-ui-caption font-semibold uppercase tracking-wider">{username}</span>
+      <div className="flex flex-col items-center gap-1 px-4 text-center">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-white/75">Sovo Digital</span>
+        <strong className="text-2xl font-bold uppercase leading-tight tracking-wide">{t('profile.travelCard')}</strong>
+      </div>
+      <div className="w-[58%]"><FoilMark foil={foil} /></div>
+      <div className="flex max-w-[84%] flex-col items-center gap-1 text-center">
+        <span className="max-w-full truncate text-ui-caption font-semibold uppercase tracking-widest">{username}</span>
+        {tagline && <span className="line-clamp-1 max-w-full text-[11px] font-medium text-white/85">{tagline}</span>}
+      </div>
     </div>
+    <PassportStickerLayer stickers={stickers} />
   </CoverBase>
 }
 
@@ -77,19 +114,37 @@ export function PassportBack({ material, image }: { material: PassportMaterial; 
   </CoverBase>
 }
 
-export function IdentityPage({ username, provinces, countries, visibility }: { username: string; provinces: string; countries: string; visibility: string }) {
+export function IdentityPage({ username, provinces, countries, visibility, tagline = '', stickers }: {
+  username: string
+  provinces: string
+  countries: string
+  visibility: string
+  tagline?: string
+  stickers?: PassportStickerPlacement[]
+}) {
   const t = useUiTranslation()
   const code = username.toUpperCase().replace(/[^A-Z0-9]/g, '<')
-  return <><PassportPaper>
-    <div className="flex items-start gap-4">
-      <div className="grid aspect-[4/5] w-[44%] place-items-center border border-solid border-slate-300 bg-blue-50 shadow-[4px_4px_0_var(--color-rose-400)]"><UserAvatar name={username} username={username} size="xl" storyStatus="none" /></div>
-      <dl className="m-0 grid min-w-0 flex-1 gap-3 text-ui-caption text-slate-600">
-        {([['profile.visitedProvinces', provinces], ['profile.visitedCountries', countries]] as const).map(([key, value]) => <div key={key}><dt>{t(key)}</dt><dd className="m-0 text-ui-section font-bold tabular-nums text-slate-900">{value}</dd></div>)}
+  return <><PassportPaper className="bg-[linear-gradient(180deg,#f8fafc_0%,#eef2ff_100%)]">
+    <div className="mb-3 flex items-center justify-between border-b border-slate-200/90 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-700">
+      <span>Sovo Passport</span>
+      <span>VN</span>
+    </div>
+    <div className="flex items-start gap-3.5">
+      <div className="grid aspect-[4/5] w-[42%] shrink-0 place-items-center overflow-hidden rounded-ui-sm border border-solid border-indigo-200 bg-indigo-50/80 shadow-[4px_4px_0_var(--color-indigo-400)]"><UserAvatar name={username} username={username} size="xl" storyStatus="none" /></div>
+      <dl className="m-0 grid min-w-0 flex-1 gap-2.5 text-ui-caption text-slate-600">
+        {([['profile.visitedProvinces', provinces], ['profile.visitedCountries', countries]] as const).map(([key, value]) => (
+          <div key={key} className="rounded-ui-md border border-slate-200/80 bg-white/80 px-2.5 py-2">
+            <dt className="truncate">{t(key)}</dt>
+            <dd className="m-0 text-ui-section font-bold tabular-nums text-slate-900">{value}</dd>
+          </div>
+        ))}
       </dl>
     </div>
-    <strong className="mt-6 line-clamp-2 text-2xl font-bold leading-tight text-blue-700 wrap-anywhere">{username}</strong>
-    <span className="mt-2 text-ui-caption text-slate-600">{t('profile.passportVisibility')}: {visibility}</span>
-    <div aria-hidden="true" className="mt-auto overflow-hidden whitespace-nowrap font-mono text-ui-caption leading-relaxed text-slate-500">{`P<SOVO<<${code}`.padEnd(44, '<')}<br />{code.padEnd(44, '<')}</div>
+    <strong className="mt-4 line-clamp-2 text-2xl font-bold leading-tight text-indigo-800 wrap-anywhere">{username}</strong>
+    {tagline && <p className="m-0 mt-1 line-clamp-2 text-ui-caption font-medium text-indigo-700/85">{tagline}</p>}
+    <span className="mt-1.5 inline-flex w-fit items-center rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-ui-caption font-medium text-indigo-800">{t('profile.passportVisibility')}: {visibility}</span>
+    <div aria-hidden="true" className="mt-auto overflow-hidden whitespace-nowrap border-t border-dashed border-slate-300 pt-2 font-mono text-ui-caption leading-relaxed text-slate-500">{`P<SOVO<<${code}`.padEnd(44, '<')}<br />{code.padEnd(44, '<')}</div>
+    <PassportStickerLayer stickers={stickers} />
   </PassportPaper><PassportSticker name={username} /></>
 }
 

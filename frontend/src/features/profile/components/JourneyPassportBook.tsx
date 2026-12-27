@@ -1,9 +1,16 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Globe2, MapPin, MapPinPlus } from 'lucide-react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
+import type { ProfileRequest } from '../api/profile'
+import { savePassportAppearance } from '../api/travelPassport'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import {
+  DEFAULT_PASSPORT_APPEARANCE,
+  parsePassportAppearance,
+  type PassportAppearance,
+} from '../utils/passportAppearance'
 import { coverColours, findPassportDesign } from '../utils/passportDesigns'
 import { journeyEvents } from './JourneyHighlights'
 import PassportBook3D from './PassportBook3D'
@@ -14,6 +21,7 @@ const PER_PAGE = 6
 const GLOSS = { leather: { strength: 0.34, radius: 0.95 }, fabric: { strength: 0.1, radius: 1.2 }, plastic: { strength: 0.72, radius: 0.6 } }
 const MATERIAL_KEY = 'chatnet-passport-material'
 const DESIGN_KEY = 'chatnet-passport-design'
+const APPEARANCE_KEY = 'chatnet-passport-appearance'
 const MATERIAL_KEYS = { leather: 'profile.passportLeather', fabric: 'profile.passportFabric', plastic: 'profile.passportPlastic' } as const
 
 function saved(key: string) {
@@ -26,20 +34,51 @@ function save(key: string, value: string | null) {
   } catch { /* optional */ }
 }
 
-export default function JourneyPassportBook({ passport, username, onCheckIn, onPlaces }: {
+function initialAppearance(remote?: PassportAppearance | null): PassportAppearance {
+  if (remote) return remote
+  const stored = saved(APPEARANCE_KEY)
+  if (stored) {
+    try {
+      const parsed = parsePassportAppearance(JSON.parse(stored))
+      if (parsed) return parsed
+    } catch { /* fallback to legacy keys */ }
+  }
+  const designId = findPassportDesign(saved(DESIGN_KEY))?.id ?? null
+  const material = PASSPORT_MATERIALS.find(option => option === saved(MATERIAL_KEY)) ?? 'leather'
+  return { ...DEFAULT_PASSPORT_APPEARANCE, designId, material }
+}
+
+export default function JourneyPassportBook({ passport, username, request, onCheckIn, onPlaces }: {
   passport: TravelPassportState
   username: string
+  request?: ProfileRequest
   onCheckIn: () => void
   onPlaces: () => void
 }) {
   const t = useUiTranslation(), locale = useUiLocale()
   const [selected, setSelected] = useState<string | null>(null)
-  const [material, setMaterial] = useState<PassportMaterial>(() => PASSPORT_MATERIALS.find(option => option === saved(MATERIAL_KEY)) ?? 'leather')
-  const [design, setDesign] = useState(() => findPassportDesign(saved(DESIGN_KEY)))
-  const choose = (option: PassportMaterial) => {
-    setMaterial(option)
-    save(MATERIAL_KEY, option)
+  const [appearance, setAppearance] = useState<PassportAppearance>(() => initialAppearance(passport.data?.appearance))
+  const canEdit = passport.data?.isOwner !== false
+  const saveTimer = useRef<number | null>(null)
+  useEffect(() => () => { if (saveTimer.current !== null) window.clearTimeout(saveTimer.current) }, [])
+
+  const updateAppearance = (next: PassportAppearance) => {
+    setAppearance(next)
+    save(MATERIAL_KEY, next.material)
+    save(DESIGN_KEY, next.designId)
+    save(APPEARANCE_KEY, JSON.stringify(next))
+    if (!request || !canEdit) return
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      const controller = new AbortController()
+      void savePassportAppearance(request, next, controller.signal).catch(() => { /* Keep optimistic local preview when offline. */ })
+    }, 350)
   }
+  const material = appearance.material
+  const design = findPassportDesign(appearance.designId)
+  const coverStickers = appearance.stickers.filter(st => st.target === 'cover')
+  const identityStickers = appearance.stickers.filter(st => st.target === 'identity')
+  const choose = (option: PassportMaterial) => updateAppearance({ ...appearance, material: option })
   const data = passport.data
   const events = journeyEvents(passport, locale)
   const domestic = events.filter(v => !v.world)
@@ -65,7 +104,7 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
     }
   }
   pages.push(<IdentityPage key="identity" username={username} countries={countries} visibility={visibility}
-    provinces={`${provinces} / ${formatCount(data?.provincesTotal, locale)}`} />)
+    provinces={`${provinces} / ${formatCount(data?.provincesTotal, locale)}`} tagline={appearance.tagline} stickers={identityStickers} />)
   stamps('profile.travelMapVietnam', domestic)
   pages.push(<NumberPage key="provinces" tone="bg-rose-400" value={provinces} caption={t('profile.visitedProvinces')} />)
   pages.push(<NumberPage key="countries" tone="bg-amber-400" value={countries} caption={t('profile.visitedCountries')} />)
@@ -81,16 +120,26 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
   </PassportPaper>)
 
   return <section style={coverColours(design) as CSSProperties} className="grid min-w-0 grid-cols-1 gap-4">
-    <PassportBook3D pages={pages} label={t('profile.travelCard')} covers={{ front: <PassportCover username={username} material={material} image={design?.image} />, back: <PassportBack material={material} image={design?.image} />, lining: <CoverLining /> }}
+    <PassportBook3D pages={pages} label={t('profile.travelCard')}
+      covers={{
+        front: <PassportCover username={username} material={material} image={design?.image} foil={appearance.foil} tagline={appearance.tagline} stickers={coverStickers} />,
+        back: <PassportBack material={material} image={design?.image} />,
+        lining: <CoverLining />,
+      }}
       tab={{ front: <PassportSticker name={username} />, back: <PassportSticker name={username} back /> }}
       gloss={GLOSS[material]} blank={<BlankPage />} />
-    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-      <PassportDesignPicker design={design} onChange={id => { setDesign(findPassportDesign(id)); save(DESIGN_KEY, id) }} />
+    {canEdit && <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+      <PassportDesignPicker
+        design={design}
+        appearance={appearance}
+        onChange={id => updateAppearance({ ...appearance, designId: id })}
+        onAppearanceChange={updateAppearance}
+      />
       <div role="group" aria-label={t('profile.passportMaterial')} className="flex flex-wrap items-center justify-center gap-2">
         <span className="text-ui-label font-semibold">{t('profile.passportMaterial')}</span>
         {PASSPORT_MATERIALS.map(option => <Button key={option} variant={option === material ? 'default' : 'outline'} aria-pressed={option === material} onClick={() => choose(option)}>{t(MATERIAL_KEYS[option])}</Button>)}
       </div>
-    </div>
+    </div>}
     {abroad.length > 0 && <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-ui-section font-bold">{t('profile.travelAbroad')}</h3>

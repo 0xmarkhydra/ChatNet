@@ -336,7 +336,7 @@ function TravelPassportBody({
                             <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport} />
                           }
                         />
-                        <JourneyPassportBook passport={passport} username={username} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
+                        <JourneyPassportBook passport={passport} username={username} request={request} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
                         <ProfileTravelCollection passport={passport} kind="badges" />
                         <details className="min-w-0 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
                           <summary className="cursor-pointer text-ui-section font-semibold text-primary">{t('profile.footprint')}</summary>

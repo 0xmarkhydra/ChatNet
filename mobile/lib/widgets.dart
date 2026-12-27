@@ -615,15 +615,31 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.description,
     this.action,
+    this.mascotAsset,
   });
 
   final IconData icon;
   final String title;
   final String description;
   final Widget? action;
+  final String? mascotAsset;
 
   @override
   Widget build(BuildContext context) {
+    final badge = Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: context.sovo.isDark ? context.sovo.primarySoft : null,
+        gradient: context.sovo.isDark
+            ? null
+            : const LinearGradient(
+                colors: [SovoHues.washBlue, SovoHues.washViolet],
+              ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Icon(icon, color: context.sovo.accent, size: 30),
+    );
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
@@ -634,22 +650,15 @@ class EmptyState extends StatelessWidget {
             children: [
               _Floating(
                 color: context.sovo.primarySoft,
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: context.sovo.isDark
-                        ? context.sovo.primarySoft
-                        : null,
-                    gradient: context.sovo.isDark
-                        ? null
-                        : const LinearGradient(
-                            colors: [SovoHues.washBlue, SovoHues.washViolet],
-                          ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Icon(icon, color: context.sovo.accent, size: 30),
-                ),
+                child: mascotAsset != null && mascotAsset!.startsWith('assets/')
+                    ? Image.asset(
+                        mascotAsset!,
+                        width: 96,
+                        height: 96,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => badge,
+                      )
+                    : badge,
               ),
               const SizedBox(height: 16),
               Text(
