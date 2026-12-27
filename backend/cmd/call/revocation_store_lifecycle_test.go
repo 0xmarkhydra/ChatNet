@@ -3,16 +3,26 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/livekit/protocol/livekit"
+	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 )
 
 type revocationLifecycleFixture struct {
@@ -371,4 +381,238 @@ func TestPostgresRevocationEnqueueLifecycleIntegration(t *testing.T) {
 	if err := f.db.QueryRow(f.ctx, "SELECT left_at FROM call_participants WHERE call_id=$1 AND user_id=$2", callID, ids[0]).Scan(&left); err != nil || left != nil {
 		t.Fatal("failed enqueue left participant mutation committed", err)
 	}
+}
+
+func TestCallRevocationCommitRecoveryIntegration(t *testing.T) {
+	addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("isolated Redis required")
+	}
+	f := newRevocationLifecycleFixture(t)
+	ctx, db := f.ctx, f.db
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	t.Cleanup(func() { rdb.Close() })
+	if e := rdb.Ping(ctx).Err(); e != nil {
+		t.Fatal(e)
+	}
+	exec := func(q string, args ...any) { t.Helper(); f.exec(t, q, args...) }
+	var ids [3]int64
+	var group int64
+	t.Cleanup(func() {
+		if group != 0 {
+			exec("DELETE FROM conversations WHERE id=$1", group)
+		}
+		exec("DELETE FROM users WHERE id=ANY($1::bigint[])", ids[:])
+	})
+	for i := range ids {
+		name := "revoke_commit_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]
+		if e := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','revocation fixture',$1) RETURNING id", ids[0]).Scan(&group); e != nil {
+		t.Fatal(e)
+	}
+	callID, room := "call_"+strings.ReplaceAll(uuid.NewString(), "-", ""), "room_"+strings.ReplaceAll(uuid.NewString(), "-", "")
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'member'),($1,$4,'member')", group, ids[0], ids[1], ids[2])
+	exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,started_at) VALUES($1,$2,$3,'audio','active',$4,NOW())", callID, group, ids[0], room)
+	exec("INSERT INTO call_participants(call_id,user_id,role,joined_at) VALUES($1,$2,'host',NOW()),($1,$3,'participant',NOW()),($1,$4,'participant',NOW())", callID, ids[0], ids[1], ids[2])
+	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", group, ids[1])
+	var jobID int64
+	if e := db.QueryRow(ctx, `INSERT INTO call_revocations(reason,conversation_id,actor_user_id,target_user_id,available_at)
+ VALUES('member_removed',$1,$2,$3,'1800-01-01'::timestamptz) RETURNING id`, group, ids[0], ids[1]).Scan(&jobID); e != nil {
+		t.Fatal(e)
+	}
+	f.jobs = append(f.jobs, jobID)
+	claim := func() callRevocation {
+		t.Helper()
+		var first int64
+		if e := db.QueryRow(ctx, `SELECT id FROM call_revocations WHERE processed_at IS NULL AND dead_lettered_at IS NULL AND available_at<=NOW()
+ AND (locked_until IS NULL OR locked_until<=NOW()) ORDER BY available_at,id LIMIT 1`).Scan(&first); e != nil || first != jobID {
+			t.Fatal("fixture must be the next ready job", e)
+		}
+		jobs, e := f.store.claim(ctx, 1)
+		if e != nil || len(jobs) != 1 || jobs[0].ID != jobID {
+			t.Fatal("fixture claim failed", e)
+		}
+		return jobs[0]
+	}
+	makeReady := func() { exec("UPDATE call_revocations SET available_at='1800-01-01'::timestamptz WHERE id=$1", jobID) }
+	var requests atomic.Int32
+	mock := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, e := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		var req livekit.RoomParticipantIdentity
+		if e != nil || proto.Unmarshal(raw, &req) != nil || !strings.HasSuffix(r.URL.Path, "/RemoveParticipant") || req.Room != room || req.Identity != participantIdentity(ids[1]) || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			t.Error("invalid local revocation request")
+			http.Error(w, "invalid fixture request", 400)
+			return
+		}
+		field, kind, n := protowire.ConsumeTag(req.ProtoReflect().GetUnknown())
+		if n < 1 || field != 3 || kind != protowire.VarintType {
+			t.Error("mock request missing revoke timestamp")
+			http.Error(w, "missing revoke timestamp", 400)
+			return
+		}
+		ts, m := protowire.ConsumeVarint(req.ProtoReflect().GetUnknown()[n:])
+		if m < 1 || ts == 0 || ts > uint64(time.Now().Unix()) {
+			t.Error("invalid revoke timestamp")
+			http.Error(w, "invalid revoke timestamp", 400)
+			return
+		}
+		switch requests.Add(1) {
+		case 1:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(503)
+			_, _ = w.Write([]byte(`{"code":"unavailable","msg":"synthetic unavailable"}`))
+		case 2:
+			w.Header().Set("Content-Type", "application/protobuf")
+			w.WriteHeader(200)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"code":"not_found","msg":"synthetic absent participant"}`))
+		}
+	}))
+	defer mock.Close()
+	// Only a loopback TLS listener is configured; trust its ephemeral test
+	// certificate for these synchronous calls and restore the transport.
+	transport := http.DefaultTransport
+	http.DefaultTransport = mock.Client().Transport
+	defer func() { http.DefaultTransport = transport }()
+	s := &server{db: db, redis: rdb, liveKitURL: "wss://" + strings.TrimPrefix(mock.URL, "https://"), liveKitAPIKey: "fixture", liveKitAPISecret: "synthetic-fixture-secret"}
+	channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var activeKeys, targetKeys []string
+	expiries := map[string]time.Duration{}
+	for i, id := range ids {
+		for _, key := range []string{publicKeyRedisKey(callID, id), envelopeRedisKey(callID, id), translationConsentKey(callID, id)} {
+			if i == 1 {
+				targetKeys = append(targetKeys, key)
+			} else {
+				activeKeys = append(activeKeys, key)
+			}
+			if e := rdb.Set(ctx, key, "fixture-value", 5*time.Minute).Err(); e != nil {
+				t.Fatal(e)
+			}
+			exp, e := rdb.PExpireTime(ctx, key).Result()
+			if e != nil || exp <= 0 {
+				t.Fatal("fixture expiry missing", e)
+			}
+			expiries[key] = exp
+		}
+	}
+	defer rdb.Del(context.Background(), append(activeKeys, targetKeys...)...)
+	checkKeys := func(keys []string, present bool) {
+		t.Helper()
+		for _, key := range keys {
+			v, e := rdb.Get(ctx, key).Result()
+			if !present {
+				if e != redis.Nil {
+					t.Fatal("revoked credential remained", e)
+				}
+				continue
+			}
+			exp, e2 := rdb.PExpireTime(ctx, key).Result()
+			if e != nil || e2 != nil || v != "fixture-value" || exp != expiries[key] {
+				t.Fatal("existing credential changed", e, e2)
+			}
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var out string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object('call',(SELECT to_jsonb(c) FROM call_sessions c WHERE id=$1),
+ 'participants',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id) FROM call_participants p WHERE call_id=$1))::text`, callID).Scan(&out); e != nil {
+			t.Fatal(e)
+		}
+		return out
+	}
+	before := snapshot()
+	claimed := claim()
+	affected, err := s.processCallRevocation(ctx, claimed)
+	if affected || err == nil || safeCallErrorCode(err) != "unavailable" || snapshot() != before {
+		t.Fatal("mock failure changed call state or was not recognized", err)
+	}
+	checkKeys(activeKeys, true)
+	checkKeys(targetKeys, true)
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+	s.retryCallRevocation(ctx, claimed, err)
+	first := f.state(t, jobID)
+	if first.Processed != nil || first.Locked != nil || first.Dead != nil || first.Attempts != 1 || first.Error == nil || *first.Error != "unavailable" || !first.Available.After(time.Now()) {
+		t.Fatal("failed provider job not scheduled for retry")
+	}
+
+	makeReady()
+	claimed = claim()
+	withCallParticipantCommitFault(t, exec, ids[1], "UPDATE", fmt.Sprintf("NEW.call_id='%s' AND NEW.user_id=%d AND NEW.left_at IS NOT NULL", callID, ids[1]), func() {
+		affected, err = s.processCallRevocation(ctx, claimed)
+		if affected || err == nil || safeCallErrorCode(err) != "P0001" || snapshot() != before {
+			t.Fatal("participant COMMIT fault changed durable state", err)
+		}
+		checkKeys(targetKeys, false)
+		checkKeys(activeKeys, true)
+		checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+		s.retryCallRevocation(ctx, claimed, err)
+	})
+	second := f.state(t, jobID)
+	if second.Processed != nil || second.Locked != nil || second.Dead != nil || second.Attempts != 2 || second.Error == nil || *second.Error != "P0001" {
+		t.Fatal("database failure lost pending job")
+	}
+
+	makeReady()
+	claimed = claim()
+	if affected, err = s.processCallRevocation(ctx, claimed); err != nil || !affected {
+		t.Fatal("absent participant revoke retry failed", err)
+	}
+	var left *time.Time
+	if e := db.QueryRow(ctx, "SELECT left_at FROM call_participants WHERE call_id=$1 AND user_id=$2", callID, ids[1]).Scan(&left); e != nil || left == nil {
+		t.Fatal("retry failed to revoke target", e)
+	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.updated", callID, group, channels...)
+	checkKeys(targetKeys, false)
+	checkKeys(activeKeys, true)
+	revoked := snapshot()
+	if affected, err = s.processCallRevocation(ctx, claimed); err != nil || !affected || snapshot() != revoked {
+		t.Fatal("repeat revoke altered persisted left timestamp", err)
+	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
+	checkKeys(targetKeys, false)
+	checkKeys(activeKeys, true)
+	if requests.Load() != 4 {
+		t.Fatal("incorrect local provider retry count", requests.Load())
+	}
+	// The actual worker defers a member-removal job through the media-token
+	// safety window. A failed deferral must not lose the lease or mark it done.
+	now := time.Now().UTC()
+	started := callRevocationWindowStart(claimed, now)
+	claimed.RevocationWindowStartedAt = pgtype.Timestamptz{Time: started, Valid: true}
+	next, pending := callRevocationPollAt(claimed, now)
+	if !pending || next.Before(now) || next.After(now.Add(callRevocationPollInterval)) {
+		t.Fatal("revocation safety window not pending")
+	}
+	beforeDeferral := f.state(t, jobID)
+	func() {
+		ident := fmt.Sprintf("revoke_defer_fixture_%d", jobID)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture defer commit fault'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON call_revocations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d AND NEW.revocation_window_started_at IS NOT NULL) EXECUTE FUNCTION %s()", ident, jobID, ident))
+		defer exec("DROP TRIGGER " + ident + " ON call_revocations")
+		if e := f.store.deferUntil(ctx, claimed, next, started); e == nil || !reflect.DeepEqual(f.state(t, jobID), beforeDeferral) {
+			t.Fatal("failed deferral changed lease or durable state", e)
+		}
+	}()
+	if e := f.store.deferUntil(ctx, claimed, next, started); e != nil {
+		t.Fatal(e)
+	}
+	final := f.state(t, jobID)
+	if final.Locked != nil || final.Processed != nil || final.Dead != nil || final.Error != nil || final.Attempts != 2 || final.Window == nil || !final.Window.Equal(started.Truncate(time.Microsecond)) {
+		t.Fatal("deferral retry did not preserve pending safety window")
+	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "", "", 0)
 }
