@@ -145,6 +145,8 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			handler = s.create
 		case method == http.MethodPost && strings.HasSuffix(path, "/repost"):
 			handler = s.createRepost
+		case method == http.MethodPatch:
+			handler = s.editPost
 		case method == http.MethodDelete && strings.HasSuffix(path, "/repost"):
 			handler = s.removeRepost
 		case method == http.MethodDelete:
@@ -523,5 +525,133 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		if err := db.QueryRow(ctx, "SELECT count(*) FROM posts WHERE user_id=ANY($1::bigint[])", users[:2]).Scan(&newRows); err != nil || newRows != 0 || heads.Load() != 2 {
 			t.Fatal("replay resurrected deleted post or contacted storage", err)
 		}
+	})
+	// Reuse the same authenticated actors and Redis observers for an independent
+	// visibility/location/mention edit lifecycle after the previous graph is gone.
+	t.Run("post visibility edit recovery", func(t *testing.T) {
+		var postID int64
+		originalContent := "👥 Cùng với @" + names[1] + "\nPublic trip"
+		oldLocation := testLocationJSON(1200, time.Now().Add(-time.Hour))
+		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility,place_id,publish_location) VALUES($1,$2,'public','vn-01',$3::jsonb) RETURNING id", users[0], originalContent, oldLocation).Scan(&postID); err != nil {
+			t.Fatal(err)
+		}
+		exec(t, "INSERT INTO post_mentions(post_id,user_id) VALUES($1,$2)", postID, users[1])
+		exec(t, "INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2)", postID, users[1])
+		exec(t, "INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", postID, users[1])
+		exec(t, "INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'keep this comment')", postID, users[1])
+		postIDString := fmt.Sprint(postID)
+		endpoint := "/api/posts/" + postIDString
+		snapshot := func(engagementOnly bool) string {
+			t.Helper()
+			var state string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+				'post',(SELECT CASE WHEN $2 THEN to_jsonb(p)-'visibility'-'publish_location'-'place_id'-'updated_at'-'content'-'background' ELSE to_jsonb(p) END FROM posts p WHERE id=$1),
+				'mentions',CASE WHEN $2 THEN NULL ELSE (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM post_mentions m WHERE post_id=$1) END,
+				'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
+				'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
+				'saves',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1))::text`, postID, engagementOnly).Scan(&state); err != nil {
+				t.Fatal(err)
+			}
+			return state
+		}
+		read := func(actor, status int) post {
+			t.Helper()
+			raw := call(t, actor, "GET", endpoint, "", postIDString, status)
+			var p post
+			if status == 200 && json.Unmarshal(raw, &p) != nil {
+				t.Fatal("invalid post response")
+			}
+			return p
+		}
+		check := func(visible bool, wantContent string, accuracy float64) {
+			t.Helper()
+			for i := range users {
+				if !visible && i != 0 {
+					read(i, 404)
+					continue
+				}
+				p := read(i, 200)
+				if p.ID != postID || p.Content != wantContent {
+					t.Fatal("post projection changed unexpectedly")
+				}
+				if visible && (p.Visibility != "public" || p.PublishLocation == nil || p.PublishLocation.Accuracy == nil || *p.PublishLocation.Accuracy != accuracy || p.Place == nil) {
+					t.Fatal("public location or place missing")
+				}
+				if !visible && (p.Visibility != "private" || p.PublishLocation != nil || p.Place != nil) {
+					t.Fatal("private post disclosed location")
+				}
+			}
+			for i := range users {
+				var v []postMention
+				if err := json.Unmarshal(call(t, i, "GET", "/api/feed/mentions", "", "", 200), &v); err != nil {
+					t.Fatal(err)
+				}
+				want := 0
+				if visible && i == 1 {
+					want = 1
+				}
+				if len(v) != want || want == 1 && (v[0].PostID != postID || v[0].Kind != "mention") {
+					t.Fatalf("wrong inbox for actor %d", i)
+				}
+			}
+		}
+		fault := func(table, op, predicate, payload string, visible bool, priorContent string, priorAccuracy float64) {
+			t.Helper()
+			before := snapshot(false)
+			ident := pgx.Identifier{fmt.Sprintf("post_visibility_fault_%d", postID)}.Sanitize()
+			exec(t, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture visibility commit fault'; END $$")
+			defer exec(t, "DROP FUNCTION "+ident+"()")
+			exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, op, table, predicate, ident))
+			defer exec(t, "DROP TRIGGER "+ident+" ON "+table)
+			call(t, 0, "PATCH", endpoint, payload, postIDString, 500)
+			if snapshot(false) != before {
+				t.Fatal("failed edit changed durable post, mention or engagement")
+			}
+			check(visible, priorContent, priorAccuracy)
+			checkEvents(t, [3]string{})
+		}
+		check(true, originalContent, 1200)
+		engagement := snapshot(true)
+		const hidden = "Private trip"
+		privateBody := `{"content":"Private trip","visibility":"private"}`
+		fault("posts", "UPDATE", fmt.Sprintf("NEW.id=%d", postID), privateBody, true, originalContent, 1200)
+		fault("post_mentions", "DELETE", fmt.Sprintf("OLD.post_id=%d", postID), privateBody, true, originalContent, 1200)
+		before := snapshot(false)
+		call(t, 1, "PATCH", endpoint, privateBody, postIDString, 404)
+		if snapshot(false) != before {
+			t.Fatal("foreign edit changed post")
+		}
+		checkEvents(t, [3]string{})
+		call(t, 0, "PATCH", endpoint, privateBody, postIDString, 200)
+		checkEvents(t, [3]string{postEvent})
+		check(false, hidden, 0)
+		var cleared bool
+		if err := db.QueryRow(ctx, "SELECT publish_location IS NULL AND place_id IS NULL FROM posts WHERE id=$1", postID).Scan(&cleared); err != nil || !cleared || engagement != snapshot(true) {
+			t.Fatal("privacy edit removed engagement or retained location", err)
+		}
+		freshContent := "👥 Cùng với @" + names[1] + "\nNew public trip"
+		publicBody := fmt.Sprintf(`{"content":%q,"visibility":"public","placeId":"vn-01","publishLocation":%s}`, freshContent, testLocationJSON(5, time.Now()))
+		before = snapshot(false)
+		call(t, 0, "PATCH", endpoint, fmt.Sprintf(`{"content":%q,"visibility":"public"}`, freshContent), postIDString, 400)
+		if snapshot(false) != before {
+			t.Fatal("invalid fresh location changed private post")
+		}
+		checkEvents(t, [3]string{})
+		fault("posts", "UPDATE", fmt.Sprintf("NEW.id=%d", postID), publicBody, false, hidden, 0)
+		fault("post_mentions", "INSERT", fmt.Sprintf("NEW.post_id=%d", postID), publicBody, false, hidden, 0)
+		call(t, 0, "PATCH", endpoint, publicBody, postIDString, 200)
+		checkEvents(t, [3]string{postEvent, mentionEvent})
+		check(true, freshContent, 5)
+		if engagement != snapshot(true) {
+			t.Fatal("republishing changed existing engagement")
+		}
+		before = snapshot(false)
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot(false) != before {
+			t.Fatal("migration replay changed republished post")
+		}
+		checkEvents(t, [3]string{})
 	})
 }
