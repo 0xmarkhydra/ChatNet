@@ -182,12 +182,105 @@ func TestCommunityBoardIntegration(t *testing.T) {
 	}
 	state(0, 0)
 	addMember()
-	w := submit()
+	// Reverse ordering: a post holding the membership share lock must
+	// commit before revocation can delete that membership.
+	gate := fmt.Sprintf("fixture_community_post_%d", id)
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(fmt.Sprintf("CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended('%s',0)); RETURN NEW; END $$", gate, gate))
+	defer exec("DROP FUNCTION " + gate + "()")
+	exec(fmt.Sprintf("CREATE TRIGGER %s AFTER INSERT ON posts FOR EACH ROW WHEN (NEW.community_id=%d AND NEW.user_id=%d) EXECUTE FUNCTION %s()", gate, id, ids[1], gate))
+	defer exec("DROP TRIGGER " + gate + " ON posts")
+	barrier, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer barrier.Rollback(ctx)
+	if err = barrier.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = barrier.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", gate); err != nil {
+		t.Fatal(err)
+	}
+	result = make(chan *httptest.ResponseRecorder, 1)
+	go func() { result <- submit() }()
+	waitPost, stopPost := context.WithTimeout(ctx, 5*time.Second)
+	defer stopPost()
+	var writerPID int
+	for writerPID == 0 {
+		select {
+		case w := <-result:
+			t.Fatalf("post passed commit barrier: %d", w.Code)
+		default:
+		}
+		if err = db.QueryRow(waitPost, `SELECT COALESCE(min(pid),0) FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%INSERT INTO posts(user_id%'`, holder).Scan(&writerPID); err != nil {
+			t.Fatal(err)
+		}
+		if writerPID == 0 {
+			select {
+			case <-waitPost.Done():
+				t.Fatal("post did not reach insert barrier")
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	removed := make(chan error, 1)
+	go func() {
+		_, err := db.Exec(ctx, "DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", id, ids[1])
+		removed <- err
+	}()
+	waitDelete, stopDelete := context.WithTimeout(ctx, 5*time.Second)
+	defer stopDelete()
+	for {
+		select {
+		case err := <-removed:
+			t.Fatalf("revocation did not wait for post membership lock: %v", err)
+		default:
+		}
+		var blocked bool
+		if err = db.QueryRow(waitDelete, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE 'DELETE FROM conversation_members WHERE conversation_id=%')`, writerPID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case <-waitDelete.Done():
+			t.Fatal("revocation did not reach post membership lock")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if err = barrier.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var w *httptest.ResponseRecorder
+	select {
+	case w = <-result:
+	case <-ctx.Done():
+		t.Fatal("serialized post timed out")
+	}
+	select {
+	case err = <-removed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("serialized revocation timed out")
+	}
 	var created post
 	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &created) != nil || created.ID <= 0 || created.Visibility != "private" || created.Content != "revocation fixture" {
 		t.Fatal("restored member could not post", w.Code)
 	}
 	state(1, created.ID)
+	if w := submit(); w.Code != 404 || len(list(1, "")) != 0 {
+		t.Fatal("committed post exposed to revoked author", w.Code)
+	}
+	state(1, created.ID)
+	addMember()
 	if newest := list(0, ""); len(newest) != 1 || newest[0].ID != created.ID {
 		t.Fatal("committed post missing from member board")
 	}
