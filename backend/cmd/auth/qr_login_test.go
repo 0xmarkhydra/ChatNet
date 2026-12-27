@@ -35,7 +35,11 @@ func TestQRLoginIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
-	defer rdb.Close()
+	t.Cleanup(func() {
+		if err := rdb.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	if e = rdb.Ping(ctx).Err(); e != nil {
 		t.Fatal(e)
 	}
@@ -101,7 +105,13 @@ func TestQRLoginIntegration(t *testing.T) {
 		if e := json.Unmarshal(call("", "POST", base+"/start", "", 201), &v); e != nil || !validQRToken(v.QRCode) || !validQRToken(v.WebSecret) || v.QRCode == v.WebSecret || v.ExpiresInSeconds != 120 {
 			t.Fatal("invalid QR start", e)
 		}
-		t.Cleanup(func() { rdb.Del(context.Background(), qrKey(v.QRCode)) })
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := rdb.Del(cleanupCtx, qrKey(v.QRCode)).Err(); err != nil {
+				t.Errorf("clean fixture QR: %v", err)
+			}
+		})
 		ttl, e := rdb.PTTL(ctx, qrKey(v.QRCode)).Result()
 		if e != nil || ttl <= 110*time.Second || ttl > qrLoginTTL {
 			t.Fatal("bad QR TTL", ttl, e)
@@ -269,7 +279,9 @@ func TestQRLoginIntegration(t *testing.T) {
 		if e = json.Unmarshal(w.Body.Bytes(), &v); e != nil {
 			t.Fatal(e)
 		}
-		rdb.Del(ctx, qrKey(v.QRCode))
+		if err := rdb.Del(ctx, qrKey(v.QRCode)).Err(); err != nil {
+			t.Fatalf("clean rate-limit fixture QR: %v", err)
+		}
 	}
 	if w := req("", "POST", base+"/start", "", rateIP); w.Code != 429 {
 		t.Fatal("missing creation rate limit", w.Code)
