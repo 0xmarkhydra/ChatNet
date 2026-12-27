@@ -290,11 +290,106 @@ func TestConversationCategoriesIntegration(t *testing.T) {
 	if remaining != 1 {
 		t.Fatal("category deletion affected someone else")
 	}
-	// Enforce the per-user quota without affecting another account.
-	for i := 0; i < 50; i++ {
+	// Two requests competing for the last quota slot must serialize on the
+	// account row, not both observe 49 and create a fiftieth category.
+	for i := 0; i < 49; i++ {
 		create(0, fmt.Sprintf("Quota %d", i))
 	}
-	call(0, "POST", "/api/conversation-categories", `{"name":"Over quota","color":"blue"}`, 409)
+	categoryList := "/api/conversation-categories"
+	otherBefore := string(call(1, "GET", categoryList, "", 200))
+	raceCtx, stopRace := context.WithTimeout(ctx, 10*time.Second)
+	defer stopRace()
+	barrier, err := db.Begin(raceCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer barrier.Rollback(raceCtx)
+	var holder int
+	if err = barrier.QueryRow(raceCtx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = barrier.Exec(raceCtx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", users[0]); err != nil {
+		t.Fatal(err)
+	}
+	var winner conversationCategory
+	withEvents(&realtimeEvent{Type: "category.updated"}, func() {
+		responses := make(chan *httptest.ResponseRecorder, 2)
+		for _, name := range []string{"Quota race A", "Quota race B"} {
+			go func(name string) {
+				req := httptest.NewRequest("POST", categoryList, strings.NewReader(fmt.Sprintf(`{"name":%q,"color":"blue"}`, name))).WithContext(raceCtx)
+				req.Header.Set("Authorization", "Bearer "+tokens[0])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, req)
+				responses <- w
+			}(name)
+		}
+		for {
+			select {
+			case w := <-responses:
+				t.Fatalf("quota request bypassed account lock: %d", w.Code)
+			default:
+			}
+			var waiters, direct int
+			if err = db.QueryRow(raceCtx, `SELECT count(*),count(*) FILTER (WHERE $1::int=ANY(pg_blocking_pids(pid)))
+ FROM pg_stat_activity WHERE query='SELECT id FROM users WHERE id=$1 FOR UPDATE' AND cardinality(pg_blocking_pids(pid))>0`, holder).Scan(&waiters, &direct); err != nil {
+				t.Fatal(err)
+			}
+			if waiters == 2 && direct >= 1 {
+				break
+			}
+			select {
+			case <-raceCtx.Done():
+				t.Fatal("two quota requests did not reach account lock")
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		if err = barrier.Commit(raceCtx); err != nil {
+			t.Fatal(err)
+		}
+		created, rejected := 0, 0
+		for range 2 {
+			select {
+			case w := <-responses:
+				switch w.Code {
+				case 201:
+					created++
+					if json.Unmarshal(w.Body.Bytes(), &winner) != nil || winner.ID <= 0 || (winner.Name != "Quota race A" && winner.Name != "Quota race B") {
+						t.Fatal("invalid quota winner")
+					}
+				case 409:
+					rejected++
+				default:
+					t.Fatalf("quota race got %d", w.Code)
+				}
+			case <-raceCtx.Done():
+				t.Fatal("quota race timed out")
+			}
+		}
+		if created != 1 || rejected != 1 {
+			t.Fatalf("quota race created=%d rejected=%d", created, rejected)
+		}
+	})
+	var quota []conversationCategory
+	if err = json.Unmarshal(call(0, "GET", categoryList, "", 200), &quota); err != nil || len(quota) != 50 {
+		t.Fatal("quota list incorrect", len(quota), err)
+	}
+	names := map[string]int64{}
+	for _, c := range quota {
+		names[c.Name] = c.ID
+	}
+	for i := 0; i < 49; i++ {
+		if names[fmt.Sprintf("Quota %d", i)] <= 0 {
+			t.Fatal("quota race lost existing category", i)
+		}
+	}
+	if names[winner.Name] != winner.ID || len(names) != 50 || string(call(1, "GET", categoryList, "", 200)) != otherBefore {
+		t.Fatal("quota race changed other categories")
+	}
+	beforeReject := snapshot()
+	withEvents(nil, func() { call(0, "POST", categoryList, `{"name":"Over quota","color":"blue"}`, 409) })
+	if snapshot() != beforeReject {
+		t.Fatal("quota rejection changed durable state")
+	}
 	// Removing membership must also remove its private assignment.
 	db.Exec(ctx, "DELETE FROM conversation_members WHERE user_id=$1 AND conversation_id=$2", users[1], ids[0])
 	call(1, "PUT", path, fmt.Sprintf(`{"categoryId":%d}`, other.ID), 404)
