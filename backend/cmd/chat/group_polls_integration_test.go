@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -127,6 +128,82 @@ func TestGroupPollsIntegration(t *testing.T) {
 		t.Fatalf("missing poll %d", id)
 		return groupActivity{}
 	}
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	withEvents := func(want bool, attempt func()) {
+		t.Helper()
+		sub := rdb.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, err := sub.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		attempt()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "poll-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("poll marker", n, err)
+		}
+		expected := map[string]bool{}
+		if want {
+			for _, channel := range channels {
+				expected[channel] = true
+			}
+		}
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var v realtimeEvent
+			if !expected[msg.Channel] || json.Unmarshal([]byte(msg.Payload), &v) != nil || v != (realtimeEvent{Type: "group.activity", ConversationID: room}) {
+				t.Fatal("unexpected or duplicate poll event")
+			}
+			delete(expected, msg.Channel)
+		}
+		if len(expected) != 0 {
+			t.Fatal("missing poll events")
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'activities',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_activities a WHERE conversation_id=$1),
+ 'votes',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.activity_id,v.user_id),'[]') FROM group_activity_votes v JOIN group_activities a ON a.id=v.activity_id WHERE a.conversation_id=$1),
+ 'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM group_activity_events e WHERE conversation_id=$1),
+ 'notifications',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM activity_notifications n WHERE conversation_id=$1))::text`, room).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(table, event, predicate string, actor int, endpoint, body string) {
+		t.Helper()
+		before := snapshot()
+		views := make([]string, len(ids))
+		for i := range ids {
+			views[i] = string(call(i, "GET", base, "", 200))
+		}
+		name := fmt.Sprintf("fixture_poll_commit_%d", room)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture poll commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, event, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		withEvents(false, func() { call(actor, "POST", endpoint, body, 500) })
+		if snapshot() != before {
+			t.Fatal("failed poll operation changed durable rows", table, event)
+		}
+		for i := range ids {
+			if string(call(i, "GET", base, "", 200)) != views[i] {
+				t.Fatal("failed poll operation changed member projection", i)
+			}
+		}
+	}
+	failCommit("group_activities", "INSERT", fmt.Sprintf("NEW.conversation_id=%d", room), 0, base, `{"kind":"poll","title":"Old","options":["A","B"]}`)
 	// Legacy rows have no option_indices; a migration replay and the new read
 	// path must preserve their counts, selection and original single-choice API.
 	legacy := create(`{"kind":"poll","title":"Old","options":["A","B"]}`)
@@ -137,15 +214,18 @@ func TestGroupPollsIntegration(t *testing.T) {
 	if a := load(2, legacy); a.MultipleChoice || a.Anonymous || a.Closed || !slices.Equal(a.Counts, []int{1, 0}) || a.MyVote == nil || *a.MyVote != 0 || !slices.Equal(a.MyVotes, []int{0}) {
 		t.Fatalf("legacy vote: %+v", a)
 	}
+	failCommit("group_activity_votes", "UPDATE", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", legacy, ids[2]), 2, path(legacy, "vote"), `{"optionIndex":1}`)
 	call(2, "POST", path(legacy, "vote"), `{"optionIndex":1}`, 200)
 	call(2, "POST", path(legacy, "vote"), `{"optionIndices":[0,1]}`, 400)
 	if a := load(2, legacy); !slices.Equal(a.Counts, []int{0, 1}) {
 		t.Fatalf("old API counts: %v", a.Counts)
 	}
 	anon := create(`{"kind":"poll","title":"Anonymous","options":["A","B"],"multipleChoice":true,"anonymous":true}`)
-	call(2, "POST", path(anon, "options"), `{"option":"C"}`, 200)
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d", anon), 2, path(anon, "options"), `{"option":"C"}`)
+	withEvents(true, func() { call(2, "POST", path(anon, "options"), `{"option":"C"}`, 200) })
 	call(1, "POST", path(anon, "options"), `{"option":" c "}`, 409)
-	call(2, "POST", path(anon, "vote"), `{"optionIndices":[2,0]}`, 200)
+	failCommit("group_activity_votes", "INSERT", fmt.Sprintf("NEW.activity_id=%d AND NEW.user_id=%d", anon, ids[2]), 2, path(anon, "vote"), `{"optionIndices":[2,0]}`)
+	withEvents(true, func() { call(2, "POST", path(anon, "vote"), `{"optionIndices":[2,0]}`, 200) })
 	call(3, "POST", path(anon, "vote"), `{"optionIndices":[1,2]}`, 200)
 	call(3, "POST", path(anon, "vote"), `{"optionIndices":[2,2]}`, 400)
 	call(3, "POST", path(anon, "vote"), `{"optionIndex":0,"optionIndices":[1]}`, 400)
@@ -169,6 +249,7 @@ func TestGroupPollsIntegration(t *testing.T) {
 		}
 	}
 	call(2, "POST", path(anon, "close"), "", 403)
+	failCommit("group_activities", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.poll_closed_at IS NOT NULL", anon), 1, path(anon, "close"), "")
 	res := make(chan int, 2)
 	go func() { res <- request(2, "POST", path(anon, "vote"), `{"optionIndices":[1]}`).Code }()
 	go func() { res <- request(1, "POST", path(anon, "close"), "").Code }()
