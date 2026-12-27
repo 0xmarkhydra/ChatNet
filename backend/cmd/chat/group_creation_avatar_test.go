@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/objectstore"
@@ -10,11 +11,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -352,5 +359,325 @@ func TestProfileAssetCleanupLockIntegration(t *testing.T) {
 				t.Fatalf("storage outcome exists=%v HEAD=%d DELETE=%d", gotExists, gotHeads, gotDeletes)
 			}
 		})
+	}
+}
+
+func TestGroupChannelAvatarCommitRecoveryIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "group-channel-avatar-recovery-fixture"
+	var ids [4]int64
+	var tokens [5]string
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, sql, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	session := func(id int64, name string) string {
+		t.Helper()
+		sid := uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", sid+"-fixture", id, sid)
+		token, e := authx.Sign(secret, id, name, name, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token
+	}
+	for i := range ids {
+		name := fmt.Sprintf("groupasset_%d_%d", time.Now().UnixNano(), i)
+		if e := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
+			t.Fatal(e)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		tokens[i] = session(ids[i], name)
+		if i == 0 {
+			tokens[4] = session(ids[i], name)
+		}
+	}
+	ref := func(file string) string { return fmt.Sprintf("s3://fixture/chatnet/profile/%d/%s", ids[0], file) }
+	path := func(file string) string { return fmt.Sprintf("/fixture/chatnet/profile/%d/%s", ids[0], file) }
+	objects := map[string][]byte{}
+	for i, file := range []string{"group-old.png", "group-new.png", "channel-old.png", "channel-new.png"} {
+		img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+		img.Set(0, 0, color.RGBA{R: uint8(i + 1), B: 72, A: 255})
+		var out bytes.Buffer
+		if e := png.Encode(&out, img); e != nil {
+			t.Fatal(e)
+		}
+		objects[path(file)] = out.Bytes()
+	}
+	var heads, deletes atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, ok := objects[r.URL.Path]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		switch r.Method {
+		case "HEAD":
+			heads.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			w.WriteHeader(200)
+		case "GET":
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data)
+		case "DELETE":
+			deletes.Add(1)
+			w.WriteHeader(204)
+		default:
+			t.Error("unexpected storage request")
+			w.WriteHeader(405)
+		}
+	}))
+	defer provider.Close()
+	for k, v := range map[string]string{"S3_ENDPOINT": provider.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
+		t.Setenv(k, v)
+	}
+	s := &server{db: db, redis: rdb, jwtSecret: secret, storage: objectstore.NewFromEnv()}
+	var room, channel int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by,group_avatar_ref) VALUES('group','fixture',$1,$2) RETURNING id", ids[0], ref("group-old.png")).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room)
+	for i, role := range []string{"owner", "member", "admin"} {
+		exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,$3)", room, ids[i], role)
+	}
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private,avatar_ref) VALUES($1,'private fixture',$2,true,$3) RETURNING id", room, ids[0], ref("channel-old.png")).Scan(&channel); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO group_channel_members(conversation_id,channel_id,user_id) VALUES($1,$2,$3),($1,$2,$4)", room, channel, ids[0], ids[1])
+	mux := http.NewServeMux()
+	for pattern, h := range map[string]http.HandlerFunc{
+		"PUT /api/conversations/{id}/avatar":                                   s.updateGroupAvatar,
+		"PUT /api/conversations/{id}/channels/{channelId}/avatar":              s.updateChannelAvatar,
+		"GET /api/conversations/{id}/channels":                                 s.listGroupChannels,
+		"DELETE /api/conversations/{id}/channels/{channelId}/members/{userId}": s.changePrivateChannelMember,
+	} {
+		mux.Handle(pattern, authx.SessionMiddleware(secret, db, h))
+	}
+	mux.HandleFunc("GET /api/media/chat/{id}", s.serveChatMedia)
+	base := fmt.Sprintf("/api/conversations/%d", room)
+	ch := fmt.Sprintf("%s/channels/%d", base, channel)
+	req := func(actor int, method, endpoint, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, endpoint, strings.NewReader(body)).WithContext(ctx)
+		if actor >= 0 {
+			r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("actor %d %s %s got %d want %d", actor, method, endpoint, w.Code, want)
+		}
+		return w
+	}
+	body := func(file string) string {
+		if file == "" {
+			return `{"attachment":null}`
+		}
+		return fmt.Sprintf(`{"attachment":{"storageRef":%q,"name":%q,"sizeBytes":%d,"contentType":"image/png","kind":"image"}}`, ref(file), file, len(objects[path(file)]))
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object('room',(SELECT to_jsonb(c) FROM conversations c WHERE id=$1),
+    'channels',(SELECT COALESCE(jsonb_agg(to_jsonb(gc) ORDER BY id),'[]') FROM group_channels gc WHERE conversation_id=$1),
+    'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY channel_id,user_id),'[]') FROM group_channel_members m WHERE conversation_id=$1),
+    'audit',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM group_admin_audit a WHERE conversation_id=$1))::text`, room).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	ticket := func(actor int, wantVisible bool) string {
+		t.Helper()
+		var list []groupChannel
+		if e := json.Unmarshal(req(actor, "GET", base+"/channels", "", 200).Body.Bytes(), &list); e != nil {
+			t.Fatal(e)
+		}
+		for _, c := range list {
+			if c.ID == channel {
+				if !wantVisible {
+					t.Fatal("private channel exposed")
+				}
+				return c.AvatarURL
+			}
+		}
+		if wantVisible {
+			t.Fatal("private channel missing")
+		}
+		return ""
+	}
+	privateImage := func(raw, file string, want int) {
+		t.Helper()
+		u, e := url.Parse(raw)
+		if e != nil || u.Path != fmt.Sprintf("/api/media/chat/%d", channel) || u.Query().Get("kind") != "channel-avatar" {
+			t.Fatal("invalid private avatar ticket", e)
+		}
+		w := req(-1, "GET", u.RequestURI(), "", want)
+		if want == 200 && !bytes.Equal(w.Body.Bytes(), objects[path(file)]) {
+			t.Fatal("private image bytes differ")
+		}
+	}
+	groupImage := func(raw, file string) {
+		t.Helper()
+		u, e := url.Parse(raw)
+		local, _ := url.Parse(provider.URL)
+		if e != nil || u.Host != local.Host || u.Scheme != local.Scheme || u.Path != path(file) {
+			t.Fatal("group image does not target exact local object")
+		}
+		response, e := provider.Client().Get(u.String())
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer response.Body.Close()
+		data, e := io.ReadAll(io.LimitReader(response.Body, 1024))
+		if e != nil || response.StatusCode != 200 || !bytes.Equal(data, objects[path(file)]) {
+			t.Fatal("group image bytes differ", e)
+		}
+	}
+	privateImage(ticket(1, true), "channel-old.png", 200)
+	ticket(2, false)
+	privateImage(s.channelAvatarTicket(ctx, channel, ids[2]), "", 404)
+	prior := snapshot()
+	beforeHeads := heads.Load()
+	req(2, "PUT", ch+"/avatar", body("channel-new.png"), 404)
+	req(1, "PUT", ch+"/avatar", body("channel-new.png"), 403)
+	req(3, "PUT", base+"/avatar", body("group-new.png"), 403)
+	if snapshot() != prior || heads.Load() != beforeHeads {
+		t.Fatal("denied image update changed DB or accessed storage")
+	}
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2]), userChannel(ids[3])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := func(recipients int) {
+		t.Helper()
+		seen := map[string]bool{}
+		marker := "group-channel-avatar-fixture-" + uuid.NewString()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("fixture marker", n, e)
+		}
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			allowed := false
+			for _, ch := range channels[:recipients] {
+				if m.Channel == ch {
+					allowed = true
+				}
+			}
+			if !allowed || seen[m.Channel] || json.Unmarshal([]byte(m.Payload), &event) != nil || event != (realtimeEvent{Type: "conversation.updated", ConversationID: room}) {
+				t.Fatal("unexpected group/channel avatar invalidation", m.Channel)
+			}
+			seen[m.Channel] = true
+		}
+		if len(seen) != recipients {
+			t.Fatal("missing avatar invalidation", len(seen), recipients)
+		}
+	}
+	fault := func(endpoint, file, table, action string) {
+		t.Helper()
+		before := snapshot()
+		ident := fmt.Sprintf("group_avatar_commit_%d", room)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture avatar commit failure'; END $$")
+		defer exec("DROP FUNCTION " + ident + "()")
+		operation, predicate := "UPDATE", fmt.Sprintf("NEW.id=%d", room)
+		if table == "group_channels" {
+			predicate = fmt.Sprintf("NEW.id=%d", channel)
+		}
+		if table == "group_admin_audit" {
+			operation, predicate = "INSERT", fmt.Sprintf("NEW.conversation_id=%d AND NEW.action='%s'", room, action)
+		}
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, operation, table, predicate, ident))
+		defer exec("DROP TRIGGER " + ident + " ON " + table)
+		req(0, "PUT", endpoint, body(file), 500)
+		events(0)
+		if snapshot() != before || deletes.Load() != 0 {
+			t.Fatal("failed avatar update changed rows or deleted object")
+		}
+		privateImage(ticket(1, true), "channel-old.png", 200)
+	}
+	verify := func(endpoint, file, action string, recipients int) {
+		t.Helper()
+		var response struct {
+			AvatarURL string `json:"avatarUrl"`
+			AvatarSet bool   `json:"avatarSet"`
+		}
+		if e := json.Unmarshal(req(4, "PUT", endpoint, body(file), 200).Body.Bytes(), &response); e != nil || !response.AvatarSet {
+			t.Fatal("avatar update response", e)
+		}
+		events(recipients)
+		if endpoint == base+"/avatar" {
+			groupImage(response.AvatarURL, file)
+		} else {
+			privateImage(response.AvatarURL, file, 200)
+			privateImage(ticket(1, true), file, 200)
+		}
+		var n int
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND actor_id=$2 AND action=$3", room, ids[0], action).Scan(&n); e != nil || n != 1 {
+			t.Fatal("expected one avatar audit", n, e)
+		}
+	}
+	fault(base+"/avatar", "group-new.png", "conversations", "group.avatar.updated")
+	fault(base+"/avatar", "group-new.png", "group_admin_audit", "group.avatar.updated")
+	verify(base+"/avatar", "group-new.png", "group.avatar.updated", 3)
+	fault(ch+"/avatar", "channel-new.png", "group_channels", "channel.avatar.updated")
+	fault(ch+"/avatar", "channel-new.png", "group_admin_audit", "channel.avatar.updated")
+	verify(ch+"/avatar", "channel-new.png", "channel.avatar.updated", 2)
+	validTicket := ticket(1, true)
+	privateImage(validTicket, "channel-new.png", 200)
+	ticket(2, false)
+	req(0, "DELETE", fmt.Sprintf("%s/members/%d", ch, ids[1]), "", 204)
+	events(2)
+	privateImage(validTicket, "", 404)
+	ticket(1, false)
+	// Group image and channel image remain independently stored.
+	var groupRef, channelRef string
+	if e := db.QueryRow(ctx, "SELECT c.group_avatar_ref,g.avatar_ref FROM conversations c JOIN group_channels g ON g.conversation_id=c.id WHERE c.id=$1 AND g.id=$2", room, channel).Scan(&groupRef, &channelRef); e != nil || groupRef != ref("group-new.png") || channelRef != ref("channel-new.png") {
+		t.Fatal("independent refs changed", e)
+	}
+	req(4, "PUT", ch+"/avatar", body(""), 200)
+	events(1)
+	req(4, "PUT", base+"/avatar", body(""), 200)
+	events(3)
+	privateImage(s.channelAvatarTicket(ctx, channel, ids[0]), "", 404)
+	final := snapshot()
+	if e := database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	if snapshot() != final || deletes.Load() != 0 {
+		t.Fatal("migration replay changed avatar refs/audit or deleted object")
 	}
 }
