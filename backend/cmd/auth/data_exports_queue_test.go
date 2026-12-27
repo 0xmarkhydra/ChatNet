@@ -62,18 +62,24 @@ func TestDataExportQueueIntegration(t *testing.T) {
 	}
 	var hang atomic.Bool
 	reading, release := make(chan struct{}, 1), make(chan struct{})
+	hung, canceled := make(chan struct{}, 1), make(chan struct{}, 1)
 	object := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, fmt.Sprintf("/profile/%d/", ids[0])) {
 			if hang.Load() {
+				hung <- struct{}{}
 				<-r.Context().Done()
+				canceled <- struct{}{}
 				return
 			}
 			w.WriteHeader(403)
 			return
 		}
 		reading <- struct{}{}
-		<-release
-		w.Write([]byte("fixture"))
+		select {
+		case <-release:
+			w.Write([]byte("fixture"))
+		case <-r.Context().Done():
+		}
 	}))
 	defer object.Close()
 	for key, val := range map[string]string{"S3_ENDPOINT": object.URL, "S3_BUCKET": "fixture", "S3_REGION": "us-east-1", "S3_ACCESS_KEY_ID": "fixture", "S3_SECRET_ACCESS_KEY": "fixture", "S3_FORCE_PATH_STYLE": "true"} {
@@ -126,19 +132,67 @@ func TestDataExportQueueIntegration(t *testing.T) {
 	}
 	status(1, 200, `"ready"`)
 
-	// Later attempts run out of time: the export still ends as failed and is not
-	// claimed again.
+	// Exercise both explicit cancellation and a real deadline after storage
+	// starts reading. A canceled attempt must back off just like a timeout.
 	hang.Store(true)
+	waitFor := func(ch <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			t.Fatal("storage barrier timeout", ctx.Err())
+		}
+	}
 	for attempt := 2; attempt <= dataExportAttempts; attempt++ {
 		if _, err = db.Exec(ctx, "UPDATE account_data_exports SET available_at=NOW() WHERE id=$1", exports[0]); err != nil {
 			t.Fatal(err)
 		}
-		limited, stop := context.WithTimeout(ctx, 3*time.Second)
-		worked, e := s.processOneDataExport(limited, store)
-		stop()
-		if e == nil || worked {
-			t.Fatal("expected timeout", attempt, worked, e)
+		var limited context.Context
+		var stop context.CancelFunc
+		want := context.DeadlineExceeded
+		if attempt < dataExportAttempts {
+			limited, stop = context.WithCancel(ctx)
+			want = context.Canceled
+		} else {
+			limited, stop = context.WithTimeout(ctx, 3*time.Second)
 		}
+		defer stop()
+		failed := make(chan error, 1)
+		go func() {
+			worked, e := s.processOneDataExport(limited, store)
+			if e == nil || worked {
+				failed <- fmt.Errorf("unexpected success: worked=%t error=%v", worked, e)
+				return
+			}
+			failed <- nil
+		}()
+		waitFor(hung)
+		if want == context.Canceled {
+			stop()
+		}
+		select {
+		case e := <-failed:
+			if e != nil {
+				t.Fatal(e)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		if limited.Err() != want {
+			t.Fatal("wrong context termination", limited.Err(), want)
+		}
+		waitFor(canceled)
+		stop()
+		var actual, chunks int
+		var backedOff bool
+		if err = db.QueryRow(ctx, `SELECT attempts,available_at>NOW(),(SELECT count(*) FROM account_data_export_chunks WHERE export_id=$1)
+ FROM account_data_exports WHERE id=$1`, exports[0]).Scan(&actual, &backedOff, &chunks); err != nil || actual != attempt || backedOff != (attempt < dataExportAttempts) || chunks != 0 {
+			t.Fatal("interrupted export corrupted retry state or published chunks", actual, backedOff, chunks, err)
+		}
+		if attempt < dataExportAttempts {
+			status(0, 200, `"queued"`)
+		}
+		status(1, 200, `"ready"`)
 	}
 	status(0, 200, `"failed"`)
 	if worked, e := s.processOneDataExport(ctx, store); e != nil || worked {
