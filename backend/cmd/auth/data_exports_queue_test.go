@@ -39,7 +39,7 @@ func TestDataExportQueueIntegration(t *testing.T) {
 
 	// Account 0 owns an object that storage refuses; account 1 queues after it.
 	var ids, exports [2]int64
-	var tokens [2]string
+	var tokens, sessions [2]string
 	for i := range ids {
 		name := fmt.Sprintf("export_queue_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
@@ -53,6 +53,7 @@ func TestDataExportQueueIntegration(t *testing.T) {
 		if err = db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour') RETURNING session_id::text", name, ids[i]).Scan(&sid); err != nil {
 			t.Fatal(err)
 		}
+		sessions[i] = sid
 		if tokens[i], err = authx.Sign("export-queue-test", ids[i], name, name, sid); err != nil {
 			t.Fatal(err)
 		}
@@ -60,6 +61,32 @@ func TestDataExportQueueIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 600
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:data-export-status:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("export queue fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("export queue fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("export queue fixture keys remain", err)
+		}
+	}()
 	var hang atomic.Bool
 	reading, release := make(chan struct{}, 1), make(chan struct{})
 	hung, canceled := make(chan struct{}, 1), make(chan struct{}, 1)
