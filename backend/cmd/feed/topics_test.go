@@ -461,6 +461,92 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	request(2, "GET", "/api/posts?ranked=1&cursor=invalid", "", 400)
 
+	// Completing onboarding must be atomic and preserve existing choices.
+	const interests = "/api/feed/topics/onboarding"
+	exec("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'du lịch','mute'),($1,'phượt','follow')", ids[0])
+	interestSnapshot := func(userIDs []int64) string {
+		t.Helper()
+		var raw string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'preferences',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id,topic_key) FROM topic_preferences p WHERE user_id=ANY($1)),
+			'onboarding',(SELECT jsonb_agg(to_jsonb(o) ORDER BY user_id) FROM topic_onboarding o WHERE user_id=ANY($1)))::text`, userIDs).Scan(&raw); e != nil {
+			t.Fatal(e)
+		}
+		return raw
+	}
+	choices := func(actor int, completed bool) map[string]string {
+		t.Helper()
+		var v struct {
+			Completed bool
+			Choices   []struct{ Key, Name, Category, Preference string }
+		}
+		if e := json.Unmarshal(request(actor, "GET", interests, "", 200), &v); e != nil || v.Completed != completed || v.Choices == nil || completed && len(v.Choices) != 0 {
+			t.Fatal("unexpected onboarding state", e)
+		}
+		result := map[string]string{}
+		for _, c := range v.Choices {
+			if _, duplicate := result[c.Key]; duplicate || c.Key == "" || c.Name == "" || c.Category == "" || c.Preference == "mute" {
+				t.Fatal("invalid or muted onboarding choice")
+			}
+			result[c.Key] = c.Preference
+		}
+		return result
+	}
+	initial := choices(0, false)
+	if _, shown := initial["du lịch"]; shown || initial["phượt"] != "follow" {
+		t.Fatal("existing interests not respected")
+	}
+	if _, shown := initial["trekking"]; !shown {
+		t.Fatal("curated interest missing")
+	}
+	choices(1, true)
+	choices(2, true)
+	baseline := interestSnapshot(ids)
+	otherBefore := interestSnapshot(ids[1:])
+	for _, body := range []string{
+		`{"keys":["trekking","unknown invalid topic"]}`,
+		`{"keys":["trekking","##"]}`,
+		`{"keys":null}`,
+		`{"keys":["trekking"],"unknown":true}`,
+		`{"keys":["trekking"]} {}`,
+		`{"keys":["1","2","3","4","5","6","7","8","9","10","11","12","13"]}`,
+	} {
+		request(0, "PUT", interests, body, 400)
+		if interestSnapshot(ids) != baseline {
+			t.Fatal("rejected interests committed partial changes")
+		}
+	}
+	const selection = `{"keys":["TREKKING","# phượt","du lịch","trekking"]}`
+	func() {
+		exec(`CREATE FUNCTION fixture_onboarding_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture onboarding commit failure'; END $$`)
+		defer exec("DROP FUNCTION fixture_onboarding_fault()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER fixture_onboarding_fault AFTER INSERT ON topic_onboarding DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION fixture_onboarding_fault()", ids[0]))
+		defer exec("DROP TRIGGER fixture_onboarding_fault ON topic_onboarding")
+		request(0, "PUT", interests, selection, 500)
+		if interestSnapshot(ids) != baseline {
+			t.Fatal("failed onboarding commit changed prior interests")
+		}
+	}()
+	choices(0, false)
+	request(0, "PUT", interests, selection, 200)
+	choices(0, true)
+	count(3, "SELECT count(*) FROM topic_preferences WHERE user_id=$1", ids[0])
+	count(1, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key='du lịch' AND preference='mute'", ids[0])
+	count(2, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key IN ('phượt','trekking') AND preference='follow'", ids[0])
+	if interestSnapshot(ids[1:]) != otherBefore {
+		t.Fatal("onboarding changed another account's choices")
+	}
+	committed := interestSnapshot(ids)
+	request(0, "PUT", interests, selection, 200)
+	if interestSnapshot(ids) != committed {
+		t.Fatal("retry changed completed onboarding")
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if interestSnapshot(ids) != committed {
+		t.Fatal("migration replay changed onboarding choices")
+	}
 }
 
 func TestRankedFeedDiversity(t *testing.T) {
