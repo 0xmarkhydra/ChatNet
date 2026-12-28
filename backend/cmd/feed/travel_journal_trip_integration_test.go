@@ -373,4 +373,36 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	if p := read(2, journal(0)); len(p.Notes) != 1 || p.Notes[0].ID != legacy {
 		t.Fatal("detached note exposed", p)
 	}
+	// An explicit unlink/title clear is distinct from an omitted old-client field.
+	t.Run("explicit_unlink_and_identical_retry", func(t *testing.T) {
+		original := note(4, filter(0, other), otherNote)
+		if original.Title == nil || original.TripID == nil || original.TripOwnerID == nil {
+			t.Fatal("missing original journal metadata", original)
+		}
+		const cleared = `{"day":"2026-12-24","note":"Other trip","title":null,"tripId":null,"shared":false}`
+		req(0, "PUT", base+otherNote+"?version="+url.QueryEscape(original.UpdatedAt), cleared, 204)
+		// A detached note remains reachable in the owner's unfiltered journal.
+		var current travelNote
+		var day, updated time.Time
+		if err := db.QueryRow(ctx, `SELECT day,note,shared,title,trip_id::text,trip_owner_id,updated_at FROM travel_journal_notes WHERE user_id=$1 AND id=$2`, ids[0], otherNote).Scan(&day, &current.Note, &current.Shared, &current.Title, &current.TripID, &current.TripOwnerID, &updated); err != nil {
+			t.Fatal(err)
+		}
+		currentVersion := updated.UTC().Format(time.RFC3339Nano)
+		if day.Format("2006-01-02") != original.Day || current.Note != original.Note || current.Shared || current.Title != nil || current.TripID != nil || current.TripOwnerID != nil || currentVersion == original.UpdatedAt {
+			t.Fatal("explicit clear lost content or kept stale metadata", current)
+		}
+		if len(read(4, filter(0, other)).Notes) != 0 {
+			t.Fatal("unlinked note remained in the other trip")
+		}
+		after := snapshot()
+		retry := base + otherNote + "?version=" + url.QueryEscape(currentVersion)
+		req(4, "PUT", retry, cleared, 204)
+		if snapshot() != after {
+			t.Fatal("identical second-device retry changed journal rows or version")
+		}
+		req(4, "PUT", base+otherNote, `{"day":"2026-12-24","note":"Other trip","shared":false}`, 204)
+		if snapshot() != after {
+			t.Fatal("legacy retry restored cleared metadata or changed version")
+		}
+	})
 }
