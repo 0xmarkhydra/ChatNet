@@ -44,7 +44,7 @@ func TestPostInsightsIntegration(t *testing.T) {
 	}
 	const secret = "insights-fixture"
 	var ids [4]int64
-	var tokens [4]string
+	var tokens, sessions [4]string
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, args...); e != nil {
@@ -58,12 +58,39 @@ func TestPostInsightsIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], name, name, sid)
 		if e != nil {
 			t.Fatal(e)
 		}
 	}
+	start := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := start; bucket <= end; bucket++ {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:feed:post-view:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(start)...).Result(); err != nil || n != 0 {
+		t.Fatal("post insights fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("post insights fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("post insights fixture keys remain", err)
+		}
+	}()
 	var id int64
 	if e = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,'insights fixture','public') RETURNING id", ids[0]).Scan(&id); e != nil {
 		t.Fatal(e)
