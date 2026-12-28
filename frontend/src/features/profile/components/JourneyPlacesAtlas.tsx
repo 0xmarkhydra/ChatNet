@@ -10,7 +10,7 @@ import { PassportAtlas } from './JourneyAtlas'
 import { journeyEvents } from './JourneyHighlights'
 import TravelCover from './TravelCover'
 import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
-import VietnamTileMap from './VietnamTileMap'
+import VietnamProvinceMap from './VietnamProvinceMap'
 
 type Props = {
   passport: TravelPassportState
@@ -60,11 +60,11 @@ export default function JourneyPlacesAtlas({ passport, privateData, photosFor, o
             </p>
             <progress aria-label={t('profile.visitedProvinces')} value={count} max={provinces.length} className="h-1.5 w-full accent-amber-300" />
           </div>
-          <VietnamTileMap provinces={provinces} visited={new Set(visits.keys())} wished={privateData.wishes} selected={selected.code}
-            photoFor={name => photosFor?.(name)[0]?.url} onSelect={setCode} />
+          <VietnamProvinceMap provinces={provinces} visited={new Set(visits.keys())} wished={privateData.wishes} selected={selected.code}
+            onSelect={setCode} />
         </>}
       </div>
-      <article className="grid min-w-0 gap-3 rounded-ui-xl bg-card p-2.5 pb-4 text-foreground">
+      <article className="grid min-w-0 gap-3 rounded-ui-xl bg-card p-2.5 pb-4 text-foreground @3xl:sticky @3xl:top-4">
         <div className="relative isolate flex min-h-48 items-end overflow-hidden rounded-ui-lg p-4 text-white">
           <TravelCover dark src={photos[0]?.url} destination={selected.name} className="absolute inset-0 -z-20 size-full" />
           <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
