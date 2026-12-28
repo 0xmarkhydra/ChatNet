@@ -416,21 +416,47 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
 		}
 	}
-	// Same row count but changed content must be detected independently.
-	mut, err := db.Begin(ctx)
-	if err != nil {
-		t.Fatal("cannot start digest negative control")
+	// Detect same-row-count damage across independent data types and domains,
+	// not just a changed post. Each mutation is rolled back before the next.
+	for _, tc := range []struct {
+		table, query string
+		args         []any
+	}{
+		{"posts", "UPDATE posts SET content='mutated synthetic value' WHERE id=$1", []any{f.Post}},
+		{"message_attachments", "UPDATE message_attachments SET size_bytes=size_bytes+1 WHERE message_id=$1 AND storage_ref='s3://fixture/upgrade-document'", []any{msgID}},
+		{"scheduled_messages", "UPDATE scheduled_messages SET send_at=send_at+interval '1 second' WHERE user_id=$1 AND client_id='upgrade-scheduled-pending'", []any{u[1]}},
+		{"stories", "UPDATE stories SET size_bytes=size_bytes+1 WHERE id=$1", []any{videoStory}},
+		{"saved_collections", "UPDATE saved_collections SET name='旅の思い出' WHERE id=$1", []any{collection}},
+		{"market_orders", "UPDATE market_orders SET amount_total=amount_total+1 WHERE id=$1", []any{receivedOrder}},
+		{"travel_trip_budgets", "UPDATE travel_trip_budgets SET amount_minor=amount_minor+1 WHERE user_id=$1 AND trip_id=$2 AND currency='JPY'", []any{u[0], tripID}},
+		{"translation_history", "UPDATE translation_history SET translated_text='駅に到着' WHERE user_id=$1 AND target_language='ja'", []any{u[0]}},
+		{"group_channel_reads", "UPDATE group_channel_reads SET last_read_message_id=0 WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$3", []any{f.Group, u[1], f.Channel}},
+	} {
+		t.Run("digest_detects_"+tc.table, func(t *testing.T) {
+			mut, err := db.Begin(ctx)
+			if err != nil {
+				t.Fatal("cannot start digest negative control")
+			}
+			defer mut.Rollback(ctx)
+			tag, err := mut.Exec(ctx, tc.query, tc.args...)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatalf("negative control must change exactly one synthetic row: %s", tc.table)
+			}
+			changed, err := upgradeTableSnapshot(ctx, mut, schema, tc.table, false)
+			if err := mut.Rollback(ctx); err != nil {
+				t.Fatal("cannot roll back digest negative control")
+			}
+			if err != nil || changed.Count != baseline[tc.table].Count || changed.Digest == baseline[tc.table].Digest {
+				t.Fatal("digest failed equal-count corruption control", tc.table)
+			}
+			restored, err := upgradeTableSnapshot(ctx, db, schema, tc.table, false)
+			if err != nil || restored != baseline[tc.table] {
+				t.Fatal("negative control rollback changed source", tc.table)
+			}
+		})
 	}
-	if _, err := mut.Exec(ctx, "UPDATE posts SET content='mutated synthetic value' WHERE id=$1", f.Post); err != nil {
-		mut.Rollback(ctx)
-		t.Fatal("cannot mutate synthetic control")
-	}
-	changed, err := upgradeTableSnapshot(ctx, mut, schema, "posts", false)
-	if err := mut.Rollback(ctx); err != nil {
-		t.Fatal("cannot roll back digest negative control")
-	}
-	if err != nil || changed.Count != baseline["posts"].Count || changed.Digest == baseline["posts"].Digest {
-		t.Fatal("digest failed equal-count corruption control")
+	if t.Failed() {
+		t.FailNow()
 	}
 	compare("negative-control rollback", baseline, snapshot(false))
 	// Explicitly model the pre-102 event table in the fixture only, with no
