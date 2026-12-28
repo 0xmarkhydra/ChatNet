@@ -48,13 +48,17 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
-	var sessionKeys []string
+	var ownedKeys []string
 	defer func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		if len(sessionKeys) > 0 {
-			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
-				t.Error("clean owned auth fixture session keys failed")
+		if len(ownedKeys) > 0 {
+			if err := rdb.Del(cleanup, ownedKeys...).Err(); err != nil {
+				t.Error("clean owned auth fixture keys failed")
+				return
+			}
+			if n, err := rdb.Exists(cleanup, ownedKeys...).Result(); err != nil || n != 0 {
+				t.Error("owned auth fixture keys remain after cleanup")
 			}
 		}
 	}()
@@ -121,6 +125,16 @@ func TestPasswordResetIntegration(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		// Track every issued reset challenge, including decoys and a successful
+		// request immediately before a rate-limit bucket changes.
+		if path == "/api/auth/password/forgot" && w.Code == http.StatusOK {
+			var issued reply
+			if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil || len(issued.Token) != 43 || !tokenRE.MatchString(issued.Token) {
+				t.Fatal("invalid fixture reset token")
+			}
+			key := resetPendingKey(issued.Token)
+			ownedKeys = append(ownedKeys, key, key+":attempts")
+		}
 		return w
 	}
 	req := func(method, path, body, access string, want int) reply {
@@ -171,7 +185,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 				t.Fatal("invalid reset fixture session")
 			}
 			for _, state := range []string{"active", "revoked"} {
-				sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, u.ID, claims.SessionID))
+				ownedKeys = append(ownedKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, u.ID, claims.SessionID))
 			}
 		}
 		return v
