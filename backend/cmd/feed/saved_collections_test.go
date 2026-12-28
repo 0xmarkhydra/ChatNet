@@ -362,4 +362,105 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(saved(0, 0), legacy, own)
+	t.Run("large_overlapping_collections_across_devices", func(t *testing.T) {
+		var second int64
+		if err := db.QueryRow(ctx, "SELECT id FROM saved_collections WHERE user_id=$1 AND name='Other 1'", ids[0]).Scan(&second); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := db.Query(ctx, `INSERT INTO posts(user_id,content,visibility)
+ SELECT $1,'Saved journey '||i,'public' FROM generate_series(1,205) i RETURNING id`, ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var large []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			large = append(large, id)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		if len(large) != 205 {
+			t.Fatal("invalid large collection fixture")
+		}
+		slices.Sort(large)
+		slices.Reverse(large)
+		var subset []int64
+		for i, id := range large {
+			if i%2 == 0 {
+				subset = append(subset, id)
+			}
+		}
+		exec("INSERT INTO saved_posts(user_id,post_id) SELECT $1,unnest($2::bigint[])", ids[0], large)
+		exec("INSERT INTO saved_collection_items(collection_id,user_id,post_id) SELECT $1,$2,unnest($3::bigint[])", b, ids[0], large)
+		exec("INSERT INTO saved_collection_items(collection_id,user_id,post_id) SELECT $1,$2,unnest($3::bigint[])", second, ids[0], subset)
+		before := snapshot(ids[0])
+		for _, actor := range []int{0, 2} {
+			var collections []savedCollection
+			if err := json.Unmarshal(call(actor, "GET", base, "", 200), &collections); err != nil || len(collections) != 50 {
+				t.Fatalf("device %d collections: %d %v", actor, len(collections), err)
+			}
+			var last int64
+			for _, c := range collections {
+				if c.ID <= last {
+					t.Fatal("collection order changed")
+				}
+				last = c.ID
+				expected := int64(0)
+				switch c.ID {
+				case b:
+					expected = 205
+				case second:
+					expected = 103
+				}
+				if c.PostCount != expected {
+					t.Fatalf("collection %d count %d want %d", c.ID, c.PostCount, expected)
+				}
+			}
+		}
+		for _, c := range []struct {
+			id   int64
+			want []int64
+		}{
+			{b, large}, {second, subset}, {0, append(slices.Clone(large), own, legacy)},
+		} {
+			const limit = 37
+			path := fmt.Sprintf("/api/posts?scope=saved&limit=%d", limit)
+			if c.id != 0 {
+				path += fmt.Sprintf("&collection=%d", c.id)
+			}
+			var cursor int64
+			for offset := 0; offset < len(c.want); offset += limit {
+				end := min(offset+limit, len(c.want))
+				requestPath := path
+				if cursor > 0 {
+					requestPath += fmt.Sprintf("&before=%d", cursor)
+				}
+				actor := 2 * ((offset / limit) % 2)
+				var page []post
+				if err := json.Unmarshal(call(actor, "GET", requestPath, "", 200), &page); err != nil || len(page) != end-offset {
+					t.Fatalf("collection %d page %d: %d %v", c.id, offset, len(page), err)
+				}
+				for i, p := range page {
+					if p.ID != c.want[offset+i] || !p.Saved {
+						t.Fatalf("collection %d page %d item %d: %d/%d", c.id, offset, i, p.ID, c.want[offset+i])
+					}
+				}
+				cursor = page[len(page)-1].ID
+			}
+			var terminal []post
+			if err := json.Unmarshal(call(2, "GET", path+fmt.Sprintf("&before=%d", cursor), "", 200), &terminal); err != nil || len(terminal) != 0 {
+				t.Fatalf("collection %d terminal: %d %v", c.id, len(terminal), err)
+			}
+		}
+		if snapshot(ids[0]) != before {
+			t.Fatal("reading paginated collections changed persisted data")
+		}
+		checkPeer()
+	})
 }
