@@ -44,7 +44,7 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 	}
 	const secret = "place-review-fixture"
 	var ids [3]int64
-	var names, tokens [3]string
+	var names, tokens, sessions [3]string
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, args...); e != nil {
@@ -58,12 +58,41 @@ func TestPlaceReviewsIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if e != nil {
 			t.Fatal(e)
 		}
 	}
+	firstBucket := time.Now().Unix() / 3600
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				for _, scope := range []string{"place-review-write", "report"} {
+					owned = append(owned, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("place review fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("place review fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("place review fixture keys remain", err)
+		}
+	}()
 	place := "pr-" + uuid.NewString()
 	exec("INSERT INTO places(id,name,kind,province_code,latitude,longitude,source) VALUES($1,'Review fixture','poi','01',21,105,'fixture')", place)
 	defer db.Exec(context.Background(), "DELETE FROM places WHERE id=$1", place)
