@@ -260,4 +260,73 @@ func TestTravelSettlementCommitRecoveryIntegration(t *testing.T) {
 	call(t, 0, http.MethodPost, path+"/confirm", "", 409)
 	call(t, 2, http.MethodGet, base+"/settlements", "", 404)
 	same(t, cancelled, check(t, "cancelled", 50))
+	t.Run("currency filters and stable history pages", func(t *testing.T) {
+		jpyID, usdID := uuid.NewString(), uuid.NewString()
+		for _, pending := range []struct {
+			id, currency string
+			amount       int64
+		}{{jpyID, "JPY", 7}, {usdID, "USD", 3}} {
+			body := fmt.Sprintf(`{"id":%q,"toUserId":%d,"amountMinor":%d,"currency":%q}`, pending.id, users[0], pending.amount, pending.currency)
+			call(t, 1, http.MethodPost, base+"/settlements", body, 201)
+		}
+		// Give the new records a shared timestamp to exercise the ID tie-breaker.
+		exec(t, "UPDATE travel_expense_settlements SET created_at=$4 WHERE user_id=$1 AND trip_id=$2::uuid AND id=ANY($3::uuid[])", users[0], trip, []string{jpyID, usdID}, cancelled.row.CreatedAt.Add(time.Second))
+		first, second := jpyID, usdID
+		if first < second {
+			first, second = second, first
+		}
+		want := map[string]struct {
+			currency, status string
+			amount           int64
+		}{
+			sid: {"JPY", "cancelled", 20}, jpyID: {"JPY", "sent", 7}, usdID: {"USD", "sent", 3},
+		}
+		for _, tc := range []struct {
+			query string
+			ids   []string
+			next  int
+		}{
+			{"", []string{first, second, sid}, 0},
+			{"?limit=1", []string{first}, 1},
+			{"?limit=1&offset=1", []string{second}, 2},
+			{"?limit=1&offset=2", []string{sid}, 0},
+			{"?limit=2", []string{first, second}, 2},
+			{"?limit=100&offset=3", nil, 0},
+			{"?currency=jpy", []string{jpyID, sid}, 0},
+			{"?currency=JPY&limit=1", []string{jpyID}, 1},
+			{"?currency=JPY&limit=1&offset=1", []string{sid}, 0},
+			{"?currency=USD", []string{usdID}, 0},
+			{"?currency=EUR", nil, 0},
+		} {
+			var page struct {
+				Items      []travelSettlement
+				NextOffset int
+			}
+			if err := json.Unmarshal(call(t, 1, http.MethodGet, base+"/settlements"+tc.query, "", 200), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Items == nil || len(page.Items) != len(tc.ids) || page.NextOffset != tc.next {
+				t.Fatalf("history %q: count=%d, next=%d", tc.query, len(page.Items), page.NextOffset)
+			}
+			for i, id := range tc.ids {
+				item, expected := page.Items[i], want[id]
+				if item.ID != id || item.Currency != expected.currency || item.Status != expected.status || item.AmountMinor != expected.amount ||
+					item.FromUserID != users[1] || item.ToUserID != users[0] {
+					t.Fatalf("history %q: order, lifecycle or amount changed", tc.query)
+				}
+				if id == sid && (item.CancelledAt == nil || !item.CancelledAt.Equal(*cancelled.row.CancelledAt) ||
+					item.ConfirmedAt == nil || !item.ConfirmedAt.Equal(*cancelled.row.ConfirmedAt)) {
+					t.Fatal("history lost cancellation or confirmation timestamp")
+				}
+			}
+		}
+		for _, query := range []string{"?limit=0", "?limit=101", "?offset=-1", "?offset=1000001", "?currency=US"} {
+			call(t, 1, http.MethodGet, base+"/settlements"+query, "", 400)
+		}
+		if !bytes.Equal(call(t, 1, http.MethodGet, base+"/balances", "", 200), cancelled.balances) ||
+			!bytes.Equal(call(t, 0, http.MethodGet, item, "", 200), beforeExpense) ||
+			!bytes.Equal(call(t, 0, http.MethodGet, base+"/expenses/"+otherExpense, "", 200), beforeUSD) {
+			t.Fatal("pending settlement or history reads changed the ledger")
+		}
+	})
 }
