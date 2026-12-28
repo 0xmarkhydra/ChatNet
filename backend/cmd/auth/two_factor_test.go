@@ -129,6 +129,46 @@ func TestTwoFactorIntegration(t *testing.T) {
 	} {
 		mux.Handle(path, authx.Middleware(s.jwtSecret, h))
 	}
+	// Register only synthetic subjects before use and keep all real rate
+	// counters intact until the complete scenario (including races) ends.
+	type rateSubject struct {
+		scope, subject string
+		window         int64
+	}
+	rateBuckets := map[rateSubject]int64{}
+	ownRate := func(scope, subject string, window time.Duration) {
+		t.Helper()
+		id := rateSubject{scope, subject, int64(window.Seconds())}
+		if _, ok := rateBuckets[id]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / id.window
+		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("two-factor fixture rate keys occupied", err)
+		}
+		rateBuckets[id] = bucket
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for id, start := range rateBuckets {
+			for bucket := start; bucket <= time.Now().Unix()/id.window; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", id.scope, bucket, id.subject))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("two-factor fixture rate keys remain", err)
+		}
+	}()
 	var cleanupIDs []int64
 	defer func() {
 		for _, id := range cleanupIDs {
@@ -148,12 +188,20 @@ func TestTwoFactorIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		cleanupIDs = append(cleanupIDs, u.ID)
+		ownRate("login-email", strings.ToLower(u.Email), 10*time.Minute)
+		for _, scope := range []string{"2fa-account", "2fa-setup"} {
+			ownRate(scope, fmt.Sprint(u.ID), 10*time.Minute)
+		}
 		return u, fmt.Sprintf(`{"email":%q,"password":"synthetic-pass"}`, u.Email)
 	}
 	// Use one fresh documentation-range client IP per integration run,
 	// instead of sharing the default httptest address rate bucket.
 	stamp := uint64(time.Now().UnixNano())
 	fixtureIP := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", (stamp>>48)&0xffff, (stamp>>32)&0xffff, (stamp>>16)&0xffff, stamp&0xffff)
+	rateIP := clientIP(&http.Request{RemoteAddr: fixtureIP}, nil)
+	for _, scope := range []string{"login-ip", "2fa-manage-ip", "2fa-verify-ip", "signup-verify-ip"} {
+		ownRate(scope, rateIP, 10*time.Minute)
+	}
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -185,6 +233,9 @@ func TestTwoFactorIntegration(t *testing.T) {
 		var v reply
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatal(err)
+		}
+		if v.Ticket != "" {
+			ownRate("2fa-ticket", twoFactorHash("ticket", v.Ticket), twoFactorTTL)
 		}
 		return v
 	}
@@ -261,6 +312,7 @@ func TestTwoFactorIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ownRate("signup-verify-token", emailTicket, 10*time.Minute)
 	otp := "234567"
 	if err := s.savePending(ctx, emailTicket, pendingSignup{EmailOnly: true, Email: u.Email, Username: u.Username, DisplayName: u.DisplayName, PasswordHash: "!", CodeHash: s.otpHash(emailTicket, otp)}, signupTTL); err != nil {
 		t.Fatal(err)
