@@ -35,7 +35,6 @@ export default function JourneyPlaces({
   request,
   onOpenId,
   footprints,
-  onFind,
   planAction,
 }: {
   photosFor?: (destination:string)=>TravelMedia[]
@@ -46,7 +45,6 @@ export default function JourneyPlaces({
   onOpenId?: (id: number) => void
   onCheckIn: () => void
   footprints?: ReactNode
-  onFind: (name: string) => void
   planAction?: (destination: string) => ReactNode
 }) {
   const t = useUiTranslation(),
@@ -97,7 +95,7 @@ export default function JourneyPlaces({
           </Button>
         ))}
       </div>
-      {!search && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} onFind={onFind} planAction={planAction} />}
+      {!search && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} planAction={planAction} />}
       {footprints}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-xl border border-solid border-border-subtle bg-card p-3">
         <div className="flex flex-wrap gap-1">

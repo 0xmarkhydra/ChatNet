@@ -12,6 +12,7 @@ assert.equal(provinces.length, 34)
 const fixture = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import boundaries from '/src/features/profile/assets/travel-boundaries.json'
 import JourneyPlaces from '/src/features/profile/components/JourneyPlaces'
 import { UiLocaleContext } from '/src/shared/i18n/locale'
 import '/src/styles/sovo-tokens.css'
@@ -30,7 +31,7 @@ const places = [
   {...spot, postId:12, label:'Tokyo',province:'',country:'JP',visits:1,media:[]},
 ]
 const props = {
-  passport:{data:{countries:[],provinces:[{code:'01',firstVisitedAt:spot.createdAt}]},catalog:{provinces:${JSON.stringify(provinces)}}},
+  passport:{data:{geographyVersion:boundaries.version,catalogVersion:boundaries.catalogVersion,countries:[],provinces:[{code:'01',firstVisitedAt:spot.createdAt}]},catalog:{provinces:${JSON.stringify(provinces)}}},
   privateData:{wishes:['40'],writable:false},search:'', onOpenId:id=>document.body.dataset.opened=id,
   request:async path => {
     if(!path.startsWith('/api/feed/travel/me/visited')) throw Error(path)
@@ -59,6 +60,8 @@ try {
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(20000)
+    // Verify the external navigation without sending test queries to Google.
+    await page.context().route('https://www.google.com/maps/**', route => route.fulfill({body:'',contentType:'text/html'}))
     await page.goto(server.resolvedUrls.local[0])
     await page.getByText('Cafe Mây',{exact:true}).first().waitFor()
     assert.deepEqual(errors,[])
@@ -88,6 +91,40 @@ try {
       assert.equal(await provinceSelect.inputValue(),'40')
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
     }
+    // Only Hà Nội is recorded. Opening another province must not default to that visit.
+    for (const [code, name, state] of [['42','Hà Tĩnh','Not recorded'], ['40','Nghệ An','Saved'], ['01','Hà Nội','First recorded']]) {
+      await picker.selectOption(code)
+      await page.getByRole('article').getByRole('button',{name:'Map',exact:true}).click()
+      const atlas = page.getByRole('dialog')
+      await atlas.locator('[data-place]').first().waitFor()
+      const row = atlas.locator('[data-place][aria-pressed="true"]')
+      assert.equal(await row.getAttribute('data-place'),code)
+      assert.ok((await row.innerText()).includes(state))
+      assert.equal(await atlas.locator('[data-place="01"]').count(),1)
+      const marker = atlas.getByRole('button',{name,exact:true,pressed:true})
+      await marker.waitFor()
+      await page.waitForFunction(() => {
+        const stage = document.querySelector('[role="dialog"] canvas')?.parentElement
+        const pin = stage?.querySelector('button[aria-pressed="true"]')
+        return pin && Math.abs(pin.offsetLeft-stage.clientWidth/2)<2 && Math.abs(pin.offsetTop-stage.clientHeight/2)<2
+      })
+      const link = atlas.getByRole('link',{name:'View '+name,exact:true})
+      const [maps] = await Promise.all([page.waitForEvent('popup'), link.click()])
+      await maps.waitForLoadState()
+      const url = new URL(maps.url())
+      assert.equal(url.origin + url.pathname,'https://www.google.com/maps/search/')
+      assert.equal(url.searchParams.get('api'),'1')
+      assert.equal(url.searchParams.get('query'),name + ', Vietnam')
+      await maps.close()
+      if (code === '42') {
+        await atlas.locator('[data-place="01"]').click()
+        const href = await atlas.getByRole('link',{name:'View Hà Nội',exact:true}).getAttribute('href')
+        assert.equal(new URL(href).searchParams.get('query'),'Hà Nội, Vietnam')
+      }
+      await page.keyboard.press('Escape')
+      await atlas.waitFor({state:'hidden'})
+    }
+    await picker.selectOption('40')
     await map.scrollIntoViewIfNeeded()
     const point = await map.locator('circle').nth(provinces.findIndex(p => p.code === '01')).evaluate(pin => {
       const screen = new DOMPoint(pin.cx.baseVal.value, pin.cy.baseVal.value)
