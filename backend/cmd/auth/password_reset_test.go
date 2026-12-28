@@ -115,11 +115,60 @@ func TestPasswordResetIntegration(t *testing.T) {
 		Recovery []string `json:"recoveryCodes"`
 		OK       bool     `json:"ok"`
 	}
-	ip := fmt.Sprintf("[2001:db8::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
+	stampIP := uint64(time.Now().UnixNano())
+	ip := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stampIP>>48, stampIP>>32&65535, stampIP>>16&65535, stampIP&65535)
+	// Keep rate subjects scoped to fixture IPs and email hashes; don't reset
+	// counters while exercising the actual rate limits.
+	rateSubjects := map[[2]string]int64{}
+	ownRateSubject := func(scope, subject string) {
+		t.Helper()
+		pair := [2]string{scope, subject}
+		if _, ok := rateSubjects[pair]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / 600
+		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("password reset fixture rate key occupied", err)
+		}
+		rateSubjects[pair] = bucket
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for pair, start := range rateSubjects {
+			for bucket := start; bucket <= time.Now().Unix()/600; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", pair[0], bucket, pair[1]))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("fixture reset rate keys remain", err)
+		}
+	}()
 	request := func(method, path, body, access string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.RemoteAddr = ip
+		if path == "/api/auth/password/forgot" {
+			var input struct{ Email string }
+			if err := json.Unmarshal([]byte(body), &input); err != nil {
+				t.Fatal(err)
+			}
+			subject := twoFactorHash("password-reset-email", strings.ToLower(strings.TrimSpace(input.Email)))
+			ownRateSubject("password-forgot-email", subject)
+			ownRateSubject("password-reset-email", subject)
+			ownRateSubject("password-forgot-ip", clientIP(r, nil))
+		} else if path == "/api/auth/password/reset" {
+			ownRateSubject("password-reset-ip", clientIP(r, nil))
+		}
 		if access != "" {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
@@ -275,7 +324,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 		t.Helper()
 		for attempt := 0; attempt < 3; attempt++ {
 			stamp := time.Now().UnixNano()
-			ip = fmt.Sprintf("[2001:db8:1::%x:%x]:1234", stamp>>16&65535, stamp&65535)
+			ip = fmt.Sprintf("[2001:db8:1:%x:%x:%x:%x:1]:1234", uint64(stamp)>>48, uint64(stamp)>>32&65535, uint64(stamp)>>16&65535, uint64(stamp)&65535)
 			bucket := time.Now().Unix() / 600
 			complete := true
 			for i := 0; i <= limit; i++ {
