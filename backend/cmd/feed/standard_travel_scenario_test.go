@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -129,6 +130,44 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 			}
 		}
 	}()
+	// Remove only rate and session keys owned by this scenario. Keep
+	// real counters in place while requests and migration replay execute.
+	var sessionKeys []string
+	var rateStart int64
+	rateScopes := []string{
+		"travel-documents-list", "travel-documents-write", "travel-invite-write", "travel-member-write",
+		"travel-note-write", "travel-notes", "travel-offline", "travel-packing-write",
+		"travel-settings", "travel-stage-editor", "travel-stage-write", "travel-stages", "travel-trip", "travel-trips-list",
+	}
+	rateKeys := func(start, end int64) []string {
+		var keys []string
+		for bucket := start; bucket <= end; bucket++ {
+			for _, uid := range actors {
+				for _, scope := range rateScopes {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return keys
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := sessionKeys
+		if rateStart != 0 {
+			keys = append(keys, rateKeys(rateStart, time.Now().Unix()/60)...)
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if e := rdb.Del(cleanup, keys...).Err(); e != nil {
+			t.Error(e)
+			return
+		}
+		if n, e := rdb.Exists(cleanup, keys...).Result(); e != nil || n != 0 {
+			t.Error("standard travel fixture keys remain", e)
+		}
+	}()
 	for _, a := range data.Actors {
 		name := marker + "_" + a
 		var uid int64
@@ -138,12 +177,25 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		actors[a] = uid
 		names[a] = name
 		sid := uuid.NewString()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid),
+		}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("standard travel session keys already exist", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+interval '1 hour',$3::uuid)", marker+"-"+a, uid, sid)
 		tokens[a], e = authx.Sign(secret, uid, name, a, sid)
 		if e != nil {
 			t.Fatal(e)
 		}
 	}
+	bucket := time.Now().Unix() / 60
+	if n, e := rdb.Exists(ctx, rateKeys(bucket, bucket)...).Result(); e != nil || n != 0 {
+		t.Fatal("standard travel rate keys already exist", e)
+	}
+	rateStart = bucket
 	for _, p := range data.Blocks {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", actors[p[0]], actors[p[1]])
 	}
