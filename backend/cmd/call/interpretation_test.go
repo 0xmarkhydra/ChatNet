@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"math"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -48,6 +51,108 @@ func TestInterpretationPreservesSpeakerVoices(t *testing.T) {
 		if setup["model"] != "models/gemini-4-live-translate" || generation["speechConfig"] != nil {
 			t.Fatal("a fixed voice would replace every participant's voice")
 		}
+	}
+}
+
+func TestInterpretationVoiceRegistersOffline(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		hz, amplitude float64
+		samples       int
+		want          string
+	}{
+		{"low", 100, 3500, 3200, "Charon"},
+		{"lower_mid", 140, 3500, 3200, "Puck"},
+		{"upper_mid", 195, 3500, 3200, "Kore"},
+		{"high", 250, 3500, 3200, "Aoede"},
+		{"low_louder", 100, 12000, 3200, "Charon"},
+		{"silence", 100, 0, 3200, "Kore"},
+		{"short", 140, 3500, 640, "Kore"},
+		{"empty", 100, 3500, 0, "Kore"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Synthetic periodic PCM, not a voice recording or identity.
+			pcm := make([]byte, tc.samples*2)
+			for i := 0; i < tc.samples; i++ {
+				sample := int16(tc.amplitude * math.Sin(2*math.Pi*tc.hz*float64(i)/16000))
+				binary.LittleEndian.PutUint16(pcm[2*i:], uint16(sample))
+			}
+			before := bytes.Clone(pcm)
+			if got := interpretationVoice(pcm); got != tc.want || !bytes.Equal(pcm, before) {
+				t.Fatalf("register=%s, want %s; PCM changed=%t", got, tc.want, !bytes.Equal(pcm, before))
+			}
+		})
+	}
+}
+
+func TestInterpretationSpeechPCMOffline(t *testing.T) {
+	makeWAV := func(samples ...int16) []byte {
+		b := make([]byte, 44+2*len(samples))
+		copy(b, "RIFF")
+		copy(b[8:], "WAVEfmt ")
+		copy(b[36:], "data")
+		le := binary.LittleEndian
+		le.PutUint32(b[4:], uint32(len(b)-8))
+		le.PutUint32(b[16:], 16)
+		le.PutUint16(b[20:], 1)
+		le.PutUint16(b[22:], 1)
+		le.PutUint32(b[24:], 24000)
+		le.PutUint32(b[28:], 48000)
+		le.PutUint16(b[32:], 2)
+		le.PutUint16(b[34:], 16)
+		le.PutUint32(b[40:], uint32(2*len(samples)))
+		for i, sample := range samples {
+			le.PutUint16(b[44+2*i:], uint16(sample))
+		}
+		return b
+	}
+	for _, tc := range []struct {
+		name     string
+		samples  []int16
+		trailing bool
+		want     bool
+	}{
+		{"positive_boundary", []int16{0, 257, 0}, false, true},
+		{"negative_boundary", []int16{0, -257, 0}, false, true},
+		{"quiet_boundary", []int16{-256, 256, 0}, false, false},
+		{"zero", []int16{0, 0, 0}, false, false},
+		{"metadata_not_audio", []int16{-1000, 1000}, true, true},
+		{"quiet_with_metadata", []int16{0, 0}, true, false},
+		{"signed_limits", []int16{-32768, 32767}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wav := makeWAV(tc.samples...)
+			want := bytes.Clone(wav[44:])
+			if tc.trailing {
+				wav = append(wav, []byte("LIST\x04\x00\x00\x00INFO")...)
+				binary.LittleEndian.PutUint32(wav[4:], uint32(len(wav)-8))
+			}
+			got, err := speechPCM(wav)
+			if tc.want {
+				if err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("PCM mismatch: %v", err)
+				}
+			} else if err == nil || len(got) != 0 {
+				t.Fatal("quiet samples must not be playable")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name   string
+		update func([]byte) []byte
+	}{
+		{"stereo", func(b []byte) []byte { binary.LittleEndian.PutUint16(b[22:], 2); return b }},
+		{"wrong_rate", func(b []byte) []byte { binary.LittleEndian.PutUint32(b[24:], 16000); return b }},
+		{"wrong_bits", func(b []byte) []byte { binary.LittleEndian.PutUint16(b[34:], 8); return b }},
+		{"truncated", func(b []byte) []byte { return b[:len(b)-1] }},
+		{"no_data", func(b []byte) []byte { binary.LittleEndian.PutUint32(b[40:], 0); return b }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := speechPCM(tc.update(makeWAV(1000, -1000)))
+			if err == nil || len(got) != 0 {
+				t.Fatal("noncanonical PCM must not be playable")
+			}
+		})
 	}
 }
 
