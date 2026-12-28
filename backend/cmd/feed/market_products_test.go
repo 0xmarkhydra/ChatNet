@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +60,13 @@ func TestMarketProductsIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		// Remove only this fixture's cached session after its requests finish.
+		active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid)
+		defer func() {
+			if err := rdb.Del(context.Background(), active).Err(); err != nil {
+				t.Error(err)
+			}
+		}()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if e != nil {
@@ -218,6 +226,52 @@ func TestMarketProductsIntegration(t *testing.T) {
 	if p := detail(0); p.PriceAmount != 150 || len(p.Images) != 2 || p.Category != "electronics" {
 		t.Fatal("partial edit lost fields")
 	}
+	t.Run("legacy_null_and_explicit_empty_patch", func(t *testing.T) {
+		// Signed image URLs can rotate; compare all durable attachment metadata.
+		stable := func(p marketProduct) marketProduct {
+			p.ImageURL = ""
+			for i := range p.Images {
+				p.Images[i].URL = ""
+			}
+			return p
+		}
+		original := stable(detail(0))
+		orderPath := fmt.Sprintf("/api/marketplace/orders/%d", order.ID)
+		originalOrder := string(call(1, "GET", orderPath, "", 200))
+		originalHeads := heads.Load()
+		check := func(want marketProduct) {
+			t.Helper()
+			for _, actor := range []int{0, 1} {
+				if got := stable(detail(actor)); !reflect.DeepEqual(got, want) {
+					t.Fatalf("patch changed unrelated product fields for actor %d: got %+v want %+v", actor, got, want)
+				}
+			}
+			if string(call(1, "GET", orderPath, "", 200)) != originalOrder {
+				t.Fatal("product patch changed historical order")
+			}
+			if heads.Load() != originalHeads {
+				t.Fatal("metadata-only patch revalidated stored images")
+			}
+		}
+		call(0, "PATCH", path, `{"title":null,"description":null,"priceAmount":null,"priceUnit":null,"stock":null,"category":null,"condition":null,"city":null,"district":null,"images":null}`, 200)
+		check(original)
+		cleared := original
+		cleared.Description, cleared.City, cleared.District, cleared.Stock = "", "", "", 0
+		const clear = `{"description":"","city":"","district":"","stock":0}`
+		for i := 0; i < 2; i++ {
+			call(0, "PATCH", path, clear, 200)
+			check(cleared)
+		}
+		restore, err := json.Marshal(map[string]any{
+			"description": original.Description, "city": original.City,
+			"district": original.District, "stock": original.Stock,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call(0, "PATCH", path, string(restore), 200)
+		check(original)
+	})
 	failCommit("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='archived'", product.ID), "POST", path+"/unpublish", "", 503)
 	if p := detail(1); p.Status != "published" || p.PriceAmount != 150 {
 		t.Fatal("failed unpublish changed product visibility")
