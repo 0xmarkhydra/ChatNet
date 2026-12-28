@@ -40,3 +40,51 @@ func TestTravelManualCheckinWireFormat(t *testing.T) {
 		t.Fatal("text-only location counted")
 	}
 }
+
+func TestTravelCheckinPrecisionAndTimeBoundaries(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		line string
+		want travelPoint
+		ok   bool
+	}{
+		{"north_east", "📍 North [map:90,180]", travelPoint{180, 90}, true},
+		{"south_west", "📍 South [map:-90,-180]", travelPoint{-180, -90}, true},
+		{"equator_prime_meridian", "📍 Gulf of Guinea [map:0,0]", travelPoint{0, 0}, true},
+		{"longitude_outside", "📍 Pacific [map:0,-180.000001]", travelPoint{}, false},
+		{"latitude_outside", "📍 Pole [map:-90.000001,0]", travelPoint{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, at, ok := travelCheckinPoint(tc.line, nil, now)
+			if ok != tc.ok || got != tc.want || (ok && !at.Equal(now)) || (!ok && !at.IsZero()) {
+				t.Fatalf("point=%v at=%v valid=%v", got, at, ok)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name     string
+		accuracy float64
+		offset   time.Duration
+		ok       bool
+	}{
+		{"oldest_valid", 10, -2 * time.Minute, true},
+		{"one_ns_too_old", 10, -2*time.Minute - time.Nanosecond, false},
+		{"latest_valid", 10, 15 * time.Second, true},
+		{"one_ns_too_new", 10, 15*time.Second + time.Nanosecond, false},
+		{"maximum_passport_accuracy", 1000, 0, true},
+		{"outside_passport_accuracy", 1000.0001, 0, false},
+		{"positive_submeter_accuracy", 0.1, 0, true},
+		{"zero_accuracy", 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lat, lon := -33.8688, 151.2093
+			loc := &postLocation{Latitude: &lat, Longitude: &lon, Accuracy: &tc.accuracy, CapturedAt: now.Add(tc.offset)}
+			got, at, ok := travelCheckinPoint("Sydney trip", loc, now)
+			if ok != tc.ok || (ok && (got != (travelPoint{lon, lat}) || !at.Equal(loc.CapturedAt))) ||
+				(!ok && (got != (travelPoint{}) || !at.IsZero())) {
+				t.Fatalf("point=%v at=%v valid=%v", got, at, ok)
+			}
+		})
+	}
+}
