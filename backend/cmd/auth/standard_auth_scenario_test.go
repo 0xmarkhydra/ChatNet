@@ -298,6 +298,39 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 	verify(first, enabled.RecoveryCodes[0], 410)
 	verify(second, enabled.RecoveryCodes[0], 401)
 	status(recovered, 204)
+	// Own only the exact QR rate-limit subjects exercised by this scenario.
+	// Cleanup runs before the deferred Redis close, including bucket rollover.
+	qrIP := clientIP(&http.Request{RemoteAddr: ip}, nil)
+	firstQRBucket := time.Now().Unix() / int64(qrLoginTTL.Seconds())
+	qrRateKeys := func(last int64) []string {
+		var keys []string
+		for bucket := firstQRBucket; bucket <= last; bucket++ {
+			for _, scope := range []string{"qr-start-ip", "qr-poll-ip"} {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, qrIP))
+			}
+			for _, id := range []int64{owner.id, other.id} {
+				for _, scope := range []string{"qr-scan-user", "qr-decision-user"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, bucket, id))
+				}
+			}
+		}
+		return keys
+	}
+	if n, err := rdb.Exists(ctx, qrRateKeys(firstQRBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("QR scenario rate keys already exist", err)
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		keys := qrRateKeys(time.Now().Unix() / int64(qrLoginTTL.Seconds()))
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("QR scenario rate cleanup incomplete", err)
+		}
+	}()
 	// QR approval from the authenticated phone must create one independent session.
 	q := decode(post("qr/start", "qr-web", "", nil, 201))
 	if q.QRCode == "" || q.WebSecret == "" || q.QRCode == q.WebSecret {
