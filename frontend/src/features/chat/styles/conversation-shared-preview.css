@@ -18,7 +18,7 @@
   padding: 2px 1px;
   border: 0;
   background: transparent;
-  color: #344766;
+  color: var(--sovo-text2);
   text-align: left;
   cursor: pointer;
 }
@@ -40,10 +40,10 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: #e7eefc;
-  color: #497bd1;
+  background: var(--sovo-surface2);
+  color: var(--sovo-accent);
 }
-.conversation-shared-preview-title:hover strong { color: #2863c4; }
+.conversation-shared-preview-title:hover strong { color: var(--sovo-accent); }
 .conversation-shared-preview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -61,7 +61,7 @@
   padding: 0;
   border: 0;
   border-radius: 8px;
-  background: #e6edf7;
+  background: var(--sovo-surface2);
   cursor: pointer;
 }
 .conversation-shared-preview-grid img,
@@ -75,7 +75,7 @@
 .conversation-shared-preview-grid button:hover img,
 .conversation-shared-preview-grid button:hover video { transform: scale(1.06); }
 .conversation-shared-preview-grid button:focus-visible {
-  outline: 2px solid #3978d2;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: -2px;
 }
 .conversation-shared-preview-video {
@@ -100,10 +100,10 @@
   min-height: 70px;
   margin: 2px 0;
   padding: 12px 8px;
-  border: 1px dashed #d5e0f1;
+  border: 1px dashed var(--sovo-line);
   border-radius: 10px;
-  background: #f5f8fd;
-  color: #8193ae;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   font-size: 11px;
   line-height: 1.5;
   text-align: center;

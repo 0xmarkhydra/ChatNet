@@ -73,7 +73,7 @@
   padding: 6px;
   border: 1px solid var(--chatnet-line);
   border-radius: 12px;
-  background: var(--chatnet-surface, #fff);
+  background: var(--chatnet-surface, var(--sovo-surface));
   box-shadow: 0 12px 36px rgba(18, 27, 45, .2);
 }
 
@@ -183,7 +183,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   flex-shrink: 0;
-  color: #304872;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 
@@ -194,7 +194,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: #5e6d84;
+  color: var(--sovo-text2);
 }
 
 .chat-pinned-remove {
@@ -207,7 +207,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #56677d;
+  color: var(--sovo-text2);
   cursor: pointer;
 }
 

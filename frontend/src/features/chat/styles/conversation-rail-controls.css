@@ -45,16 +45,16 @@
   padding: 4px 2px;
   background: transparent;
   border: 1px solid transparent;
-  color: #647c9e;
+  color: var(--sovo-text2);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 .modern-shell.app-layout :is(.desktop-conversation-rail, .conversation-avatar-rail)
   .conversation-rail-filter-options > button[aria-pressed="true"] {
-  color: #2e67d2;
-  border-color: #d9e6ff;
-  background: #e9f1ff;
+  color: var(--sovo-accent);
+  border-color: var(--sovo-line);
+  background: var(--sovo-primary-soft);
 }
 .conversation-rail-controls .conversation-categories {
   min-height: 32px;
@@ -82,14 +82,14 @@
   gap: 4px;
   max-width: 100%;
   min-width: 0;
-  color: #7589a4;
+  color: var(--sovo-text2);
   font-size: 10px;
   overflow: hidden;
   white-space: nowrap;
 }
 .conversation-rail-search-status button {
   font-size: inherit;
-  color: #2d68da;
+  color: var(--sovo-accent);
 }
 .conversation-rail-pin { vertical-align: -1px; color: #5380d2; }
 /* Restore the existing global quick-search input/results inside the mobile rail. */
@@ -129,7 +129,7 @@
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
   padding: 7px;
-  border: 1px solid #dfe7f4;
+  border: 1px solid var(--sovo-line);
   border-radius: 13px;
   background: var(--soco-surface);
   box-shadow: 0 12px 32px rgba(29, 58, 103, .16);
@@ -149,7 +149,7 @@
   width: 100%;
   padding: 4px;
   border-radius: 10px;
-  background: #f2f5fb;
+  background: var(--sovo-bg);
 }
 .conversation-rail-floating-filters .conversation-rail-filter-options > button {
   display: inline-flex;
@@ -163,23 +163,23 @@
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  color: #526884;
+  color: var(--sovo-text2);
   font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
 }
 .conversation-rail-floating-filters .conversation-rail-filter-options > button[aria-pressed="true"] {
-  border-color: #d4e3ff;
-  color: #2d63c9;
+  border-color: var(--sovo-line);
+  color: var(--sovo-accent);
   background: var(--soco-surface);
   box-shadow: 0 1px 3px rgba(54, 89, 148, .11);
 }
 .conversation-rail-floating-filters .conversation-rail-filter-options > button:hover:not([aria-pressed="true"]) {
-  background: #e5edfc;
+  background: var(--sovo-surface2);
 }
 .conversation-rail-floating-filters .conversation-rail-filter-options > button:focus-visible {
-  outline: 2px solid #3979e8;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: 1px;
 }
 

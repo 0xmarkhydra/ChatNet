@@ -285,7 +285,7 @@
   > button:is(.chat-plus-trigger, .voice-record-trigger, .chat-quick-like) {
     border: 0;
     background: transparent;
-    color: var(--soco-blue);
+    color: var(--sovo-accent);
   }
 
   .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
@@ -320,7 +320,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
   box-shadow: none;
 }
 .social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary svg {

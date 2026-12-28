@@ -37,7 +37,7 @@
 .push-onboarding-actions .push-onboarding-enable {
   background: #245f82;
   border-color: #245f82;
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
 }
 
 .push-onboarding-actions button:disabled {

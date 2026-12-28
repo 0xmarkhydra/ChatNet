@@ -58,5 +58,5 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
 }
 .social-chat-list-search {
-  border-color: #e0e8f5;
+  border-color: var(--sovo-line);
 }

@@ -1,0 +1,77 @@
+/* Sky shell (desktop web).
+ * A time-of-day sky sits behind the top bar and the sidebar, which turn to frosted
+ * glass over it. html[data-sky] (dawn | day | dusk | night) comes from
+ * shared/theme/sky.ts; in dark mode the sky is always a starry night.
+ * The sky fades into the page colour, so screens keep their usual background. */
+
+:root {
+  --sky-top: #d4e8ff;
+  --sky-mid: #eef5ff;
+  --sky-glow: #fff0b880;
+  --sky-glow-at: 84% -40px;
+  --sky-stars: linear-gradient(transparent, transparent);
+  --sky-glass: color-mix(in srgb, var(--sovo-surface) 58%, transparent);
+  --sky-glass-line: color-mix(in srgb, var(--sovo-surface) 70%, var(--sovo-line));
+}
+:root[data-sky="dawn"] { --sky-top: #ffe2d4; --sky-mid: #f1e8ff; --sky-glow: #ffb38a80; --sky-glow-at: 12% -30px; }
+:root[data-sky="day"] { --sky-top: #d4e8ff; --sky-mid: #eef5ff; --sky-glow: #fff0b880; }
+:root[data-sky="dusk"] { --sky-top: #ffd3c6; --sky-mid: #e9e0ff; --sky-glow: #ff917a66; --sky-glow-at: 92% -20px; }
+:root[data-sky="night"] { --sky-top: #d9ddf8; --sky-mid: #ecebfb; --sky-glow: #b7c2ff59; }
+
+:root[data-theme="dark"] {
+  --sky-top: #0c1838;
+  --sky-mid: #0e1630;
+  --sky-glow: #7b86ff33;
+  --sky-glow-at: 84% -60px;
+  --sky-glass: color-mix(in srgb, var(--sovo-surface) 52%, transparent);
+  --sky-glass-line: color-mix(in srgb, var(--sovo-line) 70%, transparent);
+  --sky-stars:
+    radial-gradient(1.2px 1.2px at 8% 18%, #ffffffd9 50%, transparent 52%),
+    radial-gradient(1px 1px at 23% 64%, #ffffffa6 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 41% 28%, #dbe4ffcc 50%, transparent 52%),
+    radial-gradient(1px 1px at 57% 76%, #ffffff8c 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 69% 14%, #ffffffbf 50%, transparent 52%),
+    radial-gradient(1px 1px at 83% 52%, #c7d2fea6 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 94% 30%, #ffffffb3 50%, transparent 52%);
+}
+
+@media (min-width: 761px) {
+  :root[data-sky] .modern-shell.app-layout {
+    background-color: var(--sovo-bg);
+    background-image:
+      radial-gradient(520px 260px at var(--sky-glow-at), var(--sky-glow), transparent 70%),
+      var(--sky-stars),
+      linear-gradient(180deg, var(--sky-top) 0, var(--sky-mid) 150px, var(--sovo-bg) 420px);
+    background-repeat: no-repeat, repeat, no-repeat;
+    background-size: auto, 260px 170px, auto;
+  }
+
+  :root[data-sky] .modern-shell.app-layout > .chatnet-appbar {
+    background: var(--sky-glass);
+    border-bottom-color: var(--sky-glass-line);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+  }
+
+  :root[data-sky] .modern-shell.app-layout .app-sidebar::before {
+    background: var(--sky-glass);
+    border-right-color: var(--sky-glass-line);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+  }
+
+  /* The QR button kept a fixed pale fill; follow the theme like the other header buttons. */
+  :root[data-sky] .modern-shell.app-layout > .chatnet-appbar .appbar-qr-action {
+    background: var(--soco-surface-input);
+    color: var(--sovo-text2);
+  }
+}
+
+/* Dark mode, Tailwind layer: primary blue is a fill colour; as text on navy it reads
+ * too faint, so text uses the lighter accent blue (the same colour in light mode). */
+:root[data-theme="dark"] .text-primary,
+:root[data-theme="dark"] .hover\:text-primary:hover { color: var(--sovo-accent); }
+
+@media (forced-colors: active) {
+  :root[data-sky] .modern-shell.app-layout { background-image: none; }
+}

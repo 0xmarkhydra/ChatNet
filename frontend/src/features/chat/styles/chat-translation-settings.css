@@ -10,7 +10,7 @@
   padding: 20px 26px 26px;
   overflow: auto;
   background: var(--soco-surface-page);
-  color: #1b3154;
+  color: var(--sovo-text);
 }
 .chat-translation-settings-form,
 .chat-translation-settings-preview {
@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   border-radius: 17px;
-  background: white;
+  background: var(--sovo-surface);
   padding: 22px 20px;
 }
 .chat-translation-settings-form { padding: 24px 21px 26px; }
@@ -32,18 +32,18 @@
 .chat-translation-settings-heading > svg {
   margin-top: 1px;
   flex: 0 0 auto;
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
 }
 .chat-translation-settings-heading h1 {
   margin: 0;
-  color: #122748;
+  color: var(--sovo-text);
   font-size: 18px;
   font-weight: 750;
   line-height: 1.4;
 }
 .chat-translation-settings-heading p {
   margin: 8px 0 0;
-  color: #7184a4;
+  color: var(--sovo-text2);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -58,7 +58,7 @@
   min-height: 66px;
   padding: 12px 17px;
   border-radius: 13px;
-  background: #eff3ff;
+  background: var(--sovo-primary-soft);
   cursor: pointer;
 }
 .chat-translation-setting-toggle > span:first-child {
@@ -67,11 +67,11 @@
   gap: 4px;
 }
 .chat-translation-setting-toggle strong {
-  color: #21375c;
+  color: var(--sovo-text);
   font-size: 13px;
 }
 .chat-translation-setting-toggle small {
-  color: #7f91b1;
+  color: var(--sovo-text2);
   font-size: 11px;
 }
 .chat-translation-setting-toggle input {
@@ -119,7 +119,7 @@
   margin-bottom: 27px;
 }
 .chat-translation-setting-field > span:first-child {
-  color: #1e3154;
+  color: var(--sovo-text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -133,15 +133,15 @@
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: 13px;
-  background: #f5f7fc;
-  color: var(--soco-blue);
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-accent);
 }
 .chat-translation-select:focus-within {
   border-color: #7da7fc;
   box-shadow: 0 0 0 3px #2563eb1a;
 }
 .chat-translation-select > svg { flex: 0 0 auto; }
-.chat-translation-select > svg:last-child { color: #7189b3; }
+.chat-translation-select > svg:last-child { color: var(--sovo-text2); }
 .chat-translation-select select {
   appearance: none;
   -webkit-appearance: none;
@@ -153,24 +153,24 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: #344d76;
+  color: var(--sovo-text2);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.chat-translation-select select option { color: #1f3457; }
+.chat-translation-select select option { color: var(--sovo-text); }
 .chat-translation-settings-note {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid #e8edf7;
+  border-top: 1px solid var(--sovo-line-soft);
   margin: 5px 0 0;
   padding: 23px 0 0;
-  color: #6a80a4;
+  color: var(--sovo-text2);
   font-size: 11px;
   line-height: 1.5;
 }
-.chat-translation-settings-note svg { color: var(--soco-blue); flex: 0 0 auto; }
+.chat-translation-settings-note svg { color: var(--sovo-accent); flex: 0 0 auto; }
 .chat-translation-settings-actions {
   display: flex;
   align-items: center;
@@ -194,14 +194,14 @@
   font-weight: 700;
   cursor: pointer;
 }
-.chat-translation-cancel { background: #edf2ff; color: #3768c9; }
-.chat-translation-cancel:hover { background: #e0e9ff; }
-.chat-translation-save { background: var(--soco-blue); color: var(--soco-surface); }
-.chat-translation-save:hover { background: #174ecc; }
+.chat-translation-cancel { background: var(--sovo-primary-soft); color: var(--sovo-accent); }
+.chat-translation-cancel:hover { background: var(--sovo-primary-soft); }
+.chat-translation-save { background: var(--soco-blue); color: var(--sovo-on-primary); }
+.chat-translation-save:hover { background: var(--sovo-primary); }
 .chat-translation-settings-preview { padding: 25px 20px; gap: 0; }
 .chat-translation-settings-preview h2 {
   margin: 0 0 25px;
-  color: #182c4e;
+  color: var(--sovo-text);
   font-size: 16px;
   font-weight: 750;
 }
@@ -211,7 +211,7 @@
   gap: 11px;
   min-height: 46px;
   margin-bottom: 16px;
-  color: #24375b;
+  color: var(--sovo-text);
   font-size: 13px;
 }
 .chat-translation-preview-person .avatar,
@@ -237,14 +237,14 @@
   background: var(--soco-surface-page);
 }
 .chat-translation-preview-source p {
-  color: #223752;
+  color: var(--sovo-text);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   margin: 0;
 }
 .chat-translation-preview-source small {
-  color: #7f91b3;
+  color: var(--sovo-text2);
   font-size: 10px;
 }
 .chat-translation-preview-result {
@@ -254,28 +254,28 @@
   min-height: 114px;
   margin-bottom: 24px;
   padding: 17px 14px;
-  background: #edf3ff;
+  background: var(--sovo-primary-soft);
 }
 .chat-translation-preview-result > span {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
   font-size: 10px;
   font-weight: 750;
 }
 .chat-translation-preview-result strong {
-  color: #1b3155;
+  color: var(--sovo-text);
   font-size: 13px;
   font-weight: 700;
 }
 .chat-translation-preview-result small {
-  color: #7085a9;
+  color: var(--sovo-text2);
   font-size: 10px;
 }
 .chat-translation-preview-disabled {
-  background: #f5f7fb;
-  color: #617595;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   font-size: 12px;
   line-height: 1.5;
   padding: 18px 14px;
@@ -291,13 +291,13 @@
   align-items: center;
   gap: 9px;
   margin: 0 0 18px;
-  color: #273b5e;
+  color: var(--sovo-text);
   font-size: 13px;
 }
-.chat-translation-preview-tip h3 svg { color: var(--soco-blue); }
+.chat-translation-preview-tip h3 svg { color: var(--sovo-accent); }
 .chat-translation-preview-tip p {
   margin: 0 0 8px;
-  color: #7489a8;
+  color: var(--sovo-text2);
   font-size: 11px;
   line-height: 1.7;
 }
@@ -309,7 +309,7 @@
   margin-top: 18px;
   border: 0;
   background: transparent;
-  color: #3566c7;
+  color: var(--sovo-accent);
   font: inherit;
   font-size: 12px;
   cursor: pointer;

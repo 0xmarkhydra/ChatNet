@@ -6,7 +6,7 @@
 /* .smart-avatar in zalo-inspired.css owns background and color. */
 .feed-post-header .post-author-avatar.smart-avatar {
   background: var(--soco-soft-blue);
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
 }
 /* .media-attachments and .media-item rules are shared with chat and unlayered. */
 .feed-repost-preview .feed-repost-media .media-attachments { margin: 0; width: 100%; max-width: none; border-radius: 0; }

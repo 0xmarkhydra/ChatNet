@@ -30,5 +30,13 @@ export default {
   "settings.newRequests": "새 요청 허용",
   "settings.newRequestsHint": "끄면 다른 사람의 새 친구 요청을 차단합니다.",
   "settings.onlineHint": "목록 및 검색 결과에서 접속 상태를 숨깁니다.",
-  "settings.saveFailed": "저장에 실패했습니다. 이전 설정은 유지됩니다."
+  "settings.saveFailed": "저장에 실패했습니다. 이전 설정은 유지됩니다.",
+  "settings.themeLabel": "색상 모드",
+  "settings.themeIntro": "라이트 또는 다크를 고르거나 기기 설정을 따릅니다. 이 기기에 저장됩니다.",
+  "settings.themeSystem": "기기 설정 따르기",
+  "settings.themeSystemHint": "휴대폰이나 컴퓨터에 맞춰 라이트와 다크가 바뀝니다.",
+  "settings.themeLight": "라이트",
+  "settings.themeLightHint": "밝은 배경으로 낮에 읽기 편합니다.",
+  "settings.themeDark": "다크",
+  "settings.themeDarkHint": "어두운 배경으로 밤에 눈이 편합니다.",
 } as const
