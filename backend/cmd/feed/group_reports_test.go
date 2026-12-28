@@ -57,6 +57,7 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	defer beginReportRateFixture(t, ctx, rdb, ids[:])()
 	var room int64
 	if e = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by,group_description,group_visibility,group_avatar_ref) VALUES('group','Original group',$1,'Original details','public','fixture-avatar') RETURNING id", ids[0]).Scan(&room); e != nil {
 		t.Fatal(e)
@@ -222,4 +223,35 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 		t.Fatal("duplicate review changed report or group")
 	}
 	req(2, "POST", "/api/feed/reports", fmt.Sprintf(`{"targetType":"community","targetId":%d,"reason":"After delist"}`, room), 404)
+}
+
+// Each report fixture owns its synthetic actor IDs. Keep the real hourly limit
+// active throughout the test, including repeated submissions.
+func beginReportRateFixture(t *testing.T, ctx context.Context, rdb *redis.Client, ids []int64) func() {
+	t.Helper()
+	keys := func(start, end int64) []string {
+		var result []string
+		for bucket := start; bucket <= end; bucket++ {
+			for _, uid := range ids {
+				result = append(result, fmt.Sprintf("chatnet:rate:feed:report:%d:%d", bucket, uid))
+			}
+		}
+		return result
+	}
+	start := time.Now().Unix() / 3600
+	if n, err := rdb.Exists(ctx, keys(start, start)...).Result(); err != nil || n != 0 {
+		t.Fatal("report fixture rate keys occupied", err)
+	}
+	return func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(start, time.Now().Unix()/3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("report fixture rate keys remain", err)
+		}
+	}
 }

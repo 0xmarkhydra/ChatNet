@@ -58,6 +58,7 @@ func TestMarketProductReportsIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	defer beginReportRateFixture(t, ctx, rdb, ids[:])()
 	exec("INSERT INTO feed_moderators(user_id) VALUES($1),($2),($3)", ids[0], ids[2], ids[3])
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
