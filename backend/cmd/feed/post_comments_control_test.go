@@ -47,7 +47,7 @@ func TestPostCommentsControlIntegration(t *testing.T) {
 	}
 	const secret = "comments-control-fixture"
 	var ids [2]int64
-	var tokens [2]string
+	var tokens, sessions [2]string
 	for i := range ids {
 		name := fmt.Sprintf("cc_%d_%d", time.Now().UnixNano(), i)
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); e != nil {
@@ -55,6 +55,7 @@ func TestPostCommentsControlIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		if _, e = db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", ids[i], sid); e != nil {
 			t.Fatal(e)
 		}
@@ -63,6 +64,32 @@ func TestPostCommentsControlIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:feed:comment:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("comment control fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("comment control fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("comment control fixture keys remain", err)
+		}
+	}()
 	var id int64
 	if e = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,'comment control fixture','public') RETURNING id", ids[0]).Scan(&id); e != nil {
 		t.Fatal(e)
