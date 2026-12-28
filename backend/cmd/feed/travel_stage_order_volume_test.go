@@ -36,6 +36,7 @@ func newStageOrderFixture(t testing.TB, n, days int) *stageOrderFixture {
 	t.Helper()
 	base := newImportVolumeFixture(t)
 	f := &stageOrderFixture{importVolumeFixture: base, trip: uuid.NewString(), days: days}
+	f.ownStageRate(t, f.user)
 	s := &server{db: f.db, redis: f.rdb}
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /api/feed/travel/me/trips/{id}/stages/order", s.reorderTravelStages)
@@ -68,7 +69,37 @@ func (f *stageOrderFixture) addMember(t testing.TB) {
 	if err := f.db.QueryRow(f.ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&f.member); err != nil {
 		t.Fatal(err)
 	}
+	f.ownStageRate(t, f.member)
 	f.exec(t, "INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,TRUE)", f.user, f.trip, f.member)
+}
+
+// Only clean the fixture actor's own stage-write buckets after all requests.
+// The real rate checks stay active for the full scenario.
+func (f *stageOrderFixture) ownStageRate(t testing.TB, uid int64) {
+	t.Helper()
+	keys := func(start, end int64) []string {
+		var result []string
+		for b := start; b <= end; b++ {
+			result = append(result, fmt.Sprintf("chatnet:rate:feed:travel-stage-write:%d:%d", b, uid))
+		}
+		return result
+	}
+	start := time.Now().Unix() / 60
+	if n, err := f.rdb.Exists(f.ctx, keys(start, start)...).Result(); err != nil || n != 0 {
+		t.Fatal("stage order fixture rate keys occupied", err)
+	}
+	t.Cleanup(func() {
+		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(start, time.Now().Unix()/60)
+		if err := f.rdb.Del(ctx, owned...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := f.rdb.Exists(ctx, owned...).Result(); err != nil || n != 0 {
+			t.Error("stage order fixture rate keys remain", err)
+		}
+	})
 }
 
 func (f *stageOrderFixture) items(change bool) []stageOrderItem {
