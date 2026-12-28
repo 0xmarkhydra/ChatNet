@@ -45,3 +45,30 @@ are compared. Reopen clients and run two concurrent real migrations, then
 compare all restored tables bit-for-bit again. Finally append a new post and
 verify its ID advances while all prior rows remain. Only the owned schema
 is removed. No production backup or external storage restoration is claimed.
+
+## Intentionally empty tables
+
+All migrated tables are fingerprinted, including empty ones. Every table
+must contain synthetic records or have an explicit coverage decision. The
+general fixture leaves the following 15 empty, to avoid generating active
+credentials, live location or provider state, or enabling features that are
+disabled by default. The corresponding specialized tests exercise the domain
+in isolation; this does not claim an exact upgrade snapshot of their
+nonempty rows.
+
+| Tables | Specialized integration coverage |
+| --- | --- |
+| account_data_exports, account_data_export_chunks | TestAccountDataExportIntegration, TestDataExportQueueIntegration |
+| account_deletion_requests | TestAccountDeletionDraftIntegration |
+| e2ee_devices, e2ee_key_packages | TestE2EEDeviceDirectoryIntegration, TestE2EEKeyPackageExchangeIntegration |
+| e2ee_mls_groups, e2ee_mls_events, e2ee_pilot_consents | TestMLSRelayThreeAccountsIntegration |
+| call_revocations | TestCallRevocationCommitRecoveryIntegration |
+| push_subscriptions | TestPushSubscriptionOwnershipIntegration |
+| trusted_live_locations | TestTrustedLocationIntegration |
+| two_factor_login_tickets, user_two_factor | TestTwoFactorIntegration |
+| user_blocks | TestBlockCommitRecoveryIntegration |
+| user_chat_locks | TestChatLockSessionIsolationIntegration |
+
+When a migration adds a table, update the synthetic fixture or document why
+it belongs in a specialized test. Do not populate these exceptions just to
+increase table counts.

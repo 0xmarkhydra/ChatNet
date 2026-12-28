@@ -578,13 +578,43 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT count(*),coalesce(jsonb_agg(v ORDER BY v::text)::text,'[]') FROM (SELECT to_jsonb(t) v FROM "+pgx.Identifier{schema, "posts"}.Sanitize()+" t WHERE id<>$1) prior", newID).Scan(&priorCount, &priorRaw); err != nil || (upgradeSnapshot{priorCount, sha256.Sum256([]byte(priorRaw))}) != baseline["posts"] {
 		t.Fatal("append changed prior posts")
 	}
+	// Every empty table must be intentional. Keep disabled features and
+	// short-lived or sensitive account state out of this general-purpose
+	// fixture; specialized integration tests cover those domains.
+	intentionallyEmpty := map[string]string{
+		"account_data_export_chunks": "account export fixture",
+		"account_data_exports":       "account export fixture",
+		"account_deletion_requests":  "account deletion fixture",
+		"e2ee_devices":               "E2EE fixture",
+		"e2ee_key_packages":          "E2EE fixture",
+		"e2ee_mls_events":            "MLS fixture",
+		"e2ee_mls_groups":            "MLS fixture",
+		"e2ee_pilot_consents":        "MLS fixture",
+		"call_revocations":           "call revocation fixture",
+		"push_subscriptions":         "push subscription fixture",
+		"trusted_live_locations":     "trusted location fixture",
+		"two_factor_login_tickets":   "two-factor fixture",
+		"user_two_factor":            "two-factor fixture",
+		"user_blocks":                "block policy fixture",
+		"user_chat_locks":            "chat lock fixture",
+	}
+	for name, reason := range intentionallyEmpty {
+		if v, ok := baseline[name]; !ok || v.Count != 0 {
+			t.Errorf("expected intentionally empty table %s (%s)", name, reason)
+		}
+	}
 	populated := 0
 	var total int64
-	for _, v := range baseline {
+	for name, v := range baseline {
 		if v.Count > 0 {
 			populated++
 			total += v.Count
+		} else if _, ok := intentionallyEmpty[name]; !ok {
+			t.Errorf("empty fixture table without explicit coverage decision: %s", name)
 		}
+	}
+	if t.Failed() {
+		t.FailNow()
 	}
 	t.Logf("standard upgrade: %d tables (%d nonempty), %d rows, %d sequences, exact full-value digests, pre-102 projection, concurrent replay and append", len(baseline), populated, total, len(sequences))
 }
