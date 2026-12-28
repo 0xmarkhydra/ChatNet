@@ -94,6 +94,9 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal("fixture bootstrap migration failed")
 	}
+	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
+		t.Fatal("fixture chat queue migration failed")
+	}
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, q, args...); err != nil {
@@ -125,6 +128,17 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("UPDATE group_channel_reads SET last_read_message_id=$3 WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$4", f.Group, u[1], msgID, f.Channel)
 	exec("UPDATE conversation_members SET cleared_through_message_id=$3,history_hidden=TRUE WHERE conversation_id=$1 AND user_id=$2", f.Group, u[2], msgID)
 	exec("INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-document','旅.pdf','application/pdf',42,'file')", msgID)
+	exec("INSERT INTO message_reactions(message_id,user_id,emoji) VALUES($1,$2,'👍'),($1,$3,'❤️')", msgID, u[1], u[2])
+	exec("INSERT INTO message_pins(message_id,pinned_by) VALUES($1,$2)", msgID, u[0])
+	exec("UPDATE conversation_members SET nickname='Bạn đường',chat_wallpaper='rose',manual_unread=TRUE,pinned_at=NOW() WHERE conversation_id=$1 AND user_id=$2", f.Group, u[1])
+	exec("INSERT INTO group_notification_preferences(conversation_id,user_id,message_notifications,mention_notifications,muted_until) VALUES($1,$2,FALSE,TRUE,NOW()+interval '1 day')", f.Group, u[1])
+	exec("INSERT INTO group_channel_notification_preferences(conversation_id,user_id,channel_id,muted) VALUES($1,$2,$3,TRUE),($1,$2,0,FALSE)", f.Group, u[1], f.Channel)
+	exec("INSERT INTO conversation_archives(conversation_id,user_id) VALUES($1,$2)", f.Group, u[3])
+	exec("INSERT INTO conversation_category_assignments(user_id,conversation_id,category_id) SELECT $1,$2,id FROM conversation_categories WHERE user_id=$1 AND name='Bạn bè'", u[0], f.Group)
+	exec("INSERT INTO chat_quick_replies(user_id,shortcut,body) VALUES($1,'arrive','Đã đến nơi 🌏'),($2,'later','また後で')", u[0], u[1])
+	exec("INSERT INTO scheduled_messages(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at,state,silent,expires_in_seconds) VALUES($1,$2,$3,'upgrade-scheduled-pending','fixture-pending','Tin hẹn giờ 旅行',NOW()+interval '1 day','pending',TRUE,3600)", u[1], f.Group, f.Channel)
+	exec("INSERT INTO scheduled_messages(user_id,conversation_id,channel_id,client_id,request_fingerprint,send_at,state,message_id) VALUES($1,$2,$3,'upgrade-scheduled-sent','fixture-sent',NOW()-interval '1 hour','sent',$4)", u[0], f.Group, f.Channel, msgID)
+	exec("INSERT INTO scheduled_messages(user_id,conversation_id,channel_id,client_id,request_fingerprint,send_at,state) VALUES($1,$2,$3,'upgrade-scheduled-cancelled','fixture-cancelled',NOW()+interval '2 days','cancelled')", u[2], f.Group, f.Channel)
 	exec("INSERT INTO posts(user_id,content,visibility,repost_of,repost_kind) VALUES($1,'Vé du lịch ✈','public',$2,'quote')", u[1], f.Post)
 	exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-video','旅行.mp4','video/mp4',64,'video')", f.Post)
 	var videoStory int64
@@ -227,6 +241,10 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"saved_collections": 1, "saved_collection_items": 1,
 		"travel_packing_items": 3, "travel_expense_settlements": 1,
 		"notification_preferences": 1, "call_translation_settings": 1,
+		"message_reactions": 2, "message_pins": 1,
+		"group_notification_preferences": 1, "group_channel_notification_preferences": 2,
+		"conversation_archives": 1, "conversation_category_assignments": 1,
+		"chat_quick_replies": 2, "scheduled_messages": 3,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
@@ -296,6 +314,9 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal("actual upgrade migration failed")
 	}
+	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
+		t.Fatal("actual chat queue migration failed")
+	}
 	after102 := snapshot(true)
 	if after102["event_invitees"].Count != 0 {
 		t.Fatal("migration created unexpected event invitees")
@@ -337,7 +358,14 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for _, p := range []*pgxpool.Pool{db, second} {
-		go func(p *pgxpool.Pool) { <-start; results <- database.Migrate(ctx, p) }(p)
+		go func(p *pgxpool.Pool) {
+			<-start
+			if err := database.Migrate(ctx, p); err != nil {
+				results <- err
+				return
+			}
+			results <- database.MigrateScheduledMessages(ctx, p)
+		}(p)
 	}
 	close(start)
 	for range 2 {

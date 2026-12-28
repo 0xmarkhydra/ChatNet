@@ -6,7 +6,10 @@ and the existing sample-data seed. The test adds synthetic cross-domain
 relations, including repost, attachment metadata, story, read cursor, receipt,
 session, saved places, journal/documents, packing items and confirmed expense
 settlements, video-story views/reactions, saved collections, notification and
-translation preferences, call/reminder and safety grant.
+translation preferences, call/reminder and safety grant, message reactions and
+pins, conversation and channel preferences, archives, category assignments,
+quick replies and pending/sent/cancelled scheduled messages. The chat-only
+queue migration also runs at bootstrap and on replay.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row
