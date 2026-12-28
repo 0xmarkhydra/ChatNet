@@ -202,4 +202,76 @@ func TestGroupRemindersIntegration(t *testing.T) {
 			t.Fatalf("unexpected notification %d: %d %v", id, n, err)
 		}
 	}
+	t.Run("all_offsets_due_order_and_timezone", func(t *testing.T) {
+		clock := time.Now().UTC().Truncate(time.Microsecond)
+		zone := time.FixedZone("ICT", 7*60*60)
+		type reminder struct {
+			id     int64
+			offset int
+			at     time.Time
+		}
+		jobs := make([]reminder, 0, 6)
+		add := func(offset int, at time.Time) {
+			t.Helper()
+			jobs = append(jobs, reminder{create(0, offset, at.In(zone)), offset, at})
+		}
+		// Same due instant with different lead times; insert in non-due order.
+		add(1440, clock.Add(1437*time.Minute))
+		add(10, clock.Add(8*time.Minute))
+		add(60, clock.Add(57*time.Minute))
+		add(30, clock.Add(29*time.Minute))
+		add(0, clock.Add(20*time.Minute))
+		add(10, clock.Add(30*time.Minute))
+		// Model time passing for the zero-lead reminder without sleeping.
+		jobs[4].at = clock.Add(-4 * time.Minute)
+		exec("UPDATE group_activities SET scheduled_at=$2 WHERE id=$1", jobs[4].id, jobs[4].at)
+		checkList := func(actor int) {
+			t.Helper()
+			var got struct{ Activities []groupActivity }
+			if err := json.Unmarshal(call(actor, "GET", base, "", 200), &got); err != nil {
+				t.Fatal(err)
+			}
+			for _, job := range jobs {
+				i := slices.IndexFunc(got.Activities, func(a groupActivity) bool { return a.ID == job.id })
+				if i < 0 {
+					t.Fatalf("actor %d missed reminder %d", actor, job.id)
+				}
+				a := got.Activities[i]
+				if a.Kind != "reminder" || a.Title != "Schedule" || a.ScheduledAt == nil || !a.ScheduledAt.Equal(job.at) || a.RemindBeforeMinutes != job.offset {
+					t.Fatalf("actor %d reminder metadata changed: %+v", actor, a)
+				}
+			}
+		}
+		checkList(0)
+		checkList(1)
+		order := []int{4, 0, 2, 1, 3}
+		for _, i := range order {
+			job := jobs[i]
+			gotRoom, gotID, creator, _, processed, err := s.dispatchGroupReminder(ctx)
+			if err != nil || !processed || gotRoom != room || gotID != job.id || creator != ids[0] {
+				t.Fatalf("dispatch order: got %d want %d, processed=%t err=%v", gotID, job.id, processed, err)
+			}
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND event_id=-$1", job.id).Scan(&count); err != nil || count != 3 {
+				t.Fatalf("reminder %d: %d due notifications, err=%v", job.id, count, err)
+			}
+		}
+		for range 2 {
+			if _, _, _, _, processed, err := s.dispatchGroupReminder(ctx); err != nil || processed {
+				t.Fatalf("repeat dispatch or future job processed: %t %v", processed, err)
+			}
+		}
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND event_id=-$1", jobs[5].id).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("future reminder notification count %d: %v", count, err)
+		}
+		for _, i := range order {
+			var notified bool
+			if err := db.QueryRow(ctx, "SELECT reminder_notified_at IS NOT NULL FROM group_activities WHERE id=$1", jobs[i].id).Scan(&notified); err != nil || !notified {
+				t.Fatalf("missing dispatch marker for %d: %v", jobs[i].id, err)
+			}
+		}
+		checkList(0)
+		checkList(1)
+	})
 }
