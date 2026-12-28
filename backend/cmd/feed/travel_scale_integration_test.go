@@ -38,17 +38,36 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
 	var sessionKeys []string
+	var fixtureUsers []int64
+	firstBucket := time.Now().Unix() / 60
 	rememberSession := func(userID int64, sid string) {
-		for _, state := range []string{"active", "revoked"} {
-			sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, userID, sid))
+		t.Helper()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", userID, sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", userID, sid),
 		}
+		probe := append(append([]string(nil), keys...), fmt.Sprintf("chatnet:rate:feed:travel-summary:%d:%d", time.Now().Unix()/60, userID))
+		if n, err := rdb.Exists(ctx, probe...).Result(); err != nil || n != 0 {
+			t.Fatal("travel scale fixture keys occupied", err)
+		}
+		sessionKeys = append(sessionKeys, keys...)
+		fixtureUsers = append(fixtureUsers, userID)
 	}
 	defer func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
+		for bucket := firstBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range fixtureUsers {
+				sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:feed:travel-summary:%d:%d", bucket, uid))
+			}
+		}
 		if len(sessionKeys) > 0 {
 			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
-				t.Error("travel scale fixture session key cleanup failed")
+				t.Error("travel scale fixture key cleanup failed", err)
+				return
+			}
+			if n, err := rdb.Exists(cleanup, sessionKeys...).Result(); err != nil || n != 0 {
+				t.Error("travel scale fixture keys remain", err)
 			}
 		}
 	}()
