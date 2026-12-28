@@ -40,6 +40,7 @@ func TestRetryMigrationOnlyRepeatsLockFailures(t *testing.T) {
 }
 
 type migrationTimeoutTrace struct{ failures chan struct{} }
+type migrationFixturePauseKey struct{}
 
 func (m migrationTimeoutTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	return ctx
@@ -50,6 +51,14 @@ func (m migrationTimeoutTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d
 	if errors.As(data.Err, &err) && err.Code == "55P03" {
 		select {
 		case m.failures <- struct{}{}:
+			// The fixture can acknowledge a timeout before the next retry starts.
+			// Initial, unlocked migrations never carry this context value.
+			if resume, ok := ctx.Value(migrationFixturePauseKey{}).(<-chan struct{}); ok {
+				select {
+				case <-resume:
+				case <-ctx.Done():
+				}
+			}
 		case <-ctx.Done():
 		}
 	}
@@ -72,15 +81,15 @@ func TestMigrateWaitsOutLockedTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer func() { cancel(); pool.Close() }()
 
-	run := func() error {
-		if err := Migrate(ctx, pool); err != nil {
+	run := func(runCtx context.Context) error {
+		if err := Migrate(runCtx, pool); err != nil {
 			return err
 		}
-		return MigrateScheduledMessages(ctx, pool)
+		return MigrateScheduledMessages(runCtx, pool)
 	}
-	if err = run(); err != nil {
+	if err = run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"users", "scheduled_messages"} {
@@ -98,7 +107,9 @@ func TestMigrateWaitsOutLockedTables(t *testing.T) {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
-		go func() { done <- run() }()
+		resume := make(chan struct{})
+		runCtx := context.WithValue(ctx, migrationFixturePauseKey{}, (<-chan struct{})(resume))
+		go func() { done <- run(runCtx) }()
 		// Observe two actual failed lock acquisitions, rather than assuming a
 		// fixed pause was long enough for the worker to reach the locked table.
 		for retry := 0; retry < 2; retry++ {
@@ -106,6 +117,13 @@ func TestMigrateWaitsOutLockedTables(t *testing.T) {
 			case err = <-done:
 				t.Fatalf("%s: migration finished while table locked, after %d timeouts: %v", table, retry, err)
 			case <-trace.failures:
+				if retry == 0 {
+					select {
+					case resume <- struct{}{}:
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					}
+				}
 			case <-ctx.Done():
 				t.Fatalf("%s: missing lock timeout: %v", table, ctx.Err())
 			}
@@ -113,8 +131,14 @@ func TestMigrateWaitsOutLockedTables(t *testing.T) {
 		if err = tx.Rollback(ctx); err != nil {
 			t.Fatal(err)
 		}
+		close(resume)
 		if err = <-done; err != nil {
 			t.Fatalf("%s: %v", table, err)
+		}
+		select {
+		case <-trace.failures:
+			t.Fatalf("%s: unexpected timeout after releasing fixture lock", table)
+		default:
 		}
 	}
 }
