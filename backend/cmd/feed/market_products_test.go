@@ -317,3 +317,61 @@ func TestMarketProductsIntegration(t *testing.T) {
 		t.Fatal("images not cleared")
 	}
 }
+
+func TestMarketProductWriteBoundaries(t *testing.T) {
+	title160 := strings.Repeat("旅", 160)
+	description4000 := strings.Repeat("🧳", 4000)
+	city80 := strings.Repeat("京", 80)
+	cases := []struct {
+		name string
+		body map[string]any
+		want map[string]any // nil means rejected
+	}{
+		{"omitted", map[string]any{}, map[string]any{}},
+		{"localized_trim", map[string]any{"title": "  Vé tàu  ", "description": "  東京\n서울  ", "priceUnit": " jpy ", "category": " esim_tickets ", "city": " Đà Nẵng ", "district": " Quận 1 ", "condition": " new "}, map[string]any{"title": "Vé tàu", "description": "  東京\n서울  ", "priceUnit": "JPY", "category": "esim_tickets", "city": "Đà Nẵng", "district": "Quận 1", "condition": "new"}},
+		{"lower_limits", map[string]any{"title": "旅程", "description": "", "priceAmount": 1, "priceUnit": "US", "stock": 0, "city": "", "district": "", "images": []any{}}, map[string]any{"title": "旅程", "description": "", "priceAmount": 1, "priceUnit": "US", "stock": 0, "city": "", "district": "", "images": []any{}}},
+		{"upper_limits", map[string]any{"title": title160, "description": description4000, "stock": 1000000, "city": city80, "priceUnit": strings.Repeat("A", 16)}, map[string]any{"title": title160, "description": description4000, "stock": 1000000, "city": city80, "priceUnit": strings.Repeat("A", 16)}},
+		{"title_too_short", map[string]any{"title": " 旅 "}, nil},
+		{"title_too_long", map[string]any{"title": title160 + "旅"}, nil},
+		{"description_too_long", map[string]any{"description": description4000 + "🧳"}, nil},
+		{"stock_negative", map[string]any{"stock": -1}, nil},
+		{"stock_too_high", map[string]any{"stock": 1000001}, nil},
+		{"zero_price", map[string]any{"priceAmount": 0}, nil},
+		{"negative_price", map[string]any{"priceAmount": -1}, nil},
+		{"short_unit", map[string]any{"priceUnit": "A"}, nil},
+		{"long_unit", map[string]any{"priceUnit": strings.Repeat("A", 17)}, nil},
+		{"unknown_category", map[string]any{"category": "cars"}, nil},
+		{"unknown_condition", map[string]any{"condition": "excellent"}, nil},
+		{"city_too_long", map[string]any{"city": city80 + "京"}, nil},
+		{"district_too_long", map[string]any{"district": city80 + "京"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(tc.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body marketProductWrite
+			if err := json.Unmarshal(raw, &body); err != nil {
+				t.Fatal(err)
+			}
+			if got := body.normalize(); got != (tc.want != nil) {
+				t.Fatalf("normalize=%v want %v", got, tc.want != nil)
+			}
+			if tc.want == nil {
+				return
+			}
+			wantRaw, err := json.Marshal(tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want marketProductWrite
+			if err := json.Unmarshal(wantRaw, &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(body, want) {
+				t.Fatal("normalization changed fields unexpectedly")
+			}
+		})
+	}
+}
