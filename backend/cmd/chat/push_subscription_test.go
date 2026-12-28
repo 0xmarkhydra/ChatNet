@@ -152,6 +152,17 @@ func TestPushSubscriptionOwnershipIntegration(t *testing.T) {
 	const en = "ChatNet notifications are working."
 	checkRecipients(0, 200, vi, a, b)
 	checkRecipients(1, 200, en, c)
+	exec("CREATE FUNCTION fixture_push_delete_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture write failed'; END $$")
+	defer exec("DROP FUNCTION fixture_push_delete_failure()")
+	exec(fmt.Sprintf("CREATE TRIGGER fixture_push_delete_failure BEFORE DELETE ON push_subscriptions FOR EACH ROW WHEN (OLD.user_id=%d AND OLD.subscription_id='%s'::uuid) EXECUTE FUNCTION fixture_push_delete_failure()", users[0], a))
+	func() {
+		defer exec("DROP TRIGGER fixture_push_delete_failure ON push_subscriptions")
+		call(0, "DELETE", sub, body(a), 500)
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM push_subscriptions WHERE user_id=$1 AND subscription_id=$2", users[0], a).Scan(&count); err != nil || count != 1 {
+			t.Fatal("failed delete changed subscription", count, err)
+		}
+	}()
 	call(0, "DELETE", sub, body(a), 200)
 	call(0, "DELETE", sub, body(a), 200)
 	providerStatus = 500
