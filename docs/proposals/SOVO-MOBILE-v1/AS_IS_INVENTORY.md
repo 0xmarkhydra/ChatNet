@@ -77,3 +77,60 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 Ảnh chụp thiết bị, kiểm tra quyền hệ điều hành và các sheet còn lại: `NOT RUN`. Bảng luồng con chưa xác nhận mọi sheet hoặc quyền trên thiết bị. Cần kiểm tra các mục này trước khi đóng S02.
 
 Flutter Web debug build với `qa_preview_main.dart`, DemoApi và tài nguyên cục bộ: `PASS`. Chrome: `BLOCKED`, `browserType.connectOverCDP: Timeout 30000ms exceeded.` Endpoint `/json/version` trả HTTP 404. Không chụp ảnh; không dùng trình duyệt khác. Build có cảnh báo tương thích Wasm của `flutter_tts`.
+
+## Bổ sung 2026-12-28
+
+Nguồn: `f9400a02`. Đối chiếu source, chưa chạy trên thiết bị. Phần này không thay các bảng tại `8fd4c409` ở trên.
+
+### Đường dẫn cũ không còn tồn tại
+
+- Các file `chat_screen_*.dart` và `feed_screen_publishing.dart` không còn. Mã nằm trong `chat_screen.dart` và `feed_screen.dart`.
+- `chat_choice_sheet.dart`, `message_actions_sheet.dart`, `shared_content_sheet.dart`, `explore_person_row.dart`, `feed_screen_interactions.dart` không còn.
+- `market_product_detail_screen.dart` và `market_shop_screen.dart` không còn. Trang sản phẩm nằm ở `features/market/presentation/market_product_pages.dart`.
+
+### Màn và sheet chưa có trong bảng trên
+
+Sinh từ source: lối vào là nơi gọi đầu tiên tìm thấy. Cột API chỉ tính đường dẫn viết trong chính file đó. Trạng thái, quyền và ảnh thiết bị của mọi dòng: `NOT RUN`.
+
+| Màn và source (trong `mobile/lib/`) | Lối vào | API viết trong file |
+| --- | --- | --- |
+| ArchivedChatsScreen `features/chat/presentation/archived_chats_screen.dart:15` | `chat_screen.dart:2219` | Không có |
+| GroupInvitesScreen `features/chat/presentation/group_invites_screen.dart:18` | `features/chat/presentation/group_members_screen.dart:467`, `features/chat/presentation/group_settings_panel.dart:742` | `/api/conversations/{id}` |
+| GroupMembersScreen `features/chat/presentation/group_members_screen.dart:25` | `chat_screen.dart:5287` | `/api/conversations/{id}/members`, `/api/conversations/{id}`, `/api/conversations/{id}/members/{id}` |
+| GroupNicknamesScreen `features/chat/presentation/group_nicknames_screen.dart:21` | `features/chat/presentation/group_members_screen.dart:574`, `features/chat/presentation/group_settings_panel.dart:706` | Không có |
+| NewChatScreen `features/chat/presentation/new_chat_screen.dart:118` | `chat_screen.dart:3707` | `/api/friends`, `/api/conversations/direct`, `/api/conversations/groups` |
+| PersonalWallpaperScreen `features/chat/presentation/personal_wallpaper_screen.dart:17` | `chat_screen.dart:4910`, `profile_screen.dart:1845` | Không có |
+| SavedMessagesScreen `features/chat/presentation/saved_messages_screen.dart:20` | `chat_screen.dart:3535` | Không có |
+| showComposerMenuSheet `features/chat/presentation/widgets/composer_menu_sheet.dart:10` | `chat_screen.dart:8658` | Không có |
+| ComposerTranslatePanel `features/chat/presentation/widgets/composer_translate_sheet.dart:47` | Chưa thấy lời gọi | Không có |
+| ExpiredStoryPage `features/chat/presentation/widgets/expired_story_page.dart:18` | Chưa thấy lời gọi | Không có |
+| PinnedMessagesSheet `features/chat/presentation/widgets/pinned_messages_sheet.dart:7` | `chat_screen.dart:2526` | Không có |
+| showReportSheet `features/chat/presentation/widgets/report_sheet.dart:13` | `chat_screen.dart:3662`, `features/chat/presentation/group_members_screen.dart:216` | Không có |
+| TravelCommunityScreen `features/discover/presentation/travel_community_screen.dart:26` | `features/discover/presentation/widgets/explore_entry_links.dart:24` | Không có |
+| SocialEventsScreen `features/feed/presentation/events_screen.dart:15` | `feed_screen.dart:2804` | `/api/feed/events` |
+| EventDetailScreen `features/feed/presentation/screens/event_detail_screen.dart:22` | `features/feed/presentation/events_screen.dart:102`, `notification_sheet.dart:97` | Không có |
+| PhrasebookScreen `features/interpretation/presentation/phrasebook_screen.dart:102` | `features/interpretation/presentation/interpretation_screen.dart:2011` | Không có |
+| SavedPlacesScreen `features/places/presentation/saved_places_screen.dart:14` | `explore_screen.dart:1012` | `/api/places/saved`, `/api/places/saved/{id}` |
+| TravelBadgeDetailScreen `features/profile/presentation/screens/travel_badge_detail_screen.dart:22` | `features/profile/presentation/screens/travel_badges_screen.dart:87` | Không có |
+| TravelBadgesScreen `features/profile/presentation/screens/travel_badges_screen.dart:22` | `features/profile/presentation/travel_passport_summary_screen.dart:730`, `profile_screen.dart:760` | Không có |
+| TravelPassportBookScreen `features/profile/presentation/screens/travel_passport_book_screen.dart:20` | `features/profile/presentation/travel_passport_summary_screen.dart:521` | Không có |
+| TravelPassportSummaryScreen `features/profile/presentation/travel_passport_summary_screen.dart:27` | `features/travel/presentation/travel_hub_screen.dart:325`, `profile_screen.dart:752` | Không có |
+| showTravelPassportThemeSheet `features/profile/presentation/widgets/travel_passport_theme_sheet.dart:11` | `features/profile/presentation/screens/travel_passport_book_screen.dart:57`, `features/profile/presentation/travel_passport_summary_screen.dart:94` | Không có |
+| AccentPaletteScreen `features/settings/presentation/accent_palette_screen.dart:13` | `profile_screen.dart:1832` | Không có |
+| PasswordChangeScreen `features/settings/presentation/password_change_screen.dart:10` | `features/settings/presentation/security_sessions_screen.dart:103` | Không có |
+| StorageAndAccountScreen `features/settings/presentation/storage_and_account_screen.dart:14` | `profile_screen.dart:1887` | Không có |
+| TwoFactorScreen `features/settings/presentation/two_factor_screen.dart:16` | `features/settings/presentation/security_sessions_screen.dart:120` | Không có |
+| showSafetyAlert `features/travel/presentation/safety_location_sheet.dart:16` | `notification_sheet.dart:75` | Không có |
+| TravelExpensesScreen `features/travel/presentation/travel_expenses_screen.dart:19` | `features/travel/presentation/travel_hub_screen.dart:101` | Không có |
+| TravelHubScreen `features/travel/presentation/travel_hub_screen.dart:19` | `features/profile/presentation/screens/travel_passport_book_screen.dart:172`, `features/profile/presentation/travel_passport_summary_screen.dart:553` | Không có |
+| TravelItineraryScreen `features/travel/presentation/travel_itinerary_screen.dart:15` | `features/chat/presentation/widgets/structured_message_card.dart:155`, `features/travel/presentation/travel_hub_screen.dart:86` | Không có |
+| TravelSafetyScreen `features/travel/presentation/travel_safety_screen.dart:20` | `features/travel/presentation/travel_hub_screen.dart:241` | Không có |
+| TrustedContactsScreen `features/travel/presentation/trusted_contacts_screen.dart:23` | `features/travel/presentation/travel_safety_screen.dart:177` | Không có |
+
+### Đối chiếu app và API
+
+Kết quả đọc code tại `80af1844`: server có 482 API, app gọi 301, 176 API chưa thấy app gọi, không thấy lời gọi tới API không tồn tại. Số liệu chưa đếm lại. `node scripts/api-contract-check.mjs` chạy lại tại `f9400a02`: không có đường dẫn chưa khớp.
+
+- Đã sửa và đã vào `sub-main`: câu thông báo sự kiện, chuyến đi, đơn hàng, theo dõi (`fee61eef`); số bạn chung và lỗi phản hồi sự kiện (`70ed1b8f`).
+- Còn mở: câu báo lỗi mạng cố định tiếng Việt, câu lỗi của server là tiếng Anh.
+- Còn mở: người bán bấm thông báo đơn mới không được mở trang đơn (`notification_sheet.dart:123`), dù Chợ đã có mục "Đơn cần xử lý" (`market_screen.dart:922`).
