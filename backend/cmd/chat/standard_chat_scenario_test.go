@@ -113,6 +113,29 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 3600
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:community:create:%d:%d", bucket, actors["owner"]))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("standard chat fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("standard chat fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("standard chat fixture keys remain", err)
+		}
+	}()
 	for _, a := range data.GroupMembers {
 		if a != "owner" {
 			exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", actors["owner"], actors[a])
