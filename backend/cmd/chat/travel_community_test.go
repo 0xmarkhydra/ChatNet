@@ -56,6 +56,36 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 		if err := srv.redis.Ping(ctx).Err(); err != nil {
 			t.Fatal(err)
 		}
+		// Keep the real create/join limits during all scenario requests,
+		// including the PostgreSQL-only publisher fallback below.
+		rdb := srv.redis
+		start := time.Now().Unix()
+		keys := func(end int64) []string {
+			var result []string
+			for scope, window := range map[string]int64{"create": 3600, "join": 60} {
+				for bucket := start / window; bucket <= end/window; bucket++ {
+					for _, uid := range ids {
+						result = append(result, fmt.Sprintf("chatnet:rate:community:%s:%d:%d", scope, bucket, uid))
+					}
+				}
+			}
+			return result
+		}
+		if n, e := rdb.Exists(ctx, keys(start)...).Result(); e != nil || n != 0 {
+			t.Fatal("community fixture rate keys occupied", e)
+		}
+		defer func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			owned := keys(time.Now().Unix())
+			if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+				t.Error(err)
+				return
+			}
+			if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+				t.Error("community fixture rate keys remain", err)
+			}
+		}()
 	} else {
 		t.Log("community realtime assertions NOT RUN: isolated Redis unavailable")
 	}
