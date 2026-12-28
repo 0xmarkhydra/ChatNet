@@ -159,6 +159,30 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO post_thread_parts(post_id,position,content) VALUES($1,2,'Hành trình ngày hai'),($1,3,'旅行の最終日')", f.Post)
 	exec("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'du lịch','follow'),($1,'ẩm thực','mute')", u[2])
 	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,1),($3,$2,2)", u[2], f.Product, u[3])
+	var receivedOrder, cancelledOrder int64
+	if err := db.QueryRow(ctx, "INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,status,inventory_reserved,tracking_code) VALUES($1,$2,'upgrade-received',120000,'VND','received',TRUE,'SYNTHETIC-TRACK') RETURNING id", u[2], u[0]).Scan(&receivedOrder); err != nil {
+		t.Fatal("cannot create synthetic received order")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,status,inventory_reserved) VALUES($1,$2,'upgrade-cancelled',240000,'VND','cancelled',FALSE) RETURNING id", u[3], u[0]).Scan(&cancelledOrder); err != nil {
+		t.Fatal("cannot create synthetic cancelled order")
+	}
+	exec("INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) VALUES($1,$2,'Synthetic kit',120000,1),($3,$2,'Synthetic kit',120000,2)", receivedOrder, f.Product, cancelledOrder)
+	exec(`INSERT INTO market_order_history(order_id,status,actor_role,tracking_code,created_at) VALUES
+        ($1,'pending_confirmation','buyer','',NOW()-interval '4 days'),
+        ($1,'confirmed','seller','',NOW()-interval '3 days'),
+        ($1,'shipping','seller','SYNTHETIC-TRACK',NOW()-interval '2 days'),
+        ($1,'received','buyer','SYNTHETIC-TRACK',NOW()-interval '1 day'),
+        ($2,'pending_confirmation','buyer','',NOW()-interval '2 days'),
+        ($2,'cancelled','buyer','',NOW()-interval '1 day')`, receivedOrder, cancelledOrder)
+	exec(`INSERT INTO market_order_notifications(order_id,recipient_role,actor_role,status,read_at,dismissed_at) VALUES
+        ($1,'seller','buyer','pending_confirmation',NOW(),NOW()),
+        ($1,'buyer','seller','confirmed',NOW(),NULL),
+        ($1,'buyer','seller','shipping',NOW(),NULL),
+        ($1,'seller','buyer','received',NULL,NULL),
+        ($2,'seller','buyer','pending_confirmation',NOW(),NULL),
+        ($2,'seller','buyer','cancelled',NULL,NULL)`, receivedOrder, cancelledOrder)
+	exec("INSERT INTO market_order_reviews(order_id,rating,comment) VALUES($1,5,'Đúng mô tả 🌏')", receivedOrder)
+	exec("UPDATE users SET market_introduction='Đồ dùng cho hành trình' WHERE id=$1", u[0])
 	exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", u[2], f.Post)
 	var collection int64
 	if err := db.QueryRow(ctx, "INSERT INTO saved_collections(user_id,name) VALUES($1,'旅の思い出 🌏') RETURNING id", u[2]).Scan(&collection); err != nil {
@@ -300,6 +324,8 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"travel_next_polls": 2, "travel_next_poll_options": 4, "travel_next_poll_votes": 3,
 		"travel_trip_join_requests": 2, "travel_trip_budgets": 2,
 		"travel_import_receipts": 1, "travel_wishes": 2,
+		"market_orders": 3, "market_order_items": 3, "market_order_history": 7,
+		"market_order_notifications": 7, "market_order_reviews": 1,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)

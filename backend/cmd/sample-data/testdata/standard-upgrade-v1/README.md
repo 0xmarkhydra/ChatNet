@@ -18,6 +18,8 @@ event/companion listings with accepted and pending participants, local discovery
 preferences, and unread/read/dismissed travel notices. It also covers open
 and decided destination polls with distinct votes, accepted/deferred trip
 requests, versioned multi-currency budgets, offline import receipts and wishes.
+Marketplace records include pending, received and cancelled orders with item
+snapshots, tracking history, notification states and a received-order review.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row
