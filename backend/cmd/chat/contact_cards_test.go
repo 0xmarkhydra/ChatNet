@@ -244,6 +244,39 @@ func TestContactCardsIntegration(t *testing.T) {
 	if x = read(1); x.DisplayName == nil || *x.DisplayName != "New fixture name" {
 		t.Fatal("stale card name", x)
 	}
+	t.Run("profile_rename_and_avatar_lifecycle", func(t *testing.T) {
+		username := names[2] + "_updated"
+		removedAt := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+		restoredAt := removedAt.Add(time.Second)
+		exec("UPDATE users SET username=$2,avatar_ref='',profile_updated_at=$3 WHERE id=$1", ids[2], username, removedAt)
+		for _, actor := range []int{0, 1} {
+			got := read(actor)
+			if !got.Available || got.MessageID != msg.ID || got.UserID == nil || *got.UserID != ids[2] ||
+				got.Username == nil || *got.Username != username || got.DisplayName == nil || *got.DisplayName != "New fixture name" ||
+				got.AvatarSet || got.AvatarURL != "" || got.UpdatedAt == nil || !got.UpdatedAt.Equal(removedAt) {
+				t.Fatal("contact card did not reflect renamed profile and removed avatar", got)
+			}
+		}
+		call(1, "GET", path+"/avatar", "", 404)
+		if gets.Load() != 1 {
+			t.Fatal("removed avatar reached mock storage")
+		}
+		exec("UPDATE users SET avatar_ref=$2,profile_updated_at=$3 WHERE id=$1", ids[2], ref, restoredAt)
+		for _, actor := range []int{0, 1} {
+			got := read(actor)
+			if !got.Available || got.Username == nil || *got.Username != username || !got.AvatarSet || got.AvatarURL != path+"/avatar" ||
+				got.UpdatedAt == nil || !got.UpdatedAt.Equal(restoredAt) {
+				t.Fatal("contact card did not reflect restored avatar", got)
+			}
+		}
+		if string(call(0, "GET", path+"/avatar", "", 200)) != "synthetic image" || gets.Load() != 2 {
+			t.Fatal("restored avatar not served")
+		}
+		if snapshot() != committed {
+			t.Fatal("profile reads changed stored card or conversation")
+		}
+		checkEvents(0)
+	})
 	for _, pair := range [][2]int64{{ids[2], ids[1]}, {ids[1], ids[2]}} {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
 		x = read(1)
@@ -253,7 +286,7 @@ func TestContactCardsIntegration(t *testing.T) {
 		call(1, "GET", path+"/avatar", "", 404)
 		exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
 	}
-	if gets.Load() != 1 {
+	if gets.Load() != 2 {
 		t.Fatal("denied avatar reached storage")
 	}
 	// Card remains, but target disappearance cannot expose old name/photo.
