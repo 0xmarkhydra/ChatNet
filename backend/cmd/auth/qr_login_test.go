@@ -43,6 +43,64 @@ func TestQRLoginIntegration(t *testing.T) {
 	if e = rdb.Ping(ctx).Err(); e != nil {
 		t.Fatal(e)
 	}
+	// QR rate limits use time-bucketed keys. Reserve only unused subjects
+	// and clean all buckets for them, including a bucket boundary during a run.
+	rateKeys := func(c context.Context, patterns []string) ([]string, error) {
+		var keys []string
+		for _, pattern := range patterns {
+			it := rdb.Scan(c, 0, pattern, 100).Iterator()
+			for it.Next(c) {
+				keys = append(keys, it.Val())
+			}
+			if err := it.Err(); err != nil {
+				return nil, err
+			}
+		}
+		return keys, nil
+	}
+	ownRateKeys := func(patterns []string) {
+		t.Helper()
+		if keys, err := rateKeys(ctx, patterns); err != nil || len(keys) != 0 {
+			t.Fatal("QR rate fixture subject not free", err)
+		}
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			keys, err := rateKeys(cleanup, patterns)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if len(keys) > 0 {
+				if err = rdb.Del(cleanup, keys...).Err(); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+			if remaining, err := rateKeys(cleanup, patterns); err != nil || len(remaining) != 0 {
+				t.Error("QR rate fixture cleanup incomplete", err)
+			}
+		})
+	}
+	reserveIP := func(prefix string, port int) string {
+		t.Helper()
+		offset := int(time.Now().UnixNano() % 200)
+		for i := 0; i < 200; i++ {
+			host := fmt.Sprintf("%s.%d", prefix, (offset+i)%200+1)
+			patterns := []string{"chatnet:rate:qr-start-ip:*:" + host, "chatnet:rate:qr-poll-ip:*:" + host}
+			keys, err := rateKeys(ctx, patterns)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(keys) != 0 {
+				continue
+			}
+			ownRateKeys(patterns)
+			return fmt.Sprintf("%s:%d", host, port)
+		}
+		t.Fatal("no unused QR fixture address")
+		return ""
+	}
 	const secret = "qr-login-fixture"
 	var ids [3]int64
 	var tokens, sids, refreshes [3]string
@@ -67,6 +125,7 @@ func TestQRLoginIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		ownRateKeys([]string{fmt.Sprintf("chatnet:rate:qr-scan-user:*:%d", ids[i]), fmt.Sprintf("chatnet:rate:qr-decision-user:*:%d", ids[i])})
 		refreshes[i], e = randomURL(32)
 		if e != nil {
 			t.Fatal(e)
@@ -86,7 +145,7 @@ func TestQRLoginIntegration(t *testing.T) {
 	mux.HandleFunc("POST /api/auth/sessions/list", s.listSessions)
 	mux.HandleFunc("POST /api/auth/sessions/revoke", s.revokeSession)
 	const base = "/api/auth/qr"
-	ip := fmt.Sprintf("203.0.113.%d:45678", time.Now().UnixNano()%200+1)
+	ip := reserveIP("203.0.113", 45678)
 	req := func(token, method, path, body, remote string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.RemoteAddr = remote
@@ -446,7 +505,7 @@ func TestQRLoginIntegration(t *testing.T) {
 		return
 	}
 	// Per-IP creation limit, distinct fixture address, no shared Redis flush.
-	rateIP := fmt.Sprintf("198.51.100.%d:45679", time.Now().UnixNano()%200+1)
+	rateIP := reserveIP("198.51.100", 45679)
 	for i := 0; i < 20; i++ {
 		w := req("", "POST", base+"/start", "", rateIP)
 		if w.Code != 201 {
