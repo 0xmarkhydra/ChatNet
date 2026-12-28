@@ -148,7 +148,17 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO story_views(story_id,user_id) VALUES($1,$2),($1,$3)", videoStory, u[0], u[2])
 	exec("INSERT INTO story_likes(story_id,user_id,emoji) VALUES($1,$2,'❤️'),($1,$3,'👍')", videoStory, u[0], u[2])
 	exec("INSERT INTO feed_create_receipts(user_id,operation,idempotency_key,request_hash,resource_id) VALUES($1,'post','upgrade-post',decode(repeat('ab',32),'hex'),$2)", u[0], f.Post)
-	exec("INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'Đẹp quá! 日本語 🌏')", f.Post, u[2])
+	var commentID int64
+	if err := db.QueryRow(ctx, "INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'Đẹp quá! 日本語 🌏') RETURNING id", f.Post, u[2]).Scan(&commentID); err != nil {
+		t.Fatal("cannot create synthetic comment")
+	}
+	exec(`INSERT INTO comments(post_id,user_id,parent_id,content,attachments) VALUES($1,$2,$3,'Cảm ơn 🌏','[{"storageRef":"s3://fixture/upgrade-comment-photo","name":"旅行.png","contentType":"image/png","sizeBytes":12,"kind":"image"}]'::jsonb)`, f.Post, u[0], commentID)
+	exec("INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2),($1,$3)", commentID, u[0], u[1])
+	exec("INSERT INTO post_likes(post_id,user_id,emoji) VALUES($1,$2,'👍'),($1,$3,'❤️')", f.Post, u[1], u[2])
+	exec("UPDATE posts SET likes_count=2,topic_keys=ARRAY['du lịch','ẩm thực'],topic_names=ARRAY['Du lịch','Ẩm thực'] WHERE id=$1", f.Post)
+	exec("INSERT INTO post_thread_parts(post_id,position,content) VALUES($1,2,'Hành trình ngày hai'),($1,3,'旅行の最終日')", f.Post)
+	exec("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'du lịch','follow'),($1,'ẩm thực','mute')", u[2])
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,1),($3,$2,2)", u[2], f.Product, u[3])
 	exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", u[2], f.Post)
 	var collection int64
 	if err := db.QueryRow(ctx, "INSERT INTO saved_collections(user_id,name) VALUES($1,'旅の思い出 🌏') RETURNING id", u[2]).Scan(&collection); err != nil {
@@ -164,6 +174,16 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at,user_agent) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour','synthetic-device')", sessionID, u[0], uuid.NewString())
 	exec("INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,new_device) VALUES($1,'login','Fixture','Fixture','192.0.2.0/24',TRUE)", u[0])
 	exec("INSERT INTO saved_places(user_id,place_id) SELECT $1,id FROM places ORDER BY id LIMIT 1", u[0])
+	var placeID string
+	if err := db.QueryRow(ctx, "SELECT place_id FROM saved_places WHERE user_id=$1", u[0]).Scan(&placeID); err != nil {
+		t.Fatal("missing synthetic saved place")
+	}
+	travelCollection := uuid.NewString()
+	exec("INSERT INTO travel_collections(user_id,id,title,shared) VALUES($1,$2,'Hành trình mùa đông',FALSE)", u[0], travelCollection)
+	exec("INSERT INTO travel_collection_items(user_id,collection_id,id,place_id) VALUES($1,$2,$3,$4)", u[0], travelCollection, uuid.NewString(), placeID)
+	exec("INSERT INTO travel_collection_items(user_id,collection_id,id,post_id) VALUES($1,$2,$3,$4)", u[0], travelCollection, uuid.NewString(), f.Post)
+	exec("INSERT INTO travel_trip_places(user_id,trip_id,place_id) VALUES($1,$2,$3)", u[0], tripID, placeID)
+	exec("INSERT INTO place_reviews(place_id,user_id,rating,comment,original_language) VALUES($1,$2,4,'Điểm dừng chân tuyệt vời','vi')", placeID, u[2])
 	exec("INSERT INTO saved_custom_places(user_id,place_key,name,note) VALUES($1,'upgrade-place','旅の場所','private synthetic note')", u[0])
 	exec("INSERT INTO travel_journal_notes(user_id,id,day,note,title,trip_owner_id,trip_id,shared) VALUES($1,$2,CURRENT_DATE,'synthetic private journal','旅',$1,$3,FALSE)", u[0], uuid.NewString(), tripID)
 	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared) VALUES($1,$2,$3,$1,'ticket','Synthetic ticket','TEST-ONLY',FALSE)", u[0], tripID, uuid.NewString())
@@ -245,6 +265,10 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"group_notification_preferences": 1, "group_channel_notification_preferences": 2,
 		"conversation_archives": 1, "conversation_category_assignments": 1,
 		"chat_quick_replies": 2, "scheduled_messages": 3,
+		"comment_likes": 2, "post_likes": 2, "post_thread_parts": 2,
+		"post_topics": 2, "topic_preferences": 2, "market_cart_items": 2,
+		"travel_collections": 1, "travel_collection_items": 2,
+		"travel_trip_places": 1, "place_reviews": 1,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
