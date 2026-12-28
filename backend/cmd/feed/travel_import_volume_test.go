@@ -67,6 +67,29 @@ func newImportVolumeFixture(t testing.TB) *importVolumeFixture {
 			t.Error(err)
 		}
 	})
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:feed:travel-private-write:%d:%d", bucket, f.user))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("travel import fixture keys occupied", err)
+	}
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("travel import fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("travel import fixture keys remain", err)
+		}
+	})
 	f.token, err = authx.Sign("travel-import-volume", f.user, name, name)
 	if err != nil {
 		t.Fatal(err)
