@@ -38,6 +38,57 @@ func TestBundledGeographyStreamRejectsNoncanonical(t *testing.T) {
 	}
 }
 
+func TestBundledGeographyFeatureBoundaries(t *testing.T) {
+	// Small geometry fixtures isolate the streamed feature parser from the
+	// much larger country catalog and avoid a second full-bundle decode.
+	feature := func(country, province, geometry, coords string) string {
+		return `{"type":"Feature","properties":{"countryCode":"` + country + `","provinceCode":"` + province + `"},"geometry":{"type":"` + geometry + `","coordinates":` + coords + `}}`
+	}
+	const square = `[[[0,0],[4,0],[4,4],[0,4],[0,0]]]`
+	const hole = `[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[1,1],[1,2],[2,2],[2,1],[1,1]]]`
+	const multi = `[[[[0,0],[1,0],[1,1],[0,0]]],[[[5,5],[6,5],[6,6],[5,5]]]]`
+	for _, tc := range []struct {
+		name, raw string
+		areas     int
+	}{
+		{"polygon", feature("VN", "", "Polygon", square), 1},
+		{"province_with_hole", feature("VN", travelProvinces[0].Code, "Polygon", hole), 1},
+		{"multi_polygon", feature("JP", "", "MultiPolygon", multi), 2},
+		{"lowercase_country", feature("vn", "", "Polygon", square), 0},
+		{"foreign_province", feature("JP", travelProvinces[0].Code, "Polygon", square), 0},
+		{"unsupported_geometry", feature("VN", "", "Point", `[0,0]`), 0},
+		{"empty_multi", feature("VN", "", "MultiPolygon", `[]`), 0},
+		{"coordinates_wrong_shape", feature("VN", "", "Polygon", `"not coordinates"`), 0},
+		{"multi_wrong_shape", feature("VN", "", "MultiPolygon", `"not polygons"`), 0},
+		{"feature_truncated", strings.TrimSuffix(feature("VN", "", "Polygon", square), "}"), 0},
+		{"missing_geometry", `{"type":"Feature","properties":{"countryCode":"VN","provinceCode":""}}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := &travelGeography{}
+			provinces, countries := map[string]bool{}, map[string]bool{}
+			err := decodeBundledTravelFeature(json.NewDecoder(strings.NewReader(tc.raw)), got, provinces, countries)
+			if tc.areas == 0 {
+				if err == nil || len(got.Areas) != 0 || len(provinces) != 0 || len(countries) != 0 {
+					t.Fatal("invalid single-feature fixture accepted or indexed")
+				}
+				return
+			}
+			if err != nil || len(got.Areas) != tc.areas {
+				t.Fatalf("decode areas=%d want=%d: %v", len(got.Areas), tc.areas, err)
+			}
+			var f travelBoundaryFeature
+			if e := json.Unmarshal([]byte(tc.raw), &f); e != nil {
+				t.Fatal(e)
+			}
+			want := &travelGeography{}
+			p, c := map[string]bool{}, map[string]bool{}
+			if e := appendTravelBoundaryFeature(want, p, c, f); e != nil || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(p, provinces) || !reflect.DeepEqual(c, countries) {
+				t.Fatal("small streamed feature differs from reference decoder", e)
+			}
+		})
+	}
+}
+
 func TestBundledGeographyFallback(t *testing.T) {
 	// A complete but deliberately noncanonical synthetic collection checks
 	// the compatibility fallback without recompressing the large real bundle.
