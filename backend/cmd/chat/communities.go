@@ -274,11 +274,16 @@ func (s *server) joinPublicCommunity(w http.ResponseWriter, r *http.Request) {
 	var visibility string
 	var approval bool
 	var owner *int64
-	err = tx.QueryRow(r.Context(), `SELECT c.group_visibility,COALESCE(gs.require_approval,FALSE),c.created_by
-  FROM conversations c LEFT JOIN group_settings gs ON gs.conversation_id=c.id
-  WHERE c.id=$1 AND c.type='group' FOR UPDATE OF c`, id).Scan(&visibility, &approval, &owner)
+	err = tx.QueryRow(r.Context(), `SELECT c.group_visibility,c.created_by
+  FROM conversations c WHERE c.id=$1 AND c.type='group' FOR UPDATE OF c`, id).Scan(&visibility, &owner)
 	if err != nil || visibility != "public" {
 		httpx.Error(w, 404, "public group unavailable")
+		return
+	}
+	// Read the policy after acquiring the conversation lock.
+	err = tx.QueryRow(r.Context(), `SELECT COALESCE((SELECT require_approval FROM group_settings WHERE conversation_id=$1),FALSE)`, id).Scan(&approval)
+	if err != nil {
+		httpx.Error(w, 500, "cannot join group")
 		return
 	}
 	if owner != nil {

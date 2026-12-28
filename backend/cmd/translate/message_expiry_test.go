@@ -43,6 +43,29 @@ func TestExpiringMessageTranslationIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", user)
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:translate:text:%d:%d", bucket, user))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("translation expiry fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("translation expiry fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("translation expiry fixture keys remain", err)
+		}
+	}()
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','fixture',$1) RETURNING id", user).Scan(&room); err != nil {
 		t.Fatal(err)
 	}

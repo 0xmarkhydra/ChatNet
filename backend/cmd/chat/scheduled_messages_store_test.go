@@ -30,7 +30,7 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,16 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	cleanup := func(t *testing.T, sql string, id int64) {
+		t.Helper()
+		t.Cleanup(func() {
+			cleanupCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if _, err := db.Exec(cleanupCtx, sql, id); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 	var users [3]int64
 	stamp := time.Now().UnixNano()
 	for i := range users {
@@ -56,12 +66,14 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 			VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.com", name).Scan(&users[i]); err != nil {
 			t.Fatal(err)
 		}
+		cleanup(t, "DELETE FROM users WHERE id=$1", users[i])
 	}
 	var room int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,direct_key,created_by)
 		VALUES('direct',$1,$2) RETURNING id`, directKey(users[0], users[1]), users[0]).Scan(&room); err != nil {
 		t.Fatal(err)
 	}
+	cleanup(t, "DELETE FROM conversations WHERE id=$1", room)
 	for _, id := range users[:2] {
 		mustExec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)", room, id)
 	}
@@ -207,6 +219,7 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 		if err := db.QueryRow(ctx, "INSERT INTO conversations(type,created_by) VALUES('group',$1) RETURNING id", a).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
+		cleanup(t, "DELETE FROM conversations WHERE id=$1", group)
 		mustExec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)", group, a)
 		if err := db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by) VALUES($1,$2,$3) RETURNING id", group, "scheduled-test", a).Scan(&channel); err != nil {
 			t.Fatal(err)

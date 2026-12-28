@@ -1,8 +1,15 @@
 package mediax
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"chatnet/internal/objectstore"
 )
 
 func TestClassifyRejectsDisguisedExecutableMedia(t *testing.T) {
@@ -128,4 +135,121 @@ func BenchmarkClassifyCommonMedia(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestPreviewLabelMediaKinds(t *testing.T) {
+	for _, tc := range []struct{ name, kind, want string }{
+		{"image", "image", "[Ảnh]"},
+		{"video", "video", "[Video]"},
+		{"audio", "audio", "[Âm thanh]"},
+		{"document", "file", "[Tệp]"},
+		{"unknown", "other", "[Tệp]"},
+		{"empty", "", "[Tệp]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := PreviewLabel(tc.kind); got != tc.want {
+				t.Fatalf("label=%q want=%q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAttachmentDisplayNameUnicode(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"plain", "ảnh Đà Lạt.png", "ảnh Đà Lạt.png"},
+		{"trimmed", "  hành trình.png  ", "hành trình.png"},
+		{"unix", "album/京都.png", "京都.png"},
+		{"windows", "album\\여행.png", "여행.png"},
+		{"exact_limit", strings.Repeat("旅", 176) + ".png", strings.Repeat("旅", 176) + ".png"},
+		{"over_limit", strings.Repeat("旅", 177) + ".png", strings.Repeat("旅", 176) + ".png"},
+		{"mixed_unicode", strings.Repeat("景", 180) + "🌄.png", strings.Repeat("景", 175) + "🌄.png"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sanitizeName(tc.input); got != tc.want {
+				t.Fatalf("display name=%q want=%q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateAttachmentMetadataBounds(t *testing.T) {
+	var size atomic.Int64
+	var inspections atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			t.Error("unexpected storage method")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		inspections.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", strconv.FormatInt(size.Load(), 10))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	t.Setenv("S3_ENDPOINT", upstream.URL)
+	t.Setenv("S3_BUCKET", "fixture")
+	t.Setenv("S3_REGION", "us-east-1")
+	t.Setenv("S3_ACCESS_KEY_ID", "fixture")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "fixture")
+	t.Setenv("S3_FORCE_PATH_STYLE", "true")
+	store := objectstore.NewFromEnv()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, scope string
+		size        int64
+		ok          bool
+	}{
+		{"empty_image", "chat", 0, false},
+		{"one_byte", "chat", 1, true},
+		{"chat_exact_limit", "chat", MaxImageBytes, true},
+		{"chat_over_limit", "chat", MaxImageBytes + 1, false},
+		{"feed_exact_limit", "feed", MaxImageBytes, true},
+		{"story_exact_limit", "story", MaxImageBytes, true},
+		{"profile_exact_limit", "profile", 12 * 1024 * 1024, true},
+		{"profile_over_limit", "profile", 12*1024*1024 + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ticket, err := store.PresignPut(tc.scope, 1, "ảnh.png", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			size.Store(tc.size)
+			before := inspections.Load()
+			items, err := ValidateAttachments(ctx, store, tc.scope, 1, []AttachmentInput{{StorageRef: ticket.StorageRef, Name: "  album/ảnh.png  ", SizeBytes: 123, ContentType: "image/png", Kind: "image"}}, 1)
+			if inspections.Load()-before != 1 {
+				t.Fatal("expected a single metadata inspection")
+			}
+			if !tc.ok {
+				if err == nil || items != nil {
+					t.Fatal("expected rejected size without partial attachments")
+				}
+				return
+			}
+			if err != nil || len(items) != 1 {
+				t.Fatalf("metadata validation: %v", err)
+			}
+			got := items[0]
+			if got.Name != "ảnh.png" || got.StorageRef != ticket.StorageRef || got.SizeBytes != tc.size || got.Kind != "image" || got.ContentType != "image/png" {
+				t.Fatal("metadata or display name mismatch")
+			}
+			if (got.URL == "") != (tc.scope == "chat") {
+				t.Fatal("unexpected attachment URL behavior")
+			}
+		})
+	}
+	t.Run("empty_list", func(t *testing.T) {
+		before := inspections.Load()
+		items, err := ValidateAttachments(ctx, nil, "chat", 1, nil, 1)
+		if err != nil || items == nil || len(items) != 0 || inspections.Load() != before {
+			t.Fatal("empty input should return an empty list without storage")
+		}
+	})
+	t.Run("too_many_items", func(t *testing.T) {
+		before := inspections.Load()
+		items, err := ValidateAttachments(ctx, store, "chat", 1, make([]AttachmentInput, 2), 1)
+		if err == nil || items != nil || inspections.Load() != before {
+			t.Fatal("over-limit list must be rejected without storage calls")
+		}
+	})
 }

@@ -95,6 +95,29 @@ func TestChatLockAttemptIntegration(t *testing.T) {
 	mux.Handle("PUT /api/chat-lock/pin", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.setChatLockPIN)))
 	mux.Handle("DELETE /api/chat-lock/pin", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.deleteChatLockPIN)))
 	mux.Handle("POST /api/chat-lock/unlock", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.unlockChatLock)))
+	// Retain rate counters throughout each scenario, then remove only keys
+	// belonging to newly created fixture accounts.
+	rateBuckets := make(map[int64]int64)
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for id, start := range rateBuckets {
+			for bucket := start; bucket <= time.Now().Unix()/600; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:chat-lock-password:%d:%d", bucket, id))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("fixture chat lock rate keys remain", err)
+		}
+	}()
 	newUser := func() (int64, string) {
 		t.Helper()
 		name := fmt.Sprintf("pin_fixture_%d", time.Now().UnixNano())
@@ -107,6 +130,12 @@ func TestChatLockAttemptIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+		bucket := time.Now().Unix() / 600
+		key := fmt.Sprintf("chatnet:rate:chat-lock-password:%d:%d", bucket, id)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("chat lock fixture rate key occupied", err)
+		}
+		rateBuckets[id] = bucket
 		token, err := authx.Sign(s.jwtSecret, id, name, name)
 		if err != nil {
 			t.Fatal(err)

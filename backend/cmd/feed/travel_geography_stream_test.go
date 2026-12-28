@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,5 +89,51 @@ func TestBundledGeographyFallback(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("fallback geometry differs")
+	}
+
+	// Operator-supplied file overrides must preserve the exact validated
+	// index and fail closed for incomplete or corrupted input.
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if e := os.WriteFile(path, data, 0600); e != nil {
+			t.Fatal(e)
+		}
+		return path
+	}
+	for _, path := range []string{write("valid.geojson", raw), write("valid.GZ", out.Bytes())} {
+		g, e := loadTravelGeography(path)
+		if e != nil || !reflect.DeepEqual(g, want) {
+			t.Fatal("file override differs from validated geometry", e)
+		}
+	}
+	corrupt := bytes.Clone(out.Bytes())
+	corrupt[len(corrupt)-8] ^= 1 // Corrupt the gzip checksum, not the JSON.
+	wrongCatalog := bytes.Replace(raw, []byte(`"catalogVersion":"`+travelCatalogVersion+`"`), []byte(`"catalogVersion":"wrong-fixture-version"`), 1)
+	if bytes.Equal(wrongCatalog, raw) {
+		t.Fatal("fixture catalog replacement failed")
+	}
+	for _, path := range []string{
+		filepath.Join(dir, "missing.geojson"),
+		write("empty.geojson", nil),
+		write("wrong-suffix.gz", raw),
+		write("truncated.gz", out.Bytes()[:len(out.Bytes())-4]),
+		write("checksum.gz", corrupt),
+		write("wrong-catalog.geojson", wrongCatalog),
+		write("trailing.geojson", append(bytes.Clone(raw), []byte(" {}")...)),
+	} {
+		if g, e := loadTravelGeography(path); e == nil || g != nil {
+			t.Fatal("accepted invalid boundary override", filepath.Base(path))
+		}
+	}
+	// A sparse file exercises the metadata size guard without allocating
+	// the full payload or increasing normal test memory use.
+	oversized := write("oversized.geojson", nil)
+	if e := os.Truncate(oversized, travelBoundaryMaxSize+1); e != nil {
+		t.Fatal(e)
+	}
+	if g, e := loadTravelGeography(oversized); e == nil || g != nil || e.Error() != "invalid boundary file size" {
+		t.Fatal("oversized override did not fail size guard", e)
 	}
 }

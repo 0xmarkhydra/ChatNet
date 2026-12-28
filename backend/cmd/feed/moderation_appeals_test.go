@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -81,6 +84,9 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		if w.Code != status {
 			t.Fatalf("%d %s %s got%d want%d: %s", actor, method, path, w.Code, status, w.Body.String())
 		}
+		if strings.HasPrefix(path, "/api/feed/moderation/decisions") && w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("decision response must not be cached")
+		}
 		return w.Body.String()
 	}
 	post := func() int64 {
@@ -99,6 +105,76 @@ func TestModerationAppealsIntegration(t *testing.T) {
 	exec("INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", id, ids[1])
 	exec("INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2)", commentID, ids[0])
 	exec("INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2)", id, ids[1])
+	contentState := func() string {
+		t.Helper()
+		var out string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'post',(SELECT to_jsonb(p) FROM posts p WHERE id=$1),
+ 'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
+ 'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
+ 'commentLikes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY l.comment_id,l.user_id),'[]') FROM comment_likes l JOIN comments c ON c.id=l.comment_id WHERE c.post_id=$1),
+ 'saves',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1))::text`, id).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'reports',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY id),'[]') FROM feed_reports r WHERE target_type='post' AND target_id=$1),
+ 'decisions',(SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id),'[]') FROM moderation_decisions d WHERE target_type='post' AND target_id=$1))::text`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return contentState() + state
+	}
+	channels := make([]string, len(ids))
+	for i, uid := range ids {
+		channels[i] = authx.UserChannel(uid)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkEvents := func(actor int) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "moderation-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			if actor < 0 || seen || msg.Channel != channels[actor] || msg.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatal("unexpected or duplicate moderation notification")
+			}
+			seen = true
+		}
+		if seen != (actor >= 0) {
+			t.Fatal("missing author moderation notification")
+		}
+	}
+	withCommitFault := func(change, predicate string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("appeal_commit_fixture_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture moderation commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON moderation_decisions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON moderation_decisions")
+		attempt()
+	}
+	original := contentState()
 	// Remove from a real report, keeping evidence private.
 	hide := func(kind string, target int64) int64 {
 		t.Helper()
@@ -106,13 +182,28 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		if e = db.QueryRow(ctx, "INSERT INTO feed_reports(reporter_id,target_type,target_id,reason) VALUES($1,$2,$3,$4) RETURNING id", ids[1], kind, target, "sensitive reporter note "+names[1]).Scan(&reportID); e != nil {
 			t.Fatal(e)
 		}
-		req(2, "PATCH", fmt.Sprintf("/api/feed/moderation/reports/%d", reportID), `{"decision":"remove","reason":"Policy violation"}`, 200)
+		reportPath := fmt.Sprintf("/api/feed/moderation/reports/%d", reportID)
+		const remove = `{"decision":"remove","reason":"Policy violation"}`
+		if kind == "post" && target == id {
+			before := snapshot()
+			withCommitFault("INSERT", fmt.Sprintf("NEW.target_type='post' AND NEW.target_id=%d", id), func() {
+				raw := req(2, "PATCH", reportPath, remove, 500)
+				if !strings.Contains(raw, "cannot save moderation decision") || snapshot() != before {
+					t.Fatal("failed removal changed content/report/decision or wrong failure phase")
+				}
+				req(0, "GET", fmt.Sprintf("/api/posts/%d", id), "", 200)
+				req(1, "GET", fmt.Sprintf("/api/posts/%d", id), "", 200)
+				checkEvents(-1)
+			})
+		}
+		req(2, "PATCH", reportPath, remove, 200)
 		if e = db.QueryRow(ctx, "SELECT id FROM moderation_decisions WHERE target_type=$1 AND target_id=$2 AND restored_at IS NULL", kind, target).Scan(&decisionID); e != nil {
 			t.Fatal(e)
 		}
 		return decisionID
 	}
 	decision := hide("post", id)
+	checkEvents(0)
 	path := fmt.Sprintf("/api/posts/%d", id)
 	req(0, "GET", path, "", 404)
 	req(1, "GET", path, "", 404)
@@ -130,13 +221,41 @@ func TestModerationAppealsIntegration(t *testing.T) {
 	req(1, "GET", api, "", 404)
 	req(1, "POST", api+"/appeal", `{"reason":"not mine"}`, 404)
 	req(0, "GET", api, "", 200)
+	before := snapshot()
+	withCommitFault("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.appeal_state='pending'", decision), func() {
+		req(0, "POST", api+"/appeal", `{"reason":"Please review"}`, 503)
+		if snapshot() != before {
+			t.Fatal("failed appeal changed durable state")
+		}
+		req(1, "GET", path, "", 404)
+		checkEvents(-1)
+	})
 	req(0, "POST", api+"/appeal", `{"reason":"Please review"}`, 201)
+	checkEvents(-1)
 	req(0, "POST", api+"/appeal", `{"reason":"second"}`, 409)
 	req(0, "GET", queue, "", 403)
 	req(2, "GET", queue, "", 200)
 	req(2, "PATCH", review, `{"decision":"restore"}`, 403)
+	before = snapshot()
+	withCommitFault("UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.appeal_state='restored'", decision), func() {
+		req(3, "PATCH", review, `{"decision":"restore"}`, 503)
+		if snapshot() != before {
+			t.Fatal("failed restoration changed content or decision")
+		}
+		req(0, "GET", path, "", 404)
+		req(1, "GET", path, "", 404)
+		checkEvents(-1)
+	})
 	req(3, "PATCH", review, `{"decision":"restore"}`, 200)
+	checkEvents(0)
+	if contentState() != original {
+		t.Fatal("restoration altered original content or engagement")
+	}
 	req(3, "PATCH", review, `{"decision":"restore"}`, 409)
+	checkEvents(-1)
+	if err := sub.Close(); err != nil {
+		t.Fatal(err)
+	}
 	body := req(1, "GET", path, "", 200)
 	if !strings.Contains(body, "kept comment") || !strings.Contains(body, "appeal fixture content") {
 		t.Fatal("post or comment lost", body)
@@ -188,4 +307,37 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		want = 200
 	}
 	req(2, "PATCH", fmt.Sprintf("%s/%d", queue, single), `{"decision":"keep"}`, want)
+	const decisions = "/api/feed/moderation/decisions"
+	page := func(actor int, query string, next int64, expected ...int64) {
+		t.Helper()
+		raw := req(actor, "GET", decisions+query, "", 200)
+		var result struct {
+			Decisions  []moderationDecision
+			NextBefore *int64
+		}
+		if err := json.Unmarshal([]byte(raw), &result); err != nil || result.Decisions == nil {
+			t.Fatal("invalid decisions envelope", err)
+		}
+		got := make([]int64, 0, len(result.Decisions))
+		for _, d := range result.Decisions {
+			got = append(got, d.ID)
+		}
+		if !slices.Equal(got, expected) || (next == 0 && result.NextBefore != nil) || (next != 0 && (result.NextBefore == nil || *result.NextBefore != next)) {
+			t.Fatal("unexpected decision IDs or cursor")
+		}
+		for _, forbidden := range []string{"sensitive reporter note", "reporterId", "reporter_id", names[1]} {
+			if strings.Contains(raw, forbidden) {
+				t.Fatal("reporter identity or private report content leaked")
+			}
+		}
+	}
+	page(0, "?limit=2", expired, single, expired)
+	page(0, fmt.Sprintf("?limit=2&before=%d", expired), 0, sd, decision)
+	page(0, fmt.Sprintf("?limit=2&before=%d", decision), 0)
+	page(1, "?limit=1", 0, cid)
+	page(2, "", 0)
+	page(3, "", 0)
+	for _, query := range []string{"?limit=0", "?limit=51", "?before=0", "?before=not-an-id"} {
+		req(0, "GET", decisions+query, "", 400)
+	}
 }

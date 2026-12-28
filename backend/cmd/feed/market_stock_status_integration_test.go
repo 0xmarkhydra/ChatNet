@@ -127,36 +127,43 @@ func TestMarketStockStatusBatchIntegration(t *testing.T) {
 		t.Helper()
 		count(want, "SELECT count(*) FROM market_products p JOIN market_order_items i ON p.id=i.product_id WHERE i.order_id=$1 AND "+q, id)
 	}
-	sub := rdb.Subscribe(ctx, authx.UserChannel(buyer), authx.UserChannel(seller))
+	sub := rdb.Subscribe(ctx, authx.UserChannel(buyer), authx.UserChannel(seller), authx.UserChannel(ids[2]))
 	defer sub.Close()
-	// Wait for both subscription acknowledgements before observing events.
-	for i := 0; i < 2; i++ {
+	for range ids {
 		if _, err = sub.Receive(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	events := sub.Channel()
-	noEvent := func() {
+	// Handlers publish synchronously. A marker on the same subscription
+	// observes every preceding event without an arbitrary quiet period.
+	takeEvents := func(recipients ...int64) {
 		t.Helper()
-		select {
-		case <-events:
-			t.Fatal("unexpected notification")
-		case <-time.After(120 * time.Millisecond):
+		pending := make(map[string]bool, len(recipients))
+		for _, id := range recipients {
+			pending[authx.UserChannel(id)] = true
 		}
-	}
-	takeEvents := func(n int) {
-		t.Helper()
-		for i := 0; i < n; i++ {
-			select {
-			case ev := <-events:
-				if ev == nil || !strings.Contains(ev.Payload, "feed.notification.updated") {
-					t.Fatal("wrong notification")
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("missing notification")
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		channel, marker := authx.UserChannel(buyer), "stock-fixture-"+uuid.NewString()
+		if n, e := rdb.Publish(wait, channel, marker).Result(); e != nil || n != 1 {
+			t.Fatalf("stock marker subscribers=%d: %v", n, e)
+		}
+		for {
+			ev, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
 			}
+			if ev.Channel == channel && ev.Payload == marker {
+				break
+			}
+			if !pending[ev.Channel] || ev.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatalf("unexpected or duplicate stock notification: %v", ev)
+			}
+			delete(pending, ev.Channel)
 		}
-		noEvent()
+		if len(pending) != 0 {
+			t.Fatal("missing stock notification recipients", pending)
+		}
 	}
 	wantCode(id, 2, "confirmed", 404)
 	wantCode(id, 0, "confirmed", 403)
@@ -164,7 +171,7 @@ func TestMarketStockStatusBatchIntegration(t *testing.T) {
 	wantCode(id, 1, "confirmed", 409)
 	state(id, marketOrderPending, false, 1, 0)
 	stock(id, n-1, "p.stock=i.quantity")
-	noEvent()
+	takeEvents()
 	exec("UPDATE market_products p SET stock=i.quantity FROM market_order_items i WHERE i.order_id=$1 AND p.id=i.product_id AND p.id=$2", id, last)
 	retry := func(actor int, status string, reserved bool) {
 		t.Helper()
@@ -182,23 +189,23 @@ func TestMarketStockStatusBatchIntegration(t *testing.T) {
 	retry(1, marketOrderConfirmed, true)
 	state(id, marketOrderConfirmed, true, 2, 1)
 	stock(id, n, "p.stock=0")
-	takeEvents(1)
+	takeEvents(buyer)
 	// Overflow on the last product must roll back all earlier credits.
 	exec("UPDATE market_products SET stock=2147483647 WHERE id=$1", last)
 	wantCode(id, 0, "cancelled", 503)
 	state(id, marketOrderConfirmed, true, 2, 1)
 	stock(id, n-1, "p.stock=0")
 	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=2147483647", last)
-	noEvent()
+	takeEvents()
 	exec("UPDATE market_products SET stock=0 WHERE id=$1", last)
 	retry(0, marketOrderCancelled, false)
 	state(id, marketOrderCancelled, false, 3, 3)
 	stock(id, n, "p.stock=i.quantity")
-	takeEvents(2)
+	takeEvents(buyer, seller)
 	// An unreserved legacy order can be cancelled without adding inventory.
 	legacy := create("stock-legacy-cancel")
 	wantCode(legacy, 0, "cancelled", 200)
 	state(legacy, marketOrderCancelled, false, 2, 2)
 	stock(legacy, n, "p.stock=i.quantity")
-	takeEvents(2)
+	takeEvents(buyer, seller)
 }

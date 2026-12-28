@@ -44,6 +44,25 @@ func TestTranslationHistoryIntegration(t *testing.T) {
 	}
 	var ids [2]int64
 	var tokens [2]string
+	firstBucket := time.Now().Unix() / 60
+	var redisKeys []string
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		for _, id := range ids {
+			if id == 0 {
+				continue
+			}
+			for bucket := firstBucket; bucket <= time.Now().Unix()/60; bucket++ {
+				redisKeys = append(redisKeys, fmt.Sprintf("chatnet:rate:translate:text:%d:%d", bucket, id))
+			}
+		}
+		if len(redisKeys) > 0 {
+			if err := rdb.Del(cleanup, redisKeys...).Err(); err != nil {
+				t.Errorf("clean translation history fixture keys: %v", err)
+			}
+		}
+	}()
 	const secret = "translation-history-fixture"
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -58,6 +77,7 @@ func TestTranslationHistoryIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		redisKeys = append(redisKeys, fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid))
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], name, name, sid)
 		if e != nil {
@@ -169,7 +189,17 @@ func TestTranslationHistoryIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM translation_history WHERE user_id=$1 AND id=$2", ids[0], d).Scan(&n); e != nil || n != 0 {
 		t.Fatal("disabled history write", n, e)
 	}
-	req(0, "POST", "/api/translate", map[string]any{"text": "legacy input", "target": "en"}, 200)
+	legacyText := "legacy input " + uuid.NewString()
+	legacyKey := s.ai.info().cacheKey(legacyText, "en")
+	redisKeys = append(redisKeys, legacyKey)
+	legacyBody := map[string]any{"text": legacyText, "target": "en"}
+	if raw := req(0, "POST", "/api/translate", legacyBody, 200); !strings.Contains(raw, `"cache":"miss"`) {
+		t.Fatal("legacy translation did not populate its own cache", raw)
+	}
+	before = calls
+	if raw := req(0, "POST", "/api/translate", legacyBody, 200); !strings.Contains(raw, `"cache":"hit"`) || calls != before {
+		t.Fatal("legacy translation cache not reused", raw)
+	}
 	req(0, "POST", "/api/translate", map[string]any{"historyId": uuid.NewString(), "text": "chat automatic", "target": "en", "automatic": true, "messageId": 1}, 400)
 	req(0, "POST", "/api/translate", map[string]any{"historyId": uuid.NewString(), "text": "chat manual", "target": "en", "messageId": 1}, 400)
 	list(0, "", 2)

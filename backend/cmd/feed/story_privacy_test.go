@@ -47,7 +47,7 @@ func TestStoryPrivacyIntegration(t *testing.T) {
 	}
 	const secret = "story-privacy-fixture"
 	var ids [4]int64
-	var names, tokens [4]string
+	var names, tokens, sessions [4]string
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, args...); e != nil {
@@ -61,12 +61,41 @@ func TestStoryPrivacyIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if e != nil {
 			t.Fatal(e)
 		}
 	}
+	firstTime := time.Now().Unix()
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for scope, window := range map[string]int64{"story-view": 60, "story-like": 60, "report": 3600} {
+				for bucket := firstTime / window; bucket <= end/window; bucket++ {
+					owned = append(owned, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstTime)...).Result(); err != nil || n != 0 {
+		t.Fatal("story privacy fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix())
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("story privacy fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("story privacy fixture keys remain", err)
+		}
+	}()
 	var fetches atomic.Int64
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || !strings.Contains(r.URL.Path, fmt.Sprintf("/story/%d/", ids[0])) {

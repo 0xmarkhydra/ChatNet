@@ -208,6 +208,15 @@ func TestMessageExpiryIntegration(t *testing.T) {
 	}
 	ref := fmt.Sprintf("s3://fixture/chatnet/chat/%d/expired.pdf", ids[0])
 	sharedRef := fmt.Sprintf("s3://fixture/chatnet/chat/%d/shared.pdf", ids[0])
+	// Production keeps these durable markers to prevent reuse. Remove only
+	// this fixture's two synthetic references after the assertions.
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM expired_message_media WHERE owner_id=$1 AND storage_ref=ANY($2::text[])", ids[0], []string{ref, sharedRef}); err != nil {
+			t.Error("fixture expiry marker cleanup", err)
+		}
+	}()
 	var attachment int64
 	if err = db.QueryRow(ctx, "INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'expired.pdf','application/pdf',7,'file') RETURNING id", expiry.ID, ref).Scan(&attachment); err != nil {
 		t.Fatal(err)

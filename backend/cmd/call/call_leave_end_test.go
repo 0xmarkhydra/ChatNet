@@ -281,12 +281,14 @@ func TestConcurrentCallEndIsIdempotentIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,started_at) VALUES($1,$2,$3,'audio','active',$4,NOW())", callID, room, ids[0], liveRoom)
 	exec("INSERT INTO call_participants(call_id,user_id,role,joined_at) VALUES($1,$2,'host',NOW()),($1,$3,'cohost',NOW())", callID, ids[0], ids[1])
-	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[0]))
+	channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1])}
+	sub := rdb.Subscribe(ctx, channels...)
 	defer sub.Close()
-	if _, err := sub.Receive(ctx); err != nil {
-		t.Fatal(err)
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
-	events := sub.Channel()
 	s := &server{db: db, redis: rdb}
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/calls/{id}/end", authx.Middleware("fixture-only", http.HandlerFunc(s.endCall)))
@@ -329,18 +331,5 @@ func TestConcurrentCallEndIsIdempotentIntegration(t *testing.T) {
 	if !ended[0].Equal(persisted) || !ended[1].Equal(persisted) {
 		t.Error("concurrent end returned different timestamps from the persisted end")
 	}
-	select {
-	case m := <-events:
-		var e callEvent
-		if m == nil || json.Unmarshal([]byte(m.Payload), &e) != nil || e.Type != "call.ended" || e.CallID != callID {
-			t.Fatal("missing call ended event")
-		}
-	case <-ctx.Done():
-		t.Fatal("missing call ended event")
-	}
-	select {
-	case <-events:
-		t.Fatal("duplicate call ended event")
-	case <-time.After(150 * time.Millisecond):
-	}
+	checkCallFixtureEvents(t, ctx, rdb, sub, channels[0], "call.ended", callID, room, channels...)
 }

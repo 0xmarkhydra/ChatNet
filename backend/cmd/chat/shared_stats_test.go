@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -119,6 +121,9 @@ func TestSharedStatsIntegration(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		if w.Code != code {
 			t.Fatalf("%s %d want %d %s", path, w.Code, code, w.Body.String())
+		}
+		if code == 200 && strings.Contains(path, "/stats") && w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("shared statistics response cacheable")
 		}
 		return w.Body.Bytes()
 	}
@@ -237,6 +242,43 @@ func TestSharedStatsIntegration(t *testing.T) {
 	history := get(fmt.Sprintf("%s/stats?channelId=%d", base, historical))
 	if len(history.Months) != 1 || history.Months[0].Month != "0001-01" || history.Total != (sharedCount{2, 5}) {
 		t.Fatal("formatted month key must preserve legacy aggregation", history)
+	}
+
+	// Individual attachment sizes stay within real upload limits, but a
+	// member's accumulated statistics must not overflow 32-bit totals.
+	var large int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'large stats fixture',$2,true) RETURNING id", room, ids[0]).Scan(&large); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 30; i++ {
+		when := "2026-01-31T16:00:00Z"
+		if i >= 15 {
+			when = "2026-01-31T18:00:00Z"
+		}
+		attach(msg(0, when, "large video metadata", large), "video", mediax.MaxVideoBytes)
+	}
+	attach(msg(0, "2026-02-01T00:00:00Z", "file metadata", large), "file", 17)
+	largePath := fmt.Sprintf("%s/stats?channelId=%d", base, large)
+	call(1, largePath, 404)
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", large, room, ids[1])
+	const halfBytes = int64(15 * mediax.MaxVideoBytes)
+	const allBytes = int64(30 * mediax.MaxVideoBytes)
+	largeLocal := get(largePath + "&timeZone=Asia%2FHo_Chi_Minh")
+	if largeLocal.Total != (sharedCount{31, allBytes + 17}) || largeLocal.ByKind["media"] != (sharedCount{30, allBytes}) ||
+		len(largeLocal.Months) != 2 || largeLocal.Months[0].Month != "2026-02" || largeLocal.Months[0].Total != (sharedCount{16, halfBytes + 17}) || largeLocal.Months[1].Month != "2026-01" || largeLocal.Months[1].Total != (sharedCount{15, halfBytes}) {
+		t.Fatal("local large aggregate overflow or misplaced month", largeLocal)
+	}
+	largeUTC := get(largePath + "&timeZone=UTC")
+	if largeUTC.Total != largeLocal.Total || len(largeUTC.Months) != 2 || largeUTC.Months[0].Total != (sharedCount{1, 17}) || largeUTC.Months[1].Total != (sharedCount{30, allBytes}) {
+		t.Fatal("UTC large aggregate overflow or misplaced month", largeUTC)
+	}
+	exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", large, ids[1])
+	call(1, largePath, 404)
+	if after := get(base + "/stats?timeZone=Asia%2FHo_Chi_Minh"); after.Total != stats.Total {
+		t.Fatal("private channel size leaked into main channel total")
+	}
+	for _, query := range []string{"channelId=-1", "channelId=abc", "timeZone=Local", "timeZone=" + strings.Repeat("x", 65)} {
+		call(1, base+"/stats?"+query, 400)
 	}
 
 	exec("UPDATE conversation_members SET locked_at=NOW() WHERE conversation_id=$1 AND user_id=$2", room, ids[1])

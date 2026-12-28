@@ -63,6 +63,29 @@ func TestTravelCollectionScopedPageIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		owned := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", viewer, sid)}
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:feed:travel-collections:%d:%d", bucket, viewer))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("collection page fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("collection page fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("collection page fixture keys remain", err)
+		}
+	}()
 	for _, i := range []int{0, 2, 3, 6, 7} {
 		status := "accepted"
 		if i == 3 {

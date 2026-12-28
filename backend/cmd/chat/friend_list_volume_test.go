@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -29,6 +31,54 @@ type friendListVolumeFixture struct {
 	wantAcceptedStore, wantPendingStore []friendRow
 }
 
+func isLocalFriendVolumeHost(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+type friendVolumePresence struct {
+	base, key, value string
+}
+
+// Atomically check both variants before claiming a key; never overwrite an
+// existing fixture. Cleanup only successful claims, and only unchanged values.
+func seedFriendVolumePresence(t testing.TB, rdb *redis.Client, entries []friendVolumePresence) error {
+	t.Helper()
+	ctx := context.Background()
+	var owned []friendVolumePresence
+	t.Cleanup(func() {
+		for part := range slices.Chunk(owned, 250) {
+			pipe := rdb.Pipeline()
+			for _, item := range part {
+				pipe.Eval(ctx, `if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0`, []string{item.key}, item.value)
+			}
+			if _, err := pipe.Exec(ctx); err != nil {
+				t.Error("cleanup owned friend volume presence:", err)
+			}
+		}
+	})
+	for part := range slices.Chunk(entries, 250) {
+		pipe := rdb.Pipeline()
+		claims := make([]*redis.Cmd, len(part))
+		for i, item := range part {
+			claims[i] = pipe.Eval(ctx, `if redis.call('EXISTS',KEYS[1],KEYS[2]) ~= 0 then return 0 end
+redis.call('SET',KEYS[3],ARGV[1],'EX',3600)
+return 1`, []string{item.base, item.base + ":offlineSince", item.key}, item.value)
+		}
+		_, err := pipe.Exec(ctx)
+		for i, claim := range claims {
+			if result, e := claim.Int(); e == nil && result == 1 {
+				owned = append(owned, part[i])
+			} else if err == nil {
+				err = fmt.Errorf("friend volume presence key already occupied or claim failed")
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolumeFixture {
 	t.Helper()
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
@@ -42,17 +92,36 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
 		t.Fatal("requires disposable test database")
 	}
+	// Reserve IDs in the same public sequence used by the non-isolated fixtures.
+	// Never reserve against a remote or non-public database.
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || !isLocalFriendVolumeHost(host) || !isLocalFriendVolumeHost(cfg.ConnConfig.Host) {
+		t.Fatal("friend volume fixtures require local PostgreSQL and Redis")
+	}
+	for _, fallback := range cfg.ConnConfig.Fallbacks {
+		if !isLocalFriendVolumeHost(fallback.Host) {
+			t.Fatal("friend volume fixtures require local PostgreSQL fallbacks")
+		}
+	}
 	qt := &conversationQueryTrace{}
-	cfg.ConnConfig.Tracer = qt
 	ctx := context.Background()
-	db, e := pgxpool.NewWithConfig(ctx, cfg)
+	public, e := pgxpool.NewWithConfig(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(db.Close)
-	if e = database.Migrate(ctx, db); e != nil {
+	t.Cleanup(public.Close)
+	var actualDB, schema string
+	if e = public.QueryRow(ctx, "SELECT current_database(), current_schema()").Scan(&actualDB, &schema); e != nil || actualDB != cfg.ConnConfig.Database || schema != "public" {
+		t.Fatal("friend volume fixture requires public test database")
+	}
+	if e = database.Migrate(ctx, public); e != nil {
 		t.Fatal(e)
 	}
+	var sequence string
+	if e = public.QueryRow(ctx, "SELECT pg_get_serial_sequence('public.users','id')").Scan(&sequence); e != nil || sequence != "public.users_id_seq" {
+		t.Fatal("friend volume fixture requires public users ID sequence")
+	}
+	db := newChatVolumeFixturePool(t, qt)
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	t.Cleanup(func() { rdb.Close() })
 	if e = rdb.Ping(ctx).Err(); e != nil {
@@ -62,8 +131,8 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 	rdb.AddHook(rt)
 	f := &friendListVolumeFixture{db: db, s: &server{db: db, redis: rdb}, qt: qt, rt: rt}
 	prefix := fmt.Sprintf("flv_%d_", time.Now().UnixNano())
-	rows, e := db.Query(ctx, `INSERT INTO users(email,username,password_hash,display_name,show_online_status)
- SELECT $1||i||'@example.invalid',$1||i,'!',$1||i,i%5<>0 FROM generate_series(1,$2::int)i RETURNING id,username,display_name,show_online_status`, prefix, 2*n+unrelated+1)
+	rows, e := db.Query(ctx, `INSERT INTO users(id,email,username,password_hash,display_name,show_online_status)
+ SELECT nextval('public.users_id_seq'::regclass),$1||i||'@example.invalid',$1||i,'!',$1||i,i%5<>0 FROM generate_series(1,$2::int)i RETURNING id,username,display_name,show_online_status`, prefix, 2*n+unrelated+1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -94,17 +163,6 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 		}
 		return 0
 	})
-	ids := make([]int64, len(users))
-	for i, u := range users {
-		ids[i] = u.id
-	}
-	t.Cleanup(func() {
-		for part := range slices.Chunk(ids, 250) {
-			if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", part); e != nil {
-				t.Error(e)
-			}
-		}
-	})
 	owner := users[n]
 	f.owner = owner.id
 	f.token, e = authx.Sign("friend-list-volume", owner.id, owner.name, owner.display)
@@ -121,8 +179,7 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 	var statuses []string
 	var times []time.Time
 	var model []friendRow
-	var presenceKeys []string
-	pipe := rdb.Pipeline()
+	var presence []friendVolumePresence
 	pos := 0
 	base := time.Unix(1700000000, 0).UTC()
 	for _, u := range users[:2*n+1] {
@@ -162,27 +219,19 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 		times = append(times, stamp)
 		model = append(model, row)
 		key := presenceKey(u.id)
-		presenceKeys = append(presenceKeys, key, key+":offlineSince")
-		if i%3 == 0 {
-			pipe.Set(ctx, key, "fixture", time.Hour)
-		}
-		if i%3 == 1 {
-			pipe.Set(ctx, key+":offlineSince", "1700000000", time.Hour)
-		}
-		if i%3 == 2 {
-			pipe.Set(ctx, key+":offlineSince", "invalid", time.Hour)
-		}
-	}
-	if _, e = pipe.Exec(ctx); e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() {
-		for part := range slices.Chunk(presenceKeys, 250) {
-			if e := rdb.Del(context.Background(), part...).Err(); e != nil {
-				t.Error(e)
+		value := "fixture"
+		if i%3 != 0 {
+			key += ":offlineSince"
+			value = "1700000000"
+			if i%3 == 2 {
+				value = "invalid"
 			}
 		}
-	})
+		presence = append(presence, friendVolumePresence{presenceKey(u.id), key, value})
+	}
+	if e = seedFriendVolumePresence(t, rdb, presence); e != nil {
+		t.Fatal(e)
+	}
 	for i := 0; i < len(lows); i += 500 {
 		end := min(i+500, len(lows))
 		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status,updated_at) SELECT * FROM unnest($1::bigint[],$2::bigint[],$3::bigint[],$4::text[],$5::timestamptz[])", lows[i:end], highs[i:end], requesters[i:end], statuses[i:end], times[i:end])
@@ -332,6 +381,76 @@ func TestFriendListVolumeIntegration(t *testing.T) {
 		}
 	}
 }
+func TestFriendVolumeFixtureIsolation(t *testing.T) {
+	ctx := context.Background()
+	first := newFriendListVolumeFixture(t, 10, 2)
+	first.check(t, false)
+	first.check(t, true)
+	public, err := pgxpool.New(ctx, os.Getenv("CHATNET_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer public.Close()
+	name := "flv_isolation_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	var unrelated int64
+	if err := public.QueryRow(ctx, "INSERT INTO public.users(email,username,password_hash,display_name) VALUES($1||'@example.invalid',$1,'!',$1) RETURNING id", name).Scan(&unrelated); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := public.Exec(ctx, "DELETE FROM public.users WHERE id=$1", unrelated); err != nil {
+			t.Error(err)
+		}
+	}()
+	rdb := first.s.redis
+	key := presenceKey(unrelated)
+	if err := seedFriendVolumePresence(t, rdb, []friendVolumePresence{{key, key, "unrelated"}}); err != nil {
+		t.Fatal(err)
+	}
+	var spareID int64
+	if err := public.QueryRow(ctx, "SELECT nextval('public.users_id_seq'::regclass)").Scan(&spareID); err != nil {
+		t.Fatal(err)
+	}
+	spare := presenceKey(spareID)
+	var secondKey string
+	t.Run("second fixture", func(t *testing.T) {
+		second := newFriendListVolumeFixture(t, 10, 2)
+		second.check(t, false)
+		second.check(t, true)
+		var minID, maxID int64
+		if err := first.db.QueryRow(ctx, "SELECT max(id) FROM users").Scan(&maxID); err != nil {
+			t.Fatal(err)
+		}
+		if err := second.db.QueryRow(ctx, "SELECT min(id) FROM users").Scan(&minID); err != nil || minID <= max(maxID, unrelated) {
+			t.Fatal("friend volume user IDs overlap", err)
+		}
+		secondKey = presenceKey(minID)
+		if got, err := rdb.Get(ctx, secondKey).Result(); err != nil || got != "fixture" {
+			t.Fatal("second fixture failed to claim presence", err)
+		}
+		if err := seedFriendVolumePresence(t, rdb, []friendVolumePresence{{key, key + ":offlineSince", "collision"}}); err == nil {
+			t.Fatal("occupied presence key accepted")
+		}
+	})
+	if n, err := rdb.Exists(ctx, spare, spare+":offlineSince").Result(); err != nil || n != 0 {
+		t.Fatal("partial claim not cleaned", err)
+	}
+	if n, err := rdb.Exists(ctx, secondKey, secondKey+":offlineSince").Result(); err != nil || n != 0 {
+		t.Fatal("second fixture presence not removed", err)
+	}
+	if got, err := rdb.Get(ctx, key).Result(); err != nil || got != "unrelated" {
+		t.Fatal("unrelated presence overwritten or removed", err)
+	}
+	if n, err := rdb.Exists(ctx, key+":offlineSince").Result(); err != nil || n != 0 {
+		t.Fatal("occupied presence alternate key written", err)
+	}
+	first.check(t, false)
+	first.check(t, true)
+	var count int
+	if err := public.QueryRow(ctx, "SELECT count(*) FROM public.users WHERE id=$1 AND username=$2", unrelated, name).Scan(&count); err != nil || count != 1 {
+		t.Fatal("unrelated public user removed", err)
+	}
+}
+
 func BenchmarkFriendListVolume(b *testing.B) {
 	for _, tc := range []struct{ n, unrelated int }{{100, 0}, {5000, 0}, {5000, 5000}} {
 		b.Run(fmt.Sprintf("%d_%d", tc.n, tc.unrelated), func(b *testing.B) {

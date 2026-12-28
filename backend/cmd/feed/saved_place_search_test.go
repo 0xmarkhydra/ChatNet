@@ -50,7 +50,7 @@ func TestSavedPlaceScopedSearchIntegration(t *testing.T) {
 	prefix := "save88-" + uuid.NewString() + "-"
 	defer db.Exec(context.Background(), "DELETE FROM places WHERE left(id,length($1))=$1", prefix)
 	var ids [2]int64
-	var tokens [2]string
+	var tokens [3]string
 	const secret = "saved-place-search-test"
 	for i := range ids {
 		name := fmt.Sprintf("save88_%d_%d", time.Now().UnixNano(), i)
@@ -65,6 +65,16 @@ func TestSavedPlaceScopedSearchIntegration(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
+	}
+	var ownerName string
+	if e = db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", ids[0]).Scan(&ownerName); e != nil {
+		t.Fatal(e)
+	}
+	secondSession := uuid.NewString()
+	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", ownerName+"-second-device", ids[0], secondSession)
+	tokens[2], e = authx.Sign(secret, ids[0], ownerName, ownerName, secondSession)
+	if e != nil {
+		t.Fatal(e)
 	}
 	for _, row := range []struct{ id, name, kind, province, aliases string }{
 		{"a", "Đà Lạt", "poi", "68", ""},
@@ -94,6 +104,46 @@ func TestSavedPlaceScopedSearchIntegration(t *testing.T) {
 			t.Fatalf("actor%d %s %s status=%d want=%d", actor, method, path, w.Code, status)
 		}
 		return w
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'catalog',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM places p WHERE left(id,length($1))=$1),
+ 'saved',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id,place_id),'[]') FROM saved_places s WHERE user_id=ANY($2)),
+ 'custom',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY user_id,place_key),'[]') FROM saved_custom_places c WHERE user_id=ANY($2)))::text`, prefix, ids[:]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	views := func() []string {
+		t.Helper()
+		return []string{
+			req(0, "GET", base+"?saved=1&limit=80", 200).Body.String(),
+			req(1, "GET", base+"?saved=1&limit=80", 200).Body.String(),
+			req(2, "GET", base+"?saved=1&limit=80", 200).Body.String(),
+		}
+	}
+	withFailure := func(change, row string, actor int, method string) {
+		t.Helper()
+		before, priorViews := snapshot(), views()
+		name := fmt.Sprintf("saved_place_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture saved place commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON saved_places DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s.user_id=%d AND %s.place_id='%sa') EXECUTE FUNCTION %s()", name, change, row, ids[0], row, prefix, name))
+		defer exec("DROP TRIGGER " + name + " ON saved_places")
+		req(actor, method, base+"/"+prefix+"a/save", 500)
+		if snapshot() != before || !slices.Equal(views(), priorViews) {
+			t.Fatal("failed saved-place operation changed durable data or device views")
+		}
+	}
+	req(1, "PUT", base+"/"+prefix+"i/save", 204)
+	withFailure("INSERT", "NEW", 0, "PUT")
+	req(2, "PUT", base+"/"+prefix+"a/save", 204)
+	saved := snapshot()
+	req(0, "PUT", base+"/"+prefix+"a/save", 204)
+	if snapshot() != saved {
+		t.Fatal("repeated save changed existing durable timestamps")
 	}
 	for _, suffix := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		req(0, "PUT", base+"/"+prefix+suffix+"/save", 204)
@@ -144,8 +194,17 @@ func TestSavedPlaceScopedSearchIntegration(t *testing.T) {
 
 	req(1, "DELETE", base+"/"+prefix+"a/save", 204)
 	assert(0, "&q="+url.QueryEscape("Da Lat"), "a", "b", "c")
+	withFailure("DELETE", "OLD", 0, "DELETE")
+	assert(2, "&q="+url.QueryEscape("Da Lat"), "a", "b", "c")
+	req(2, "DELETE", base+"/"+prefix+"a/save", 204)
+	deleted := snapshot()
 	req(0, "DELETE", base+"/"+prefix+"a/save", 204)
+	if snapshot() != deleted {
+		t.Fatal("repeated delete changed unrelated saved rows")
+	}
 	assert(0, "&q="+url.QueryEscape("Da Lat"), "b", "c")
+	assert(2, "&q="+url.QueryEscape("Da Lat"), "b", "c")
+	assert(1, "&q="+url.QueryEscape("Da Lat"), "i")
 	exec("DELETE FROM places WHERE id=$1", prefix+"b")
 	assert(0, "&q="+url.QueryEscape("Da Lat"), "c")
 	for _, q := range []string{"saved=0", "saved=1&limit=81", "saved=1&offset=8001", "saved=1&province=00", "saved=1&q=" + strings.Repeat("x", 101), "saved=1&sort=discover"} {

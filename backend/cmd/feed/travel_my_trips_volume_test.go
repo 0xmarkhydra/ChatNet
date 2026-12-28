@@ -92,6 +92,29 @@ func newMyTripVolumeFixture(t testing.TB, visible, unrelated int) *myTripVolumeF
 		f.ids = append(f.ids, id)
 		f.names = append(f.names, name)
 	}
+	firstBucket := time.Now().Unix() / 60
+	rateKeys := func(end int64) []string {
+		var keys []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			keys = append(keys, fmt.Sprintf("chatnet:rate:feed:travel-trips-list:%d:%d", bucket, f.ids[0]))
+		}
+		return keys
+	}
+	if n, e := rdb.Exists(ctx, rateKeys(firstBucket)...).Result(); e != nil || n != 0 {
+		t.Fatal("my trip volume fixture keys occupied", e)
+	}
+	t.Cleanup(func() {
+		clean, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := rateKeys(time.Now().Unix() / 60)
+		if e := rdb.Del(clean, keys...).Err(); e != nil {
+			t.Error("my trip volume fixture cleanup", e)
+			return
+		}
+		if n, e := rdb.Exists(clean, keys...).Result(); e != nil || n != 0 {
+			t.Error("my trip volume fixture keys remain", e)
+		}
+	})
 	f.token, err = authx.Sign("mytrip-volume", f.ids[0], f.names[0], f.names[0])
 	if err != nil {
 		t.Fatal(err)
@@ -294,11 +317,16 @@ func (f *myTripVolumeFixture) explain(t testing.TB) {
 }
 func TestMyTravelTripsVolumeModelIntegration(t *testing.T) {
 	f := newMyTripVolumeFixture(t, 110, 0)
-	pages, compared := 0, 0
+	pages, compared, wantPages := 0, 0, 0
 	for limit := 1; limit <= 100; limit++ {
+		wantPages += (len(f.model) + limit - 1) / limit
 		path := fmt.Sprintf("?limit=%d", limit)
 		for offset := 0; offset < len(f.model); offset += limit {
-			f.clearRate(t)
+			// The model test is independent of the rate-limit test. Reset
+			// before exhausting the real 60-request window, not per page.
+			if pages%50 == 0 {
+				f.clearRate(t)
+			}
 			page := f.check(t, f.request(path), offset, limit)
 			pages++
 			compared += len(page.Trips)
@@ -308,8 +336,8 @@ func TestMyTravelTripsVolumeModelIntegration(t *testing.T) {
 			path = fmt.Sprintf("?limit=%d&after=%s", limit, *page.NextCursor)
 		}
 	}
-	if compared != 100*len(f.model) {
-		t.Fatalf("model comparisons=%d want=%d", compared, 100*len(f.model))
+	if pages != wantPages || compared != 100*len(f.model) {
+		t.Fatalf("model pages=%d want=%d comparisons=%d want=%d", pages, wantPages, compared, 100*len(f.model))
 	}
 	t.Logf("independent page comparisons=%d row comparisons=%d", pages, compared)
 }

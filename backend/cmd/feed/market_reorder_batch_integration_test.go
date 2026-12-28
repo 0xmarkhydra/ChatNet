@@ -148,6 +148,45 @@ func TestMarketReorderBatchIntegration(t *testing.T) {
 	wantCode(id, 0, 503)
 	unchanged()
 	exec("ALTER TABLE market_cart_items DROP CONSTRAINT " + constraint)
+	// A deferred fault occurs after the entire upsert succeeds, including existing
+	// quantities and timestamps. A retry must not retain any partial cart update.
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,7)", outsider, products[5])
+	snapshot := func(includeCart bool) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT (jsonb_build_object(
+ 'carts',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY buyer_id,product_id),'[]') FROM market_cart_items c WHERE buyer_id=ANY($1::bigint[])),
+ 'products',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM market_products p WHERE seller_id=ANY($1::bigint[])),
+ 'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id),'[]') FROM market_orders o WHERE buyer_id=ANY($1::bigint[])),
+ 'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY i.order_id,i.product_id),'[]') FROM market_order_items i JOIN market_orders o ON o.id=i.order_id WHERE o.buyer_id=ANY($1::bigint[])),
+ 'history',(SELECT COALESCE(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]') FROM market_order_history h JOIN market_orders o ON o.id=h.order_id WHERE o.buyer_id=ANY($1::bigint[])),
+ 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.id),'[]') FROM market_order_notifications n JOIN market_orders o ON o.id=n.order_id WHERE o.buyer_id=ANY($1::bigint[])))-CASE WHEN $2 THEN '' ELSE 'carts' END)::text`, ids[:], includeCart).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	before := snapshot(true)
+	beforeOrder := snapshot(false)
+	for _, fault := range []struct {
+		event   string
+		product int64
+	}{
+		{"INSERT", products[n-1]},
+		{"UPDATE", products[5]},
+	} {
+		func() {
+			name := fmt.Sprintf("fixture_reorder_commit_%d", stamp)
+			exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture reorder commit fault'; END $$")
+			defer exec("DROP FUNCTION " + name + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON market_cart_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.buyer_id=%d AND NEW.product_id=%d) EXECUTE FUNCTION %s()", name, fault.event, buyer, fault.product, name))
+			defer exec("DROP TRIGGER " + name + " ON market_cart_items")
+			wantCode(id, 0, 503)
+			if snapshot(true) != before {
+				t.Fatalf("reorder %s commit fault changed durable rows", fault.event)
+			}
+			unchanged()
+		}()
+	}
 	type line struct {
 		ProductID int64  `json:"productId"`
 		Title     string `json:"title"`
@@ -178,6 +217,9 @@ func TestMarketReorderBatchIntegration(t *testing.T) {
 		if w.Code != 200 || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), encoded) {
 			t.Fatalf("reorder parity HTTP%d", w.Code)
 		}
+	}
+	if snapshot(false) != beforeOrder {
+		t.Fatal("successful reorder changed order, inventory, history or notices")
 	}
 	count(n-4, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1", buyer)
 	count(n-6, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND quantity=3", buyer)
@@ -210,4 +252,5 @@ func TestMarketReorderBatchIntegration(t *testing.T) {
 	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=0", products[2])
 	count(1, "SELECT count(*) FROM market_orders WHERE id=$1 AND status='received' AND NOT inventory_reserved", id)
 	count(0, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1", id)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=7", outsider, products[5])
 }

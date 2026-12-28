@@ -302,7 +302,8 @@ func TestPurgeWindowRollbackAndConcurrencyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("isolated PostgreSQL required")
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
 	cfg, e := pgxpool.ParseConfig(dsn)
 	if e != nil {
 		t.Fatal(e)
@@ -326,6 +327,65 @@ func TestPurgeWindowRollbackAndConcurrencyIntegration(t *testing.T) {
 		if _, e := db.Exec(ctx, q, args...); e != nil {
 			t.Fatal(e)
 		}
+	}
+	allIDs := append(append([]int64(nil), f.ids...), f.source)
+	snapshot := func() []string {
+		t.Helper()
+		var result []string
+		read := func(table, predicate string, arg any) {
+			t.Helper()
+			var rows string
+			if e := db.QueryRow(ctx, "SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text),'[]'::jsonb)::text FROM "+table+" x WHERE "+predicate, arg).Scan(&rows); e != nil {
+				t.Fatal(e)
+			}
+			result = append(result, rows)
+		}
+		read("conversations", "id=$1", f.room)
+		read("conversation_members", "conversation_id=$1", f.room)
+		read("messages", "id=ANY($1::bigint[])", allIDs)
+		for _, table := range []string{"message_pins", "message_attachments", "message_translations", "message_reactions", "message_structured_data"} {
+			read(table, "message_id=ANY($1::bigint[])", allIDs)
+		}
+		read("message_reports", "target_id=ANY($1::bigint[])", allIDs)
+		read("expired_message_media", "left(storage_ref,length($1))=$1", f.prefix)
+		return result
+	}
+	withCommitFault := func(id int64, check func()) {
+		t.Helper()
+		ident := fmt.Sprintf("purge_fixture_commit_%d", f.room)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture purge commit failure'; END $$")
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+				t.Error(e)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON messages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.id=%d AND NEW.expiry_purged_at IS NOT NULL) EXECUTE FUNCTION %s()", ident, id, ident))
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON messages"); e != nil {
+				t.Error(e)
+			}
+		}()
+		check()
+	}
+	checkUnchanged := func(before []string) {
+		t.Helper()
+		if !slices.Equal(snapshot(), before) {
+			t.Fatal("commit failure changed message, child, report, or media queue state")
+		}
+	}
+	// A deferred failure occurs after all batch statements finish. A nonzero
+	// count means the worker must not retry the uncertain commit per message.
+	beforeCommit := snapshot()
+	withCommitFault(f.ids[30], func() {
+		if n, e := s.purgeExpiredMessages(ctx, 32); n != 32 || e == nil || !strings.Contains(e.Error(), "fixture purge commit failure") {
+			t.Fatalf("batch commit result %d %v", n, e)
+		}
+		checkUnchanged(beforeCommit)
+		s.purgeExpiryWindow(ctx)
+		checkUnchanged(beforeCommit) // Fallback would scrub the oldest predecessor.
+	})
+	if t.Failed() {
+		return
 	}
 	var rejected = f.ids[30] // second-oldest by expiry
 	exec(`CREATE FUNCTION purge_fixture_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture purge failure'; END $$`)
@@ -389,4 +449,29 @@ func TestPurgeWindowRollbackAndConcurrencyIntegration(t *testing.T) {
 	if n, e := s.purgeExpiredMessages(ctx, 32); n != 0 || e != nil {
 		t.Fatalf("unexpected work %d %v", n, e)
 	}
+	// The single-row fast path and the individual fallback have the same
+	// commit boundary; a later tick may retry only after the failure clears.
+	f.prepare(t, 1)
+	beforeCommit = snapshot()
+	withCommitFault(f.ids[0], func() {
+		if n, e := s.purgeExpiredMessages(ctx, 32); n != 1 || e == nil || !strings.Contains(e.Error(), "fixture purge commit failure") {
+			t.Fatalf("single-row commit result %d %v", n, e)
+		}
+		checkUnchanged(beforeCommit)
+		if done, e := s.purgeOneExpiredMessage(ctx); !done || e == nil || !strings.Contains(e.Error(), "fixture purge commit failure") {
+			t.Fatalf("individual commit result %v %v", done, e)
+		}
+		checkUnchanged(beforeCommit)
+		s.purgeExpiryWindow(ctx)
+		checkUnchanged(beforeCommit)
+	})
+	if t.Failed() {
+		return
+	}
+	s.purgeExpiryWindow(ctx)
+	f.verify(t, 1)
+	if n, e := s.purgeExpiredMessages(ctx, 32); n != 0 || e != nil {
+		t.Fatalf("unexpected work after single-row retry %d %v", n, e)
+	}
+
 }

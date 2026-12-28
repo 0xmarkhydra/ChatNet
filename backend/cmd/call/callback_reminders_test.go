@@ -23,7 +23,14 @@ func TestCallbackReminderIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := cfg.ConnConfig.Database; name != "chatnet_it" && !strings.HasPrefix(name, "test_") {
+		t.Fatal("requires disposable test database")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,12 +120,25 @@ func TestCallbackReminderIntegration(t *testing.T) {
 		}
 		channels[i] = subs[i].Channel()
 	}
+	var markerSeq int
 	none := func(i int) {
 		t.Helper()
+		// Workers publish synchronously; a marker on the same channel proves
+		// that earlier publications have already reached the subscriber.
+		markerSeq++
+		marker := fmt.Sprintf("callback-fixture-marker-%d-%d", ids[i], markerSeq)
+		if n, e := rdb.Publish(ctx, authx.UserChannel(ids[i]), marker).Result(); e != nil || n != 1 {
+			t.Fatalf("marker subscriber count %d: %v", n, e)
+		}
 		select {
 		case m := <-channels[i]:
-			t.Fatalf("unexpected event %s", m.Payload)
-		case <-time.After(150 * time.Millisecond):
+			if m == nil || m.Payload != marker {
+				t.Fatalf("unexpected event before marker: %v", m)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing marker")
 		}
 	}
 	due := func(id string) {
@@ -236,10 +256,36 @@ func TestCallbackReminderIntegration(t *testing.T) {
 	exec(fmt.Sprintf(`CREATE TRIGGER callback_fixture_reject BEFORE UPDATE ON call_callback_reminders FOR EACH ROW WHEN (OLD.call_id='%s' AND NEW.notified_at IS NOT NULL) EXECUTE FUNCTION callback_fixture_reject()`, pending[0]))
 	// Ensure deterministic oldest due_at regardless of clock granularity.
 	exec("UPDATE call_callback_reminders SET due_at=NOW()-INTERVAL '2 minutes' WHERE call_id=$1", pending[0])
+	snapshot := func() string {
+		t.Helper()
+		var row string
+		if e := db.QueryRow(ctx, "SELECT to_jsonb(r)::text FROM call_callback_reminders r WHERE call_id=$1 AND user_id=$2", pending[0], ids[1]).Scan(&row); e != nil {
+			t.Fatal(e)
+		}
+		return row
+	}
+	before := snapshot()
 	if processed, e := s.processCallbackReminder(ctx); e == nil || processed {
 		t.Fatalf("failed marker committed: %v %v", processed, e)
 	}
 	state(pending[0], false, false)
+	if got := snapshot(); got != before {
+		t.Fatal("statement failure changed reminder")
+	}
+	none(1)
+	exec("DROP TRIGGER callback_fixture_reject ON call_callback_reminders")
+	// Exercise a real commit failure separately from the statement error.
+	exec(fmt.Sprintf(`CREATE CONSTRAINT TRIGGER callback_fixture_reject AFTER UPDATE ON call_callback_reminders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.call_id='%s' AND NEW.notified_at IS NOT NULL) EXECUTE FUNCTION callback_fixture_reject()`, pending[0]))
+	if processed, e := s.processCallbackReminder(ctx); e == nil || processed || !strings.Contains(e.Error(), "fixture rejection") {
+		t.Fatalf("deferred marker failure: %v %v", processed, e)
+	}
+	state(pending[0], false, false)
+	if got := snapshot(); got != before {
+		t.Fatal("commit failure changed reminder")
+	}
+	none(0)
+	none(1)
+	none(2)
 	cancelledCtx, cancelJob := context.WithCancel(ctx)
 	cancelJob()
 	if processed, e := s.processCallbackReminder(cancelledCtx); e == nil || processed {

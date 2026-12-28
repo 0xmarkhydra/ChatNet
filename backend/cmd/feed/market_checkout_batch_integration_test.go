@@ -128,12 +128,40 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	untouched(t)
 	// The fixture-only constraint fails the last line after the stock write.
 	// Rollback must leave every product and order/notice row untouched.
-	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[0]))
+	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2]))
 	defer sub.Close()
-	if _, err = sub.Receive(ctx); err != nil {
-		t.Fatal(err)
+	for range ids {
+		if _, err = sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
-	events := sub.Channel()
+	// Checkout publishes synchronously; all concurrent calls are joined before
+	// the marker. Only the seller may receive a committed checkout notification.
+	takeEvent := func(want bool) {
+		t.Helper()
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		channel, marker := authx.UserChannel(ids[0]), "checkout-fixture-"+uuid.NewString()
+		if n, e := rdb.Publish(wait, channel, marker).Result(); e != nil || n != 1 {
+			t.Fatalf("checkout marker subscribers=%d: %v", n, e)
+		}
+		for {
+			ev, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if ev.Channel == channel && ev.Payload == marker {
+				break
+			}
+			if !want || ev.Channel != channel || ev.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatalf("unexpected or duplicate checkout notification: %v", ev)
+			}
+			want = false
+		}
+		if want {
+			t.Fatal("missing committed checkout notification")
+		}
+	}
 	constraint := fmt.Sprintf("fixture_checkout_batch_%d", stamp)
 	exec(fmt.Sprintf("ALTER TABLE market_order_items ADD CONSTRAINT %s CHECK(title <> '%s') NOT VALID", constraint, rejectedTitle))
 	defer db.Exec(context.Background(), "ALTER TABLE market_order_items DROP CONSTRAINT IF EXISTS "+constraint)
@@ -141,11 +169,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatalf("injected line failure status=%d", r.status)
 	}
 	untouched(t)
-	select {
-	case <-events:
-		t.Fatal("notification before rolled-back order commit")
-	case <-time.After(150 * time.Millisecond):
-	}
+	takeEvent(false)
 	exec("ALTER TABLE market_order_items DROP CONSTRAINT " + constraint)
 	validate := func(o marketOrder) {
 		t.Helper()
@@ -158,22 +182,6 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
  WHERE i.order_id=$1 AND p.seller_id=$3 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=c.quantity AND p.stock=0`, o.ID, ids[1], ids[0])
 		count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", o.ID, marketOrderPending)
 		count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", o.ID, marketOrderPending)
-	}
-	takeEvent := func(t *testing.T) {
-		t.Helper()
-		select {
-		case ev := <-events:
-			if ev == nil || !strings.Contains(ev.Payload, "feed.notification.updated") {
-				t.Fatal("wrong notification event")
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("missing committed notification")
-		}
-		select {
-		case <-events:
-			t.Fatal("duplicate notification")
-		case <-time.After(150 * time.Millisecond):
-		}
 	}
 	out := make(chan result, 2)
 	go func() { out <- call(1, "batch-concurrent-a") }()
@@ -208,7 +216,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatal("retry created a different order")
 	}
 	count(1, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
-	takeEvent(t)
+	takeEvent(true)
 	// Same buyer/key in parallel after replenishing all stock: one order, one
 	// use of each item's quantity and one notice, even when both responses succeed.
 	exec("UPDATE market_products p SET stock=c.quantity FROM market_cart_items c WHERE p.id=c.product_id AND p.seller_id=$1 AND c.buyer_id=$2", ids[0], ids[1])
@@ -241,5 +249,5 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatalf("created=%d reused=%d", accepted, reused)
 	}
 	count(2, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
-	takeEvent(t)
+	takeEvent(true)
 }

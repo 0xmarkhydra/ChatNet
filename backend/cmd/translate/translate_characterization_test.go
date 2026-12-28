@@ -145,6 +145,31 @@ func TestTranslateMembershipCacheIntegration(t *testing.T) {
 		}
 		users = append(users, id)
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			for _, uid := range users {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:translate:text:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("translation characterization fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("translation characterization fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("translation characterization fixture keys remain", err)
+		}
+	}()
 	if err := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','Translate fixture',$1) RETURNING id", users[0]).Scan(&cid); err != nil {
 		t.Fatal(err)
 	}

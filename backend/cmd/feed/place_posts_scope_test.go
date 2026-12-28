@@ -132,8 +132,18 @@ func TestPlacePostsScopePageIntegration(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	for _, tc := range []struct{ tag, kind string }{{first, ""}, {first, "food"}, {first, "stay"}, {second, ""}, {special, ""}, {special, "food"}, {prefix + "empty", ""}, {"vn-" + province + "empty", ""}, {prefix + "unknown", ""}} {
-		t.Run(tc.tag+"/"+tc.kind, func(t *testing.T) {
+	for _, tc := range []struct{ name, tag, kind string }{
+		{"first/all", first, ""},
+		{"first/food", first, "food"},
+		{"first/stay", first, "stay"},
+		{"second/all", second, ""},
+		{"province/all", special, ""},
+		{"province/food", special, "food"},
+		{"empty_tag/all", prefix + "empty", ""},
+		{"empty_province/all", "vn-" + province + "empty", ""},
+		{"unknown_tag/all", prefix + "unknown", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			want := []int64{}
 			for i := len(visible) - 1; i >= 0; i-- {
 				v := visible[i]

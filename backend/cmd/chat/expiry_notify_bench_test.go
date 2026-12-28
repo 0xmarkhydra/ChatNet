@@ -14,6 +14,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -269,29 +270,33 @@ func TestExpiryNotifyReliableFanoutIntegration(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			events := sub.Channel(redis.WithChannelSize(1024))
 			read := func(n int, exact bool) {
 				t.Helper()
 				seen := map[string]bool{}
-				for range n {
-					select {
-					case m := <-events:
-						var got realtimeEvent
-						if !f.want[m.Channel] || seen[m.Channel] || json.Unmarshal([]byte(m.Payload), &got) != nil || got.Type != "message.expired" || got.MessageID != f.message || got.ConversationID != f.room || got.Message != nil {
-							t.Fatalf("unexpected event channel=%s payload=%.200s", m.Channel, m.Payload)
-						}
-						seen[m.Channel] = true
-					case <-time.After(2 * time.Second):
-						t.Fatal("missing notification")
+				wait, stop := context.WithTimeout(ctx, 3*time.Second)
+				defer stop()
+				// The worker publishes synchronously. The later marker on the
+				// same Redis connection's subscriber bounds every earlier event.
+				marker := "expiry-fixture-" + uuid.NewString()
+				if count, e := subClient.Publish(wait, channels[0], marker).Result(); e != nil || count != 1 {
+					t.Fatalf("sentinel subscribers=%d error=%v", count, e)
+				}
+				for {
+					m, e := sub.ReceiveMessage(wait)
+					if e != nil {
+						t.Fatal("missing notification or sentinel", e)
 					}
+					if m.Channel == channels[0] && m.Payload == marker {
+						break
+					}
+					var got realtimeEvent
+					if !f.want[m.Channel] || seen[m.Channel] || json.Unmarshal([]byte(m.Payload), &got) != nil || got.Type != "message.expired" || got.MessageID != f.message || got.ConversationID != f.room || got.Message != nil {
+						t.Fatalf("unexpected event channel=%s payload=%.200s", m.Channel, m.Payload)
+					}
+					seen[m.Channel] = true
 				}
-				if exact && len(seen) != len(f.want) {
-					t.Fatalf("seen %d want %d", len(seen), len(f.want))
-				}
-				select {
-				case m := <-events:
-					t.Fatalf("extra notification %s", m.Channel)
-				case <-time.After(100 * time.Millisecond):
+				if len(seen) != n || (exact && len(seen) != len(f.want)) {
+					t.Fatalf("seen %d expected %d", len(seen), n)
 				}
 			}
 			// Stop after some real publishes (cross a batch boundary when possible).
@@ -337,6 +342,7 @@ func TestExpiryNotifyReliableFanoutIntegration(t *testing.T) {
 			if d, e := s.notifyOneExpiredMessage(ctx); d || e != nil {
 				t.Fatalf("completed marker repeated: %v %v", d, e)
 			}
+			read(0, false)
 			// Failed database marker must not suppress a retry.
 			f.reset(t, db)
 			if _, e := db.Exec(ctx, `CREATE FUNCTION expiry_notify_fixture_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture marker failure'; END; $$`); e != nil {

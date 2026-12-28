@@ -132,7 +132,8 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 		t.Skip("set CHATNET_TEST_DATABASE_URL and CHATNET_TEST_REDIS_ADDR for isolated PostgreSQL/Redis")
 	}
 	t.Setenv("CHATNET_E2EE_EXPERIMENTAL", "1")
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
 	db, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +149,22 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 	var users [2]int64
 	var sessions [2]string
 	var tokens [2]string
+	var sessionKeys, challengeKeys []string
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := append(sessionKeys, challengeKeys...)
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("E2EE fixture keys remain", err)
+		}
+	}()
 	for i := range users {
 		username := fmt.Sprintf("e2eekp_%d_%d", time.Now().UnixNano(), i)
 		err = db.QueryRow(ctx, `
@@ -165,18 +182,56 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", users[i], sessions[i]),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", users[i], sessions[i]),
+		}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("E2EE fixture session keys occupied", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		tokens[i], err = authx.Sign(s.jwtSecret, users[i], username, username, sessions[i])
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	rateKeys := func(start, end int64, window int64, scopes []string) []string {
+		var keys []string
+		for b := start / window; b <= end/window; b++ {
+			for _, uid := range users {
+				for _, scope := range scopes {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:user:%d", scope, b, uid))
+				}
+			}
+		}
+		return keys
+	}
+	start := time.Now().Unix()
+	ownedRates := func(end int64) []string {
+		return append(rateKeys(start, end, 600, []string{"e2ee_challenge"}), rateKeys(start, end, 3600, []string{"e2ee_kp_claim", "e2ee_kp_publish", "e2ee_device_revoke"})...)
+	}
+	if n, err := rdb.Exists(ctx, ownedRates(start)...).Result(); err != nil || n != 0 {
+		t.Fatal("E2EE fixture rate keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := ownedRates(time.Now().Unix())
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("E2EE fixture rate keys remain", err)
+		}
+	}()
 	send := func(actor int, path string, handler http.HandlerFunc, payload any, authed bool) *httptest.ResponseRecorder {
 		t.Helper()
 		raw, _ := json.Marshal(payload)
 		if payload == nil {
 			raw = nil
 		}
-		r := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+		r := httptest.NewRequest("POST", path, bytes.NewReader(raw)).WithContext(ctx)
 		if authed {
 			r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		}
@@ -208,6 +263,7 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 			t.Fatal(err)
 		}
+		challengeKeys = append(challengeKeys, e2eeChallengeKey(&authx.Claims{UserID: users[0], SessionID: sessions[0]}, result.Challenge))
 		return result.Challenge
 	}
 	publish := func() e2eePackagePublish {
@@ -230,6 +286,39 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 		return body
 	}
 
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'device',(SELECT to_jsonb(d) FROM e2ee_devices d WHERE id=$1::uuid),
+			'packages',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM e2ee_key_packages p WHERE device_id=$1::uuid))::text`, deviceID).Scan(&state); err != nil {
+			t.Fatal("cannot snapshot device and package fixture", err)
+		}
+		return state
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fault := func(table, operation, predicate string, action func() *httptest.ResponseRecorder) {
+		t.Helper()
+		before := snapshot()
+		name := fmt.Sprintf("e2ee_commit_fault_%d", users[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture E2EE commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, operation, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		w := action()
+		var denied map[string]any
+		if w.Code != http.StatusServiceUnavailable || json.Unmarshal(w.Body.Bytes(), &denied) != nil || denied["package"] != nil || denied["packageId"] != nil || denied["signature"] != nil {
+			t.Fatal("failed commit returned package material or success")
+		}
+		if snapshot() != before {
+			t.Fatal("failed transaction changed device or key packages")
+		}
+	}
 	first := publish()
 	claim := e2eePackageClaim{DeviceID: deviceID, UserID: users[0]}
 	if w := send(1, "/api/auth/e2ee/key-packages/claim", s.claimE2EEKeyPackage, claim, true); w.Code != http.StatusNotFound {
@@ -246,6 +335,9 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fault("e2ee_key_packages", "UPDATE", fmt.Sprintf("NEW.id='%s'::uuid AND NEW.claimed_at IS NOT NULL", first.PackageID), func() *httptest.ResponseRecorder {
+		return send(1, "/api/auth/e2ee/key-packages/claim", s.claimE2EEKeyPackage, claim, true)
+	})
 	w := send(1, "/api/auth/e2ee/key-packages/claim", s.claimE2EEKeyPackage, claim, true)
 	if w.Code != http.StatusOK {
 		t.Fatalf("authorized claim: %d %s", w.Code, w.Body.String())
@@ -318,6 +410,15 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 	}
 
 	pending := signedE2EEPackage(t, users[0], sessions[0], deviceID, challenge(), privateKey)
+	fault("e2ee_key_packages", "INSERT", fmt.Sprintf("NEW.id='%s'::uuid", pending.PackageID), func() *httptest.ResponseRecorder {
+		return send(0, "/api/auth/e2ee/key-packages", s.publishE2EEKeyPackage, pending, true)
+	})
+	if w := send(0, "/api/auth/e2ee/key-packages", s.publishE2EEKeyPackage, pending, true); w.Code != http.StatusConflict {
+		t.Fatal("failed publication challenge replay was accepted")
+	}
+	pending.Challenge = challenge()
+	digest := sha256.Sum256(mustDecodeBase64(t, pending.Package))
+	pending.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, e2eePackageTranscript(users[0], sessions[0], pending, digest)))
 	if w := send(0, "/api/auth/e2ee/key-packages", s.publishE2EEKeyPackage, pending, true); w.Code != http.StatusCreated {
 		t.Fatalf("publish pending package before revocation: %d %s", w.Code, w.Body.String())
 	}
@@ -333,6 +434,14 @@ func TestE2EEKeyPackageExchangeIntegration(t *testing.T) {
 	if w := send(0, "/api/auth/e2ee/devices/revoke", revokeHandler, badRevoke, true); w.Code != http.StatusNotFound {
 		t.Fatalf("unsigned revocation accepted: %d", w.Code)
 	}
+	fault("e2ee_devices", "UPDATE", fmt.Sprintf("NEW.id='%s'::uuid AND NEW.revoked_at IS NOT NULL", deviceID), func() *httptest.ResponseRecorder {
+		return send(0, "/api/auth/e2ee/devices/revoke", revokeHandler, revoke, true)
+	})
+	if w := send(0, "/api/auth/e2ee/devices/revoke", revokeHandler, revoke, true); w.Code != http.StatusConflict {
+		t.Fatal("failed revocation challenge replay was accepted")
+	}
+	revoke.Challenge = challenge()
+	revoke.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, e2eeRevokeTranscript(users[0], sessions[0], deviceID, revoke)))
 	if w := send(0, "/api/auth/e2ee/devices/revoke", revokeHandler, revoke, true); w.Code != http.StatusNoContent {
 		t.Fatalf("valid signed device revocation: %d %s", w.Code, w.Body.String())
 	}

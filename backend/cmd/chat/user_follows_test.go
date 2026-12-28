@@ -13,6 +13,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -50,6 +51,7 @@ func TestUserFollowsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids[:])
 	s := &server{db: db, redis: rdb}
 	mux := http.NewServeMux()
 	for path, h := range map[string]http.HandlerFunc{
@@ -78,6 +80,74 @@ func TestUserFollowsIntegration(t *testing.T) {
 	}
 	path := func(i int, suffix string) string { return fmt.Sprintf("/api/users/%d/%s", ids[i], suffix) }
 	call(0, "PUT", path(0, "follow"), 400)
+	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[2])}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "follow-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatal("follow marker", n, err)
+		}
+		seen := false
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !want || seen || msg.Channel != channels[1] || json.Unmarshal([]byte(msg.Payload), &event) != nil || event != (realtimeEvent{Type: "feed.notification.updated"}) {
+				t.Fatal("unexpected or duplicate follow event")
+			}
+			seen = true
+		}
+		if seen != want {
+			t.Fatal("missing follow notification update")
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'follows',(SELECT COALESCE(jsonb_agg(to_jsonb(f) ORDER BY follower_id,followed_id),'[]') FROM user_follows f WHERE follower_id=ANY($1::bigint[]) OR followed_id=ANY($1::bigint[])),
+ 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM user_follow_notifications n WHERE actor_id=ANY($1::bigint[]) OR user_id=ANY($1::bigint[])))::text`, ids[:]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	fault := func(table, change, predicate, method string) {
+		t.Helper()
+		before := snapshot()
+		followers := string(call(1, "GET", path(1, "followers"), 200))
+		following := string(call(0, "GET", path(0, "following"), 200))
+		exec := func(q string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		name := fmt.Sprintf("fixture_follow_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture follow commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		call(0, method, path(1, "follow"), 503)
+		if snapshot() != before || string(call(1, "GET", path(1, "followers"), 200)) != followers || string(call(0, "GET", path(0, "following"), 200)) != following {
+			t.Fatal("failed follow changed durable rows or list views")
+		}
+		events(false)
+	}
+	fault("user_follow_notifications", "INSERT", fmt.Sprintf("NEW.actor_id=%d AND NEW.user_id=%d", ids[0], ids[1]), "PUT")
 	start := make(chan struct{})
 	results := make(chan int, 2)
 	for range 2 {
@@ -98,10 +168,18 @@ func TestUserFollowsIntegration(t *testing.T) {
 	}
 	check("SELECT count(*) FROM user_follows WHERE follower_id=$1 AND followed_id=$2", 1)
 	check("SELECT count(*) FROM user_follow_notifications WHERE actor_id=$1 AND user_id=$2", 1)
+	events(true)
+	fault("user_follows", "DELETE", fmt.Sprintf("OLD.follower_id=%d AND OLD.followed_id=%d", ids[0], ids[1]), "DELETE")
 	call(0, "DELETE", path(1, "follow"), 200)
 	call(0, "DELETE", path(1, "follow"), 200)
+	check("SELECT count(*) FROM user_follows WHERE follower_id=$1 AND followed_id=$2", 0)
+	events(false)
 	call(0, "PUT", path(1, "follow"), 200)
 	check("SELECT count(*) FROM user_follow_notifications WHERE actor_id=$1 AND user_id=$2", 1)
+	events(false)
+	if err := sub.Close(); err != nil {
+		t.Fatal(err)
+	}
 	call(2, "PUT", path(1, "follow"), 200)
 	call(1, "PUT", path(0, "follow"), 200)
 	var stats followProfileStats

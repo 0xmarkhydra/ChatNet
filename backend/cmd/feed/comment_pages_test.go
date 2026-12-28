@@ -124,7 +124,7 @@ func TestCommentPagesIntegration(t *testing.T) {
 	for i := 0; i < 15; i++ {
 		parent = insert(owner, &parent)
 	}
-	insert(blocked, nil)
+	blockedRoot := insert(blocked, nil)
 	if _, err = db.Exec(ctx, `INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)`, viewer, blocked); err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +181,82 @@ func TestCommentPagesIntegration(t *testing.T) {
 	if focus.Focused == nil || focus.Focused.ID != roots[0] {
 		t.Fatalf("focus: %+v", focus)
 	}
+	// The detail endpoint must use the same visibility rules for full,
+	// count-only, and preview modes; a blocked or removed comment cannot
+	// become a count or preview side channel.
+	selfRoot := insert(viewer, nil)
+	if _, err = db.Exec(ctx, "UPDATE comments SET moderation_removed_at=NOW() WHERE id=$1", roots[99]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", owner, viewer); err != nil {
+		t.Fatal(err)
+	}
+	detail := func(mode string, status int) post {
+		t.Helper()
+		req := httptest.NewRequest("GET", fmt.Sprintf("/api/posts/%d?comments=%s", postID, mode), nil)
+		req.SetPathValue("id", fmt.Sprint(postID))
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		authx.Middleware(secret, http.HandlerFunc(s.detailPost)).ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("detail mode %s status %d want %d", mode, w.Code, status)
+		}
+		var result post
+		if status == 200 {
+			if e := json.Unmarshal(w.Body.Bytes(), &result); e != nil || result.ID != postID || result.Comments == nil {
+				t.Fatal("invalid post detail", e)
+			}
+		}
+		return result
+	}
+	checkDetail := func(visibleBlocked bool) {
+		t.Helper()
+		want := 115
+		previewIDs := map[int64]bool{roots[98]: true, selfRoot: true}
+		if visibleBlocked {
+			want++
+			previewIDs[blockedRoot] = true
+		}
+		countOnly := detail("none", 200)
+		if len(countOnly.Comments) != 0 || countOnly.CommentCount == nil || *countOnly.CommentCount != want {
+			t.Fatal("wrong count-only visible total")
+		}
+		preview := detail("preview", 200)
+		if preview.CommentCount == nil || *preview.CommentCount != want || len(preview.Comments) != len(previewIDs) {
+			t.Fatal("wrong preview visible total or size")
+		}
+		for _, c := range preview.Comments {
+			if !previewIDs[c.ID] {
+				t.Fatal("wrong or duplicate preview root")
+			}
+			delete(previewIDs, c.ID)
+		}
+		full := detail("", 200)
+		seen := map[int64]bool{}
+		for _, c := range full.Comments {
+			if seen[c.ID] || c.ID == roots[99] || !visibleBlocked && c.ID == blockedRoot {
+				t.Fatal("hidden or duplicate detail comment")
+			}
+			seen[c.ID] = true
+		}
+		if len(seen) != want || !seen[selfRoot] || seen[blockedRoot] != visibleBlocked || get("limit=10", 200).TotalCount != want {
+			t.Fatal("comment detail and page visibility differ")
+		}
+	}
+	checkDetail(false)
+	if _, err = db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", viewer, blocked); err != nil {
+		t.Fatal(err)
+	}
+	checkDetail(true)
+	if _, err = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", blocked, viewer); err != nil {
+		t.Fatal(err)
+	}
+	checkDetail(false)
 	if _, err = db.Exec(ctx, "UPDATE posts SET visibility='private' WHERE id=$1", postID); err != nil {
 		t.Fatal(err)
 	}
 	get("", 404)
+	for _, mode := range []string{"", "none", "preview"} {
+		detail(mode, 404)
+	}
 }
