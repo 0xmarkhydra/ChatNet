@@ -351,8 +351,59 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	merge := fmt.Sprintf(`{"source":%q,"target":"du lịch"}`, key)
 	request(2, "PUT", "/api/feed/topics/merge", merge, 403)
 	exec("INSERT INTO feed_moderators(user_id) VALUES($1)", ids[2])
-	for i := 0; i < 2; i++ {
-		request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	// A merge affects posts, preferences, aliases and travel community entries
+	// under one transaction. Keep one actual question and its answer in the graph.
+	var entry int64
+	if err := db.QueryRow(ctx, `INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,published)
+ VALUES($1,'00000000-0000-4000-8000-000000000218','question','Hỏi đường','Đi đâu?','vn-01',$2,TRUE)
+ RETURNING id`, ids[0], key).Scan(&entry); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO travel_hub_answers(entry_id,user_id,client_id,body,helpful) VALUES($1,$2,'00000000-0000-4000-8000-000000000219','Đi bộ',TRUE)`, entry, ids[1])
+	snapshot := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'posts',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM posts p),
+   'postTopics',(SELECT jsonb_agg(to_jsonb(p) ORDER BY post_id,topic_key) FROM post_topics p),
+   'preferences',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id,topic_key) FROM topic_preferences p),
+   'topics',(SELECT jsonb_agg(to_jsonb(t) ORDER BY key) FROM topics t),
+   'aliases',(SELECT jsonb_agg(to_jsonb(a) ORDER BY alias_key) FROM topic_aliases a),
+   'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM topic_merge_audit a),
+   'entries',(SELECT jsonb_agg(to_jsonb(h) ORDER BY id) FROM travel_hub_entries h),
+   'answers',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM travel_hub_answers a))::text`).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	hubContent := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object('entry',to_jsonb(h)-'topic_key','answers',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM travel_hub_answers a WHERE entry_id=h.id))::text FROM travel_hub_entries h WHERE h.id=$1`, entry).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before, beforeHub := snapshot(), hubContent()
+	func() {
+		exec(`CREATE FUNCTION fixture_topic_audit_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture merge audit commit failure'; END $$`)
+		defer exec("DROP FUNCTION fixture_topic_audit_fault()")
+		exec(`CREATE CONSTRAINT TRIGGER fixture_topic_audit_fault AFTER INSERT ON topic_merge_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_topic_audit_fault()`)
+		defer exec("DROP TRIGGER fixture_topic_audit_fault ON topic_merge_audit")
+		request(2, "PUT", "/api/feed/topics/merge", merge, 503)
+		if snapshot() != before {
+			t.Fatal("failed merge changed topic graph")
+		}
+	}()
+	request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	count(1, "SELECT count(*) FROM travel_hub_entries WHERE id=$1 AND topic_key='du lịch'", entry)
+	if hubContent() != beforeHub {
+		t.Fatal("merge changed travel question or answer content")
+	}
+	after := snapshot()
+	request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	if snapshot() != after {
+		t.Fatal("merge replay changed topic graph")
 	}
 	count(1, "SELECT count(*) FROM topic_merge_audit WHERE source_key=$1", key)
 	count(0, "SELECT count(*) FROM post_topics WHERE topic_key=$1", key)
