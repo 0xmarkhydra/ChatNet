@@ -17,11 +17,10 @@ type Props = {
   privateData: TravelPrivateState
   photosFor?: (destination: string) => TravelMedia[]
   onCheckIn: () => void
-  onFind: (name: string) => void
   planAction?: (destination: string) => ReactNode
 }
 
-export default function JourneyPlacesAtlas({ passport, privateData, photosFor, onCheckIn, onFind, planAction }: Props) {
+export default function JourneyPlacesAtlas({ passport, privateData, photosFor, onCheckIn, planAction }: Props) {
   const t = useUiTranslation(), locale = useUiLocale()
   const [country, setCountry] = useState('VN')
   const [code, setCode] = useState<string | null>(null)
@@ -89,7 +88,7 @@ export default function JourneyPlacesAtlas({ passport, privateData, photosFor, o
             <DialogTrigger asChild><Button variant="outline"><MapIcon />{t('profile.previewMap')}</Button></DialogTrigger>
             <DialogContent className="max-w-6xl" aria-describedby={undefined}>
               <DialogTitle>{t('profile.footprint')}</DialogTitle>
-              <PassportAtlas passport={passport} onOpen={onFind} />
+              <PassportAtlas passport={passport} target={{ ...selected, saved }} />
             </DialogContent>
           </Dialog>
         </div>

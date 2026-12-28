@@ -7,6 +7,7 @@ import { cn } from '@/shared/lib/utils'
 import { useUiLocale, useUiTranslation, formatUiDate } from '@/shared/i18n/locale'
 import boundaries from '../assets/travel-boundaries.json'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import { vietnamLabels } from '../utils/vietnamLabels'
 import { journeyEvents } from './JourneyHighlights'
 import { regionCenter, MapSources } from './ProfileRegionMap'
 import TravelCover from './TravelCover'
@@ -18,8 +19,7 @@ export type Destination = {
   description: string
   image: ReactNode
   point: [number, number]
-  open: () => void
-}
+} & ({ href: string } | { open: () => void })
 const merc = (lat: number) =>
   (Math.asinh(Math.tan((Math.min(85, Math.max(-85, lat)) * Math.PI) / 180)) * 180) / Math.PI
 const labels: [string, number, number][] = [
@@ -68,11 +68,11 @@ function fit(points: Destination[], w: number, h: number, zone: number): View {
     scale: Math.min((w - 90) / Math.max(12, maxX - minX), (h - 110) / Math.max(12, maxY - minY)),
   }
 }
-export default function JourneyAtlas({ destinations }: { destinations: Destination[] }) {
+export default function JourneyAtlas({ destinations, initialId = '' }: { destinations: Destination[]; initialId?: string }) {
   const t = useUiTranslation(),
     locale = useUiLocale()
   const [zone, setZone] = useState(0),
-    [id, setId] = useState(''),
+    [id, setId] = useState(initialId),
     [mode, setMode] = useState<'offline' | 'connecting' | 'street' | 'failed'>('offline')
   const [size, setSize] = useState({ w: 640, h: 500 }),
     [custom, setCustom] = useState<View | null>(null)
@@ -82,14 +82,18 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
     list = useRef<HTMLDivElement>(null)
   const live = useRef<StreetMap | null>(null),
     drag = useRef<{ x: number; y: number; view: View } | null>(null)
+  const [streetTarget, setStreetTarget] = useState('')
   const [projected, setProjected] = useState<Record<string, { x: number; y: number }>>({})
   const points = useMemo(
     () => destinations.filter((p) => !zone || (zone === 1) === (p.country === 'VN')),
     [destinations, zone],
   )
-  const selected = points.find((p) => p.id === id) ?? points[0]
-  const { w, h } = size,
-    view = custom ?? fit(points, w, h, zone)
+  const focused = points.find((p) => p.id === id)
+  const selected = focused ?? points[0]
+  const { w, h } = size
+  const view = custom ?? (focused
+    ? { x: focused.point[0], y: merc(focused.point[1]), scale: Math.min(w, h) / 8 }
+    : fit(points, w, h, zone))
   const land = useMemo(() => shapes(), [])
   const names = useMemo(() => new Intl.DisplayNames([locale], { type: 'region' }), [locale])
   const online = mode === 'connecting' || mode === 'street'
@@ -189,11 +193,14 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
     const project = () => setProjected(Object.fromEntries(points.map(p => [p.id, map.project(p.point)])))
     map.on('move', project)
     map.on('resize', project)
-    fitStreet(map, points)
+    const target = points.find(p => p.id === streetTarget)
+    if (target) map.jumpTo({ center: target.point, zoom: target.country === 'VN' ? 8 : 5 })
+    else fitStreet(map, points)
+    project()
     return () => { map.off('move', project); map.off('resize', project) }
-  }, [mode, points])
+  }, [mode, points, streetTarget])
   function reset() {
-    setCustom(null)
+    setCustom(fit(points, w, h, zone))
     if (live.current) fitStreet(live.current, points)
   }
   function focus(p: Destination) {
@@ -209,6 +216,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
     }
     setCustom({ ...view, scale: Math.min(550, Math.max(w / 360, view.scale * factor)) })
   }
+  const action = selected && <><ArrowUpRight />{t('profile.atlasView', { name: selected.label })}</>
   const optionKeys = ['profile.travelFilterAll', 'profile.travelMapVietnam', 'profile.travelAbroad'] as const
   return (
     <div className="grid min-w-0 gap-4">
@@ -222,6 +230,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
               className={cn('bg-muted text-muted-foreground', zone === i && 'bg-primary/10 text-primary')}
               aria-pressed={zone === i}
               onClick={() => {
+                setStreetTarget('')
                 setZone(i)
                 setId('')
                 setCustom(null)
@@ -238,6 +247,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
           className="text-primary"
           onClick={() => {
             setCustom(null)
+            setStreetTarget(id)
             setMode(online ? 'offline' : 'connecting')
           }}
         >
@@ -362,13 +372,14 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
               </button>
             ))}
           </div>
-          {selected ? (
-            <Button className="w-full" onClick={selected.open}>
-              <ArrowUpRight />
-              {t('profile.atlasView', { name: selected.label })}
+          {!selected ? (
+            <p>{t('profile.previewNoMatchingDataYet')}</p>
+          ) : 'href' in selected ? (
+            <Button asChild className="box-border w-full no-underline">
+              <a href={selected.href} target="_blank" rel="noopener noreferrer">{action}</a>
             </Button>
           ) : (
-            <p>{t('profile.previewNoMatchingDataYet')}</p>
+            <Button className="w-full" onClick={selected.open}>{action}</Button>
           )}
         </div>
       </div>
@@ -379,10 +390,10 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
 
 export function PassportAtlas({
   passport,
-  onOpen,
+  target,
 }: {
   passport: TravelPassportState
-  onOpen: (name: string) => void
+  target: { code: string; name: string; saved: boolean }
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale()
@@ -391,11 +402,17 @@ export function PassportAtlas({
     passport.data?.catalogVersion === boundaries.catalogVersion
   if (!compatible) return <p>{t('profile.travelMapUnavailable')}</p>
   const events = journeyEvents(passport, locale)
-  const destinations = events
-    .filter((v) => v.code !== 'VN' || !passport.data?.provinces?.length)
+  const visit = events.find(v => v.code === target.code)
+  // Preview unvisited provinces without changing the passport or inventing a visit date.
+  const preview = visit ?? { code: target.code, label: target.name, world: false, firstVisitedAt: null }
+  const destinations = [preview, ...events.filter(v => v.code !== target.code)]
+    .filter((v) => v.code !== 'VN' || (preview.world && !passport.data?.provinces?.length))
     .flatMap((v) => {
-      const shape = (v.world ? boundaries.world : boundaries.vietnam).find((s) => s.code === v.code)
-      const point = shape && regionCenter(shape.path)
+      const pin = !v.world && vietnamLabels[v.code]
+      const shape = v.world && boundaries.world.find(s => s.code === v.code)
+      const point: [number, number] | null = pin
+        ? [102 + pin.x / 100, 24 - pin.y / 100]
+        : shape ? regionCenter(shape.path) : null
       if (!point) return []
       return [
         {
@@ -403,17 +420,19 @@ export function PassportAtlas({
           label: v.label,
           country: v.world ? v.code : 'VN',
           point,
-          description: t('profile.travelFirstRecorded', {
-            date: formatUiDate(v.firstVisitedAt, locale, { dateStyle: 'medium' }),
-          }),
+          description: v.firstVisitedAt
+            ? t('profile.travelFirstRecorded', { date: formatUiDate(v.firstVisitedAt, locale, { dateStyle: 'medium' }) })
+            : t(target.saved ? 'profile.travelSavedHere' : 'profile.travelMapNotRecorded'),
           image: <TravelCover destination={v.label} className="size-full object-cover" />,
-          open: () => onOpen(v.label),
+          href: 'https://www.google.com/maps/search/?api=1&query=' +
+            encodeURIComponent(v.world ? v.label : v.label + ', ' + t('profile.travelMapVietnam')),
         },
       ]
     })
+  if (destinations[0]?.id !== target.code) return <p>{t('profile.travelMapUnavailable')}</p>
   return (
     <>
-      <JourneyAtlas destinations={destinations} />
+      <JourneyAtlas key={target.code} destinations={destinations} initialId={target.code} />
       <small className="text-muted-foreground">{t('profile.atlasApproximate')}</small>
     </>
   )
