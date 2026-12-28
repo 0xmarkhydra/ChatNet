@@ -22,7 +22,10 @@ Marketplace records include pending, received and cancelled orders with item
 snapshots, tracking history, notification states and a received-order review.
 Social fixtures include profile notes, per-contact labels, a pending friend
 request and its ledger, story audience preferences, and event/post
-notifications with distinct read and dismissal states.
+notifications with distinct read and dismissal states. The snapshot also
+covers account and per-conversation translation preferences, cached translated
+text (no provider), a structured trip card, follows and follow notifications,
+post views from three sources, topic onboarding and a trip recap link.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row

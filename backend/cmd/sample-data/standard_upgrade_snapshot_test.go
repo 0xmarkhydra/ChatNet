@@ -249,6 +249,23 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO safety_alert_recipients(alert_id,user_id,trusted_version,location_granted) SELECT $1,contact_id,version,FALSE FROM trusted_contacts WHERE owner_id=$2", alertID, u[0])
 	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", f.Event, u[1])
+	exec("INSERT INTO user_preferences(user_id,translation_target,auto_translate,app_locale) VALUES($1,'ja',TRUE,'vi'),($2,'en',FALSE,'ja')", u[0], u[1])
+	exec("INSERT INTO conversation_translation_preferences(conversation_id,user_id,mode,target_language) VALUES($1,$2,'on','zh-Hant'),($1,$3,'off',NULL)", f.Group, u[0], u[1])
+	var translatedMessage, tripCard int64
+	if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,channel_id,text,client_id) VALUES($1,$2,$3,'Đã đến ga','upgrade-translate-message') RETURNING id", f.Group, u[0], f.Channel).Scan(&translatedMessage); err != nil {
+		t.Fatal("cannot create synthetic translated message")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text,kind,client_id,request_fingerprint) VALUES($1,$2,'Trip card','trip_card','upgrade-trip-card',$3) RETURNING id", f.Group, u[0], fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("trip-card:%d:%d:%s", f.Group, u[0], tripID))))).Scan(&tripCard); err != nil {
+		t.Fatal("cannot create synthetic trip card")
+	}
+	exec("INSERT INTO message_translations(message_id,target_language,translated_text) VALUES($1,'en','Arrived at the station'),($1,'ja','駅に着きました')", translatedMessage)
+	exec("INSERT INTO message_structured_data(message_id,payload) VALUES($1,jsonb_build_object('ownerId',$2::bigint,'tripId',$3::text))", tripCard, u[0], tripID)
+	exec("INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2),($3,$2)", u[1], u[0], u[2])
+	exec("INSERT INTO user_follow_notifications(user_id,actor_id,read_at,dismissed_at) VALUES($1,$2,NULL,NULL),($1,$3,NOW(),NOW())", u[0], u[1], u[2])
+	exec("INSERT INTO post_views(post_id,viewer_id,view_day,source) VALUES($1,$2,CURRENT_DATE,'friends_following'),($1,$3,CURRENT_DATE,'travel_community'),($1,$2,CURRENT_DATE-1,'search_share')", f.Post, u[1], u[2])
+	exec("INSERT INTO topic_onboarding(user_id) VALUES($1),($2)", u[0], u[1])
+	exec("INSERT INTO travel_trip_recaps(user_id,trip_id,post_id) VALUES($1,$2,$3)", u[0], tripID, f.Post)
+
 	exec("INSERT INTO profile_notes(user_id,content,visibility) VALUES($1,'Đi du lịch 🌏','friends'),($2,'旅のメモ','private')", u[0], u[1])
 	exec("INSERT INTO friend_contact_metadata(owner_id,contact_id,nickname,note,favorite) VALUES($1,$2,'Bạn đường','Cùng đi tàu',TRUE),($2,$1,'旅仲間','集合時間',FALSE)", u[0], u[1])
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'pending')", u[1], u[3])
@@ -337,6 +354,10 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"profile_notes": 2, "friend_contact_metadata": 2, "friend_connections": 4,
 		"friend_request_events": 1, "story_hidden_viewers": 1,
 		"social_event_notifications": 2, "activity_notifications": 2, "post_mentions": 2,
+		"user_preferences": 2, "conversation_translation_preferences": 2,
+		"message_translations": 2, "message_structured_data": 1,
+		"user_follows": 2, "user_follow_notifications": 2, "post_views": 3,
+		"topic_onboarding": 2, "travel_trip_recaps": 1,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
