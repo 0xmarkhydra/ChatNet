@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -208,8 +209,95 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT payload::text FROM message_structured_data WHERE message_id=$1", live.ID).Scan(&payload); err != nil || strings.Contains(payload, "12.345678") {
 		t.Fatalf("old point retained %q %v", payload, err)
 	}
+	// An unsuccessful update or stop cannot discard the previous private
+	// point or tell other devices that its state changed.
+	channels := make([]string, len(ids))
+	for i, id := range ids {
+		channels[i] = authx.UserChannel(id)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	checkEvents := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "location-fixture-" + uuid.NewString()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("location fixture barrier failed", e)
+		}
+		seen := map[string]bool{}
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !want || seen[m.Channel] || m.Channel != channels[0] && m.Channel != channels[1] && m.Channel != channels[2] || json.Unmarshal([]byte(m.Payload), &event) != nil || event.Type != "location.updated" || event.MessageID != live.ID || event.ConversationID != room || event.Message != nil || strings.Contains(m.Payload, "latitude") || strings.Contains(m.Payload, "longitude") {
+				t.Fatal("unexpected, duplicated, or private location event")
+			}
+			seen[m.Channel] = true
+		}
+		if want && len(seen) != 3 {
+			t.Fatal("missing location update event")
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var raw string
+		if e := db.QueryRow(ctx, "SELECT jsonb_build_object('message',to_jsonb(m),'data',to_jsonb(d))::text FROM messages m JOIN message_structured_data d ON d.message_id=m.id WHERE m.id=$1", live.ID).Scan(&raw); e != nil {
+			t.Fatal(e)
+		}
+		return raw
+	}
+	withFault := func(attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("fixture_location_commit_%d", live.ID)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture location commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON message_structured_data DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.message_id=%d) EXECUTE FUNCTION %s()", name, live.ID, name))
+		defer exec("DROP TRIGGER " + name + " ON message_structured_data")
+		attempt()
+	}
+	exec("UPDATE message_structured_data SET updated_at=NOW()-INTERVAL '6 seconds' WHERE message_id=$1", live.ID)
+	before := snapshot()
+	const newPoint = `{"latitude":3,"longitude":4}`
+	withFault(func() { call(0, "PUT", path(live.ID), newPoint, 503) })
+	if snapshot() != before {
+		t.Fatal("failed point update changed durable location")
+	}
+	for _, actor := range []int{1, 2} {
+		if l := read(actor, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 1 || *l.Coordinates.Longitude != 2 {
+			t.Fatal("failed update changed visible point")
+		}
+	}
+	checkEvents(false)
+	call(0, "PUT", path(live.ID), newPoint, 204)
+	checkEvents(true)
+	for _, actor := range []int{1, 2} {
+		if l := read(actor, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 3 || *l.Coordinates.Longitude != 4 {
+			t.Fatal("retry did not synchronize point")
+		}
+	}
 	call(1, "DELETE", path(live.ID), "", 404)
+	before = snapshot()
+	withFault(func() { call(0, "DELETE", path(live.ID), "", 503) })
+	if snapshot() != before {
+		t.Fatal("failed stop changed durable location")
+	}
+	if l := read(1, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 3 || *l.Coordinates.Longitude != 4 {
+		t.Fatal("failed stop removed current point")
+	}
+	checkEvents(false)
 	call(0, "DELETE", path(live.ID), "", 204)
+	checkEvents(true)
 	call(0, "DELETE", path(live.ID), "", 204)
 	checkInactive(1, live.ID)
 	checkWiped(live.ID)
