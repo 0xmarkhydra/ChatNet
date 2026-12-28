@@ -101,6 +101,7 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 			device(4, name+"_second")
 		}
 	}
+	defer beginEventCreateRateFixture(t, ctx, rdb, ids[:])()
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	other := &server{db: db2, redis: rdb, jwtSecret: secret}
 	mux := s.routes()

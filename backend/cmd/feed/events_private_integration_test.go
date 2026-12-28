@@ -56,12 +56,14 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		defer beginEventSessionFixture(t, ctx, rdb, ids[i], sid)()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name, ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	defer beginEventCreateRateFixture(t, ctx, rdb, ids[:])()
 	var group int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','Fixture',$1) RETURNING id", ids[0]).Scan(&group); err != nil {
 		t.Fatal(err)
