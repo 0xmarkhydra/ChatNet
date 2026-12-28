@@ -527,4 +527,92 @@ func TestSavedMessagesIntegration(t *testing.T) {
 		}
 	}
 
+	t.Run("saved_kind_pagination_across_devices", func(t *testing.T) {
+		type record struct {
+			id                 int64
+			text, kind, client string
+		}
+		expected := map[string][]record{}
+		rows, err := db.Query(ctx, `SELECT id,text,COALESCE(saved_kind,''),COALESCE(client_id,''),kind,deleted_at IS NOT NULL,
+			EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id)
+			FROM messages m WHERE conversation_id=$1 ORDER BY id`, room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r record
+			var kind string
+			var deleted, attachment bool
+			if err := rows.Scan(&r.id, &r.text, &r.kind, &r.client, &kind, &deleted, &attachment); err != nil {
+				t.Fatal(err)
+			}
+			if deleted {
+				continue
+			}
+			if r.kind == "" {
+				switch {
+				case kind == "location" || kind == "live_location":
+					r.kind = "location"
+				case attachment:
+					r.kind = "file"
+				default:
+					r.kind = "note"
+				}
+			}
+			expected[r.kind] = append(expected[r.kind], r)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		before := snapshot()
+		check := func(got []message, want []record) {
+			t.Helper()
+			if len(got) != len(want) {
+				t.Fatalf("page size %d want %d", len(got), len(want))
+			}
+			for i, m := range got {
+				r := want[i]
+				if m.ID != r.id || m.Text != r.text || m.SavedKind != r.kind || m.ClientID != r.client || m.Deleted || m.ConversationID != room {
+					t.Fatalf("saved page row %d did not match ID/content/kind", i)
+				}
+			}
+		}
+		const pageSize = 17
+		for _, kind := range []string{"note", "location", "translation", "file"} {
+			want := expected[kind]
+			if (kind == "file" && len(want) != 1) || (kind != "file" && len(want) < 90) {
+				t.Fatal("insufficient saved-kind fixture", kind, len(want))
+			}
+			prefix := fmt.Sprintf("?kind=%s&limit=%d", kind, pageSize)
+			var cursor int64
+			n := 0
+			for offset := 0; offset < len(want); offset += pageSize {
+				end := min(offset+pageSize, len(want))
+				actor := []int{0, 2}[n%2]
+				check(read(actor, prefix+fmt.Sprintf("&after=%d", cursor)), want[offset:end])
+				cursor = want[end-1].id
+				n++
+			}
+			check(read(2, prefix+fmt.Sprintf("&after=%d", cursor)), nil)
+			cursor = 0
+			for end := len(want); end > 0; {
+				start := max(0, end-pageSize)
+				filter := prefix
+				if cursor > 0 {
+					filter += fmt.Sprintf("&before=%d", cursor)
+				}
+				check(read([]int{2, 0}[n%2], filter), want[start:end])
+				cursor = want[start].id
+				end = start
+				n++
+			}
+			check(read(0, prefix+fmt.Sprintf("&before=%d", cursor)), nil)
+		}
+		if snapshot() != before {
+			t.Fatal("saved history pagination changed stored data")
+		}
+		noEvent()
+	})
 }
