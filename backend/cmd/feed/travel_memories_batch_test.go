@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -445,6 +446,65 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 	if snapshot(f.user, nil) != expected {
 		t.Fatal("delete replay changed rows")
 	}
+	t.Run("album_cursor_across_devices", func(t *testing.T) {
+		want := view(f.token)
+		if len(want) != 25 {
+			t.Fatal("unexpected fixture size", len(want))
+		}
+		tied := false
+		for i := 1; i < len(want); i++ {
+			a, b := want[i-1], want[i]
+			if a.CreatedAt.Before(b.CreatedAt) || (a.CreatedAt.Equal(b.CreatedAt) && a.ID <= b.ID) {
+				t.Fatal("album order not stable")
+			}
+			tied = tied || a.CreatedAt.Equal(b.CreatedAt)
+		}
+		if !tied {
+			t.Fatal("fixture must exercise equal timestamps")
+		}
+		cursor := ""
+		var all []travelAlbumItem
+		for i, count := range []int{7, 7, 7, 4} {
+			token := []string{f.token, secondToken}[i%2]
+			pageURL := path + "?limit=7"
+			if cursor != "" {
+				pageURL += "&after=" + url.QueryEscape(cursor)
+			}
+			var page struct {
+				Items      []travelAlbumItem
+				NextCursor *string
+			}
+			w := req(token, "GET", pageURL, "")
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != count {
+				t.Fatalf("album page %d: status %d items %d want %d", i, w.Code, len(page.Items), count)
+			}
+			for j := range page.Items {
+				if page.Items[j].Media.URL == "" {
+					t.Fatal("missing album media URL")
+				}
+				page.Items[j].Media.URL = ""
+			}
+			all = append(all, page.Items...)
+			if i == 3 {
+				if page.NextCursor != nil {
+					t.Fatal("terminal page has another cursor")
+				}
+			} else {
+				last := page.Items[count-1]
+				cursor = last.CreatedAt.UTC().Format(time.RFC3339Nano) + "/" + last.ID
+				if page.NextCursor == nil || *page.NextCursor != cursor {
+					t.Fatal("cursor must use last returned timestamp and ID")
+				}
+			}
+		}
+		if !slices.Equal(all, want) {
+			t.Fatal("paginated albums changed order, metadata, or membership")
+		}
+		if snapshot(f.user, nil) != expected || snapshot(other, nil) != foreign {
+			t.Fatal("paginated reads changed stored albums")
+		}
+		event(t, 0)
+	})
 }
 
 func BenchmarkTravelMemoriesBatch(b *testing.B) {
