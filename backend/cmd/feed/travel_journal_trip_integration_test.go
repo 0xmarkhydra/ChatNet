@@ -405,4 +405,49 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 			t.Fatal("legacy retry restored cleared metadata or changed version")
 		}
 	})
+	t.Run("journal_calendar_and_unicode_boundaries", func(t *testing.T) {
+		id := uuid.NewString()
+		longNote, longTitle := strings.Repeat("🧳", 2000), strings.Repeat("旅", 160)
+		type fields struct {
+			day, content, title string
+		}
+		write := func(v fields, status int) {
+			t.Helper()
+			raw, e := json.Marshal(map[string]any{"day": v.day, "note": v.content, "title": v.title, "shared": false})
+			if e != nil {
+				t.Fatal(e)
+			}
+			req(3, "PUT", base+id, string(raw), status)
+		}
+		for _, v := range []fields{
+			{"1900-01-01", "  Hà Nội  ", "  Việt Nam  "},
+			{"2000-02-29", longNote, longTitle},
+			{"2028-02-29", "서울\n東京", ""},
+			{"2100-12-31", "Último día", "Final"},
+		} {
+			write(v, 204)
+			got := note(3, journal(3), id)
+			title := strings.TrimSpace(v.title)
+			if got.Day != v.day || got.Note != strings.TrimSpace(v.content) || got.Shared || len(got.Photos) != 0 ||
+				(title == "" && got.Title != nil) || (title != "" && (got.Title == nil || *got.Title != title)) {
+				t.Fatal("valid journal data did not round-trip", v.day)
+			}
+		}
+		before := snapshot()
+		for _, v := range []fields{
+			{"1899-12-31", "Travel", "Title"},
+			{"2101-01-01", "Travel", "Title"},
+			{"1900-02-29", "Travel", "Title"},
+			{"2100-02-29", "Travel", "Title"},
+			{"2026-04-31", "Travel", "Title"},
+			{"2026-12-24", "  ", "Title"},
+			{"2026-12-24", longNote + "🧳", "Title"},
+			{"2026-12-24", "Travel", longTitle + "旅"},
+		} {
+			write(v, 400)
+			if snapshot() != before {
+				t.Fatalf("rejected journal edit changed persisted data: %s", v.day)
+			}
+		}
+	})
 }
