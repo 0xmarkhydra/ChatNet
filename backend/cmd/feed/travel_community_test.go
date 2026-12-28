@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -890,4 +891,73 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if got = request(1, "GET", local, nil, 200); strings.Contains(got, names[0]) {
 		t.Fatal("guide revocation ignored", got)
 	}
+	t.Run("community date overlap and cursor pages", func(t *testing.T) {
+		marker := "Page fixture " + uuid.NewString()
+		// 31 events overlap the selected date, two start later. Use one
+		// fixture insert instead of creating 33 accounts or per-row requests.
+		rows, err := db.Query(ctx, `INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published)
+			SELECT $1,gen_random_uuid(),'event',$2||' '||n,'Itinerary fixture','vn-01','sự kiện',
+			CASE WHEN n<=31 THEN $3::date ELSE $4::date+1 END,
+			CASE WHEN n<=31 THEN $4::date ELSE $4::date+2 END,4,true
+			FROM generate_series(1,33) n RETURNING id,start_date::text`, ids[0], marker, today, end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var allIDs, overlapIDs []int64
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DELETE FROM travel_hub_entries WHERE owner_id=$1 AND id=ANY($2)", ids[0], allIDs); err != nil {
+				t.Error(err)
+			}
+		}()
+		for rows.Next() {
+			var id int64
+			var date string
+			if err := rows.Scan(&id, &date); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			allIDs = append(allIDs, id)
+			if date == today {
+				overlapIDs = append(overlapIDs, id)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil || len(allIDs) != 33 || len(overlapIDs) != 31 {
+			t.Fatal("invalid page fixture", err)
+		}
+		slices.Sort(allIDs)
+		slices.Reverse(allIDs)
+		slices.Sort(overlapIDs)
+		slices.Reverse(overlapIDs)
+		base := list + "?kind=event&place=vn-01&q=" + url.QueryEscape(marker)
+		check := func(query string, want []int64, more bool) {
+			t.Helper()
+			var page struct {
+				Items   []hubEntry
+				HasMore bool
+			}
+			if err := json.Unmarshal([]byte(request(0, "GET", query, nil, 200)), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Items == nil || len(page.Items) != len(want) || page.HasMore != more {
+				t.Fatalf("unexpected page size/more: %d/%t", len(page.Items), page.HasMore)
+			}
+			for i, e := range page.Items {
+				if e.ID != want[i] || e.Kind != "event" || e.PlaceID != "vn-01" || e.Capacity != 4 || !strings.HasPrefix(e.Title, marker) {
+					t.Fatal("wrong order or event metadata")
+				}
+			}
+		}
+		check(base, allIDs[:30], true)
+		check(base+fmt.Sprintf("&before=%d", allIDs[29]), allIDs[30:], false)
+		check(base+fmt.Sprintf("&before=%d", allIDs[32]), nil, false)
+		for _, day := range []string{today, end} {
+			filtered := base + "&from=" + day + "&to=" + day
+			check(filtered, overlapIDs[:30], true)
+			check(filtered+fmt.Sprintf("&before=%d", overlapIDs[29]), overlapIDs[30:], false)
+			check(filtered+fmt.Sprintf("&before=%d", overlapIDs[30]), nil, false)
+		}
+		request(0, "GET", base+"&from="+end+"&to="+today, nil, 400)
+		request(0, "GET", base+"&from=not-a-date", nil, 400)
+	})
 }
